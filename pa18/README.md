@@ -31,6 +31,10 @@ binders: supplying a late lifetime explicitly is invalid. Resolution of a bare
 path in an argument follows Rust's type/const ambiguity rules; a const block can
 select the value namespace explicitly.
 
+An enum named in a [unit pattern](tests/spec/constructors/qualified/explicit.rs)
+carries its arguments into the match. Infer an [omitted argument](tests/spec/constructors/qualified/inferred.rs)
+from the scrutinee and reject a [conflicting one](tests/spec/constructors/qualified/different.rs).
+
 Aliases, structs and enums can declare defaults. Resolve omitted arguments in
 one simultaneous substitution environment; a default can use earlier parameters.
 Explicit arguments need no unused defaults, but all default declarations still

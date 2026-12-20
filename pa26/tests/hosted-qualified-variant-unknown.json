@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-qualified-variant-unknown/main.rs",
+  "source_sha256": "9c57968081583bce6bb72f8dd8f3b0057519bbcea637c84c617bc7e7b5769b77",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0599",
+    "rustgm": "pattern requires a resolved constructor"
+  }
+}

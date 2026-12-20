@@ -363,6 +363,10 @@ case attempts to return that reference for `'static`.
 `hosted-borrowed-fallback*.json` selects between a slice and a
 borrowed vector with independent element lifetimes, in either order.
 The `escape` case attempts to keep a fallback element too long.
+`hosted-qualified-variant-*.json` matches an imported enum through a type
+fragment and a borrowed option through an explicit argument. Controls
+use a missing name or an incompatible option type. The scalar controls
+compare `<u8>::MIN` on a value with `&<u8>::MIN` on a reference.
 `hosted-slice-default-*.json` chooses an empty slice or a borrow from
 a record or map. Compare a closure with a function item and an explicit
 type argument. Controls change the element type or lengthen a borrow.

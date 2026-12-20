@@ -34,6 +34,13 @@ constructor path may name its enum through a type alias, as `F::V(x)` after
 `type F = E;` does. A record pattern can name a struct through its alias,
 as in `let Receipt { code, count: n } = entry;`. Check the original struct's
 identity, fields and visibility (`tests/spec/constructors/record-alias/`).
+Resolve a [unit variant](tests/spec/constructors/qualified/owned.rs)
+written as `<Enum>::Variant` from its named type. A
+[macro](tests/spec/constructors/qualified/macro.rs) may supply the type
+and the variant separately. Check the variant's form and use its identity
+in coverage, including when the match
+[borrows the enum](tests/spec/constructors/qualified/borrowed.rs).
+Stable Rust rejects tuple and record suffixes on this kind of path.
 Named boolean, integer, character and floating-point
 constants work as patterns and range endpoints. Floating literals and ranges
 compose with owned products, arrays, constructors, guards and conditional

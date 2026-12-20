@@ -36,6 +36,11 @@ consume the original `core` crate.
   ([names](tests/spec/public-names/shared-globs.rs),
   [methods](tests/spec/anonymous-reexports/shared-client.rs),
   [many consumers](tests/spec/public-names/catalog-client.rs)).
+- Resolve [a qualified variant pattern](tests/spec/qualified-pattern/client.rs)
+  through a renamed external crate and a re-exported enum. Keep the
+  provider's identity when a macro supplies the type and variant.
+  A [different generic argument](tests/spec/qualified-pattern/argument.rs)
+  still changes the enum type even if the variant has no fields.
 - Publish public methods of [`impl dyn Value`](tests/spec/dyn-inherent/provider.rs)
   under the trait that identifies the object type. A separate client can
   [call the generic associated function](tests/spec/dyn-inherent/associated.rs)

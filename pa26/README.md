@@ -742,6 +742,11 @@ An `if let` or `match` may select a supplied slice or borrow a
 If their elements contain shared references, the common view must
 respect the lifetime of both element sources.
 
+A [macro-generated match](tests/spec/hosted-qualified-variant-macro/main.rs)
+can expand to `Ok(<Ordering>::Less)`. Resolve each unit variant through
+its library type or an alias. In a [borrowed option](tests/spec/hosted-qualified-variant-borrow/main.rs),
+the argument of `<Option<u8>>::None` still has to match the scrutinee.
+
 In `map_or(&[], Vec::as_slice)`, the [empty default](tests/spec/hosted-slice-default-item/main.rs)
 coerces to the slice type of the result. A [closure](tests/spec/hosted-slice-default-closure/main.rs)
 can also supply the slice after another callback selects a record.

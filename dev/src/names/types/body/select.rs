@@ -979,7 +979,7 @@ impl<'g> Body<'_, 'g> {
     fn fill_pattern(&mut self, id: PatternId, site: Site, input: Term, mode: Mode) -> Result<()> {
         let site = self.transparent(site);
         let constant = self.pattern_constant(site, input)?;
-        self.fill_resolved_pattern(id, site, input, mode, constant)
+        self.fill_resolved_pattern(id, site, input, mode, constant, None)
     }
 
     fn with_pattern_origin(
@@ -1018,8 +1018,18 @@ impl<'g> Body<'_, 'g> {
         input: Term,
         mode: Mode,
         named_constant: Option<(DefId, TypeId)>,
+        mut qualifier: Option<Term>,
     ) -> Result<()> {
         let syntax = self.checker.syntax(site);
+        // A unit variant can match through references. Keep the
+        // written type across adjustments so we open it only once.
+        // Named constants retain their own adjustment rules.
+        if let Syntax::Qualified(subject, None, _) = syntax
+            && named_constant.is_none()
+            && qualifier.is_none()
+        {
+            qualifier = Some(self.written_qualifier(site, site.child(subject))?);
+        }
         let reference = self.checker.references.get(&site).copied();
         let text = if let Syntax::Literal(id) = syntax {
             self.checker.literal(site, id, |literal| match literal {
@@ -1039,6 +1049,7 @@ impl<'g> Body<'_, 'g> {
                 | Syntax::PatternRange(..)
                 | Syntax::Unary(UnaryOp::Negate, _)
         ) || reference.is_some()
+            || qualifier.is_some_and(|ty| matches!(self.shape(ty).1, Some(Shape::Aggregate(..))))
             || matches!(syntax, Syntax::Path(..))
                 && self.checker.associated_values.contains_key(&site);
         // A projection is matched against the scrutinee before normalization.
@@ -1076,6 +1087,7 @@ impl<'g> Body<'_, 'g> {
                     referent,
                     mode.adjusted(mutable),
                     named_constant,
+                    qualifier,
                 )
             })?;
             Kind::Deref {
@@ -1087,7 +1099,8 @@ impl<'g> Body<'_, 'g> {
         } else {
             match syntax {
                 Syntax::Path(..) | Syntax::Qualified(..)
-                    if let Some((ty, bits)) = self.primitive_pattern_constant(site)? =>
+                    if let Some((ty, bits)) =
+                        self.primitive_pattern_constant(site, qualifier)? =>
                 {
                     self.unify(input, ty.into(), site)?;
                     let endpoint = self.immediate_endpoint(site, ty, bits)?;
@@ -1295,7 +1308,7 @@ impl<'g> Body<'_, 'g> {
                 Syntax::Pattern(PatternFlavor::Variant, Some(path), children) => self
                     .constructor_pattern(
                         site,
-                        site.child(path),
+                        (site.child(path), None),
                         input,
                         Some(children),
                         Form::Tuple,
@@ -1304,7 +1317,7 @@ impl<'g> Body<'_, 'g> {
                     )?,
                 Syntax::StructPattern(path, children, rest) => self.constructor_pattern(
                     site,
-                    site.child(path),
+                    (site.child(path), None),
                     input,
                     Some(children),
                     Form::Record,
@@ -1314,9 +1327,15 @@ impl<'g> Body<'_, 'g> {
                 Syntax::Binding { .. }
                 | Syntax::Name
                 | Syntax::Path(..)
-                | Syntax::Qualified(..) => {
-                    self.constructor_pattern(site, site, input, None, Form::Unit, false, mode)?
-                }
+                | Syntax::Qualified(..) => self.constructor_pattern(
+                    site,
+                    (site, qualifier),
+                    input,
+                    None,
+                    Form::Unit,
+                    false,
+                    mode,
+                )?,
                 _ => return Err(self.checker.error(site, "unsupported pattern")),
             }
         };
@@ -1565,7 +1584,7 @@ impl<'g> Body<'_, 'g> {
     fn constructor_pattern(
         &mut self,
         site: Site,
-        path: Site,
+        (path, qualifier): (Site, Option<Term>),
         input: Term,
         children: Option<Children>,
         form: Form,
@@ -1577,7 +1596,26 @@ impl<'g> Body<'_, 'g> {
         } else {
             Namespace::Value
         };
-        let selected = self.associated_variant(path, namespace)?;
+        let selected = if let Syntax::Qualified(ty, None, member) = self.checker.syntax(path) {
+            let member = path.child(member);
+            let subject = match qualifier {
+                Some(subject) => subject,
+                None => self.written_qualifier(path, path.child(ty))?,
+            };
+            let Syntax::Name = self.checker.syntax(member) else {
+                return Err(self.checker.error(member, "expected a single variant name"));
+            };
+            let name = self
+                .checker
+                .graph
+                .modules
+                .file(member.file)
+                .name(member.node);
+            self.variant_def(path, subject, name, namespace)?
+                .map(|def| (subject, def))
+        } else {
+            self.associated_variant(path, namespace)?
+        };
         let crate_data = &self.checker.typed;
         let definition = self
             .checker
@@ -1951,7 +1989,7 @@ impl<'g> Body<'_, 'g> {
                 negative,
             });
         }
-        if let Some((ty, bits)) = self.primitive_pattern_constant(source)? {
+        if let Some((ty, bits)) = self.primitive_pattern_constant(source, None)? {
             self.unify(input, ty.into(), source)?;
             return Ok(self.immediate_endpoint(source, ty, bits)?);
         }

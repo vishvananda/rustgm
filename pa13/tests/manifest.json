@@ -11266,6 +11266,260 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/constructors/qualified/owned.rs",
+      "source_sha256": "9b41e33e523e656a08348802eb80e4eaabb6559e39ec2c8b63b0ad2d6924d363",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constructors/qualified/alias.rs",
+      "source_sha256": "defa5fc4d73ca757753803b8c3353560b16e0ee678e17c19f22e5a5c24ba0bc7",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constructors/qualified/nested.rs",
+      "source_sha256": "9b3ee8c9c656755bd26aa5ff92f194aff31cb21a02b40aa9f66d41abedf6a57a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constructors/qualified/macro.rs",
+      "source_sha256": "ebc7681a0c3477abcc265468e256a771571e327af03c02ec2c35c4778b1fcb0d",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constructors/qualified/alternatives.rs",
+      "source_sha256": "58a60627c31e2675f101f1ae2ce1703bfadcaf5fe088406f0c896f7c152ab370",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constructors/qualified/limits.rs",
+      "source_sha256": "e53861da775b83ce54a9dfc245e4f48ebbdad7c747915b9a016bd3133b63b7f7",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constructors/qualified/conditional.rs",
+      "source_sha256": "d2acb8fdea5ea898bfb2793a72453b7de781bc2a53c9f4b707f169ab4bcdfbd2",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constructors/qualified/borrowed.rs",
+      "source_sha256": "024bbe634a59677ac9be722642abdd8e83528dcc470e1aaf86d1793f64968a80",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ],
+      "mode": "--emit-patterns"
+    },
+    {
+      "path": "tests/spec/constructors/qualified/unknown.rs",
+      "source_sha256": "e60c44015c4dc5ae40a3dfea7dd9b246f0d54a7b79199c7de9a5e9109f0c2ea9",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ]
+    },
+    {
+      "path": "tests/spec/constructors/qualified/different.rs",
+      "source_sha256": "5d3ce8148b75ecc0818c8651a8332b6f72f7b3b685940c307785408cc3106582",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ]
+    },
+    {
+      "path": "tests/spec/constructors/qualified/missing.rs",
+      "source_sha256": "b5f47ea944fe3bb7ece26a800a47bf4edba0baf7a35052973644b10eb5ea7d39",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ]
+    },
+    {
+      "path": "tests/spec/constructors/qualified/payload.rs",
+      "source_sha256": "2a15ed35d9eb5ac4c711c53f87d0057f7e0701c420ec4a14906600cfeac7fdfc",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ]
+    },
+    {
+      "path": "tests/spec/constructors/qualified/path.rs",
+      "source_sha256": "d9f131ba8a46b92da581ea2ba78f97de06b6ff0d3c3efad920f3c69fb17a8245",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ]
+    },
+    {
+      "path": "tests/spec/constructors/qualified/tuple.rs",
+      "source_sha256": "4879084d06bf62e4bd96811fdcc65775415c8f0981d187f7938dd8cb0005bf3b",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ]
+    },
+    {
+      "path": "tests/spec/constructors/qualified/record.rs",
+      "source_sha256": "1b4704792b1b76158b936c837e270e169f035c3bf4ed46cc77e2d430cc756c66",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa13.constructors"
+      ]
     }
   ]
 }

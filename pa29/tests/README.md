@@ -16,12 +16,15 @@ released components also own their manifests and reference sidecars.
   documented unsupported `early-bound.rs` and `output-only.rs`), and
   `spec/foreign-value-metadata/` C-ABI callables, aggregates, extern statics,
   variadics, ABI/const-eval rejections, and corrupt version envelope.
-- `generic-transport` (`units/generic-transport.json`, 223 cases, 140 native
+- `generic-transport` (`units/generic-transport.json`, 227 cases, 142 native
   executables, 7 objects): 14 `module-bodies-v13` generic/body/const/nominal/
   callable/macro/guard transport packets (`language-roles`, `associated-results`,
   `callable-roles`, `enum-match`, `inherent-methods`, `const-methods`,
   `const-parameters`, `array-types`, `pointer-slices`, `transparent-records`,
   `record-variants`, `named-constants`, `macro-contexts`, `guarded-methods`).
+  [Qualified patterns](spec/qualified-pattern/client.rs) select a unit
+  variant through a public re-export and an extern alias. Changing the
+  enum or its type argument must fail.
   [An imported macro inside `concat!`](spec/eager-arguments/) checks
   that a nested `$crate` path still selects the provider when the client
   shadows a helper or supplies an otherwise missing one.

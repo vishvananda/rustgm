@@ -8700,6 +8700,78 @@
       "features": [
         "pa18.arguments"
       ]
+    },
+    {
+      "path": "tests/spec/constructors/qualified/explicit.rs",
+      "source_sha256": "bed5919f754b717df05382e48845f6b3f79f929f31c044f3e91a3de0b962f521",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa18.constructors"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constructors/qualified/alias.rs",
+      "source_sha256": "87244c86b0259672849901a9bf4f479b3b0e55f9c86dbbf398e2175d1f00adc7",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa18.constructors"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constructors/qualified/inferred.rs",
+      "source_sha256": "ff358fac6f43387a00df5ba52de1f3560727d6adf61000f9912a95f557828f0f",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa18.constructors"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constructors/qualified/different.rs",
+      "source_sha256": "0542de908b2fef278bc47ba828045956aa571af0502293796d1da8da1dafc113",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa18.constructors"
+      ]
     }
   ]
 }

@@ -310,7 +310,12 @@
   "tests/spec/promoted-array/client.rs",
   "tests/spec/eager-arguments/provider.rs",
   "tests/spec/eager-arguments/accepted.rs",
-  "tests/spec/eager-arguments/reject.rs"
+  "tests/spec/eager-arguments/reject.rs",
+  "tests/spec/qualified-pattern/provider.rs",
+  "tests/spec/qualified-pattern/client.rs",
+  "tests/spec/qualified-pattern/generic.rs",
+  "tests/spec/qualified-pattern/wrong.rs",
+  "tests/spec/qualified-pattern/argument.rs"
  ],
  "cases": [
   {
@@ -12574,6 +12579,138 @@
     "status": 1,
     "emit": "obj"
    }
+  },
+  {
+   "path": "tests/spec/qualified-pattern/client.rs",
+   "exit_status": 0,
+   "input": "file",
+   "work_units": [
+    "generic-transport"
+   ],
+   "features": [
+    "pa29.generic-transport"
+   ],
+   "crates": [
+    {
+     "name": "origin",
+     "path": "tests/spec/qualified-pattern/provider.rs",
+     "crate_name": "paint",
+     "disambiguator": "paint_pattern",
+     "externs": {},
+     "source_profile": "bootstrap-bodies-v15",
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "palette": "origin"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "source_sha256": "57eb4030ac9f3eb73028e2226846b554033e91512a90fe85dd50879eb1781aa4"
+  },
+  {
+   "path": "tests/spec/qualified-pattern/generic.rs",
+   "exit_status": 0,
+   "input": "file",
+   "work_units": [
+    "generic-transport"
+   ],
+   "features": [
+    "pa29.generic-transport"
+   ],
+   "crates": [
+    {
+     "name": "origin",
+     "path": "tests/spec/qualified-pattern/provider.rs",
+     "crate_name": "paint",
+     "disambiguator": "paint_pattern",
+     "externs": {},
+     "source_profile": "bootstrap-bodies-v15",
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "palette": "origin"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "source_sha256": "6d552170e2df7a4082e90ada5fc89b8b64eb663c6e203c69bb1ec6fce471390d"
+  },
+  {
+   "path": "tests/spec/qualified-pattern/wrong.rs",
+   "exit_status": 1,
+   "input": "file",
+   "work_units": [
+    "generic-transport"
+   ],
+   "features": [
+    "pa29.generic-transport"
+   ],
+   "crates": [
+    {
+     "name": "origin",
+     "path": "tests/spec/qualified-pattern/provider.rs",
+     "crate_name": "paint",
+     "disambiguator": "paint_pattern",
+     "externs": {},
+     "source_profile": "bootstrap-bodies-v15",
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "palette": "origin"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "source_sha256": "f8450e24f6d68494e5c7ac24a1aeae813ff396f236490adeba7354aa3b8295b4"
+  },
+  {
+   "path": "tests/spec/qualified-pattern/argument.rs",
+   "exit_status": 1,
+   "input": "file",
+   "work_units": [
+    "generic-transport"
+   ],
+   "features": [
+    "pa29.generic-transport"
+   ],
+   "crates": [
+    {
+     "name": "origin",
+     "path": "tests/spec/qualified-pattern/provider.rs",
+     "crate_name": "paint",
+     "disambiguator": "paint_pattern",
+     "externs": {},
+     "source_profile": "bootstrap-bodies-v15",
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "palette": "origin"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "source_sha256": "b9e91b43f3bdec2e2ee7081212f2b12ba3095965a9101ad1ae72df808e0c3e62"
   }
  ]
 }

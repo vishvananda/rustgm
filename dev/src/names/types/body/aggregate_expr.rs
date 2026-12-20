@@ -1814,8 +1814,7 @@ impl Body<'_, '_> {
         reachable: bool,
     ) -> Result<Value> {
         self.with_constant_qualifier(site, |body| {
-            let owner = body.annotation(ty)?;
-            let owner = body.normalize_associated_qualifier(site, owner)?;
+            let owner = body.written_qualifier(site, ty)?;
             body.value_for_subject(site, ty, path, owner, (true, place, reachable))
         })
     }
@@ -1986,6 +1985,11 @@ impl Body<'_, '_> {
 
     fn alias_associated_subject(&mut self, site: Site, alias: DefId) -> Result<Term> {
         let subject = self.alias_value(site, alias, true)?;
+        self.normalize_associated_qualifier(site, subject)
+    }
+
+    pub(super) fn written_qualifier(&mut self, site: Site, ty: Site) -> Result<Term> {
+        let subject = self.annotation(ty)?;
         self.normalize_associated_qualifier(site, subject)
     }
 

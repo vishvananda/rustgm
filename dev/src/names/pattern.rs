@@ -352,6 +352,25 @@ impl Resolver {
     }
 
     fn pattern_path(&mut self, site: Site, scope: ScopeId, role: Role) -> Result {
+        if matches!(self.graph.syntax(site), Syntax::Qualified(..)) {
+            // A bare <Enum>::Variant is a value pattern. A tuple or
+            // record suffix uses the separate qualified-pattern feature.
+            if let Some(expansion) = &self.graph.expansion
+                && !self.graph.requests_feature("more_qualified_paths")
+                && !expansion.permits_feature(
+                    site.file,
+                    self.graph.modules.file(site.file).span(site.node).start,
+                    "more_qualified_paths",
+                )
+            {
+                return Err(self.graph.error(
+                    site,
+                    "qualified constructor patterns require more_qualified_paths",
+                ));
+            }
+            self.work.push(Work::Node(site, scope, role));
+            return Ok(());
+        }
         if self.phase == Phase::Resolve {
             self.reference_path(site, scope, role)?;
         }

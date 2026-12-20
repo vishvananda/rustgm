@@ -220,6 +220,7 @@ impl Body<'_, '_> {
     pub(super) fn primitive_pattern_constant(
         &mut self,
         site: Site,
+        qualifier: Option<Term>,
     ) -> Result<Option<(TypeId, u128)>> {
         match self.checker.syntax(site) {
             Syntax::Path(..) => {
@@ -242,7 +243,10 @@ impl Body<'_, '_> {
                 }
             }
             Syntax::Qualified(subject, None, member) => {
-                let subject = self.annotation(site.child(subject))?;
+                let subject = match qualifier {
+                    Some(ty) => ty,
+                    None => self.annotation(site.child(subject))?,
+                };
                 return self.primitive_constant(site.child(member), subject);
             }
             _ => {}

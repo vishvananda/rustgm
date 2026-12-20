@@ -1,0 +1,2 @@
+ERROR: file 0: 350: incompatible types
+  in macro lookup at file 0: 438; defined at file 0: 155
