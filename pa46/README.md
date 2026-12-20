@@ -57,6 +57,10 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    with distinct local symbols. Use the library's object for its existing
    functions and statics. Two branches of a diamond may instantiate the same
    template, but they must link the shared provider just once.
+   Preserve the cleanup of a [temporary box](tests/direct/compiled/boxed_receiver.rs)
+   in a generic closure. Its type may first appear behind a pointer
+   in a field. When a client instantiates the closure, copying the
+   payload to a method still leaves the allocation to be freed.
    Preserve lifetimes when a client supplies the input type of a generic
    function. In the [token reader](tests/direct/compiled/read_tokens.rs),
    the library defines `Stream::Token` for a slice as a borrow from the
@@ -82,9 +86,9 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    even when a later build reused the same crate name and output paths.
    Reject incompatible or incomplete artifacts with a diagnostic.
 
-Try `make test-pa46 PA46_ARGS='--case compiled-std --case compiled-diamond --case compiled-visibility --case compiled-sections --case compiled-tokens --case compiled-token-escape --case compiled-palette --case compiled-palette-cell'`.
-These cases remove the sources before building the consumers. The
-[rebuild checks](tests/README.md#families) exercise Cargo's invalidation.
+Run `make test-pa46 PA46_ARGS='--family direct'`. The `compiled-*`
+cases include clients built after removing the provider sources.
+The [rebuild checks](tests/README.md#families) exercise Cargo's invalidation.
 
 ## Required implementation
 

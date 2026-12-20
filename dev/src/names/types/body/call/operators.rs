@@ -1402,10 +1402,15 @@ impl Body<'_, '_> {
                     signature: self.finish_term(signature)?,
                     references,
                 },
-                DerefStep::OwnedBox { owner, references } => DerefStep::OwnedBox {
-                    owner: self.finish_term(owner)?,
-                    references,
-                },
+                DerefStep::OwnedBox { owner, references } => {
+                    let owner = self.finish_term(owner)?;
+                    // Field substitution may have interned this box behind
+                    // a pointer without completing its storage. A temporary
+                    // receiver must retain the box's cleanup even when the
+                    // method reads a Copy payload from it.
+                    self.checker.prepare_result_application(owner)?;
+                    DerefStep::OwnedBox { owner, references }
+                }
             };
             self.checker.typed.deref_steps.push(step);
         }

@@ -2138,6 +2138,44 @@
       ]
     },
     {
+      "name": "compiled-boxed-receiver",
+      "files": [
+        "compiled/boxed_receiver.rs",
+        "compiled/use_boxed_receiver.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/boxed_receiver.rs",
+            "--crate-type=lib",
+            "-Cpanic=unwind"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_boxed_receiver.rs",
+            "--extern",
+            "boxed_receiver=libboxed_receiver.rlib",
+            "-Cpanic=unwind"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/boxed_receiver.rs"
+          ]
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "use_boxed_receiver",
+          "status": 0
+        }
+      ]
+    },
+    {
       "name": "compiled-tokens",
       "files": [
         "compiled/tokens.rs",

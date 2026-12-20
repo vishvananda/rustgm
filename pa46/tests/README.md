@@ -45,6 +45,10 @@ failing case keeps its folders for diagnosis.
   - `compiled-std` uses a sysroot with installed artifacts and no library
     sources. Build ordinary programs with both panic strategies and run a
     test harness over the original `test` crate.
+  - `compiled-boxed-receiver` removes the library source and instantiates
+    a closure for two element types. It copies the payload through a
+    temporary box, checks both returned pointers and observes one guard
+    destructor per invocation.
   - `compiled-tokens` removes the parser library source, reads two
     borrowed tokens in a client and checks the exhausted stream.
   - `compiled-token-escape` rejects a second client that tries to return
