@@ -751,6 +751,12 @@ uses the fallback, its expected input can determine the vector's
 element type, including a lifetime on a callable object. Keep the
 vector in its owner's lifetime scope.
 
+For a [borrowed receiver](tests/spec/hosted-deref-negation/main.rs),
+a bound such as `&'a A: Neg<Output = A>` can also determine the lifetime
+of a reborrow used in `(&**self).neg()`. Resolve the associated output
+under the caller's bound. Reject a call that would need a static borrow
+of an input supplied for a shorter lifetime.
+
 When an argument defaults to an [associated element type](tests/spec/hosted-open-deref/main.rs),
 a method call can determine the element through `Deref::Target`. Use
 the unique target to look up the method, then check the receiver and

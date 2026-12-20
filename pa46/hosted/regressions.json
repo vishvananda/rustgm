@@ -116,6 +116,8 @@
     "pa26/tests/hosted-cursor-visitor.json",
     "pa26/tests/hosted-deferred-parser-residual.json",
     "pa26/tests/hosted-deferred-parser.json",
+    "pa26/tests/hosted-deref-negation-escape.json",
+    "pa26/tests/hosted-deref-negation.json",
     "pa26/tests/hosted-destructor-field-bounds.json",
     "pa26/tests/hosted-dyn-visitor-wrong-input.json",
     "pa26/tests/hosted-dyn-visitor.json",

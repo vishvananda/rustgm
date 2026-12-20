@@ -372,6 +372,10 @@ projection and `Rc<Vec<_>>` inside an `and_then` callback. The
 `hosted-captured-fallback.json` passes a borrowed empty collection to
 `unwrap_or` after mapping a function pointer over an option. The
 inner closure infers the collection's callable element type.
+`hosted-deref-negation.json` calls `neg` on a borrowed target
+after automatic dereference. The shared input's lifetime permits that
+call. The `-escape` case replaces the input bound with a static one.
+
 `hosted-open-deref.json` obtains a mutable view through a receiver
 with an inferred element type. The call that consumes the view supplies
 the type. The controls require compatible elements and permission to

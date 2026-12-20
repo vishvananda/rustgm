@@ -70,13 +70,9 @@ impl TraitProof {
         application: Application,
     ) -> Application {
         let binders = self.premise_binders;
-        if binders == 0
-            || !types
-                .region_lists
-                .get(application.lifetimes)
-                .iter()
-                .any(|region| matches!(region, Region::Bound { .. }))
-        {
+        // A caller's lifetime may occur only in Self or in a type
+        // argument, as in &'a A: Neg<Output = A>.
+        if binders == 0 || application.has_closed_regions(types) {
             return application;
         }
         let scratch = self.projection_regions.get_or_insert_with(Box::default);
