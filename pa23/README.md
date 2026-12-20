@@ -39,6 +39,11 @@ existing LowIR backend contract.
   an implementation for `Handle<dyn Value + 'static>`. This also
   applies through a wrapper. A named lifetime in the caller must
   still satisfy every constraint imposed by the implementation.
+- In [a callback taking `&mut dyn Seed`](tests/spec/lifetimes/elided-principal/factory.rs),
+  the reference and the omitted lifetime argument of `Seed` introduce
+  independent input lifetimes. The object lifetime defaults to that of
+  the reference. Apply the ordinary output elision rules to the trait
+  arguments. If any lifetime arguments are supplied, require all of them.
 - Preserve the invariant principal arguments of an object nested in a
   function pointer signature. For `fn(&mut dyn Seed<'de>)`, the lifetime
   of the reference is bound by the pointer. The argument `'de` still has

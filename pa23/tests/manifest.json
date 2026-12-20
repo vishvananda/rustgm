@@ -8320,6 +8320,123 @@
         "emit": "obj"
       },
       "input": "file"
+    },
+    {
+      "path": "tests/spec/lifetimes/elided-principal/factory.rs",
+      "source_sha256": "dc65c566f9700056149e83dd6327007bb8cca77de737786a9c443191b165908d",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/elided-principal/static-input.rs",
+      "source_sha256": "9b9480e8057670b3de840d0c9ee9ae67a8c846398bf0830892b333264bae26aa",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ]
+    },
+    {
+      "path": "tests/spec/lifetimes/elided-principal/multiple.rs",
+      "source_sha256": "765c321f30ee17f98405c9c43ff554f4e969debc00b88cb5c201ad5bccf039c0",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "native": {
+        "kind": "codegen",
+        "reason": "The trait object signature is checked in an unused function."
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/elided-principal/partial.rs",
+      "source_sha256": "dd10d286d7e12553ba5eeca41d83d2409bf460a93b18a788369f6dc9cccdfd22",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ]
+    },
+    {
+      "path": "tests/spec/lifetimes/elided-principal/field.rs",
+      "source_sha256": "ea7484f83cea5aaf821810db8aa2fb4d02a62115a22748fd028bb57e6354866b",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ]
+    },
+    {
+      "path": "tests/spec/lifetimes/elided-principal/output.rs",
+      "source_sha256": "ffcc2c4ba95b23ff60884d4756e02d8e7fae3ddb8663d37bb58e6b319e0f09eb",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ]
+    },
+    {
+      "path": "tests/spec/lifetimes/elided-principal/result.rs",
+      "source_sha256": "3eebe1a0bc25704c2674df66f3f496ff9520675d63dd946c9be24c0a5560b61a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "native": {
+        "kind": "codegen",
+        "reason": "The trait object signature is checked in an unused function."
+      }
     }
   ]
 }

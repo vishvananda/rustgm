@@ -1,8 +1,8 @@
 # PA23 fixtures
 
-The manifest owns 523 course-authored LowIR fixtures. Of these, 333 accept and 190 reject.
+The manifest owns 530 course-authored LowIR fixtures. Of these, 336 accept and 194 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 148 native execution controls and 185 explicit
+oracles. Accepted inputs include 149 native execution controls and 187 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
@@ -14,7 +14,7 @@ claiming to execute those bodies.
 | markers | 167 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
 | dispatch | 47 | Virtual/default/inherited calls, ABI, conditional method slots and reification |
-| lifetimes | 48 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
+| lifetimes | 55 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
 | upcasts | 29 | Supertrait conversions, raw metadata and inherited associated equalities |
 | storage | 18 | Nested dynamic tails, alignment, constants and promotion |
 | nominal-reference-casts | 5 | Selected object-tail casts, real shared/mutable dispatch and borrowed object extents |
@@ -100,6 +100,11 @@ See the handout and `docs/pa23-release.md` for the contract and release checks.
 The quantified outer-result conversion independently executes through both compilers.
 Its associated result keeps the caller lifetime outside the object quantifier;
 source qualification is shared with `dev/tests/captured_dispatch/quantifiers.rs`.
+
+`lifetimes/elided-principal/` tests omitted lifetime arguments on trait
+objects in function inputs, return types, pointer fields and struct fields.
+The callback accepts a fresh input lifetime at each call. A callback that
+requires a static trait argument cannot fill the same slot.
 
 `lifetimes/callback-inputs/` compares a function item's object input
 with the one in a function pointer field. A matching lifetime executes

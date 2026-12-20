@@ -2521,6 +2521,16 @@ impl Annotation<'_, '_> {
         subject: TypeId,
         definition: DefId,
     ) -> Result<(Application, Vec<Site>)> {
+        self.trait_path_application(site, subject, definition, false)
+    }
+
+    fn trait_path_application(
+        &mut self,
+        site: Site,
+        subject: TypeId,
+        definition: DefId,
+        elide_lifetimes: bool,
+    ) -> Result<(Application, Vec<Site>)> {
         if self.checker.graph.call_trait(definition).is_some() {
             return Ok((
                 self.call_trait_application(site, subject, definition)?,
@@ -2538,7 +2548,7 @@ impl Annotation<'_, '_> {
             subject.into(),
             definition,
             arguments,
-            (&[], RegionOrigin::Annotation, false),
+            (&[], RegionOrigin::Annotation, elide_lifetimes),
         )?;
         let types = &mut self.checker.typed.types;
         goal.resolve(types, self.terms)

@@ -272,8 +272,10 @@ impl Annotation<'_, '_> {
                 frame.mode = LifetimeMode::Predicate;
                 self.frames.push(frame);
             }
+            // An omitted argument in `&mut dyn Trait` follows ordinary path
+            // elision. Only the object lifetime defaults to the reference.
             let (application, written) =
-                self.trait_application_and_constraints(path, UNIT, definition)?;
+                self.trait_path_application(path, UNIT, definition, quantifier.is_none())?;
             if quantifier.is_some() {
                 binder = self.frames.pop();
             }
