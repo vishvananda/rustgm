@@ -206,6 +206,13 @@ methods use the same associated family, retain the vector type so that
 A [parser chain](tests/spec/hosted-opaque-capture/main.rs) can produce its
 next parser inside a callback. Its marker field can use an error type
 determined by the chain's associated equality.
+
+An [opaque callback](tests/spec/hosted-opaque-borrow/main.rs) can take
+a reference for a fresh lifetime on each call. Use its declared
+`FnMut(&str) -> bool` signature even when a captured counter still has
+an inferred integer type. Check the completed signature, mutable access
+to the callback and the type of every argument.
+
 In a [parser pair](tests/spec/hosted-opaque-operand/main.rs) the second
 operand supplies the output type through its own opaque bound. This
 inference also applies when callable types implement the parsing trait.

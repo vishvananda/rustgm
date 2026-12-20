@@ -371,6 +371,10 @@ impl Body<'_, '_> {
         let typed = &self.checker.typed;
         let graph = self.checker.graph;
         let synchronous = |&(_, predicate): &(Site, Predicate)| {
+            let predicate = match predicate {
+                Predicate::ForAll(id) => typed.quantified(id).predicate,
+                predicate => predicate,
+            };
             let Predicate::Trait(bound) = predicate else {
                 return false;
             };
@@ -462,7 +466,6 @@ impl Body<'_, '_> {
             let candidates = self.bound_call_signatures(call.source, subject)?;
             if !candidates.is_some_and(|choices| {
                 choices.others.is_empty()
-                    && choices.first.rank.is_none()
                     && choices.first.kind == call.kind
                     && choices.first.signature == self.checker.typed.types.get(signature)
             }) {

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-opaque-borrow/main.rs",
+  "source_sha256": "dc9f3f9b41786dd997b564f415d42c2007e45391b64da653bd57f57ce07eea6c",
+  "cfg": [
+    "static_only"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "implementation of `FnMut` is not general enough",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}
