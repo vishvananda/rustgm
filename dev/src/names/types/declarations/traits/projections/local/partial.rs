@@ -8,6 +8,21 @@ use crate::names::types::terms::Class;
 use std::num::NonZeroU32;
 
 impl LocalProjections {
+    // A field of a collected item can be the first use that needs
+    // the shape of a mapped result. The collection's element variable
+    // may have become the representative after the map was selected.
+    pub(in crate::names::types) fn field_projection(
+        &self,
+        terms: &Terms,
+        owner: Term,
+        end: usize,
+    ) -> Option<usize> {
+        self.requests[..end].iter().rposition(|request| {
+            matches!(request.selected, Some(super::Selected::Implemented(_)))
+                && terms.find_root(request.result) == owner
+        })
+    }
+
     pub(super) fn has_closure_argument(
         types: &Types,
         terms: &Terms,
