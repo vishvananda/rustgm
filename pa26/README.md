@@ -500,6 +500,14 @@ make an ordinary collection iterator callable. Keep an impl in the set of
 candidates when a callable bound or a matching impl can supply that ability
 ([hosted adapter example](tests/spec/hosted-source-adapters/main.rs)).
 
+In a [stateful mapping adapter](tests/spec/hosted-producer-consumer/map-released.rs),
+dropping an opaque callback releases its borrow of the adapter's field.
+Moving the adapter while the callback still holds the borrow is an error.
+A [mapped window](tests/spec/hosted-producer-consumer/win-output.rs) can
+name its item as `F::Output` where a bound gives the same result as `R`.
+Use that equality when collecting [pairs](tests/spec/hosted-producer-consumer/index-output.rs)
+into a vector. Check the element type and lifetime of each projected item.
+
 With the source definitions of the call traits, use a
 [predicate bound](tests/spec/hosted-predicate-inputs/find.rs) to infer
 a method's missing item type. The bound `P: Fn(&T) -> bool` describes

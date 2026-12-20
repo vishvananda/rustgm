@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-producer-consumer/chunk-lifetime-reject.rs",
+  "source_sha256": "4e9f8340d3a058a838bf3ff81a2fc76cb3e99686789bb5c3a3cf35841d039226",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0521]",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}

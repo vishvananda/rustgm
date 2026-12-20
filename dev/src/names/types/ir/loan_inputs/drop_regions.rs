@@ -59,7 +59,12 @@ impl DropRegions {
                     .types
                     .captured_block(owner)
                     .is_some_and(|frame| frame != owner);
-            let custom = remapped_block || typed.custom_drop(owner).is_some();
+            // The public opaque type can use each captured lifetime
+            // during destruction. Its hidden fields are not part of the
+            // caller's contract, even when the backend can see them.
+            let custom = remapped_block
+                || matches!(typed.types.get(owner), Shape::Opaque(..))
+                || typed.custom_drop(owner).is_some();
             if !custom
                 && let Some(field) = dependency(&typed.types, &typed.aggregates, owner, *cursor)
             {

@@ -537,7 +537,14 @@ impl Planner {
         self.slot.clear();
         let mut count = 0_u32;
         for (index, local) in model.locals(body).iter().enumerate() {
-            let tracks = model.storage_needs_drop(&typed.types, local.ty)
+            // A non-Copy opaque result can keep a loan until this
+            // binding is dropped. Use the public contract for liveness,
+            // and the revealed storage for emitted destructor calls.
+            let store = &typed.types;
+            let borrowed_opaque = body.has(Body::BORROWS)
+                && store.opaque_drop_borrows(local.ty)
+                && !model.scoped_copies.contains(&local.ty);
+            let tracks = (model.storage_needs_drop(store, local.ty) || borrowed_opaque)
                 && !matches!(local.role, LocalRole::GuardView(_));
             if tracks {
                 count = count.checked_add(1).ok_or(BUDGET)?;
@@ -593,6 +600,7 @@ impl Planner {
                     recipes.select(typed, layouts, initializer)?;
                 } else if !self.parts.contains(id)
                     && slot.is_some_and(|slot| self.planned[slot.get() as usize - 1])
+                    && model.storage_needs_drop(&typed.types, local.ty)
                 {
                     recipes.select(typed, layouts, local.ty)?;
                 }
@@ -1379,6 +1387,13 @@ impl Planner {
                 });
             }
         } else if state & FULL != 0 {
+            if !emitter.storage_needs_drop(locals[id.index()].ty) {
+                self.rewritten.push(Statement {
+                    source,
+                    kind: Instruction::RequireDestruction(id),
+                });
+                return Ok(());
+            }
             let flag = if state == MAYBE {
                 let slot = self.slot[id.index()].ok_or("missing conditional drop slot")?;
                 Some(self.drop_flag(slot.get() as usize - 1)?)

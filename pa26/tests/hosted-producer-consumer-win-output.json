@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-producer-consumer/win-output.rs",
+  "source_sha256": "52bbd813ac4f121a5988d606c06b04877e9c4c3ec38e11d60954e2284b1afef3",
+  "stdout": ""
+}

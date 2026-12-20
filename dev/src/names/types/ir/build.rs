@@ -1020,9 +1020,14 @@ impl<'a> Builder<'a> {
             return local;
         }
         let ty = self.specialize(ty);
+        // Even without runtime destructors, a revealed opaque local
+        // can need a drop point for loan checking. Source inspections
+        // without storage layouts must not select concrete recipes.
+        let store = &self.typed.types;
         self.body.record(
             Body::DESTRUCTION,
-            self.model.plan_destruction && self.typed.types.needs_drop(ty),
+            self.model.plan_destruction && store.needs_drop(ty)
+                || store.opaque_drop_borrows(ty) && !store.storage_needs_drop(ty),
         );
         let local = LocalId::new(self.model.locals.len() - self.body.locals.first());
         self.model.locals.push(Local {

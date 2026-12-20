@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-producer-consumer/simple-drop.rs",
+  "source_sha256": "cbf95c33bea8d4dfa6a160fc01fe6424f26f8618bf565dfb2f59d05dc7e3c209",
+  "stdout": ""
+}

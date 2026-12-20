@@ -20,6 +20,11 @@ LowIR instances.
   result to fill those holes before checking the body. When two
   inputs have independent lifetimes, only the input named by the
   result can supply an arbitrary borrow.
+  A [producer](tests/spec/producer-consumer/chunk.rs) can yield a
+  borrowed slice. Resolve its item type when selecting the consumer's
+  result, preserving the borrow from the caller. In a chain of
+  [map and collect calls](tests/spec/producer-consumer/index.rs), use
+  the mapped item to infer the tuple fields of the collected value.
   When a consumer stores [a predicate](tests/spec/predicate-inputs/find.rs)
   with the bound `P: Fn(&T) -> bool`, use its argument tuple to infer
   `T` in another implementation where the predicate is the only
@@ -446,6 +451,15 @@ LowIR instances.
   a result that returns the input keeps the caller's loan live (E0506), and a
   `'static` the body requires falls to the caller (E0521)
   (`tests/spec/context-hole-lifetimes/`).
+  A [nested callback](tests/spec/scoped-captures/scoped.rs) that moves
+  a generic value into a scoped call needs the value to outlive the
+  scope. Check this requirement where the caller chooses the lifetime.
+  A borrowed value cannot meet an arbitrary [static requirement](tests/spec/scoped-captures/static-reject.rs).
+  An [opaque callback](tests/spec/opaque-drop/mutable-reject.rs) can use
+  its borrowed inputs when it is dropped. Keep the loans live through
+  the end of the binding's scope unless the caller knows that the
+  callback implements [Copy](tests/spec/opaque-drop/shared-copy.rs)
+  or has already moved it away.
   When a callback returns a tuple, a record moved out of the tuple
   can take a shorter lifetime in a new local. Check the record's variance
   and keep any borrowed value alive through the last use of that field,

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-producer-consumer/index-type-reject.rs",
+  "source_sha256": "84874862d56abca1e43d95b3158305f6ece06c5628ba9b73930f3f488d38cfb9",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0277]",
+    "rustgm": "incompatible types"
+  }
+}

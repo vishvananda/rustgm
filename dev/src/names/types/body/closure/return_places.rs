@@ -1069,25 +1069,18 @@ impl Body<'_, '_> {
         &self,
         scope: &Scope,
         captures: &CapturedRegions,
-        start: &FactStart,
         flow: &mut OutputSources,
         nested: bool,
     ) -> Result<()> {
         let source = self.regions.root;
-        let typed = &self.checker.typed;
-        // A callback argument can name a family chosen by its caller.
-        // The parent owns the inferred lifetime of that application, so
-        // prove bounds such as Self: 's there, just as for stored borrows.
-        for &(owner, site, predicate) in &typed.contracts.uses[start.uses..] {
-            if owner == source
-                && let Predicate::Type(ty, region) = predicate
-                && scope.is_contextual_region(region)
-                && matches!(typed.types.get(ty), Shape::Parameter(..))
-            {
-                captures.parameter_bound(ty, region, site);
-            }
-        }
-        if captures.forward_finished_requirements(flow, scope, source, nested) {
+        // The parent chose each contextual lifetime. Prove bounds such
+        // as T: 'scope there, just as for stored borrows.
+        if flow.visit_contextual_parameters(
+            &self.checker.typed,
+            scope.lexical()..scope.imported(),
+            |ty, target| captures.parameter_bound(ty, target, source),
+        ) && captures.forward_finished_requirements(flow, scope, source, nested)
+        {
             Ok(())
         } else {
             Err(self
@@ -1304,9 +1297,7 @@ impl Body<'_, '_> {
             self.anchor_input_borrows(&mut flow, scope, captures, borrows)?;
         }
         if forward {
-            self.forward_finished_contextual_requirements(
-                scope, captures, start, &mut flow, nested,
-            )?;
+            self.forward_finished_contextual_requirements(scope, captures, &mut flow, nested)?;
         }
         let end = captures.end();
         if end == binders {

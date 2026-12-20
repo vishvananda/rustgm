@@ -1561,6 +1561,13 @@ impl Types {
         self.properties[id.index()] & NEEDS_DROP != 0
     }
 
+    // The caller cannot assume that a non-Copy opaque value leaves its
+    // captured lifetimes unused during destruction, even if the revealed
+    // storage needs no destructor.
+    pub(super) fn opaque_drop_borrows(&self, ty: TypeId) -> bool {
+        self.needs_drop(ty) && self.has_regions(ty) && matches!(self.get(ty), Shape::Opaque(..))
+    }
+
     pub(super) fn storage_needs_drop(&self, id: TypeId) -> bool {
         self.needs_drop(self.revealed(id).unwrap_or(id))
     }

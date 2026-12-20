@@ -199,6 +199,52 @@ impl OutputSources {
             .relate_regions(origin, target, false, false, site);
     }
 
+    fn parameter_types(&self, typed: &TypedCrate) -> HashMap<u32, TypeId> {
+        self.proof
+            .type_parameters
+            .iter()
+            .filter_map(|(&def, &node)| {
+                let ty = typed.definitions[def.index()]?;
+                matches!(typed.types.get(ty), Shape::Parameter(id, _) if id == def)
+                    .then_some((node, ty))
+            })
+            .collect()
+    }
+
+    // A nested call can require an environment containing T to outlive
+    // a contextual lifetime through one or more inference variables.
+    // Stop at the next enclosing lifetime, whose own sources are checked
+    // by its owner.
+    pub(in crate::names::types) fn visit_contextual_parameters(
+        &mut self,
+        typed: &TypedCrate,
+        inputs: std::ops::Range<u32>,
+        mut parameter: impl FnMut(TypeId, Region),
+    ) -> bool {
+        if inputs.is_empty() || self.proof.type_parameters.is_empty() {
+            return true;
+        }
+        let parameters = self.parameter_types(typed);
+        for index in inputs {
+            if !self.predecessors.has_incoming(index + 2) {
+                continue;
+            }
+            let target = Region::Bound { depth: 0, index };
+            if !self.visit_sources(
+                target,
+                |region| region == target || matches!(region, Region::Pending(_)),
+                |node| {
+                    if let Some(&ty) = parameters.get(&node) {
+                        parameter(ty, target);
+                    }
+                },
+            ) {
+                return false;
+            }
+        }
+        true
+    }
+
     pub(in crate::names::types) fn visit_input_bounds(
         &mut self,
         typed: &TypedCrate,
@@ -213,16 +259,7 @@ impl OutputSources {
             return true;
         }
         let first = inputs.start + 2;
-        let parameters: HashMap<_, _> = self
-            .proof
-            .type_parameters
-            .iter()
-            .filter_map(|(&def, &node)| {
-                let ty = typed.definitions[def.index()]?;
-                matches!(typed.types.get(ty), Shape::Parameter(id, _) if id == def)
-                    .then_some((node, ty))
-            })
-            .collect();
+        let parameters = self.parameter_types(typed);
         let mut implied = crate::fasthash::HashSet::default();
         let mut premises = solve::Predecessors::default();
         premises.load(self.proof.nodes.len(), &self.proof.assumptions);

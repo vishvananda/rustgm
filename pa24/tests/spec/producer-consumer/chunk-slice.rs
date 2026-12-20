@@ -1,0 +1,59 @@
+trait Flow: Sized {
+    type Item;
+    fn drive<C>(self, c: C) -> C::Result
+    where
+        C: Unindexed<Self::Item>;
+}
+trait Consumer<T> {
+    type Result;
+    fn finish(self) -> Self::Result;
+}
+trait Unindexed<T>: Consumer<T> {}
+trait Producer {
+    type Item;
+}
+struct Part<'a, T, P> {
+    slice: &'a [T],
+    pred: P,
+}
+struct ProducerImpl<'p, S, P> {
+    slice: S,
+    pred: &'p P,
+}
+impl<'p, 'a, T, P: Fn(&T, &T) -> bool> Producer for ProducerImpl<'p, &'a [T], P> {
+    type Item = &'a [T];
+}
+fn bridge<P: Producer, C: Unindexed<P::Item>>(_p: P, c: C) -> C::Result {
+    c.finish()
+}
+impl<'a, T, P: Fn(&T, &T) -> bool> Flow for Part<'a, T, P> {
+    type Item = &'a [T];
+    fn drive<C>(self, c: C) -> C::Result
+    where
+        C: Unindexed<&'a [T]>,
+    {
+        bridge(
+            ProducerImpl {
+                slice: self.slice,
+                pred: &self.pred,
+            },
+            c,
+        )
+    }
+}
+struct Check;
+impl<'a> Consumer<&'a [u8]> for Check {
+    type Result = u8;
+    fn finish(self) -> u8 {
+        9
+    }
+}
+impl<'a> Unindexed<&'a [u8]> for Check {}
+fn main() {
+    let values = [1u8, 1];
+    let p = Part {
+        slice: &values,
+        pred: |x: &u8, y: &u8| *x == *y,
+    };
+    let _ = 1 / ((p.drive(Check) == 9) as u8);
+}

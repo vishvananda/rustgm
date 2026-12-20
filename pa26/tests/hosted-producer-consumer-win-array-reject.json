@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-producer-consumer/win-array-reject.rs",
+  "source_sha256": "b0498ce7433588fdad36b124b6dc3966e8ac54a58426a58966c9187d61b923a0",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0277]",
+    "rustgm": "associated type requires an unambiguous validated implementation"
+  }
+}
