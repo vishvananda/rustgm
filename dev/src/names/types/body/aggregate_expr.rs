@@ -289,15 +289,30 @@ impl Body<'_, '_> {
     fn array_element_storage(&mut self, site: Site, element: Term) -> Result<Option<Term>> {
         // A common array element can borrow for less time than the first
         // input. A constructor such as Some(x) can still be an inference
-        // term after its generic arguments are known. Resolve those
-        // arguments before looking for borrows that need a common lifetime.
+        // term after its generic arguments are known. Only settle it early
+        // if an argument can contain a borrow. The constructor's own open
+        // lifetime slots already provide fresh storage.
         let (element, shape) = self.shape(element);
-        if let Some(Shape::Aggregate(..)) = shape
-            && let Some(ty) = self.finish_known_input(site, element)?
-            && self.checker.typed.types.has_regions(ty)
-        {
-            let view = self.fresh_operand_regions(site, ty)?;
-            return Ok((view != ty).then_some(view.into()));
+        if let Some(Shape::Aggregate(_, _, _, args)) = shape {
+            let types = &self.checker.typed.types;
+            let terms = &self.scratch.terms;
+            if element.concrete().is_none()
+                && !terms
+                    .item_arguments(types, element, args)
+                    .iter()
+                    .any(|arg| {
+                        matches!(*arg, Argument::Type(t)
+                        if terms.find_root(t).concrete().is_none_or(|ty| types.has_regions(ty)))
+                    })
+            {
+                return Ok(None);
+            }
+            if let Some(ty) = self.finish_known_input(site, element)?
+                && self.checker.typed.types.has_regions(ty)
+            {
+                let view = self.fresh_operand_regions(site, ty)?;
+                return Ok((view != ty).then_some(view.into()));
+            }
         }
         if self.checker.graph.has_source_sysroot() && matches!(shape, Some(Shape::Tuple(_))) {
             return self.fresh_tuple_storage(site, element);
