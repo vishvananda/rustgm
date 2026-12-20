@@ -398,6 +398,14 @@ LowIR instances.
   can live as long as its source. Returning it as
   [static](tests/spec/returned-signatures/open-escape-reject.rs) needs
   a static source.
+  A [reader](tests/spec/borrowed-reader-inputs/capture.rs) can take
+  `|i: &mut _|` and consult a captured slice. The outer borrow lasts
+  for one call. Infer the type behind it from the body and the caller.
+  [Storing a reference](tests/spec/borrowed-reader-inputs/store.rs)
+  requires that reference to outlive the borrow stored in the input.
+  A [hole](tests/spec/borrowed-reader-inputs/hole-reject.rs) cannot
+  introduce the second quantified lifetime of an
+  [explicit input](tests/spec/borrowed-reader-inputs/every.rs).
   A [mapper](tests/spec/mapped-tuple-fields/map.rs) can store a
   borrowed tuple field in a result. Infer the [tuple fields](tests/spec/mapped-tuple-fields/tuple.rs)
   even when their lifetimes are still open. A lifetime inferred while

@@ -954,10 +954,10 @@ impl Body<'_, '_> {
                 .into_iter()
                 .map(|slot| (slot, self.region_var(source, RegionOrigin::Inference)))
                 .collect();
-            // A contextual input may have settled while checking the
-            // closure. Its new lifetime slots were not yet available
-            // when the body forwarded requirements on captured regions.
-            if !slots.is_empty() && !signature.context_holes.is_empty() {
+            // Input holes may have settled while checking the body,
+            // either from the context or inside a written parameter.
+            // The earlier capture pass could not see their new slots.
+            if !slots.is_empty() {
                 self.forward_formed_requirements(
                     (id, source, root),
                     ty,

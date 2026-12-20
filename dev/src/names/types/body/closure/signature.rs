@@ -1147,7 +1147,16 @@ impl Body<'_, '_> {
         let mut storage = Vec::new();
         let mut next = binders;
         let mut anchors = None;
+        let mut inferred_referents = HashSet::default();
         for &input in typed.types.lists.get(parameters) {
+            // In `|i: &mut _|`, the outer borrow is late bound. A call
+            // that fills the hole with Input<'a> does not quantify 'a
+            // too. The caller supplies the referent, even when the
+            // callback returns no borrow.
+            let borrowed = matches!(
+                typed.types.get(input),
+                Shape::Reference(_, Region::Bound { depth: 0, .. }, _)
+            );
             for &region in &self.scratch.region_types.summary(typed, input).free {
                 if let Region::Pending(id) = region {
                     let owned_storage = is_shared_input(id)
@@ -1157,6 +1166,9 @@ impl Body<'_, '_> {
                         });
                     if !infer_ordinary && !owned_storage {
                         continue;
+                    }
+                    if borrowed {
+                        inferred_referents.insert(region);
                     }
                     if let std::collections::hash_map::Entry::Vacant(entry) = regions.entry(region)
                     {
@@ -1232,7 +1244,9 @@ impl Body<'_, '_> {
                 if index < binders {
                     continue;
                 }
-                if matches!(origin, RegionOrigin::CallArgument) && outputs.contains(&region) {
+                if matches!(origin, RegionOrigin::CallArgument)
+                    && (outputs.contains(&region) || inferred_referents.contains(&region))
+                {
                     caller_slots.push(index);
                 }
                 typed.regions.push(RegionFact::equality(

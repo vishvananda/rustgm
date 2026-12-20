@@ -563,10 +563,54 @@ impl Body<'_, '_> {
         };
         let mut flow =
             OutputSources::new(typed, (root, binders), &facts.regions, &facts.uses, false);
+        self.add_formed_reborrows(root, facts, &mut flow);
         flow.index();
         let origin =
             |index| scope.caller_region(Region::Bound { depth: 0, index }, 0, captures, slots);
         self.forward_input_requirements((id, source, root), &mut flow, slots, origin, None)
+    }
+
+    // At this point the body has published its operations. Link an
+    // explicit reborrow to the reference it dereferences, as the place
+    // proof will do. A borrow of local storage has no such source.
+    fn add_formed_reborrows(
+        &self,
+        root: Site,
+        facts: &super::TraversalFacts,
+        flow: &mut OutputSources,
+    ) {
+        use super::{Operation, RegionOrigin, Syntax, UnaryOp};
+
+        let mut borrows = HashMap::default();
+        for &fact in &facts.regions {
+            let RegionFact::Variable {
+                body,
+                source,
+                region,
+                origin: RegionOrigin::ExpressionBorrow,
+            } = fact
+            else {
+                continue;
+            };
+            if body == root
+                && let Syntax::Unary(UnaryOp::Borrow | UnaryOp::BorrowMut, operand) =
+                    self.checker.syntax(source)
+            {
+                let place = self.transparent(source.child(operand));
+                borrows.insert(place, (source, region));
+            }
+        }
+        if borrows.is_empty() {
+            return;
+        }
+        for &(site, op) in &facts.operations {
+            if let Operation::Dereference(ty) = op
+                && let Some(&(source, region)) = borrows.get(&site)
+                && let Shape::Reference(_, origin, _) = self.checker.typed.types.get(ty)
+            {
+                flow.provenance(source, origin, region);
+            }
+        }
     }
 
     fn forward_input_requirements(

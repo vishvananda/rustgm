@@ -842,6 +842,11 @@ passed to `unwrap_or_else` can panic. Its argument still owns the vector
 of borrowed elements on failure. The successful conversion preserves
 those borrows and [cannot make them static](tests/spec/hosted-array-recovery-escape/main.rs).
 
+A [reader callback](tests/spec/hosted-borrowed-reader-inputs/capture.rs)
+can use a slice from its environment when reading from a stream over
+the same data. A [write](tests/spec/hosted-borrowed-reader-inputs/store.rs)
+through the stream must respect the stream's data lifetime.
+
 A [choice of parsers](tests/spec/hosted-mapped-tuple-fields/alt.rs)
 can include a function that maps a borrowed slice and a number to
 an enum variant. The slice still borrows the original input, including

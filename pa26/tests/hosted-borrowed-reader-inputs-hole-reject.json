@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-borrowed-reader-inputs/hole-reject.rs",
+  "source_sha256": "351cb11f79bd0dcc2635c961315205d3772a61e647c1aab246662713aee36776",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "implementation of `FnOnce` is not general enough",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}
