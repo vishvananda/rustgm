@@ -2397,12 +2397,13 @@ impl Body<'_, '_> {
         }
         let target = if self.checker.for_lowir
             && result_shape.is_none()
-            && let Some(Shape::Reference(mutable, _, referent)) = hint_shape
-            && matches!(self.shape(referent).1, Some(Shape::Slice(_)))
+            && let Some(Shape::Reference(mutable, hint_region, referent)) = hint_shape
+            && (matches!(self.shape(referent).1, Some(Shape::Slice(_)))
+                || !constructor && matches!(hint_region, Region::Bound { depth: 0, .. }))
         {
-            // A generic result selects the slice shape from the context.
-            // Its borrow has its own lifetime, which the enclosing coercion
-            // relates to the expected reference.
+            // The context supplies the reference shape. A callback can
+            // still fix the generic result to a longer borrow, so leave
+            // the lifetime for the enclosing coercion to check.
             let region = self.region_var(site, RegionOrigin::Inference);
             self.scratch.terms.structure(
                 &mut self.checker.typed.types,

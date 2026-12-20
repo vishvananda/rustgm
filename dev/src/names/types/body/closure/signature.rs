@@ -2350,7 +2350,10 @@ impl Body<'_, '_> {
                 mapped.insert(term, ty);
                 return Ok(ty);
             }
-            Some(Shape::Aggregate(def, nominal, regions, arguments)) => {
+            Some(
+                result @ (Shape::Aggregate(_, _, regions, arguments)
+                | Shape::Opaque(_, _, regions, arguments)),
+            ) => {
                 use declarations::generics::Argument;
                 let mut regions = self.checker.typed.types.region_lists.get(regions).to_vec();
                 for region in &mut regions {
@@ -2363,13 +2366,7 @@ impl Body<'_, '_> {
                     }
                 }
                 let regions = self.checker.typed.types.region_lists.intern(&regions);
-                let ty = self.scratch.terms.nominal(
-                    &mut self.checker.typed.types,
-                    def,
-                    nominal,
-                    regions,
-                    &arguments,
-                );
+                let ty = self.rescope_closure_application(result, regions, &arguments);
                 mapped.insert(term, ty);
                 return Ok(ty);
             }

@@ -20,6 +20,19 @@ LowIR instances.
   result to fill those holes before checking the body. When two
   inputs have independent lifetimes, only the input named by the
   result can supply an arbitrary borrow.
+  If a [pair of readers](tests/spec/callback-results/pair.rs) contains
+  a generic function item, a call on the pair can determine the item's
+  input and its projected result. This also works when the pair is
+  [stored in a local](tests/spec/callback-results/binding.rs).
+  A mapper may return a field with a [shorter lifetime](tests/spec/callback-results/shorter.rs)
+  if the original borrow outlives it. Reject an unrelated lifetime.
+  When a callback returns [an opaque reader](tests/spec/callback-results/token.rs)
+  or [a choice of readers](tests/spec/callback-results/choice.rs), use
+  the caller's input type to check the reader's result. Keep the
+  lifetimes of the captured inputs distinct.
+  A [callback bound](tests/spec/callback-results/header.rs) such as
+  `F: Fn(T) -> U` may also determine the parameter needed to look up
+  a projected type in an implementation header, as in PA20.
   When a [function item](tests/spec/callback-inputs/item.rs) reads a
   `&'s Row` through `&mut I`, infer the result using `I = &'s Row`.
   The outer mutable borrow can end at the call. The result can keep

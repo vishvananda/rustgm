@@ -483,6 +483,16 @@ make an ordinary collection iterator callable. Keep an impl in the set of
 candidates when a callable bound or a matching impl can supply that ability
 ([hosted adapter example](tests/spec/hosted-source-adapters/main.rs)).
 
+For a [mapping iterator](tests/spec/hosted-callback-results/output.rs)
+with `F: Fn(I::Item) -> R`, the shorthand `F::Output` means the
+output of `FnOnce` for the argument tuple `(I::Item,)`. A requirement
+such as `Item: Send` must follow from the bounds on that result.
+
+In the [suffix reader](tests/spec/hosted-callback-results/suffix.rs), a
+callback creates an opaque parser. A second callback pairs it with a
+generic function item and selects the parsed value. The result can
+borrow from the input string for as long as the string lives.
+
 If a [reader is a function item](tests/spec/hosted-callback-inputs/borrow.rs),
 `take.read(input)?` may return a string slice tied to the text behind
 the cursor. The caller can advance the cursor and still use the slice.

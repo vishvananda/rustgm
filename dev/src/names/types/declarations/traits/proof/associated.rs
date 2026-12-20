@@ -83,13 +83,27 @@ impl TraitProof {
             None,
         )?;
         let checkpoint = terms.checkpoint();
-        let result = terms.relate(
-            &checker.typed.types,
-            signature,
-            expected,
-            Relation::CallableInference { inputs_only: false },
-            true,
-        );
+        let result = (|| {
+            let types = &mut checker.typed.types;
+            if checker.for_lowir
+                && matches!(
+                    terms.shape(types, terms.find_root(callback)),
+                    Some(Shape::Item(..))
+                )
+            {
+                Self::infer_item_referents(types, terms, signature, expected)?;
+                if Self::infer_outer_item_result(types, terms, signature, expected)? {
+                    return Ok(());
+                }
+            }
+            terms.relate(
+                types,
+                signature,
+                expected,
+                Relation::CallableInference { inputs_only: false },
+                true,
+            )
+        })();
         let result = result.and_then(|()| {
             terms.infer_callback_result(&mut checker.typed.types, signature, expected)
         });
@@ -98,6 +112,111 @@ impl TraitProof {
             return Err(checker.error(source, Failure::Budget.message()));
         }
         Ok(())
+    }
+
+    // In `for<'a> fn(&'a mut T)`, the item's T belongs to its caller.
+    // If a late argument supplies `&'s U`, store it in T before shifting
+    // it into the signature. A slot bound by the callback cannot escape.
+    pub(super) fn infer_item_referents(
+        types: &mut store::Types,
+        terms: &mut Terms,
+        actual: Term,
+        expected: Term,
+    ) -> std::result::Result<(), Failure> {
+        use super::super::generics::rebase_callable_types;
+        use regions::substitute::Substituter;
+
+        let actual = terms.find_root(actual);
+        if actual.concrete().is_some() {
+            return Ok(());
+        }
+        let expected = terms.find_root(expected);
+        let (
+            Some(Shape::Function {
+                parameters: inputs, ..
+            }),
+            Some(Shape::Function {
+                parameters: required,
+                ..
+            }),
+        ) = (terms.shape(types, actual), terms.shape(types, expected))
+        else {
+            return Ok(());
+        };
+        let count = terms.list_len(types, actual, inputs);
+        if count != terms.list_len(types, expected, required) {
+            return Ok(());
+        }
+        for index in 0..count {
+            let parameter = terms.find_root(terms.list_child(types, actual, inputs, index));
+            if !terms.has_caller_component(parameter) {
+                continue;
+            }
+            let argument = terms.find_root(terms.list_child(types, expected, required, index));
+            let (Some(Shape::Reference(_, _, target)), Some(Shape::Reference(_, _, provided))) =
+                (terms.shape(types, parameter), terms.shape(types, argument))
+            else {
+                continue;
+            };
+            if let Some(ty) = terms.find_root(provided).concrete()
+                && types.has_regions(ty)
+                && let Some([caller]) =
+                    rebase_callable_types(types, &mut Substituter::default(), [ty], 1)
+            {
+                terms.relate(types, target, caller.into(), Relation::TraitEqual, true)?;
+                terms.finish_known(types, parameter)?;
+            }
+        }
+        Ok(())
+    }
+
+    // An associated result can already have been resolved under the
+    // item's binder, for example `I::Tail` in an explicitly applied item.
+    // Infer an open output parameter only when every lifetime in that
+    // result has a name outside the binder. The complete proof follows.
+    pub(super) fn infer_outer_item_result(
+        types: &mut store::Types,
+        terms: &mut Terms,
+        signature: Term,
+        expected: Term,
+    ) -> std::result::Result<bool, Failure> {
+        use super::super::generics::rebase_callable_types;
+        use regions::substitute::Substituter;
+
+        let Some(Shape::Function {
+            binders, result, ..
+        }) = terms.shape(types, terms.find_root(signature))
+        else {
+            return Ok(false);
+        };
+        let Some(Shape::Function {
+            binders: required,
+            result: output,
+            ..
+        }) = terms.shape(types, terms.find_root(expected))
+        else {
+            return Ok(false);
+        };
+        if binders != 0
+            && required == binders
+            && terms.variable_class(terms.find_root(output)).is_some()
+            && let Some(ty) = terms.finish_known(types, result)?
+            && types.has_regions(ty)
+            && let Some([caller]) =
+                rebase_callable_types(types, &mut Substituter::default(), [ty], 1)
+            && caller != ty
+        {
+            terms.relate(
+                types,
+                signature,
+                expected,
+                Relation::CallableInference { inputs_only: true },
+                true,
+            )?;
+            terms.relate(types, output, caller.into(), Relation::TraitEqual, true)?;
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     pub(in crate::names::types) fn infer_open_condition_equation(
@@ -558,6 +677,51 @@ impl TraitProof {
             Some(proved),
         )
         .map(Conditions::status)
+    }
+
+    pub(super) fn match_projected_header(
+        &mut self,
+        (checker, source, terms): ProofContext<'_, '_>,
+        inputs: super::HeaderInputs<'_>,
+        applied: super::HeaderMatch,
+        projections: Vec<DeferredProjection>,
+    ) -> Result<std::result::Result<super::HeaderMatch, Failure>> {
+        // A projection in the self type can depend on a parameter fixed
+        // by another equality. For example, in C::Value where C: Sink<U>
+        // and F: Transform<T, Output = U>, match F and T first, then infer
+        // U before looking up the Sink application. The selected candidate
+        // still has to establish all its premises.
+        if let Some((owner, assumptions)) = inputs.owner.zip(inputs.assumptions)
+            && checker
+                .typed
+                .traits
+                .inferred_impl_parameters
+                .as_ref()
+                .is_some_and(|plans| plans.contains_key(&owner))
+            && applied.arguments.iter().any(
+                |arg| matches!(*arg, Argument::Type(t) if terms.find_root(t).concrete().is_none()),
+            )
+        {
+            let checkpoint = terms.checkpoint();
+            let preview = Self::default().preview_associated_parameters(
+                (checker, source, terms),
+                assumptions,
+                owner,
+                &applied.lifetimes,
+                &applied.arguments,
+            );
+            terms.resolve_checkpoint(checkpoint, matches!(preview, Ok(Some(true))));
+            preview?;
+        }
+        self.match_header_projections(
+            checker,
+            source,
+            terms,
+            inputs.assumptions.unwrap_or(&Assumptions::default()),
+            projections,
+            inputs.mode == super::HeaderMode::OpenDeref,
+        )
+        .map(|result| result.map(|()| applied))
     }
 
     pub(in crate::names::types::declarations::traits) fn preview_associated_parameters(

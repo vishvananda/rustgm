@@ -2532,22 +2532,19 @@ impl TraitProof {
             // The first comparison already retained the other header equations.
             self.equalities.truncate(equalities);
         }
-        if !projections.is_empty()
-            && let Err(failure) = self.match_header_projections(
-                checker,
-                source,
-                terms,
-                inputs.assumptions.unwrap_or(&Assumptions::default()),
-                projections,
-                inputs.mode == HeaderMode::OpenDeref,
-            )?
-        {
-            return Ok(Err(failure));
-        }
-        Ok(Ok(HeaderMatch {
+        let applied = HeaderMatch {
             arguments,
             lifetimes,
-        }))
+        };
+        if !projections.is_empty() {
+            return self.match_projected_header(
+                (checker, source, terms),
+                inputs,
+                applied,
+                projections,
+            );
+        }
+        Ok(Ok(applied))
     }
 
     pub(super) fn projection_header(

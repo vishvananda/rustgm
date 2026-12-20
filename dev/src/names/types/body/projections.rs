@@ -1382,20 +1382,46 @@ impl Body<'_, '_> {
     ) -> Result<()> {
         use super::methods::ReceiverInspection;
 
-        // With `item.method(input)`, the item can have its own projected
-        // return type. The method arguments may determine its inputs.
-        // Revisit just the pending projections of this receiver.
+        // A method can determine the inputs of a generic function item
+        // inside its receiver. Use the item identities so a local binding
+        // between the tuple and the method preserves the same constraints.
         if self.checker.for_lowir
-            && self
-                .scratch
-                .local_projections
-                .pending
-                .as_ref()
-                .is_some_and(|work| work.has_call_projections(self.transparent(source)))
-            && matches!(self.shape(actual).1, Some(Shape::Item(..)))
+            && let Some(work) = self.scratch.local_projections.pending.as_deref()
         {
-            self.advance_callable_traits()?;
-            self.settle_callable_results(self.transparent(source))?;
+            let terms = &self.scratch.terms;
+            let types = &self.checker.typed.types;
+            let root = terms.find_root(actual);
+            let source = self.transparent(source);
+            let mut sites = Vec::new();
+            let mut collect = |value| {
+                if let Some(site) = work.projected_item_site(terms.find_root(value)) {
+                    sites.push(site);
+                }
+            };
+            match terms.shape(types, root) {
+                Some(Shape::Item(..)) if work.has_call_projections(source) => sites.push(source),
+                Some(Shape::Item(..)) => collect(root),
+                Some(Shape::Tuple(fields)) if work.has_projected_items() => {
+                    for index in 0..terms.list_len(types, root, fields) {
+                        collect(terms.list_child(types, root, fields, index));
+                    }
+                }
+                Some(Shape::Aggregate(_, _, _, args)) if work.has_projected_items() => {
+                    for arg in terms.item_arguments(types, root, args) {
+                        if let Argument::Type(t) = *arg {
+                            collect(t);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            if !sites.is_empty() {
+                self.advance_callable_traits()?;
+                for item in sites {
+                    self.settle_callable_results(item)?;
+                }
+                self.advance_callable_traits()?;
+            }
         }
         if receiver.inspection == ReceiverInspection::AssociatedOutput
             && let Some(Shape::Opaque(id, _, regions, arguments)) = self.shape(receiver.base).1

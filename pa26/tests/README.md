@@ -159,6 +159,10 @@ borrowed iterator and rejects one restricted to static borrows.
 a stored adapter with and without a field supplying the target type.
 `hosted-borrowed-zip.json` passes a mutable slice item to a shared
 parameter inside a closure over a zipped pair.
+`hosted-callback-results-*.json` checks an iterator's `F::Output`
+and a parser pair. The negative cases omit `Send` and require a
+borrowed suffix to live for `'static`.
+
 `hosted-callback-inputs-*.json` exercises a borrowed result from a
 function item, a method on a projected slice and tuple fields inferred
 through a mapper. The escape cases ask for a longer lifetime than the

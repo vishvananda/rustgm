@@ -435,6 +435,19 @@ impl TraitProof {
         else {
             return Ok(PremiseInference::Unchanged);
         };
+        if binders == needed && binders != 0 {
+            let checkpoint = terms.checkpoint();
+            let inference = Self::infer_item_referents(types, terms, signature, required)
+                .and_then(|()| Self::infer_outer_item_result(types, terms, signature, required));
+            terms.resolve_checkpoint(checkpoint, inference.is_ok());
+            match inference {
+                Err(super::Failure::Budget) => {
+                    return Err(checker.error(source, super::Failure::Budget.message()));
+                }
+                Ok(true) => return Ok(PremiseInference::Inferred),
+                _ => {}
+            }
+        }
         if binders <= needed {
             return Ok(PremiseInference::Unchanged);
         }

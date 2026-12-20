@@ -756,6 +756,23 @@ impl Annotation<'_, '_> {
         let result = if alias {
             self.lower_trait_alias_bound(path, subject, definition, None)
                 .map(|()| None)
+        } else if let Some(output) = self.source_call_bound_output(path, definition) {
+            // F::Output in a declaration must refer to the same application
+            // as F: Fn(T) -> U. The source trait takes the tuple (T,), with
+            // the result supplied by a separate projection equation.
+            let previous = std::mem::replace(
+                &mut self.quantifier_frame,
+                if scoped { self.frames.len() } else { 0 },
+            );
+            let lowered = self.lower_call_trait_bound(
+                (bound, path),
+                subject,
+                (definition, Some(output)),
+                None,
+                false,
+            );
+            self.quantifier_frame = previous;
+            lowered.map(|()| None)
         } else {
             self.trait_application(path, subject, definition).map(Some)
         };

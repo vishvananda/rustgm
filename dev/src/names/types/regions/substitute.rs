@@ -591,6 +591,15 @@ impl Substituter {
             Shape::Coroutine(def, arguments) => {
                 Shape::Coroutine(def, self.shared_arguments(types, arguments, depth, map))
             }
+            // An item stored in a returned tuple has one set of lifetimes
+            // in its type arguments and a nested binder in its signature.
+            // They must move together when the tuple crosses a binder.
+            Shape::Item(def, signature, arguments, regions) if self.occurrence_budget.is_none() => {
+                let signature = self.shared_rewrite(types, signature, depth, map);
+                let arguments = self.shared_arguments(types, arguments, depth, map);
+                let regions = self.shared_regions(types, regions, depth, map);
+                Shape::Item(def, signature, arguments, regions)
+            }
             Shape::Closure(id, signature, arguments, env) => {
                 let env = self.shared_rewrite(types, env, depth, map);
                 let signature = self.shared_rewrite(types, signature, depth, map);

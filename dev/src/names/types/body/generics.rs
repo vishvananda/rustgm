@@ -410,6 +410,13 @@ impl Body<'_, '_> {
                 .get_or_insert_with(Box::default)
                 .insert(item);
         }
+        if self.checker.for_lowir
+            && projected
+            && !direct
+            && let Some(work) = self.scratch.local_projections.pending.as_mut()
+        {
+            work.record_projected_item(item, site);
+        }
         self.scratch.template_signatures.insert(item, template);
         if let Some(calls) = &mut self.scratch.local_projections.captured_signature_calls
             && calls.sites.contains_key(&site)

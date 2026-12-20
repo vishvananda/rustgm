@@ -1,5 +1,9 @@
 # PA20 fixture ownership
 
+The [projected header cases](spec/projections/header-results/) use
+an equality to determine which `Sink` supplies the state value.
+One case changes the promised result without changing that equality.
+
 The [aliased views](spec/projections/aliased-views/) use a method on
 a producer's output. Calls use the returned value directly or first store
 it in a local. Controls change the result type, require a longer borrow,
@@ -55,9 +59,9 @@ both an annotated variable and a returned value, generic owners and
 explicit trait qualification. Three controls reject a wrong result type,
 generic arguments on a constant and use of the constant as a function.
 
-The manifest registers 1,971 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 818 accepted and
-514 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,974 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 820 accepted and
+515 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter
@@ -227,7 +231,7 @@ features. Register every input in `manifest.json`; no undiscovered fixtures.
 
 All sources are original RustGM controls; `maintainer_origin` records promoted
 tests. Positive programs have separate semantic and LowIR identities so each
-mode has its own exact text oracle. The native suite executes 791 programs
+mode has its own exact text oracle. The native suite executes 793 programs
 and checks code generation for 27 cases with unused bodies. Three unused-fault fixtures explicitly allow
 `unconditional_panic`, preserving their original maintainer wrapper policy while
 keeping other default lints enabled. Two originally identically named selection

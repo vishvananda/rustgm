@@ -43,6 +43,14 @@ inferred argument must still meet the callee's other bounds, and one parameter
 cannot take two distinct caller results
 (`tests/spec/projections/equality-arguments/`).
 
+When [a projected type in an impl header](tests/spec/projections/header-results/associated.rs)
+depends on another equality, use all the information from the match.
+For example, `F: Transform<T, Output = U>` determines `U`. That lets
+you interpret `C::Value` through `C: Sink<U::Element>`. Check the
+selected implementation's bounds and its promised result equality.
+A fixed replacement such as `u16` still needs evidence that it equals
+the required `C::Value`.
+
 An [implementation header](tests/spec/projections/array-header-arguments/)
 can name the associated type of its parameter. In
 `impl<A: Array> Make<A::Item> for Rows<A>`, a known item can fix the

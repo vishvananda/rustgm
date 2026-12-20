@@ -1222,7 +1222,13 @@ impl Body<'_, '_> {
                 (parameter_end, captures.public_end() - scope.imported()),
                 &mut deferred.owned_inputs,
             );
-            if shared || !inputs.is_empty() {
+            // An opaque result can keep inference variables shared with
+            // the caller, even in a closure with no lexical parameters.
+            // Its later arguments must cross the closure binder too.
+            let opaque_result = self.checker.for_lowir
+                && matches!(self.shape(signature).1, Some(Shape::Function{result,..})
+                    if matches!(self.shape(result).1,Some(Shape::Opaque(..))));
+            if shared || !inputs.is_empty() || opaque_result {
                 let (ty, open) =
                     scope.export_deferred(self, source, signature, (captures, &inputs))?;
                 (ty, Some(open))
@@ -1236,9 +1242,7 @@ impl Body<'_, '_> {
         let shared = shared || open.is_some();
         if let Some(open) = open {
             let caller_result = self.closure_result_uses_caller_scope(public, &open, hint, scope);
-            if caller_result {
-                self.scratch.terms.retain_caller_child(public);
-            } else if !open.is_empty()
+            if !open.is_empty()
                 && scope.lexical() != 0
                 && let Some(Shape::Function {
                     binders: 0,
@@ -1258,8 +1262,11 @@ impl Body<'_, '_> {
                     })
             {
                 // A later argument can supply a borrow inside a
-                // destructured parameter.
+                // destructured parameter. If that field is returned,
+                // both positions must enter the signature together.
                 self.scratch.terms.retain_caller_inputs(public);
+            } else if caller_result {
+                self.scratch.terms.retain_caller_child(public);
             }
             // Imported regions have separate slots. A resumed body that
             // borrows an input for the caller's result must still send the

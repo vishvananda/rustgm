@@ -259,7 +259,6 @@ impl Body<'_, '_> {
                         site,
                         if self.scratch.closure_body
                             && self.checker.for_lowir
-                            && self.checker.graph.has_source_sysroot()
                             && (!constructor || direct)
                             && parameter.output
                             && !parameter.input

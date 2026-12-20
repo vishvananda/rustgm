@@ -391,6 +391,7 @@ impl MatchedHeader {
 struct ProjectionUses {
     results: HashMap<Term, u32>,
     deferred_calls: HashMap<Site, DeferredCall>,
+    projected_items: HashMap<Term, Site>,
     sites: Vec<UseSites>,
     captured_inputs: Option<Box<HashMap<Term, (Term, usize)>>>,
     captured_initializers: Option<Box<HashSet<Site>>>,
@@ -2333,6 +2334,26 @@ impl LocalProjections {
             .filter(|&predicate| !matches!(predicate, Predicate::Region(left, right) if left == right))
             .map(|predicate| (regions.root, source, predicate)));
         Ok(ty.into())
+    }
+
+    pub(in crate::names::types) fn record_projected_item(&mut self, item: Term, site: Site) {
+        if let Some(uses) = &mut self.uses
+            && uses.deferred_calls.contains_key(&site)
+        {
+            uses.projected_items.insert(item, site);
+        }
+    }
+
+    pub(in crate::names::types) fn has_projected_items(&self) -> bool {
+        self.uses
+            .as_ref()
+            .is_some_and(|uses| !uses.projected_items.is_empty() && !uses.deferred_calls.is_empty())
+    }
+
+    pub(in crate::names::types) fn projected_item_site(&self, item: Term) -> Option<Site> {
+        let uses = self.uses.as_ref()?;
+        let site = *uses.projected_items.get(&item)?;
+        uses.deferred_calls.contains_key(&site).then_some(site)
     }
 
     pub(in crate::names::types) fn has_call_projections(&self, site: Site) -> bool {

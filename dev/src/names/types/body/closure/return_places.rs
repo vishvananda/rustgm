@@ -76,7 +76,10 @@ pub(super) fn visit_component_regions(
             // Before a nested closure's inputs settle, its environment
             // already carries the loans of the enclosing result.
             Some(Shape::Array(child, _) | Shape::Closure(_, _, _, child)) => work.push(child),
-            Some(Shape::Aggregate(_, _, regions, arguments)) => {
+            Some(
+                Shape::Aggregate(_, _, regions, arguments)
+                | Shape::Opaque(_, _, regions, arguments),
+            ) => {
                 types
                     .region_lists
                     .get(regions)
@@ -313,7 +316,10 @@ impl Body<'_, '_> {
             && expected.is_some()
             && !self.checker.inspect_traits
             && self.has_open_callable_traits()
-            && matches!(self.shape(output).1, Some(Shape::Aggregate(..)))
+            && matches!(
+                self.shape(output).1,
+                Some(Shape::Aggregate(..) | Shape::Opaque(..))
+            )
         {
             self.prepare_trait_assumptions()?;
             self.advance_callable_traits()?;
@@ -1508,6 +1514,28 @@ impl Body<'_, '_> {
         found
     }
 
+    // The caller can determine an argument of an opaque or nominal
+    // result after a closure returns. Move known lifetimes across the
+    // binder while keeping its inference variables shared.
+    pub(super) fn rescope_closure_application(
+        &mut self,
+        result: Shape<Term>,
+        regions: List,
+        arguments: &[Argument],
+    ) -> Term {
+        let types = &mut self.checker.typed.types;
+        let terms = &mut self.scratch.terms;
+        match result {
+            Shape::Aggregate(def, index, ..) => {
+                terms.nominal(types, def, index, regions, arguments)
+            }
+            Shape::Opaque(owner, flags, ..) => {
+                terms.opaque(types, owner, flags, regions, arguments)
+            }
+            _ => unreachable!(),
+        }
+    }
+
     pub(super) fn rewrite_deferred_regions(
         &mut self,
         term: Term,
@@ -1564,7 +1592,10 @@ impl Body<'_, '_> {
                 }
                 (Shape::Closure(id, signature, arguments, env), Vec::new())
             }
-            Some(Shape::Aggregate(def, nominal, regions, arguments)) => {
+            Some(
+                result @ (Shape::Aggregate(_, _, regions, arguments)
+                | Shape::Opaque(_, _, regions, arguments)),
+            ) => {
                 let mut regions = self.checker.typed.types.region_lists.get(regions).to_vec();
                 for region in &mut regions {
                     if let Some(&bound) = replacements.get(region) {
@@ -1578,13 +1609,7 @@ impl Body<'_, '_> {
                     }
                 }
                 let regions = self.checker.typed.types.region_lists.intern(&regions);
-                let mapped = self.scratch.terms.nominal(
-                    &mut self.checker.typed.types,
-                    def,
-                    nominal,
-                    regions,
-                    &arguments,
-                );
+                let mapped = self.rescope_closure_application(result, regions, &arguments);
                 rewritten.insert(term, mapped);
                 return mapped;
             }
