@@ -64,7 +64,10 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    Preserve lifetimes when a client supplies the input type of a generic
    function. In the [token reader](tests/direct/compiled/read_tokens.rs),
    the library defines `Stream::Token` for a slice as a borrow from the
-   slice. The caller supplies that slice's lifetime. A client cannot
+   slice. The caller supplies that slice's lifetime. When the client
+   [leaves the result unannotated](tests/direct/compiled/add_tokens.rs),
+   use the input to infer the token type before looking up a method
+   on the result. A client cannot
    [extend it to `'static`](tests/direct/compiled/escape_token.rs).
    A client may need to [borrow an associated constant](tests/direct/compiled/read_palette.rs).
    Load the selected initializer when checking promotion. Preserve the

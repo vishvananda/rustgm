@@ -176,6 +176,7 @@ enum Entry {
     Link(Term),
     Shape(u32),
     ShapeWithCallerChild(u32),
+    ShapeWithCallerInputs(u32),
     Object(u32),
 }
 
@@ -696,9 +697,9 @@ impl Terms {
             return Some(types.get(ty).map(Into::into, |list| list));
         }
         match self.entries[term.0 as usize] {
-            Entry::Shape(index) | Entry::ShapeWithCallerChild(index) => {
-                Some(self.shapes[index as usize])
-            }
+            Entry::Shape(index)
+            | Entry::ShapeWithCallerInputs(index)
+            | Entry::ShapeWithCallerChild(index) => Some(self.shapes[index as usize]),
             _ => None,
         }
     }
@@ -798,11 +799,19 @@ impl Terms {
         self.push(Entry::Shape(index))
     }
 
-    pub(super) fn has_caller_result(&self, signature: Term) -> bool {
+    pub(super) fn retain_caller_inputs(&mut self, term: Term) {
+        if term.concrete().is_none()
+            && let Entry::Shape(index) = self.entries[term.0 as usize]
+        {
+            self.set_entry(term, Entry::ShapeWithCallerInputs(index));
+        }
+    }
+
+    pub(super) fn has_caller_component(&self, signature: Term) -> bool {
         signature.concrete().is_none()
             && matches!(
                 self.entries[signature.0 as usize],
-                Entry::ShapeWithCallerChild(_)
+                Entry::ShapeWithCallerChild(_) | Entry::ShapeWithCallerInputs(_)
             )
     }
 
@@ -998,14 +1007,7 @@ impl Terms {
         }
     }
 
-    pub(super) fn relate(
-        &mut self,
-        types: &Types,
-        left: Term,
-        right: Term,
-        relation: Relation,
-        contracts: bool,
-    ) -> Result<(), Failure> {
+    fn start_relation(&mut self) {
         self.region_pairs.clear();
         self.clear_object_equalities();
         self.binders_changed = false;
@@ -1016,6 +1018,29 @@ impl Terms {
         } else {
             self.compared.clear();
         }
+    }
+
+    pub(super) fn relate(
+        &mut self,
+        types: &Types,
+        left: Term,
+        right: Term,
+        relation: Relation,
+        contracts: bool,
+    ) -> Result<(), Failure> {
+        self.relate_in_scope(types, left, right, relation, contracts, &mut None)
+    }
+
+    fn relate_in_scope(
+        &mut self,
+        types: &Types,
+        left: Term,
+        right: Term,
+        relation: Relation,
+        contracts: bool,
+        alpha: &mut Option<Alpha>,
+    ) -> Result<(), Failure> {
+        self.start_relation();
         let allow_safe = relation == Relation::FunctionPointer;
         let trait_equal = matches!(
             relation,
@@ -1026,7 +1051,9 @@ impl Terms {
                 | Relation::TraitHeader
                 | Relation::LocalTraitHeader(_)
         );
-        let mut alpha = trait_equal.then(|| Alpha::new(relation == Relation::CallableProof));
+        if trait_equal && alpha.is_none() {
+            *alpha = Some(Alpha::new(relation == Relation::CallableProof));
+        }
         let track_regions = relation == Relation::TraitHeader;
         let header_binders = match relation {
             Relation::TraitHeader => 1,
@@ -1071,7 +1098,7 @@ impl Terms {
                     left,
                     right,
                     (scope, rigid, contracts, relation),
-                    &mut alpha,
+                    alpha,
                 )?;
                 continue;
             };
@@ -1103,7 +1130,7 @@ impl Terms {
                         left,
                         right,
                         (scope, rigid, contracts, relation),
-                        &mut alpha,
+                        alpha,
                     )?;
                     None
                 }
@@ -1358,7 +1385,10 @@ impl Terms {
         }
         if escapes_binder {
             Err(Failure::EscapingTraitBinder)
-        } else if alpha.is_some_and(|alpha| alpha.callable_lifetime_mismatch()) {
+        } else if alpha
+            .as_ref()
+            .is_some_and(Alpha::callable_lifetime_mismatch)
+        {
             Err(Failure::CallableLifetimeIdentity)
         } else {
             Ok(())
@@ -1593,6 +1623,22 @@ impl Terms {
             |child| resolve(self, child).concrete().ok_or(Failure::Unresolved),
             |_| Ok(list),
         )?;
+        if let Entry::ShapeWithCallerInputs(_) = self.entries[term.0 as usize] {
+            use super::regions::substitute::{SignatureOrder, Substituter, shift};
+            // This closure introduces no lifetimes. A tuple field supplied
+            // by its caller may also be its result. Move both under the
+            // signature, preserving previously exported and nested names.
+            return Ok(Substituter::default().map_signature(
+                types,
+                shape,
+                0,
+                &|region, nesting| match region {
+                    Region::Bound { depth, .. } if depth == nesting => shift(region, 1),
+                    _ => region,
+                },
+                SignatureOrder::Inputs,
+            ));
+        }
         if let Entry::ShapeWithCallerChild(_) = self.entries[term.0 as usize] {
             use super::regions::substitute::{Substituter, shift};
 
@@ -1675,10 +1721,16 @@ impl Terms {
                     (Class::Any, true) => self.never_fallback,
                     (Class::Any, false) => return Err(Failure::Unresolved),
                 },
-                Entry::Shape(index) | Entry::ShapeWithCallerChild(index) if finish => {
+                Entry::Shape(index)
+                | Entry::ShapeWithCallerInputs(index)
+                | Entry::ShapeWithCallerChild(index)
+                    if finish =>
+                {
                     self.finish_shape(types, term, self.shapes[index as usize], Self::root)?
                 }
-                Entry::Shape(index) | Entry::ShapeWithCallerChild(index) => {
+                Entry::Shape(index)
+                | Entry::ShapeWithCallerInputs(index)
+                | Entry::ShapeWithCallerChild(index) => {
                     self.pending.push((term, true));
                     self.walk.clear();
                     self.push_children(types, term, self.shapes[index as usize]);

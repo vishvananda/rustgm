@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1289 source files, with 843 accepted
-and 446 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1309 source files, with 856 accepted
+and 453 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 742 runtime comparisons, five
+The accepted native classifications comprise 755 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -13,6 +13,9 @@ rule rather than an unrelated unsupported-feature diagnostic.
 The inventory covers these families:
 
 - Anonymous identity, contextual inference, generic inputs and nested closures.
+  The [callback cases](spec/callback-inputs/) read through a mutable
+  reference or destructure a tuple containing a borrowed field. Both
+  direct and mapped calls must keep borrows tied to their source.
   The [fallback cases](spec/borrowed-fallback/) choose between an
   existing borrow and a captured one. The result may be used locally
   or returned for a common shorter lifetime. The rejection cases try

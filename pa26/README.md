@@ -457,6 +457,14 @@ make an ordinary collection iterator callable. Keep an impl in the set of
 candidates when a callable bound or a matching impl can supply that ability
 ([hosted adapter example](tests/spec/hosted-source-adapters/main.rs)).
 
+If a [reader is a function item](tests/spec/hosted-callback-inputs/borrow.rs),
+`take.read(input)?` may return a string slice tied to the text behind
+the cursor. The caller can advance the cursor and still use the slice.
+Use the input to determine [the reader's associated type](tests/spec/hosted-callback-inputs/projected.rs)
+before checking methods on that result. The same input may determine a
+[tuple field returned by a mapper](tests/spec/hosted-callback-inputs/tuple.rs).
+Reject an attempt to return the field for an unrelated lifetime.
+
 A [parser with a projected output](tests/spec/hosted-parser-output/main.rs)
 can return `impl Parser<I, I::Part>`. Once the caller selects `I`, use the
 same associated type in the local tuple, the mapper and its callback

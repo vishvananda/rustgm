@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-callback-inputs/opaque.rs",
+  "source_sha256": "632f4f8917c2cec5b2fff9d2529490ec2e6f7de3beda9095e3c78c5197d369e2",
+  "stdout": ""
+}

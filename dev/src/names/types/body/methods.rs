@@ -1954,15 +1954,12 @@ impl Body<'_, '_> {
             context,
             super::call::CallForm::Method(receiver, receiver_constructor, deref_steps.clone()),
         )?;
-        if receiver.inspection == ReceiverInspection::AssociatedOutput
-            && let Some(Shape::Opaque(id, _, regions, arguments)) = self.shape(receiver.base).1
-            && self.mixed_borrowed_opaque_capture(id, regions, arguments)
-            && let Some(invocation) = self.scratch.method_calls.get(method_index)
-        {
-            // The selected signature precedes the actual borrow of this
-            // opaque receiver. Publish both before visiting the next call.
-            self.known_method_subject(site, invocation.actual)?;
-        }
+        self.settle_receiver_projections(
+            (site, receiver_site),
+            actual.term,
+            receiver,
+            method_index,
+        )?;
         if self.scratch.selection.track_borrow_origins
             && (overloaded || receiver.dereferences != 0)
             && receiver.borrow.is_some()

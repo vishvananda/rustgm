@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-callback-inputs/tuple.rs",
+  "source_sha256": "0fe15815fd144273065402fec51dafc53c027979c140b35db62af669e3b1d83e",
+  "stdout": ""
+}

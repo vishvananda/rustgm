@@ -20,6 +20,20 @@ LowIR instances.
   result to fill those holes before checking the body. When two
   inputs have independent lifetimes, only the input named by the
   result can supply an arbitrary borrow.
+  When a [function item](tests/spec/callback-inputs/item.rs) reads a
+  `&'s Row` through `&mut I`, infer the result using `I = &'s Row`.
+  The outer mutable borrow can end at the call. The result can keep
+  the inner borrow or [shorten it](tests/spec/callback-inputs/item-shorter.rs)
+  when the caller supplies the necessary bound.
+  A later argument may determine the borrowed field of a
+  [tuple pattern](tests/spec/callback-inputs/mapped-borrow.rs) in a
+  closure. Check the field's lifetime when the closure returns it.
+  Reject a result that needs an unrelated lifetime or `'static`.
+  For a function returning [an opaque reader](tests/spec/callback-inputs/opaque-tuple.rs)
+  with result `(A, T)`, use the pattern `|((), part)| part` to infer
+  `A = ()` and preserve the reader's type for `part`. Follow nested
+  tuple fields too. If `A` is unconstrained and several types meet its
+  bound, the call is ambiguous.
   A [named fallback](tests/spec/borrowed-fallback/named.rs) may
   capture a reference and return it from a closure with no arguments.
   Infer a result lifetime that works for both the capture and the

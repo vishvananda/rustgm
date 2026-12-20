@@ -1373,6 +1373,42 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    pub(super) fn settle_receiver_projections(
+        &mut self,
+        (site, source): (Site, Site),
+        actual: Term,
+        receiver: super::methods::SelectedReceiver,
+        method_index: usize,
+    ) -> Result<()> {
+        use super::methods::ReceiverInspection;
+
+        // With `item.method(input)`, the item can have its own projected
+        // return type. The method arguments may determine its inputs.
+        // Revisit just the pending projections of this receiver.
+        if self.checker.for_lowir
+            && self
+                .scratch
+                .local_projections
+                .pending
+                .as_ref()
+                .is_some_and(|work| work.has_call_projections(self.transparent(source)))
+            && matches!(self.shape(actual).1, Some(Shape::Item(..)))
+        {
+            self.advance_callable_traits()?;
+            self.settle_callable_results(self.transparent(source))?;
+        }
+        if receiver.inspection == ReceiverInspection::AssociatedOutput
+            && let Some(Shape::Opaque(id, _, regions, arguments)) = self.shape(receiver.base).1
+            && self.mixed_borrowed_opaque_capture(id, regions, arguments)
+            && let Some(invocation) = self.scratch.method_calls.get(method_index)
+        {
+            // The selected signature precedes the actual borrow of this
+            // opaque receiver. Publish both before visiting the next call.
+            self.known_method_subject(site, invocation.actual)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn settle_callable_results(&mut self, site: Site) -> Result<()> {
         self.settle_call_projections(site, false)
     }

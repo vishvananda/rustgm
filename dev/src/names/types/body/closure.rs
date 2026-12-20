@@ -1238,6 +1238,28 @@ impl Body<'_, '_> {
             let caller_result = self.closure_result_uses_caller_scope(public, &open, hint, scope);
             if caller_result {
                 self.scratch.terms.retain_caller_child(public);
+            } else if !open.is_empty()
+                && scope.lexical() != 0
+                && let Some(Shape::Function {
+                    binders: 0,
+                    parameters,
+                    ..
+                }) = self.shape(public).1
+                && (0..self
+                    .scratch
+                    .terms
+                    .list_len(&self.checker.typed.types, public, parameters))
+                    .any(|i| {
+                        self.scratch
+                            .terms
+                            .list_child(&self.checker.typed.types, public, parameters, i)
+                            .concrete()
+                            .is_none()
+                    })
+            {
+                // A later argument can supply a borrow inside a
+                // destructured parameter.
+                self.scratch.terms.retain_caller_inputs(public);
             }
             // Imported regions have separate slots. A resumed body that
             // borrows an input for the caller's result must still send the

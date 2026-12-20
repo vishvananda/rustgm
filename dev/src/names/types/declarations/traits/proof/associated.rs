@@ -90,6 +90,9 @@ impl TraitProof {
             Relation::CallableInference { inputs_only: false },
             true,
         );
+        let result = result.and_then(|()| {
+            terms.infer_callback_result(&mut checker.typed.types, signature, expected)
+        });
         terms.resolve_checkpoint(checkpoint, result.is_ok());
         if matches!(result, Err(Failure::Budget)) {
             return Err(checker.error(source, Failure::Budget.message()));

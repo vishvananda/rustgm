@@ -2359,6 +2359,20 @@ impl Body<'_, '_> {
             return Ok(());
         }
         let result_shape = self.shape(result).1;
+        if self.checker.for_lowir
+            && result_shape.is_none()
+            && !self.scratch.pending_closures.is_empty()
+            && matches!(
+                hint_shape,
+                Some(Shape::Reference(_, Region::Bound { .. }, _))
+            )
+        {
+            // A callback can return a field of an inferred input. Let
+            // its arguments supply that borrow before the caller shortens
+            // it. Seeding the result here could also fix the field's type
+            // and hide the obligation between the two lifetimes.
+            return Ok(());
+        }
         if constructor
             && matches!((result_shape, hint_shape),
                 (Some(Shape::Aggregate(a, ..)), Some(Shape::Aggregate(b, ..))) if a == b)

@@ -1,11 +1,17 @@
 use super::{
-    Argument, Assumptions, CLONE, COPY, Checker, ConditionSite, Conditions, ConstArgument, DefId,
-    GoalOrigin, Head, Predicate, Region, Result, Shape, Site, Terms, TraitProof, Types, cap_holds,
-    complete_projection_arguments, parameter_capabilities, regions, replace_region,
-    resolve_condition_type, retain_condition_shape, retain_outlives_shape,
+    Application, Argument, Assumptions, CLONE, COPY, Checker, ConditionSite, Conditions,
+    ConstArgument, DefId, Goal, GoalOrigin, Head, Predicate, Region, Result, Shape, Site, Terms,
+    TraitProof, Types, cap_holds, complete_projection_arguments, parameter_capabilities, regions,
+    replace_region, resolve_condition_type, retain_condition_shape, retain_outlives_shape,
 };
 
 use crate::names::types::declarations::traits::ProofContext;
+
+enum PremiseInference {
+    Unchanged,
+    Pending,
+    Inferred,
+}
 
 impl TraitProof {
     pub(super) fn check_conditions(
@@ -43,13 +49,9 @@ impl TraitProof {
         let mut sibling_equalities = self.equalities.len();
         let len = checker.owner_predicates(owner).len();
         Self::infer_condition_inputs(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
-            owner,
-            lifetimes,
-            arguments,
+            (owner, lifetimes, arguments),
         )?;
         proved.sort_unstable();
         for index in 0..len {
@@ -101,13 +103,16 @@ impl TraitProof {
                         None => return Ok(Conditions::Rejected(None)),
                     }
                 } else {
-                    self.instantiate(
+                    let Some(goal) = self.instantiate_premise(
                         (checker, source, terms),
                         required,
-                        Some(owner),
-                        lifetimes,
-                        arguments,
+                        (owner, lifetimes, arguments),
                     )?
+                    else {
+                        complete = false;
+                        continue;
+                    };
+                    goal
                 };
                 if sibling.is_none() {
                     self.equalities[sibling_equalities..equalities].reverse();
@@ -360,14 +365,112 @@ impl TraitProof {
                 .is_none())
     }
 
-    fn infer_condition_inputs(
+    fn instantiate_premise(
+        &mut self,
+        (checker, source, terms): ProofContext<'_, '_>,
+        required: Application,
+        (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),
+    ) -> Result<Option<Goal>> {
+        let goal = self.instantiate(
+            (checker, source, terms),
+            required,
+            Some(owner),
+            lifetimes,
+            arguments,
+        )?;
+        if !checker.for_lowir
+            || self.selecting_instance
+            || checker.graph.call_trait(required.definition).is_none()
+        {
+            return Ok(Some(goal));
+        }
+        match Self::infer_item_premise(checker, source, terms, &goal)? {
+            PremiseInference::Pending => Ok(None),
+            PremiseInference::Unchanged => Ok(Some(goal)),
+            // A newly inferred argument belongs to the caller.
+            // Reinsert it under the callable's binder.
+            PremiseInference::Inferred => self
+                .instantiate(
+                    (checker, source, terms),
+                    required,
+                    Some(owner),
+                    lifetimes,
+                    arguments,
+                )
+                .map(Some),
+        }
+    }
+
+    // A call-trait premise may be the first constraint on an impl's
+    // output parameter. Wait for its input before choosing which of a
+    // more general function item's lifetimes belong to the caller.
+    fn infer_item_premise(
         checker: &mut Checker<'_>,
         source: Site,
         terms: &mut Terms,
+        goal: &Goal,
+    ) -> Result<PremiseInference> {
+        let types = &mut checker.typed.types;
+        let [Argument::Type(required)] = goal.arguments[..] else {
+            return Ok(PremiseInference::Unchanged);
+        };
+        let required = terms.find_root(required);
+        if required.concrete().is_some() {
+            return Ok(PremiseInference::Unchanged);
+        }
+        let Some(Shape::Item(_, signature, ..)) = terms.shape(types, terms.find_root(goal.subject))
+        else {
+            return Ok(PremiseInference::Unchanged);
+        };
+        let Some(Shape::Function { binders, .. }) = terms.shape(types, terms.find_root(signature))
+        else {
+            return Ok(PremiseInference::Unchanged);
+        };
+        let Some(Shape::Function {
+            binders: needed,
+            parameters,
+            result,
+            ..
+        }) = terms.shape(types, required)
+        else {
+            return Ok(PremiseInference::Unchanged);
+        };
+        if binders <= needed {
+            return Ok(PremiseInference::Unchanged);
+        }
+        for index in 0..terms.list_len(types, required, parameters) {
+            let input = terms.list_child(types, required, parameters, index);
+            if terms
+                .finish_known(types, input)
+                .map_err(|failure| checker.graph.type_diagnostic(source, failure.message()))?
+                .is_none()
+            {
+                return Ok(PremiseInference::Pending);
+            }
+        }
+        if terms.find_root(result).concrete().is_none() {
+            let checkpoint = terms.checkpoint();
+            let inferred = terms.infer_callback_result(types, signature, required);
+            terms.resolve_checkpoint(checkpoint, inferred.is_ok());
+            if matches!(inferred, Err(super::Failure::Budget)) {
+                return Err(checker.error(source, super::Failure::Budget.message()));
+            }
+            if inferred.is_ok()
+                && terms
+                    .finish_known(types, result)
+                    .map_err(|failure| checker.graph.type_diagnostic(source, failure.message()))?
+                    .is_some()
+            {
+                return Ok(PremiseInference::Inferred);
+            }
+        }
+        Ok(PremiseInference::Unchanged)
+    }
+
+    fn infer_condition_inputs(
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
-        owner: DefId,
-        lifetimes: &[Region],
-        arguments: &mut [Argument],
+        (owner, lifetimes, arguments): (DefId, &[Region], &mut [Argument]),
     ) -> Result<()> {
         if !checker.for_lowir
             || checker.inspect_traits

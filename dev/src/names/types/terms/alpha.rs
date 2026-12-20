@@ -174,9 +174,102 @@ impl Alpha {
             _ => Ok(Some((leave(left), leave(right)))),
         }
     }
+
+    fn caller_result(&self, types: &mut Types, result: TypeId) -> Option<TypeId> {
+        use crate::names::types::regions::substitute::{Substituter, shift};
+
+        let complete = std::cell::Cell::new(true);
+        let mapped = Substituter::default().rewrite(types, result, 0, &|region, nesting| {
+            match region {
+                Region::Bound { depth, index } if depth == nesting => {
+                    // The outermost signature is the first frame. A local
+                    // or unmapped slot has no spelling in the caller.
+                    if let Some(&Slot::Input(input)) = self.names.get(&(1, false, index)) {
+                        shift(input, nesting)
+                    } else {
+                        complete.set(false);
+                        region
+                    }
+                }
+                Region::Bound { depth, index } if depth > nesting => Region::Bound {
+                    depth: depth - 1,
+                    index,
+                },
+                _ => region,
+            }
+        });
+        complete.get().then_some(mapped)
+    }
 }
 
 impl Terms {
+    // Infer an associated result that depends on an input of a more
+    // general function item. For instance, matching fn(&mut &'a str)
+    // -> &'a str against for<'b> FnMut(&'b mut I) -> O with I = &'s str
+    // fixes 'a to 's. The callback's own 'b must stay under its binder.
+    pub(in crate::names::types) fn infer_callback_result(
+        &mut self,
+        types: &mut Types,
+        actual: Term,
+        expected: Term,
+    ) -> Result<(), Failure> {
+        use super::Relation;
+
+        let actual = self.find_root(actual);
+        let expected = self.find_root(expected);
+        let Some(ty) = actual.concrete() else {
+            return Ok(());
+        };
+        let Shape::Function {
+            binders, result, ..
+        } = types.get(ty)
+        else {
+            return Ok(());
+        };
+        if binders == 0 || !types.has_regions(result) {
+            return Ok(());
+        }
+        let Some(Shape::Function {
+            result: output,
+            binders: required,
+            ..
+        }) = self.shape(types, expected)
+        else {
+            return Ok(());
+        };
+        if binders <= required || self.find_root(output).concrete().is_some() {
+            return Ok(());
+        }
+        // The preview can use the caller's bindings. Only the final
+        // proof may impose equalities between separate input positions.
+        let checkpoint = self.checkpoint();
+        let mut alignment = Some(Alpha::new(true));
+        let matched = self.relate_in_scope(
+            types,
+            actual,
+            expected,
+            Relation::CallableInference { inputs_only: true },
+            true,
+            &mut alignment,
+        );
+        self.resolve_checkpoint(checkpoint, false);
+        match matched {
+            Err(Failure::Budget) => return Err(Failure::Budget),
+            Err(_) => return Ok(()),
+            Ok(()) => {}
+        }
+        if let Some(output_type) = alignment.and_then(|a| a.caller_result(types, result)) {
+            self.relate(
+                types,
+                output_type.into(),
+                output,
+                Relation::TraitEqual,
+                true,
+            )?;
+        }
+        Ok(())
+    }
+
     pub(super) fn captures_trait_binder(
         &mut self,
         types: &Types,

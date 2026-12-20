@@ -2214,6 +2214,44 @@
       ]
     },
     {
+      "name": "compiled-token-method",
+      "files": [
+        "compiled/tokens.rs",
+        "compiled/add_tokens.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/tokens.rs",
+            "--crate-type=lib",
+            "-Cpanic=abort"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/add_tokens.rs",
+            "--extern",
+            "tokens=libtokens.rlib",
+            "-Cpanic=abort"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/tokens.rs"
+          ]
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "add_tokens",
+          "status": 0
+        }
+      ]
+    },
+    {
       "name": "compiled-token-escape",
       "files": [
         "compiled/tokens.rs",

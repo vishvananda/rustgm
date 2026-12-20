@@ -191,6 +191,27 @@ impl Body<'_, '_> {
         )
     }
 
+    fn infer_borrowed_operand(
+        &mut self,
+        (actual, from): (Term, Option<Shape<Term>>),
+        to: Option<Shape<Term>>,
+    ) -> Result<(Term, Option<Shape<Term>>)> {
+        if self.checker.for_lowir
+            && from.is_none()
+            && matches!(
+                to,
+                Some(Shape::Reference(_, Region::Bound { depth: 0, .. }, _))
+            )
+            && self.has_open_callable_traits()
+        {
+            // A callback may already determine the borrowed value. Use
+            // its lifetime before coercing it to a shorter result.
+            self.advance_callable_traits()?;
+            return Ok(self.shape(actual));
+        }
+        Ok((actual, from))
+    }
+
     pub(super) fn coerce_to(
         &mut self,
         actual: Term,
@@ -219,6 +240,7 @@ impl Body<'_, '_> {
             return Ok(());
         }
         let (mut expected, mut to) = self.shape(expected);
+        (actual, from) = self.infer_borrowed_operand((actual, from), to)?;
         if actual != expected {
             self.retain_record_field_comparison(source, actual, expected)?;
             self.retain_captured_reference_result(source, (actual, from), (expected, to))?;

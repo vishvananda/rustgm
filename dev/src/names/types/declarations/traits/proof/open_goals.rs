@@ -209,9 +209,10 @@ impl TraitProof {
     ) -> Result<bool> {
         use super::{Failure, List, Predicate, Relation, Shape};
         let types = &checker.typed.types;
-        // Only direct type parameters are related below. The producer
-        // can also capture lifetimes, which remain on the opaque result
-        // for the complete proof.
+        // A parameter can occur directly or within a tuple such as
+        // `impl Parser<I, (A, T)>`. A later pattern supplies the tuple
+        // fields. Captured lifetimes stay on the opaque result for the
+        // complete proof.
         let Some(Shape::Opaque(id, _, _, captured)) = terms.shape(types, root) else {
             return Ok(false);
         };
@@ -248,23 +249,41 @@ impl TraitProof {
             let (Argument::Type(formal), Argument::Type(actual)) = (formal, actual) else {
                 continue;
             };
-            let Shape::Parameter(parameter, _) = types.get(formal.resolved_type()?) else {
-                continue;
-            };
-            let args = terms.item_arguments(types, root, captured);
-            let Some(Argument::Type(receiver)) =
-                checker.generics.argument(id.owner, args, parameter)
-            else {
-                continue;
-            };
-            match terms.relate(types, receiver, actual, Relation::TraitEqual, true) {
-                Ok(()) => matched = true,
-                Err(failure) => {
-                    terms.resolve_checkpoint(checkpoint, false);
-                    if matches!(failure, Failure::Budget) {
-                        return Err(checker.error(source, failure.message()));
+            let mut next = Some((formal.resolved_type()?, actual));
+            let mut pending = Vec::new();
+            while let Some((formal, actual)) = next.take().or_else(|| pending.pop()) {
+                let parameter =
+                    match types.get(formal) {
+                        Shape::Parameter(parameter, _) => parameter,
+                        Shape::Tuple(fields) => {
+                            let actual = terms.find_root(actual);
+                            if let Some(Shape::Tuple(args)) = terms.shape(types, actual) {
+                                let fields = types.lists.get(fields);
+                                if fields.len() == terms.list_len(types, actual, args) {
+                                    pending.extend(fields.iter().enumerate().map(|(i, &f)| {
+                                        (f, terms.list_child(types, actual, args, i))
+                                    }));
+                                }
+                            }
+                            continue;
+                        }
+                        _ => continue,
+                    };
+                let args = terms.item_arguments(types, root, captured);
+                let Some(Argument::Type(receiver)) =
+                    checker.generics.argument(id.owner, args, parameter)
+                else {
+                    continue;
+                };
+                match terms.relate(types, receiver, actual, Relation::TraitEqual, true) {
+                    Ok(()) => matched = true,
+                    Err(failure) => {
+                        terms.resolve_checkpoint(checkpoint, false);
+                        if matches!(failure, Failure::Budget) {
+                            return Err(checker.error(source, failure.message()));
+                        }
+                        return Ok(false);
                     }
-                    return Ok(false);
                 }
             }
         }

@@ -51,7 +51,10 @@ failing case keeps its folders for diagnosis.
     destructor per invocation.
   - `compiled-tokens` removes the parser library source, reads two
     borrowed tokens in a client and checks the exhausted stream.
-  - `compiled-token-escape` rejects a second client that tries to return
+  - `compiled-token-method` uses the same library without annotating the
+    returned references. Select a method on the first token after reading
+    the second.
+  - `compiled-token-escape` rejects a client that tries to return
     a borrowed token for the static lifetime.
   - `compiled-palette` borrows an array from an imported associated
     constant as the fallback for an optional slice.

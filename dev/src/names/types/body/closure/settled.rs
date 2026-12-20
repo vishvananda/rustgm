@@ -24,8 +24,8 @@ use crate::names::types::regions::substitute::SignatureOrder;
 /// The creator of a parked closure with open holes.
 pub(super) struct Creator {
     body: Site,
-    /// A shared result hole is filled outside the public function binder.
-    caller_result: bool,
+    /// The creator fills these holes outside the public function binder.
+    caller_component: bool,
     /// The creator region of each universal slot of the closure, if any.
     origins: Box<[Option<Region>]>,
     captured: Option<super::environment::CaptureInputs>,
@@ -154,7 +154,7 @@ impl Body<'_, '_> {
             .collect();
         deferred.creator = Some(Box::new(Creator {
             body: self.regions.root,
-            caller_result: self.scratch.terms.has_caller_result(public),
+            caller_component: self.scratch.terms.has_caller_component(public),
             origins,
             captured,
         }));
@@ -253,7 +253,7 @@ impl Body<'_, '_> {
                         index
                     }
                     Region::Bound { depth: 0, index }
-                        if creator.caller_result && index < lexical =>
+                        if creator.caller_component && index < lexical =>
                     {
                         index
                     }
