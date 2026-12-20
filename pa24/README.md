@@ -159,6 +159,12 @@ LowIR instances.
   of `I` for each call. Writing the type argument explicitly gives the
   same result. A projected output may borrow the input's contents for
   `'a`, and cannot keep that borrow for `'static` without a bound.
+  A [function item](tests/spec/item-input-lifetimes/) may bind
+  two independent lifetimes while its caller chooses one of them.
+  For example, `fn(&mut Self, Field<'_>)` can satisfy `Fn(&mut Self, T)`
+  when the caller fixes `T` to `Field<'a>`. Infer the receiver's
+  type parameters even if another argument will determine `T`.
+  A returned borrow must still come from the required argument.
   A [callback field](tests/spec/callback-result-drop/) can return a
   generic enum by value. Plan cleanup for that result at its concrete
   type, including when a pattern moves out its payload and a replacement

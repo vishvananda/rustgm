@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1067 source files, with 711 accepted
-and 356 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1076 source files, with 716 accepted
+and 360 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 610 runtime comparisons, five
+The accepted native classifications comprise 615 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -33,6 +33,10 @@ The inventory covers these families:
   into a callback. An unprotected raw pointer breaks the cycle's proof.
 - Fn/FnMut/FnOnce selection, generic and nested reference receivers, call
   permissions and noncapturing function-pointer conversion.
+  The [item input lifetimes](spec/item-input-lifetimes/) check that
+  a callable can keep a receiver lifetime independent of a borrowed
+  field. The result may borrow the input chosen by the signature.
+  Reject a different source or an unsupported static input.
   The [copied inputs](spec/copied-inputs/) cases pass a captured
   parameter or associated type by value on two calls. A missing
   `Copy` bound or a `Clone` bound alone makes the second call invalid.

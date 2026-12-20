@@ -1132,12 +1132,14 @@ impl Terms {
                 {
                     let child_scope = if rigid {
                         let alpha = alpha.get_or_insert_with(Alpha::default);
-                        if matches!(relation, Relation::CallableInference { .. })
-                            && original == (left, right)
+                        if matches!(
+                            relation,
+                            Relation::CallableInference { .. } | Relation::CallableProof
+                        ) && original == (left, right)
                             && a > b
                         {
-                            // Extra callable slots may take lifetimes from
-                            // the enclosing context during type inference.
+                            // The caller can fix some lifetimes of a more
+                            // general callable and quantify the others.
                             alpha.allow_outer_opening();
                         }
                         if relation == Relation::ClosureInference

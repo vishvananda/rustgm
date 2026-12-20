@@ -13,11 +13,17 @@ enum OuterBinder {
     InstantiateInputs,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Slot {
+    Local(u32),
+    Input(Region),
+}
+
 #[derive(Default)]
 pub(super) struct Alpha {
     // The root has no binder. Each frame records its nesting and parent.
     frames: Vec<(u32, u32)>,
-    names: HashMap<(u32, bool, u32), u32>,
+    names: HashMap<(u32, bool, u32), Slot>,
     outer: OuterBinder,
     report_callable_lifetimes: bool,
     callable_lifetime_mismatch: bool,
@@ -36,6 +42,11 @@ impl Alpha {
     }
 
     pub(super) fn reject_binder_capture(&mut self) -> Result<(), Failure> {
+        if !self.report_callable_lifetimes && self.outer == OuterBinder::Open {
+            // A preview can still infer a method's receiver from another
+            // parameter. Leave the caller's hole unbound until then.
+            return Ok(());
+        }
         self.mismatch(false).map(|_| ())
     }
 
@@ -85,6 +96,13 @@ impl Alpha {
         method_family_input: bool,
     ) -> Result<Option<(Region, Region)>, Failure> {
         let nesting = self.depth(frame);
+        let leave = |region| match region {
+            Region::Bound { depth, index } => Region::Bound {
+                depth: depth - nesting,
+                index,
+            },
+            _ => region,
+        };
         match (left, right) {
             (
                 Region::Bound {
@@ -105,34 +123,39 @@ impl Alpha {
                     if side && frame == 1 && self.outer == OuterBinder::InstantiateInputs {
                         continue;
                     }
+                    let to = Slot::Local(to);
                     if *self.names.entry((frame, side, from)).or_insert(to) != to {
                         return self.mismatch(false);
                     }
                 }
                 Ok(None)
             }
-            (Region::Bound { depth, .. }, _)
+            (Region::Bound { depth, index }, _)
                 if self.outer != OuterBinder::Closed
                     && depth + 1 == nesting
                     && !captures_inner_region(right, nesting) =>
             {
-                // Type equations may settle before the call proof opens
-                // this binder. A type hole still cannot capture its slots.
-                Ok(None)
+                if !self.report_callable_lifetimes {
+                    // Inference only matches the signature's type structure.
+                    return Ok(None);
+                }
+                // A function item may bind a lifetime that the caller fixes,
+                // as in fn(&mut Self, Field<'_>) for Fn(&mut Self, T).
+                // Every use of that slot must agree with its first match.
+                let right = leave(right);
+                match *self
+                    .names
+                    .entry((1, false, index))
+                    .or_insert(Slot::Input(right))
+                {
+                    Slot::Input(first) => Ok(Some((first, right))),
+                    Slot::Local(_) => self.mismatch(false),
+                }
             }
             _ if captures_inner_region(left, nesting) || captures_inner_region(right, nesting) => {
                 self.mismatch(method_family_input)
             }
-            _ => {
-                let leave = |region| match region {
-                    Region::Bound { depth, index } => Region::Bound {
-                        depth: depth - nesting,
-                        index,
-                    },
-                    _ => region,
-                };
-                Ok(Some((leave(left), leave(right))))
-            }
+            _ => Ok(Some((leave(left), leave(right)))),
         }
     }
 }
