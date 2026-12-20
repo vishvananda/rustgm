@@ -231,9 +231,13 @@ generic demand walk.
 Allow up to 128 simultaneously active distinct instances per declaration,
 100,000 instantiated bodies overall, and 64 MB of retained body and contract
 storage under its accounting. Callable dependency traversal and selected cleanup
-recipe discovery each have a 1,000,000-work bound. Existing type substitution,
-layout, promotion, ownership and cleanup budgets also apply. A bound is a diagnosed
-resource limit. Report the failure if the work cannot be completed within it.
+recipe discovery each have a 1,000,000-work bound. Count a distinct
+cleanup recipe once when discovering its dependencies. Even when
+[several fields](tests/spec/demand/repeated-cleanup.rs) share a
+recipe, run it for each initialized field at its drop site.
+The type substitution, layout, promotion, ownership and cleanup
+budgets also apply. Report a resource limit if the work cannot be
+completed within the applicable bound.
 
 [Source sysroot builds](../pa31/README.md#source-runtime) scale retained
 storage and dependency work with the distinct templates and ordinary

@@ -257,6 +257,12 @@ In a fold over a tuple, an explicit callback result such as
 `(usize, bool)` also fixes the type of the initial `0` in `(0, false)`.
 Use that type when looking up methods on the accumulator in the callback.
 
+When [multiple adapters](tests/spec/hosted-projected-dispatch/main.rs)
+map the same source, select each associated item with the full trait
+arguments. The same receiver can produce different element and
+collection types. Reuse a concrete projection only when its inputs
+and result survive candidate probing and no caller obligations are lost.
+
 When [a method forwards its operands](tests/spec/hosted-forwarded-sequence/main.rs),
 wait for the operands to determine the type arguments of a nominal
 receiver before selecting an implementation for its associated type.

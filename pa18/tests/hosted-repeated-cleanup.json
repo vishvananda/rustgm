@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/demand/repeated-cleanup.rs",
+  "source_sha256": "66d8ab15ab1ab2831062c457b24f62fae6f1a4a0d2d92cdc6737624f4bbecdd6",
+  "stdout": ""
+}

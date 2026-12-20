@@ -2739,7 +2739,7 @@ impl TraitProof {
                 .is_none_or(|work| !work.capture_suspended())
     }
 
-    pub(super) fn select_constraint_result(
+    pub(super) fn select_constraint_result_uncached(
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,

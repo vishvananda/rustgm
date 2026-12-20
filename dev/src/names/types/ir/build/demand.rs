@@ -3,8 +3,8 @@ use super::super::flow::{CheckWork, Checks, Orders};
 use super::super::loans::Verifier;
 use super::regions::ContractInputs;
 use super::{
-    Body, Cast, DefId, Graph, HashSet, Instruction, Model, NonZeroU32, ProjectionKind, Result,
-    Rvalue, Scratch, Shape, Site, TypeId, TypedCrate, destruction,
+    Body, Cast, DefId, Graph, Instruction, Model, NonZeroU32, ProjectionKind, Result, Rvalue,
+    Scratch, Shape, Site, TypeId, TypedCrate, destruction,
 };
 use crate::names::types::{
     Checker,
@@ -35,7 +35,7 @@ pub(in crate::names::types) struct CleanupDemand {
     alignments: Alignments,
     loans: Verifier,
     roots: Vec<RecipeId>,
-    visited: HashSet<RecipeId>,
+    visited: Vec<bool>,
     work: usize,
 }
 
@@ -64,7 +64,7 @@ impl CleanupDemand {
             alignments: Alignments::default(),
             loans: Verifier::default(),
             roots: Vec::new(),
-            visited: HashSet::default(),
+            visited: Vec::new(),
             work: 1_000_000,
         }
     }
@@ -295,12 +295,18 @@ impl CleanupDemand {
     ) -> Result<()> {
         let recipes = &self.prepared.recipes;
         while let Some(recipe) = self.roots.pop() {
+            // A recipe can occur at many cleanup sites. Its dense ID
+            // already identifies all methods and children we must visit.
+            let index = recipe.index();
+            if self.visited.len() <= index {
+                self.visited.resize(index + 1, false);
+            }
+            if std::mem::replace(&mut self.visited[index], true) {
+                continue;
+            }
             self.work = self.work.checked_sub(1).ok_or_else(|| {
                 graph.type_diagnostic(source, "destructor recipe budget exhausted")
             })?;
-            if !self.visited.insert(recipe) {
-                continue;
-            }
             let value = recipes.get(recipe);
             if let Some(method) = value.method {
                 methods.push((method, value.method_type));

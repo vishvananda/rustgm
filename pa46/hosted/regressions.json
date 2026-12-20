@@ -3,6 +3,7 @@
   "fixtures": [
     "pa17/tests/hosted-variant-plans.json",
     "pa18/tests/hosted-growing-function.json",
+    "pa18/tests/hosted-repeated-cleanup.json",
     "pa18/tests/hosted-shared-leaf.json",
     "pa26/tests/hosted-alias-variant-pattern-arguments.json",
     "pa26/tests/hosted-alias-variant-pattern.json",
@@ -262,6 +263,8 @@
     "pa26/tests/hosted-pending-view.json",
     "pa26/tests/hosted-pointer-result.json",
     "pa26/tests/hosted-primitive-results.json",
+    "pa26/tests/hosted-projected-dispatch-wrong.json",
+    "pa26/tests/hosted-projected-dispatch.json",
     "pa26/tests/hosted-projected-error-callback.json",
     "pa26/tests/hosted-projected-error-collect.json",
     "pa26/tests/hosted-projected-error-conversion.json",

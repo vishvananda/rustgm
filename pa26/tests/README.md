@@ -23,6 +23,9 @@ a borrowed generic input.
 an iterator, a tuple sort and an inferred integer inside `find_map`.
 `hosted-range-filter.json` infers the integer in an unbounded range through
 a nested filter. The `wrong_index` variant fixes the wrong integer type.
+`hosted-projected-dispatch.json` maps through two implementations of
+the same trait for one table. Distinct trait arguments select distinct
+item and collection types. The `wrong_item` variant exchanges the two.
 `hosted-projected-zip.json` collects a mapped zip whose callback input
 is spelled as the item of a generic collection.
 `hosted-forwarded-sequence.json` preserves the caller's associated

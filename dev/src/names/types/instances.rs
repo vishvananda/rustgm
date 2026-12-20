@@ -350,14 +350,15 @@ impl InstanceStorage {
     // Independent ordinary callers can specialize the same library
     // templates with unrelated arguments. Scale with both sets of
     // distinct bodies, never with the number of calls or specializations.
-    fn admit_source_bodies(&mut self, templates: usize, budget: &mut usize) {
+    fn admit_source_bodies(&mut self, templates: usize) -> usize {
         let limit = templates
             .saturating_mul(96 * 1024)
             .saturating_add(self.ordinary_bodies.saturating_mul(8 * 1024))
             .clamp(self.limit, self.ceiling);
         // Keep roughly the initial ratio of one link to 512 bytes of CFG.
-        *budget += (limit - self.limit) / 512;
+        let links = (limit - self.limit) / 512;
         self.limit = limit;
+        links
     }
 
     fn limit_for(&self, templates: usize) -> usize {
@@ -2039,8 +2040,11 @@ impl Selection {
             return Ok(self.instances.bodies[index].symbol);
         }
         if graph.has_source_sysroot() && self.storage.limit < self.storage.ceiling {
-            self.storage
-                .admit_source_bodies(self.dependencies.template_count(), &mut self.budget);
+            let links = self
+                .storage
+                .admit_source_bodies(self.dependencies.template_count());
+            self.budget += links;
+            typed.traits.credit_instance_work(links);
         }
         let function = typed.function_body(def).copied();
         let source = function.map_or_else(|| graph.def(def).site.unwrap_or(site), |f| f.body);
@@ -2450,24 +2454,24 @@ mod tests {
     #[test]
     fn repeated_source_demands_do_not_expand_allowances() {
         let mut storage = InstanceStorage::source();
-        let mut work = 0;
         let initial = storage.limit;
-        storage.admit_source_bodies(5_000, &mut work);
+        assert_eq!(storage.admit_source_bodies(5_000), 0);
         assert_eq!(storage.limit, initial);
         storage.ordinary_bodies = 12_000;
-        storage.admit_source_bodies(5_000, &mut work);
-        let earned = (storage.limit, work);
-        assert!(earned.0 > initial && earned.1 > 0);
-        work /= 2;
-        let remaining = work;
+        let mut credit = storage.admit_source_bodies(5_000);
+        let expanded = storage.limit;
+        assert!(expanded > initial && credit > 0);
         for _ in 0..1024 {
-            storage.admit_source_bodies(5_000, &mut work);
+            assert_eq!(storage.admit_source_bodies(5_000), 0);
         }
-        assert_eq!((storage.limit, work), (earned.0, remaining));
-        storage.admit_source_bodies(5_001, &mut work);
-        assert!(storage.limit > earned.0 && work > remaining);
+        assert_eq!(storage.limit, expanded);
+        let next = storage.admit_source_bodies(5_001);
+        assert!(storage.limit > expanded && next > 0);
+        credit += next;
         storage.ordinary_bodies = usize::MAX;
-        storage.admit_source_bodies(5_001, &mut work);
+        credit += storage.admit_source_bodies(5_001);
         assert_eq!(storage.limit, storage.ceiling);
+        assert!(credit <= 1_048_576);
+        assert_eq!(storage.admit_source_bodies(usize::MAX), 0);
     }
 }

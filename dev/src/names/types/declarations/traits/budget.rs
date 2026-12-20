@@ -19,6 +19,15 @@ const LIMIT: usize = 1_000_000;
 #[must_use]
 pub(in crate::names::types) struct ItemTraitBudgets(Option<usize>);
 
+impl super::TraitTable {
+    // Distinct source bodies increase the work needed to discover their
+    // dispatch targets. Refund only work already spent between selections.
+    // Even a large new allowance cannot let one proof exceed LIMIT.
+    pub(in crate::names::types) fn credit_instance_work(&mut self, links: usize) {
+        self.work = self.work.saturating_sub(links);
+    }
+}
+
 impl Checker<'_> {
     pub(in crate::names::types) fn spend_trait_work(&mut self, source: Site) -> Result<()> {
         self.charge_trait_work(source, 1)

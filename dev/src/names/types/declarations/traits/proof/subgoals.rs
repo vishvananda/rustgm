@@ -64,6 +64,17 @@ struct RegionSelection {
 pub(super) struct InstanceSelections {
     revision: usize,
     entries: HashMap<Application, Evidence>,
+    projections: HashMap<(DefId, Application), TypeId>,
+}
+
+impl InstanceSelections {
+    fn refresh(&mut self, revision: usize) {
+        if self.revision != revision {
+            self.entries.clear();
+            self.projections.clear();
+            self.revision = revision;
+        }
+    }
 }
 
 const SELECTION_LIMIT: usize = 4096;
@@ -223,6 +234,10 @@ impl TraitProof {
         goal: &Goal,
         key: Application,
     ) -> bool {
+        goal.origin.is_none() && !goal.assumption_only && self.stable_instance_key(assumptions, key)
+    }
+
+    fn stable_instance_key(&self, assumptions: &Assumptions, key: Application) -> bool {
         let Some((environment, stable)) = &self.instance_scope else {
             return false;
         };
@@ -240,10 +255,66 @@ impl TraitProof {
                 .implementation_conditions
                 .as_ref()
                 .is_none_or(|work| !work.in_scope())
-            && goal.origin.is_none()
-            && !goal.assumption_only
             && !self.active.contains_key(&key)
             && stable.retains_application(key.subject, key.lifetimes, key.arguments)
+    }
+
+    // During executable discovery, distinct callers often ask for the
+    // same concrete associated type. The projection itself may be local to
+    // a candidate probe. Key its member and stable input lists instead.
+    pub(super) fn select_constraint_result(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        assumptions: &Assumptions,
+        projection: TypeId,
+        scope: (u32, super::constraints::Normalization<'_>),
+    ) -> Result<Option<TypeId>> {
+        use super::constraints::Normalization;
+        let select = |proof: &mut Self, checker: &mut Checker<'_>| {
+            proof.select_constraint_result_uncached(checker, source, assumptions, projection, scope)
+        };
+        if self.instance_scope.is_none()
+            || scope.0 != 0
+            || !matches!(
+                scope.1,
+                Normalization::Constraint | Normalization::PendingCondition(..)
+            )
+        {
+            return select(self, checker);
+        }
+        let key = checker.projection_goal(projection);
+        if !self.stable_instance_key(assumptions, key.1) || checker.family(key.0).is_some() {
+            return select(self, checker);
+        }
+        let revision = checker.type_publication_revision();
+        if let Some(memo) = &mut self.instance_selections {
+            memo.refresh(revision);
+            if let Some(&result) = memo.projections.get(&key) {
+                return Ok(Some(result));
+            }
+        }
+        let effects = (self.requirements.len(), self.equalities.len());
+        let state = self.scoped_selection_state();
+        let result = select(self, checker)?;
+        if let Some(ty) = result
+            && revision == checker.type_publication_revision()
+            && state == self.scoped_selection_state()
+            && effects == (self.requirements.len(), self.equalities.len())
+            && self
+                .instance_scope
+                .as_ref()
+                .is_some_and(|(_, stable)| stable.retains_type(ty))
+            && closed_type(&checker.typed.types, ty, true)
+            && key.1.has_runtime_inputs(&checker.typed)
+        {
+            let memo = self.instance_selections.get_or_insert_with(Box::default);
+            memo.refresh(revision);
+            if memo.projections.len() < SELECTION_LIMIT {
+                memo.projections.insert(key, ty);
+            }
+        }
+        Ok(result)
     }
 
     pub(super) fn select_instance_cached(
@@ -257,10 +328,8 @@ impl TraitProof {
     ) -> Result<Outcome> {
         let revision = checker.type_publication_revision();
         if let Some(memo) = &mut self.instance_selections {
-            if memo.revision != revision {
-                memo.entries.clear();
-                memo.revision = revision;
-            } else if let Some(&evidence) = memo.entries.get(&key) {
+            memo.refresh(revision);
+            if let Some(&evidence) = memo.entries.get(&key) {
                 return Ok(Outcome::Proven(evidence));
             }
         }
@@ -292,7 +361,7 @@ impl TraitProof {
             && key.has_runtime_inputs(&checker.typed)
         {
             let memo = self.instance_selections.get_or_insert_with(Box::default);
-            memo.revision = revision;
+            memo.refresh(revision);
             if memo.entries.len() < SELECTION_LIMIT {
                 memo.entries.insert(key, evidence);
             }

@@ -8628,6 +8628,25 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/demand/repeated-cleanup.rs",
+      "source_sha256": "66d8ab15ab1ab2831062c457b24f62fae6f1a4a0d2d92cdc6737624f4bbecdd6",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa18.demand"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }
