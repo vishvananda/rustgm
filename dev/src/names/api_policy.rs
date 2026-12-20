@@ -38,13 +38,19 @@ pub(super) const FUNDAMENTAL: u16 = 1 << 15;
 #[derive(Clone, Default)]
 pub(super) struct Policy {
     flags: u16,
-    deprecated_in_future: bool,
+    deprecation: Deprecation,
     const_indirect: bool,
     impl_feature_bound: bool,
     impl_module: Option<ModuleId>,
     availability: Option<Availability>,
     const_availability: Option<Availability>,
-    deprecated: Option<Box<str>>,
+}
+
+#[derive(Clone, Default)]
+struct Deprecation {
+    note: Option<Box<str>>,
+    future: bool,
+    safe_before_2024: bool,
 }
 
 #[derive(Clone)]
@@ -107,6 +113,9 @@ impl Policy {
         if self.flags & RESTRICT_IMPL != 0 && kind != Kind::Trait {
             return Err("implementation restriction requires a trait declaration");
         }
+        if self.deprecation.safe_before_2024 && kind != Kind::Function {
+            return Err("edition-dependent call safety requires a function declaration");
+        }
         if self.const_indirect && kind != Kind::Function {
             return Err("indirect const stability requires a function declaration");
         }
@@ -141,12 +150,15 @@ impl Policy {
         if let Some(availability) = &self.const_availability {
             availability.write(out)?;
         }
-        out.byte(if self.deprecated.is_some() {
-            1 + u8::from(self.deprecated_in_future)
+        // Before 2024 a marked unsafe function remains directly callable
+        // from safe code. It may also have an ordinary deprecation note.
+        let deprecation = if self.deprecation.note.is_some() {
+            1 + u8::from(self.deprecation.future)
         } else {
             0
-        });
-        if let Some(note) = &self.deprecated {
+        };
+        out.byte(deprecation | (u8::from(self.deprecation.safe_before_2024) << 2));
+        if let Some(note) = &self.deprecation.note {
             out.string(note)?;
         }
         Ok(())
@@ -165,7 +177,8 @@ impl Policy {
         let const_availability = (const_policy & 1 != 0)
             .then(|| Availability::read(input))
             .transpose()?;
-        let deprecation = input.byte()?;
+        let policy = input.byte()?;
+        let deprecation = policy & !4;
         if deprecation > 2 {
             return Err("invalid metadata deprecation policy");
         }
@@ -176,11 +189,14 @@ impl Policy {
             const_availability,
             const_indirect: const_policy & 2 != 0,
             impl_feature_bound: false,
-            deprecated_in_future: deprecation == 2,
-            deprecated: if deprecation != 0 {
-                Some(input.string()?.into())
-            } else {
-                None
+            deprecation: Deprecation {
+                future: deprecation == 2,
+                safe_before_2024: policy & 4 != 0,
+                note: if deprecation != 0 {
+                    Some(input.string()?.into())
+                } else {
+                    None
+                },
             },
         })
     }
@@ -194,8 +210,9 @@ impl Policy {
     ) -> WireResult<()> {
         use ApiAttribute::{
             AllowConstFnUnstable, AsPtr, Comptime, ConstStable, ConstStableIndirect, ConstUnstable,
-            DenyExplicitImpl, Fundamental, NonConstTraitMethod, NonExhaustive, Promotable,
-            ReservationImpl, SpecializationTrait, Stable, UnsafeSpecializationMarker, Unstable,
+            DenyExplicitImpl, DeprecatedSafe2024, Fundamental, NonConstTraitMethod, NonExhaustive,
+            Promotable, ReservationImpl, SpecializationTrait, Stable, UnsafeSpecializationMarker,
+            Unstable,
         };
         let flag = match kind {
             DenyExplicitImpl => DENY_IMPL,
@@ -207,6 +224,14 @@ impl Policy {
             SpecializationTrait => SPECIALIZATION_TRAIT,
             UnsafeSpecializationMarker => UNSAFE_SPECIALIZATION_MARKER,
             NonConstTraitMethod => NON_CONST_TRAIT_METHOD,
+            DeprecatedSafe2024 => {
+                let audit = options(file, group.ok_or("missing safety audit")?)?;
+                if audit.len() != 1 || audit.get("audit_that").is_none_or(|text| text.is_empty()) {
+                    return Err("expected an audit_that safety description");
+                }
+                self.deprecation.safe_before_2024 = true;
+                return Ok(());
+            }
             ReservationImpl if group.and_then(|value| string_value(file, value)).is_some() => {
                 RESERVATION_IMPL
             }
@@ -531,8 +556,8 @@ impl Graph {
             let mut policy = self.api_policies.remove(&def).unwrap_or_default();
             policy.flags |= flag;
             if let Some((note, future)) = deprecated {
-                policy.deprecated = Some(note.clone());
-                policy.deprecated_in_future = *future;
+                policy.deprecation.note = Some(note.clone());
+                policy.deprecation.future = *future;
             }
             for &(kind, group, offset) in attrs.into_iter().flatten() {
                 if !staged
@@ -808,6 +833,11 @@ impl Graph {
             return Err(error("library policy does not accept an unsafe wrapper"));
         }
         match kind {
+            ApiAttribute::DeprecatedSafe2024
+                if !self.permits_policy(site, offset, "rustc_attrs") =>
+            {
+                return Err(error("edition-dependent call safety requires rustc_attrs"));
+            }
             Fundamental
                 if !matches!(
                     self.item_kind_at(site),
@@ -921,6 +951,11 @@ impl Graph {
         Ok(features)
     }
 
+    pub(super) fn deprecated_safe_2024(&self, def: DefId) -> bool {
+        self.policy(def)
+            .is_some_and(|policy| policy.deprecation.safe_before_2024)
+    }
+
     pub(super) fn policy_flag(&self, def: DefId, flag: u16) -> bool {
         self.policy(def)
             .is_some_and(|policy| policy.flags & flag != 0)
@@ -942,7 +977,10 @@ impl Graph {
 
     pub(super) fn deprecation(&self, def: DefId) -> Option<(&str, bool)> {
         let policy = self.policy(def)?;
-        Some((policy.deprecated.as_deref()?, policy.deprecated_in_future))
+        Some((
+            policy.deprecation.note.as_deref()?,
+            policy.deprecation.future,
+        ))
     }
 
     pub(super) fn unstable_library_item(&self, def: DefId) -> bool {

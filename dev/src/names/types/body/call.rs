@@ -2802,9 +2802,20 @@ impl Body<'_, '_> {
         terms.is_generic_argument(parameter)
     }
 
-    fn check_call_safety(&mut self, site: Site, _: Option<Term>) -> Result<()> {
+    fn check_call_safety(&mut self, site: Site, callable: Option<Term>) -> Result<()> {
         if self.checker.graph.format_operands(site).is_some() {
             // Expansion checked every bytecode reference against the generated argument array.
+            return Ok(());
+        }
+        // The edition exception belongs to a call of this specific item.
+        // A coercion to an unsafe function pointer loses the item identity.
+        let graph = self.checker.graph;
+        if graph.edition_at(site.file, self.checker.span(site).start)
+            < crate::edition::Edition::E2024
+            && let Some(item) = callable
+            && let Some(Shape::Item(def, ..)) = self.shape(item).1
+            && graph.deprecated_safe_2024(def)
+        {
             return Ok(());
         }
         self.require_unsafe(site, "call to unsafe function requires an unsafe context")

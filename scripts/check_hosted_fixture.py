@@ -53,7 +53,8 @@ def fixture(manifest):
     name = f"{tests.parent.name}-{manifest.stem}"
     plan = json.loads(manifest.read_text())
     target, edition, panic = plan["target"], plan["edition"], plan["panic_strategy"]
-    if ((plan["schema"], target, edition) != (1, "x86_64-unknown-linux-gnu", "2024")
+    if ((plan["schema"], target) != (1, "x86_64-unknown-linux-gnu")
+            or edition not in ("2015", "2018", "2021", "2024")
             or panic not in ("abort", "unwind")):
         raise ValueError(f"unrecognized hosted profile in {manifest}")
     toolchain = plan.get("rustc_oracle_toolchain", "")

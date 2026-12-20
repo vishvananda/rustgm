@@ -12,6 +12,13 @@ Retain the edition of the source and each relevant macro token.
 Apply edition-dependent rules to parsing, paths and preludes, fragment
 matching, captures, and temporary destruction scopes. Check mixed-edition
 macro and crate boundaries using the edition at the deciding location.
+
+Preserve the library attribute `#[rustc_deprecated_safe_2024(...)]` in
+the declaration metadata. Before 2024 a direct call to a marked item such
+as `std::env::set_var` is allowed in safe code. From 2024 on, require an
+unsafe context. An unsafe function pointer requires an unsafe context in
+every edition. Use the call site's edition even if the library came from
+a prebuilt sysroot or the item was renamed on import.
 Before 2018 a leading `::` names the crate root, as `crate::` does, and a
 visibility restriction path that does not start with `crate`, `self` or
 `super` is crate-relative too. That root holds the crate's `extern crate`

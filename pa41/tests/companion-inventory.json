@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "stage": "pa41",
+  "suites": [
+    {
+      "id": "hosted-edition-safety",
+      "files": {
+        "tests/spec/hosted-edition-safety/main.rs": "0fc6ab476d6c5eaca87c787912b6fd5449989b0942b36f4dde038f3c22cf7c14"
+      }
+    }
+  ]
+}
