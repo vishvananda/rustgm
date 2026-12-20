@@ -81,6 +81,12 @@ holding `&mut U`. An associated type in a default argument can
 remain unknown when the rest of the header proves the two disjoint.
 Reject duplicate methods if the headers can still overlap.
 
+Use a [method’s bounds](tests/spec/projections/method-premises/)
+in its body after resolving projections. Suppose `Holder<T>` implements
+`Storage` with `Item = T`. A method that requires `Self::Item: Duplicate`
+can call `Duplicate` methods on the stored `T`. A bound on a different
+associated type applies only to the type that member selects.
+
 Keep the lifetime bounds implied by [borrowed types in impl headers](tests/spec/projections/borrowed-header/)
 when normalizing projections. Suppose the default argument for
 `Row<S>` is `S::Item`. If `S: Storage<Item = A>`, an input

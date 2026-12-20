@@ -1,5 +1,11 @@
 # PA20 fixture ownership
 
+The [method bounds](spec/projections/method-premises/) test whether
+a method can pass a field to a generic function or call a trait
+method on it. The only bound names the receiver's associated item.
+Other items, including a fixed concrete type, cannot prove that
+the generic field supports the same operation.
+
 The [borrowed headers](spec/projections/borrowed-header/) put the
 borrow on either side of a trait application. They exercise explicit
 and elided lifetimes, a supertrait and a tuple result. Controls check
@@ -28,9 +34,9 @@ both an annotated variable and a returned value, generic owners and
 explicit trait qualification. Three controls reject a wrong result type,
 generic arguments on a constant and use of the constant as a function.
 
-The manifest registers 1,912 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 783 accepted and
-490 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,920 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 788 accepted and
+493 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter
@@ -200,7 +206,7 @@ features. Register every input in `manifest.json`; no undiscovered fixtures.
 
 All sources are original RustGM controls; `maintainer_origin` records promoted
 tests. Positive programs have separate semantic and LowIR identities so each
-mode has its own exact text oracle. The native suite executes 696 programs
+mode has its own exact text oracle. The native suite executes 761 programs
 and checks code generation for 27 cases with unused bodies. Three unused-fault fixtures explicitly allow
 `unconditional_panic`, preserving their original maintainer wrapper policy while
 keeping other default lints enabled. Two originally identically named selection
@@ -212,7 +218,7 @@ appears in every family named by its manifest features.
 | associated-bound-constraints | 17 | 33 | 21 |
 | associated-types | 23 | 1 | 0 |
 | coherence | 18 | 17 | 6 |
-| constants | 170 | 315 | 189 |
+| constants | 170 | 333 | 200 |
 | contracts | 144 | 184 | 104 |
 | default-requirements | 16 | 10 | 5 |
 | discard-domains | 4 | 0 | 0 |
@@ -220,9 +226,9 @@ appears in every family named by its manifest features.
 | impl-lifetimes | 0 | 1 | 0 |
 | integration | 41 | 57 | 39 |
 | late-method-properties | 0 | 4 | 0 |
-| projections | 106 | 283 | 161 |
+| projections | 106 | 368 | 213 |
 | recursion | 27 | 44 | 25 |
-| selection | 112 | 247 | 162 |
+| selection | 112 | 251 | 164 |
 
 The maintainer invariants additionally exercise solver budgets, completed proof
 reuse, failure-cache isolation, suspended-query ownership and linear work/storage

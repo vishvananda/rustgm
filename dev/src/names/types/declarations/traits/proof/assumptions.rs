@@ -1407,6 +1407,57 @@ impl Assumptions {
                 .map_or(0, quantified::Premises::clause_count)
     }
 
+    /// A method can constrain an associated type of its concrete receiver,
+    /// such as `Self::Item: Clone` on a view of `T`. Make the selected result
+    /// available to the same premise index as explicit equations.
+    pub(in crate::names::types) fn normalize_method_premises(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        owner: DefId,
+    ) -> Result<()> {
+        if self.normalized.pending.is_empty() && self.normalized.rigid.is_empty()
+            || checker
+                .typed
+                .associated
+                .method_predicate_owner(owner)
+                .is_none()
+        {
+            return Ok(());
+        }
+        let types = &checker.typed.types;
+        let mut subjects = Vec::new();
+        for goal in self.normalized.pending.iter().chain(&self.normalized.rigid) {
+            if let Shape::Projection(_, receiver, ..) = types.get(goal.subject)
+                && matches!(types.get(receiver), Shape::Aggregate(..))
+                && subjects.last() != Some(&goal.subject)
+            {
+                subjects.push(goal.subject);
+            }
+        }
+        if subjects.is_empty() {
+            return Ok(());
+        }
+        // Formation only folds results that have no outstanding region debt.
+        let mut normalized = subjects.clone();
+        super::TraitProof::default().normalize_formed_predicate_types(
+            checker,
+            source,
+            self,
+            &mut normalized,
+            &mut super::constraints::PredicateTypeGraph::default(),
+        )?;
+        if subjects != normalized {
+            for (written, result) in subjects.into_iter().zip(normalized) {
+                if written != result {
+                    self.record_equation(written, result);
+                }
+            }
+            self.normalize_premises(checker, source)?;
+        }
+        Ok(())
+    }
+
     // Rewrites each indexed premise once per new equality. The written key
     // stays seen, so exact queries and later elaboration still recognize it.
     fn normalize_premises(&mut self, checker: &mut Checker<'_>, source: Site) -> Result<()> {

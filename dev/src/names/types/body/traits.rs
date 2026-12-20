@@ -843,6 +843,8 @@ impl Body<'_, '_> {
             work.assumptions.extend(self.checker, owner, root)?;
         }
         work.assumptions
+            .normalize_method_premises(self.checker, root, owner)?;
+        work.assumptions
             .normalize_source_callable_premises(self.checker, root, 0)?;
         if !self.scratch.closure_body && !work.assumptions.derived.is_empty() {
             // A closure opening this owner starts with its already
