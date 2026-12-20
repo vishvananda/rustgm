@@ -1324,11 +1324,30 @@ impl Body<'_, '_> {
         if terms.variable_class(expected) != Some(Class::Any) {
             return Ok(());
         }
+        self.infer_storage_write(owner, site, actual, expected, None)
+    }
+
+    pub(in crate::names::types::body) fn infer_storage_write(
+        &mut self,
+        owner: Site,
+        site: Site,
+        actual: Term,
+        expected: Term,
+        projected: Option<TypeId>,
+    ) -> Result<()> {
         let next = self.regions.next;
-        let regions = self.signature_regions(actual, |region| {
+        let mut regions = self.signature_regions(actual, |region| {
             matches!(region, Region::Bound { depth: 0, .. })
                 || matches!(region, Region::Pending(id) if id < next)
         });
+        if let Some(item) = projected {
+            let stored = &self
+                .scratch
+                .region_types
+                .summary(&self.checker.typed, item)
+                .free;
+            regions.retain(|region| stored.contains(region));
+        }
         // Bound inputs already have names in the standalone environment.
         // A temporary borrow or a callee result can instead carry a local
         // inference variable. Give it a name in the storage owner's frame.

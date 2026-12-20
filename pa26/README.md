@@ -645,6 +645,12 @@ An `if let` or `match` may select a supplied slice or borrow a
 If their elements contain shared references, the common view must
 respect the lifetime of both element sources.
 
+A visitor can [extend a captured vector](tests/spec/hosted-visitor-storage-collection/main.rs)
+with references from the visited page. Check the iterator's associated
+`Item` against the lifetime needed by the vector. An [opaque iterator](tests/spec/hosted-visitor-storage-opaque/main.rs)
+can yield borrowed text. A [cloning iterator](tests/spec/hosted-visitor-storage-cloned/main.rs)
+can borrow a local collection and yield owned strings.
+
 When a [menu iterator](tests/spec/hosted-borrowing-collection-literal/main.rs)
 chains borrowed names with a mapped literal, the implicit callback result
 can use the menu's lifetime. A written `-> &'static str` fixes the output

@@ -360,14 +360,15 @@ impl Body<'_, '_> {
         (template, position): (CallTemplate, usize),
         actual: Term,
         expected: Term,
+        captured: Option<Site>,
     ) -> Result<()> {
-        let Some(actual) = self.scratch.terms.root(actual).concrete() else {
-            return Ok(());
-        };
+        let actual = self.scratch.terms.root(actual);
         let expected = self.scratch.terms.root(expected);
         let types = &self.checker.typed.types;
         if self.scratch.terms.variable_class(expected) != Some(Class::Any)
-            || !types.has_regions(actual)
+            || actual
+                .concrete()
+                .map_or(captured.is_none(), |ty| !types.has_regions(ty))
         {
             return Ok(());
         }
@@ -375,6 +376,7 @@ impl Body<'_, '_> {
         // the impl is selected. Coerce a shared borrow to that lifetime
         // without equating it with the lifetime supplied by the caller.
         if position != 0
+            && let Some(actual) = actual.concrete()
             && matches!(types.get(actual), Shape::Reference(false, ..))
             && let Some(&formal) = types.lists.get(template.parameters).get(position)
             && matches!(types.get(formal), Shape::Projection(..))
@@ -382,30 +384,64 @@ impl Body<'_, '_> {
             let view = self.fresh_operand_regions(source, actual)?;
             return self.unify(expected, view.into(), source);
         }
-        if !self.checker.graph.has_source_sysroot()
-            || !matches!(types.get(actual), Shape::Aggregate(..))
-        {
+        let eligible = match self.scratch.terms.shape(types, actual) {
+            Some(Shape::Aggregate(..)) => {
+                captured.is_some() || self.checker.graph.has_source_sysroot()
+            }
+            Some(Shape::Array(..) | Shape::Opaque(..)) => captured.is_some(),
+            _ => false,
+        };
+        if !eligible {
             return Ok(());
         }
         let Some(parameter) = self.call_type_parameter(template, position) else {
             return Ok(());
         };
-        if !self
+        let Some((member, lifetimes, arguments)) = self
             .checker
             .owner_predicates(template.owner)
             .iter()
-            .any(|&(_, predicate)| {
+            .find_map(|&(_, predicate)| {
                 let Predicate::ProjectionEq(left, right) = predicate else {
-                    return false;
+                    return None;
                 };
-                [left, right].iter().any(|&ty| {
-                    matches!(types.get(ty), Shape::Projection(_, subject, ..)
-                if matches!(types.get(subject), Shape::Parameter(def, _) if def == parameter))
+                [left, right].into_iter().find_map(|ty| {
+                    let Shape::Projection(member, subject, regions, args) = types.get(ty) else {
+                        return None;
+                    };
+                    matches!(types.get(subject), Shape::Parameter(def, _) if def == parameter)
+                        .then_some((member, regions, args))
                 })
             })
-        {
+        else {
             return Ok(());
+        };
+        // A mutable method may infer the captured container's element
+        // through a bound such as I: IntoIterator<Item = T>. A borrow
+        // used only by the iterator can expire at the call.
+        if let Some(owner) = captured
+            && lifetimes == store::List::EMPTY
+            && arguments == store::List::EMPTY
+            && let Some(operand) = self
+                .scratch
+                .terms
+                .finish_known(&mut self.checker.typed.types, actual)
+                .map_err(|failure| self.checker.error(source, failure.message()))?
+        {
+            let projection = self
+                .checker
+                .typed
+                .types
+                .intern(Shape::Projection(member, operand, lifetimes, arguments));
+            let item = self.normalize_scoped_requirement(source, projection, (None, 0))?;
+            self.infer_storage_write(owner, source, actual, expected, Some(item))?;
+            if self.scratch.terms.root(expected) != expected {
+                return Ok(());
+            }
         }
+        let Some(actual) = actual.concrete() else {
+            return Ok(());
+        };
         // An associated equality can constrain the regions of the inferred
         // argument. The ordinary operand coercion proves its selected view.
         let view = self.fresh_operand_regions(source, actual)?;
@@ -437,6 +473,32 @@ impl Body<'_, '_> {
                 .collect(),
         };
         self.infer_normalized_call_equations(callee, def, (item, arguments), &predicates, true)
+    }
+
+    pub(super) fn operand_callable_context(
+        &mut self,
+        callee: Site,
+        template: Option<CallTemplate>,
+        expected: Term,
+        callback: bool,
+    ) -> Option<(Site, CallTemplate)> {
+        // A borrow expression passes the expected referent to the
+        // closure. Keep its callable bound in scope through the borrow.
+        let contextual_operand = template.is_some()
+            && matches!(
+                self.shape(expected).1,
+                Some(
+                    Shape::Tuple(_)
+                        | Shape::Array(..)
+                        | Shape::Aggregate(..)
+                        | Shape::Reference(..)
+                )
+            );
+        if contextual_operand || callback {
+            template.map(|template| (callee, template))
+        } else {
+            self.aggregate_callable_context
+        }
     }
 
     pub(super) fn callable_argument_signature(

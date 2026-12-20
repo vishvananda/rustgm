@@ -2984,19 +2984,7 @@ impl Body<'_, '_> {
                 .or(result_hint)
                 .unwrap_or(expected)
         };
-        let contextual_operand = template.is_some()
-            && match self.shape(expected).1 {
-                Some(Shape::Tuple(_) | Shape::Array(..) | Shape::Aggregate(..)) => true,
-                // A borrow expression passes the expected referent to the
-                // closure. Keep its callable bound in scope through the borrow.
-                Some(Shape::Reference(..)) => self.checker.graph.has_source_sysroot(),
-                _ => false,
-            };
-        let context = if contextual_operand || callback.is_some() {
-            template.map(|template| (callee, template))
-        } else {
-            self.aggregate_callable_context
-        };
+        let context = self.operand_callable_context(callee, template, expected, callback.is_some());
         let previous_context = std::mem::replace(&mut self.aggregate_callable_context, context);
         let previous_callback = self.consuming_callback;
         if let Some((closure, hint)) = &callback
@@ -3094,7 +3082,13 @@ impl Body<'_, '_> {
             } else {
                 self.infer_known_callable_inputs((callee, site), (template, index), value.term)?;
             }
-            self.infer_projected_operand_regions(site, (template, index), value.term, expected)?;
+            self.infer_projected_operand_regions(
+                site,
+                (template, index),
+                value.term,
+                expected,
+                inputs.captured_receiver.map(|(_, owner)| owner),
+            )?;
         }
         if let Some(receiver) = inputs.captured_receiver {
             self.infer_captured_receiver_operand(site, receiver, value.term, expected)?;

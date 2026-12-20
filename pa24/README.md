@@ -102,6 +102,13 @@ LowIR instances.
   may read its previous value and store another one. The lifetime
   inside the slot must agree in both directions. Check this even
   when a closure supplies the value by indexing a captured array.
+  A [visitor](tests/spec/captured-slot/associated-item/visitor.rs)
+  may infer the slot type through a method bound such as
+  `I: Supply<Item = T>`. Use the input lifetime from the visitor's
+  callable bound even when the visitor is passed by mutable reference.
+  A borrowed item must stay live while the caller uses the slot.
+  If the item is a [copy](tests/spec/captured-slot/associated-item/copier.rs),
+  its source borrow can end inside the visitor.
   If an [inferred parameter](tests/spec/captured-slot/projected-inferred.rs)
   selects an associated type, the first call can determine the slot's
   element type. Preserve the lifetime of the selected value when the

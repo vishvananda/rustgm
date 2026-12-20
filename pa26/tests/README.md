@@ -314,6 +314,10 @@ case attempts to return that reference for `'static`.
 `hosted-borrowed-fallback*.json` selects between a slice and a
 borrowed vector with independent element lifetimes, in either order.
 The `escape` case attempts to keep a fallback element too long.
+`hosted-visitor-storage-*.json` checks borrowed entries from vectors,
+arrays, mapped and opaque iterators. The lifetime controls reject
+temporary entries and an escaping input to a higher-ranked callback.
+Copied and cloned entries can outlive the visitor's temporary iterator.
 `hosted-borrowing-collection*.json` checks an inferred collection of
 `&String` or `&str` in a callback and rejects borrowed text from local
 storage or a claim that input text is static. The `literal` cases add
