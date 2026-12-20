@@ -29918,6 +29918,42 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/shared-self/self-explicit.rs",
+      "source_sha256": "dea6e245ef83a21d8905947fa11875901f3bf785bc00bc84dd520ec2f8c115a6",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/shared-self/self-explicit-bad.rs",
+      "source_sha256": "f8d4261e416a03900e245ce6154ee5e47ac35da29fadfee0c9324865b4f4ade2",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

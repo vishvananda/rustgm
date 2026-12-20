@@ -3012,6 +3012,32 @@ impl Body<'_, '_> {
         if let Some(signature) = inputs.indirect_signature {
             self.retain_indirect_projection_scope(site, signature, value.term);
         }
+        if index == 0
+            && !inputs.receiver_dispatch
+            && self.checker.for_lowir
+            && self.shape(expected).1.is_none()
+            && matches!(
+                self.shape(value.term).1,
+                Some(Shape::Reference(false, Region::Bound { .. }, _))
+            )
+            && template.is_some_and(|template| {
+                self.checker
+                    .typed
+                    .traits
+                    .method_traits
+                    .contains_key(&template.owner)
+            })
+        {
+            // A by-value Self inferred from a shared borrow can be a
+            // shorter borrow. A later operand can fix that lifetime, as
+            // in Trait::combine(self, &local) with two equal inputs.
+            self.prepare_region_holes(
+                value.term,
+                expected,
+                site,
+                super::regions::InputRegions::TraitArgument,
+            )?;
+        }
         self.settle_reference_argument(expected, value.term)?;
         if trait_input {
             self.settle_const_callable_argument(expected, value.term)?;

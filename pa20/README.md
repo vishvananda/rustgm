@@ -127,6 +127,12 @@ slice as `&[Cell<T::Word>]`. Prove the implementation's conditions
 and respect an explicit bound on the receiver itself
 ([`structural-normalization`](tests/spec/projections/structural-normalization/)).
 
+In [a forwarding implementation](tests/spec/projections/shared-self/),
+`Trait::method(self, &local)` may infer a shorter shared reference as
+`Self` when both arguments must have the same type. An associated
+output spelled with static arguments can normalize to an owned value.
+Reject a return that would let the reference to `local` escape.
+
 Inside a trait implementation, `Self::Member` names the implementation's own
 member, its selected type. A trait method's clause instantiated at the
 implementation names the same member as `<Self as Trait>::Member`. Without a
