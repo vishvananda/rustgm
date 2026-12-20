@@ -43,6 +43,17 @@ inferred argument must still meet the callee's other bounds, and one parameter
 cannot take two distinct caller results
 (`tests/spec/projections/equality-arguments/`).
 
+An [inferred collection](tests/spec/projections/collection-inputs/empty.rs)
+can have a bound `C: Store<Self::Item>`. If the source already supplies
+a tuple containing a slice, a later insertion can coerce an array borrow
+to that slice while the element type is still open. Check the lifetime
+of [each inserted borrow](tests/spec/projections/collection-inputs/short.rs).
+
+A [constant array](tests/spec/projections/collection-inputs/constant.rs)
+of static references may supply a shorter borrow through an associated
+equality. That equality cannot extend the lifetime of a
+[local input](tests/spec/projections/collection-inputs/escape.rs).
+
 A method bound can contain a projection in a trait argument.
 In the [drain example](tests/spec/projections/method-inputs/drain.rs),
 the implementation sets `Self::Item = T`. The bound

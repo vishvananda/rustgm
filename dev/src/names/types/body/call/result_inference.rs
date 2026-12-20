@@ -388,7 +388,10 @@ impl Body<'_, '_> {
             Some(Shape::Aggregate(..)) => {
                 captured.is_some() || self.checker.graph.has_source_sysroot()
             }
-            Some(Shape::Array(..) | Shape::Opaque(..)) => captured.is_some(),
+            // The elements of a constant array can retain a longer
+            // borrow than a projection on another operand needs.
+            Some(Shape::Array(..)) => true,
+            Some(Shape::Opaque(..)) => captured.is_some(),
             _ => false,
         };
         if !eligible {
@@ -1653,6 +1656,52 @@ impl Body<'_, '_> {
             .count()
     }
 
+    fn projected_result_ready(
+        &self,
+        def: DefId,
+        actuals: &[Argument],
+        result: Term,
+        mut predicates: impl Iterator<Item = Predicate>,
+        refers_to_result: &impl Fn(TypeId) -> bool,
+    ) -> bool {
+        let types = &self.checker.typed.types;
+        // A known producer head can relate a collection's item to
+        // its own open element. Use that shape before a later insertion
+        // supplies a narrower type, such as an array instead of a slice.
+        let projected_input = |formal| match self.function_argument(def, actuals, formal) {
+            Some(Argument::Type(ty)) => {
+                let terms = &self.scratch.terms;
+                let root = terms.find_root(ty);
+                root.concrete().is_some()
+                    || matches!(terms.shape(types, root), Some(Shape::Aggregate(..)))
+            }
+            Some(Argument::Const(value)) => value.is_closed(),
+            None => false,
+        };
+        self.checker.for_lowir
+            && result.concrete().is_none()
+            && matches!(
+                self.scratch.terms.shape(types, result),
+                Some(Shape::Aggregate(..))
+            )
+            && predicates.any(|predicate| {
+                let Predicate::Trait(required) = predicate else {
+                    return false;
+                };
+                refers_to_result(required.subject)
+                    && required.contains_projection(types)
+                    && types.arguments.get(required.arguments).iter().all(
+                        |&argument| match argument {
+                            Argument::Type(ty) => ty.concrete().is_some_and(|ty| {
+                                !types.contains_projection(ty)
+                                    || types.generic_inputs(ty).into_iter().all(projected_input)
+                            }),
+                            Argument::Const(_) => true,
+                        },
+                    )
+            })
+    }
+
     fn infer_call_output_equations_once(
         &mut self,
         source: Site,
@@ -1708,28 +1757,8 @@ impl Body<'_, '_> {
             Some(Argument::Const(value)) => value.is_closed(),
             None => false,
         };
-        let projected_result_premise = self.checker.for_lowir
-            && result.concrete().is_none()
-            && matches!(
-                self.scratch.terms.shape(types, result),
-                Some(Shape::Aggregate(..))
-            )
-            && predicates().any(|predicate| {
-                let Predicate::Trait(required) = predicate else {
-                    return false;
-                };
-                refers_to_result(required.subject)
-                    && required.contains_projection(types)
-                    && types.arguments.get(required.arguments).iter().all(
-                        |&argument| match argument {
-                            Argument::Type(ty) => ty.concrete().is_some_and(|ty| {
-                                !types.contains_projection(ty)
-                                    || types.generic_inputs(ty).into_iter().all(settled_parameter)
-                            }),
-                            Argument::Const(_) => true,
-                        },
-                    )
-            });
+        let projected_result_premise =
+            self.projected_result_ready(def, actuals, result, predicates(), &refers_to_result);
         let callable_output = self.checker.graph.callable_output_member();
         let mut equations: Vec<_> = predicates()
             .filter_map(|predicate| {

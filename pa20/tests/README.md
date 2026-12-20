@@ -1,5 +1,11 @@
 # PA20 fixture ownership
 
+[Collection inputs](spec/projections/collection-inputs/) exercise two
+directions of associated type inference. A collector preserves the
+producer's slice element type across another write. A constant array
+supplies a reference whose use can be shorter than the original borrow.
+The controls change an element or use a reference after its owner drops.
+
 The [linked inputs](spec/projections/linked-input/) exercise two
 projections on a type inferred from a constructor argument. The two
 rejections change the item or a bound on the second output.
@@ -68,9 +74,9 @@ both an annotated variable and a returned value, generic owners and
 explicit trait qualification. Three controls reject a wrong result type,
 generic arguments on a constant and use of the constant as a function.
 
-The manifest registers 1,982 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 824 accepted and
-519 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,991 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 829 accepted and
+523 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter
@@ -260,7 +266,7 @@ appears in every family named by its manifest features.
 | impl-lifetimes | 0 | 1 | 0 |
 | integration | 41 | 57 | 39 |
 | late-method-properties | 0 | 4 | 0 |
-| projections | 106 | 419 | 243 |
+| projections | 106 | 428 | 248 |
 | recursion | 27 | 44 | 25 |
 | selection | 112 | 251 | 164 |
 

@@ -1,0 +1,24 @@
+trait Feed {
+    type Item;
+    fn one(self) -> Self::Item;
+}
+
+impl<T: Copy> Feed for [T; 1] {
+    type Item = T;
+    fn one(self) -> T {
+        self[0]
+    }
+}
+
+fn choose<'a, F: Feed<Item = &'a u8>>(first: &'a u8, last: F) -> &'a u8 {
+    if *first > 0 { first } else { last.one() }
+}
+
+const END: [&u8; 1] = [&42];
+
+fn bad() -> &'static u8 {
+    let n = 7u8;
+    choose(&n, END)
+}
+
+fn main() {}
