@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1174 source files, with 775 accepted
-and 399 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1185 source files, with 781 accepted
+and 404 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 674 runtime comparisons, five
+The accepted native classifications comprise 680 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -17,6 +17,13 @@ The inventory covers these families:
   determine that the input is a shared string slice. Test both arm
   orders, a static function result, repeated use of the parameter and
   a call whose result would let the input escape.
+  The [static callback](spec/pending-callback-inputs/collections/literal.rs)
+  returns text alongside an input borrow. Controls require the declared
+  lifetime for a named function and a written closure result.
+  The [inferred collections](spec/pending-callback-inputs/collections/)
+  constrain the container in one branch and infer the borrowed element
+  from a trait bound in the other. The lifetime controls distinguish an
+  input borrow from local storage and a static promise.
   The [slice patterns](spec/captured-slice-patterns/) destructure a
   shared input in immediate, stored and nested closures. Cases include
   a returned field, rejection of a borrow from a local array, and a

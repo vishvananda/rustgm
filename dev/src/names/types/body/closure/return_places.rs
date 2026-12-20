@@ -297,14 +297,33 @@ impl Body<'_, '_> {
         inputs: &[Term],
         (contextual, expected, requested): (bool, Option<Term>, &[(u32, Region)]),
     ) -> Result<Term> {
-        let known = self
+        let source_profile = self.checker.for_lowir && self.checker.graph.has_source_sysroot();
+        let source_context = contextual && source_profile;
+        let mut known = self
             .scratch
             .terms
             .finish_known(&mut self.checker.typed.types, output)
             .map_err(|failure| self.checker.error(self.regions.root, failure.message()))?;
+        // An inferred collection can obtain a borrowed item from a method
+        // bound after another match arm determines its constructor. Settle
+        // that item before computing the output's borrow sources.
+        if known.is_none()
+            && self.checker.for_lowir
+            && contextual
+            && expected.is_some()
+            && !self.checker.inspect_traits
+            && self.has_open_callable_traits()
+            && matches!(self.shape(output).1, Some(Shape::Aggregate(..)))
+        {
+            self.prepare_trait_assumptions()?;
+            self.advance_callable_traits()?;
+            known = self
+                .scratch
+                .terms
+                .finish_known(&mut self.checker.typed.types, output)
+                .map_err(|failure| self.checker.error(self.regions.root, failure.message()))?;
+        }
         let output = known.map_or(output, Into::into);
-        let source_profile = self.checker.for_lowir && self.checker.graph.has_source_sysroot();
-        let source_context = contextual && source_profile;
         // A closure written where `FnOnce` is expected, or one whose body
         // already moves a capture out, is consumed by its call. It can hand
         // an exclusive loan it holds to its result.

@@ -1,0 +1,145 @@
+global @rg.data.0 : obj<5x1> [storage=readonly] = {
+  u8 104
+  u8 101
+  u8 108
+  u8 108
+  u8 111
+}
+function @rg.30() -> void {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<32x8>
+  block ^b0:
+    %t0 = addr @rg.data.0
+    store ptr %t0, $s0
+    %t1 = addr $s0
+    %t2 = index u8 %t1, 8
+    store i64 5, %t2
+    %t3 = load ptr $s0
+    %t4 = addr $s0
+    %t5 = index u8 %t4, 8
+    %t6 = load i64 %t5
+    store ptr %t3, $s1
+    %t7 = addr $s1
+    %t8 = index u8 %t7, 8
+    store i64 %t6, %t8
+    %t9 = addr $s2
+    %t10 = addr $s1
+    call void @rg.29(%t9, %t10)
+    return void
+}
+function @rg.29(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  slot $s3 : obj<32x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x8 %t1, %t2
+    %t3 = addr $s2
+    %t4 = addr $s1
+    call void @rg.18.i3(%t3, %t4)
+    call void @rg.27.i4()
+    %t5 = addr $s3
+    %t6 = addr $s2
+    call void @rg.28.i6(%t5, %t6)
+    %t7 = addr $s3
+    copyobj 32x8 %t7, %p0
+    return void
+}
+function @rg.18.i3(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x8 %t1, %t2
+    %t3 = addr $s1
+    %t4 = addr $s2
+    copyobj 16x8 %t3, %t4
+    %t5 = addr $s2
+    copyobj 16x8 %t5, %p0
+    return void
+}
+function @rg.27.i4() -> void {
+  block ^b0:
+    call void @rg.20.i5()
+    return void
+}
+function @rg.28.i6(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<1x1>
+  slot $s2 : obj<16x8>
+  slot $s3 : obj<16x8>
+  slot $s4 : obj<32x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s2
+    call void @rg.23.i7(%t2, %t1)
+    %t3 = addr $s1
+    %t4 = addr $s3
+    call void @rg.26.i8(%t4, %t3)
+    %t5 = addr $s2
+    %t6 = addr $s4
+    copyobj 16x8 %t5, %t6
+    %t7 = addr $s4
+    %t8 = index u8 %t7, 16
+    %t9 = addr $s3
+    copyobj 16x8 %t9, %t8
+    %t10 = addr $s4
+    copyobj 32x8 %t10, %p0
+    return void
+}
+function @rg.20.i5() -> void {
+  block ^b0:
+    return void
+}
+function @rg.23.i7(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = load ptr $s0
+    %t1 = addr $s1
+    copyobj 16x8 %t0, %t1
+    %t2 = addr $s1
+    copyobj 16x8 %t2, %p0
+    return void
+}
+function @rg.26.i8(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = load ptr $s0
+    %t1 = addr $s1
+    call void @rg.closure.0(%t1)
+    %t2 = addr $s1
+    copyobj 16x8 %t2, %p0
+    return void
+}
+function @rg.closure.0(%p0 : ptr) -> void {
+  slot $s0 : obj<16x8>
+  block ^b0:
+    %t0 = addr @rg.data.0
+    store ptr %t0, $s0
+    %t1 = addr $s0
+    %t2 = index u8 %t1, 8
+    store i64 5, %t2
+    %t3 = addr $s0
+    copyobj 16x8 %t3, %p0
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.30()
+    return i64 0
+}

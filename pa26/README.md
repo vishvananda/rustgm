@@ -627,6 +627,18 @@ An `if let` or `match` may select a supplied slice or borrow a
 If their elements contain shared references, the common view must
 respect the lifetime of both element sources.
 
+When a [menu iterator](tests/spec/hosted-borrowing-collection-literal/main.rs)
+chains borrowed names with a mapped literal, the implicit callback result
+can use the menu's lifetime. A written `-> &'static str` fixes the output
+of the mapping callback. Likewise, borrowed menu entries cannot supply
+a static item.
+
+In a [`flat_map` callback](tests/spec/hosted-borrowing-collection/main.rs),
+one match arm returns `Vec::new()` while another calls `collect()`.
+Use the empty arm to infer the collection type. Then use the iterator's
+item type to check where the borrowed elements come from. They may
+borrow from the input but cannot outlive a local collection.
+
 For [chained copies](tests/spec/hosted-chain-copied/main.rs), each
 `copied` adapter infers a referent and the lifetime of its borrow.
 Each `chain` requires the two item types to agree. Reuse a proof within

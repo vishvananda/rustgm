@@ -2176,14 +2176,17 @@ impl Body<'_, '_> {
             && self.checker.for_lowir
             && self.checker.flow.regions
             && self.shape(expected).1.is_none()
-            && matches!(
-                self.shape(result).1,
-                Some(Shape::Reference(..) | Shape::Tuple(_))
-            )
-            && self.shared_callback_output(expected)
+            && match self.shape(result).1 {
+                Some(Shape::Reference(false, Region::Static, _)) => true,
+                Some(Shape::Reference(..) | Shape::Tuple(_)) => {
+                    self.shared_callback_output(expected)
+                }
+                _ => false,
+            }
         {
-            // Two callbacks can return the same inferred type from
-            // different borrows. Give the caller a result lifetime it
+            // An inferred static reference can shorten to a borrow used by
+            // another item. Two callbacks can also produce the same type
+            // from different borrows. Give the caller a result lifetime it
             // can shorten. Keep the actual borrow as an upper bound and
             // expose the same shortened type to the call-trait proof.
             let (actual, shape) = self.shape(result);

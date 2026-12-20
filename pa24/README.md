@@ -69,6 +69,16 @@ LowIR instances.
   The input may borrow a local string. When one arm returns the input
   and another returns static text, the caller may keep the result only
   as long as the input permits.
+
+  For a [closure returning a literal](tests/spec/pending-callback-inputs/collections/literal.rs),
+  an inferred shared reference can shorten to the lifetime required by
+  another item. A written `-> &'static str` fixes the associated output.
+  The same rule applies to a function with that signature.
+  An [inferred collection](tests/spec/pending-callback-inputs/collections/)
+  may obtain its type from two branches. The empty branch determines
+  the container and the other branch supplies the item through a trait
+  requirement. Resolve that item before checking which input supports
+  the returned borrow.
   When a closure [destructures a captured slice](tests/spec/captured-slice-patterns/),
   it may read through the original shared reference. A local `let`
   pattern can borrow the elements for a shorter time. Returning a
