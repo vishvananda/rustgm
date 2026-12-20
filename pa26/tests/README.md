@@ -115,6 +115,10 @@ reference from a label containing an integer.
 `hosted-numbered-rows.json` infers a range's item type from a
 record field. Its `-wrong` case supplies an incompatible signed range.
 
+`hosted-fixed-borrow.json` checks a borrowed slice converted inside
+`and_then` to an array reference of the requested length. The `-escape`
+case attempts to return that reference for `'static`.
+
 `hosted-collected-error.json` infers an error type parameter through
 `collect` and exercises success and failure. The `wrong_error` variant
 requires a conversion the caller cannot provide.

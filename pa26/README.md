@@ -345,6 +345,12 @@ The [numbered rows](tests/spec/hosted-numbered-rows/main.rs) use a
 range as the second input of `zip`. Carry the field's required type
 through the tuple pattern to the range before defaulting integer literals.
 
+A [fixed-size borrow](tests/spec/hosted-fixed-borrow/main.rs) converts
+a borrowed slice to a borrowed array inside `Option::and_then`. The
+surrounding result can determine the array length and the reference
+lifetime after the closure is formed. Keep the borrow tied to the
+group that owns the elements. A different length returns an error.
+
 A [fallible iterator](tests/spec/hosted-collected-error/main.rs) can
 give its callback an error type through `collect`. When that happens,
 retry the callback's pending `?` conversions with the new type.

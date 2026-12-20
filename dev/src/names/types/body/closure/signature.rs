@@ -1712,12 +1712,39 @@ impl Body<'_, '_> {
             return false;
         };
         let terms = &self.scratch.terms;
-        // Only the result is open. It is shared with the context and
-        // cannot refer to any bound input of the call itself.
-        terms.find_root(result) == *component
-            && terms.variable_class(*component) == Some(Class::Any)
-            && hint
-                .is_some_and(|hint| terms.variable_class(terms.find_root(hint)) == Some(Class::Any))
+        let Some(hint) = hint else { return false };
+        if terms.variable_class(*component) != Some(Class::Any) {
+            return false;
+        }
+        let result = terms.find_root(result);
+        let hint = terms.find_root(hint);
+        if result == *component {
+            return terms.variable_class(hint) == Some(Class::Any);
+        }
+
+        // isolate_nominal_result also separates the two inner holes of a
+        // result such as Option<_>. The caller can settle the argument with
+        // a lexical lifetime after this signature has been exported. The
+        // wrapper itself must introduce no other lifetime to shift.
+        let inner = |term: Term| {
+            use declarations::generics::Argument;
+
+            if term.concrete().is_some() {
+                return None;
+            }
+            let Shape::Aggregate(def, _, List::EMPTY, arguments) =
+                terms.shape(&self.checker.typed.types, term)?
+            else {
+                return None;
+            };
+            let [Argument::Type(ty)] = *terms.deferred_arguments(arguments) else {
+                return None;
+            };
+            Some((def, terms.find_root(ty)))
+        };
+        matches!((inner(result), inner(hint)),
+            (Some((def, ty)), Some((expected, hole))) if def == expected
+                && ty == *component && terms.variable_class(hole) == Some(Class::Any))
     }
 
     // Preserve the expected constructor without letting its open type
