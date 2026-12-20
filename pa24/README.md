@@ -185,6 +185,13 @@ LowIR instances.
   `<&mut T as Cursor>::Item` through `impl Cursor for &mut I`, is normalized
   before it is compared with a closure, function pointer or callable premise
   that takes `T::Item` (`tests/spec/borrowed-receiver-projections/`).
+  In a [nested call](tests/spec/inherited-callback-lifetimes/nested-pair.rs),
+  a bound like `FnOnce(&mut Context<'a>, &mut Context<'b>)` keeps the
+  enclosing function's `'a` and `'b` even if the closure captures the
+  second argument first. Each call may reborrow both contexts briefly.
+  It cannot [swap the contexts](tests/spec/inherited-callback-lifetimes/swapped.rs)
+  or [extend a reborrow](tests/spec/inherited-callback-lifetimes/too-short.rs)
+  to the lifetime of the reference stored inside a context.
   An item lifetime named by the caller's bound, as in
   `impl Iterator<Item = &'a u8>`, stays that caller lifetime in an adapter's
   callable premise, also under the premise's own binders

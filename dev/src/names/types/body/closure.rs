@@ -731,7 +731,13 @@ impl Body<'_, '_> {
             && (result.is_some()
                 || hint.is_some()
                 || input_views.is_some()
-                || self.written_closure_inputs(source, parameters));
+                || self.written_closure_inputs(source, parameters)
+                // Inherited bounds keep the owner's early lifetime indices.
+                // Reserve their lexical slots before captures can assign
+                // different meanings to those indices in discovery order.
+                || trait_owner
+                    .and_then(|owner| self.checker.typed.contracts.signatures.get(&owner))
+                    .is_some_and(|signature| !signature.early.is_empty()));
         let imported = imports.then_some(outer_binder).flatten();
         let names = imported.and_then(|binder| {
             if self.scratch.closure_names.is_none() {

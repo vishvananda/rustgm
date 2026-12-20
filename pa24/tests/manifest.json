@@ -23213,6 +23213,180 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/inherited-callback-lifetimes/immediate.rs",
+      "source_sha256": "37ab9767b32ab3695786f0ee49f73c36644e97977c722fe35dd33f004c27fdc7",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inherited-callback-lifetimes/named.rs",
+      "source_sha256": "a4eed071d4c3152db49814842106729473746d20a9faf14687c39274e3720834",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inherited-callback-lifetimes/nested-access.rs",
+      "source_sha256": "91faf0b668c2d7247076c80c99cf2cfae857261af2265b336fcc0bb27fe1fedb",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inherited-callback-lifetimes/move.rs",
+      "source_sha256": "ec73b8aa13a68cb0199b0a7d37ff49a961f7ef156e13f5696fe51af42c09995b",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inherited-callback-lifetimes/too-short.rs",
+      "source_sha256": "818e78a19fba8700687dbe1ba7752a29b554dd7fc721ec3c8e82052285696be5",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/inherited-callback-lifetimes/pair.rs",
+      "source_sha256": "31aca3b5747d919f1eec03dff11cd1b7921f92296cbfafc7d27ee08fc17e41d1",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inherited-callback-lifetimes/nested-pair.rs",
+      "source_sha256": "2104a9fc546b26bac6242bfcd877ccc00f9aa1e4c63c0149804a7bdeff3828ae",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inherited-callback-lifetimes/swapped.rs",
+      "source_sha256": "e07eb4423334063627167bc33b4296c715ced436f93713f524d233a167bb6daf",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/inherited-callback-lifetimes/nested-swapped.rs",
+      "source_sha256": "2bb2285ffdf5cfb45d82c41e574a7cff685a083b87d9fb18c9f87a02cebe117a",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/inherited-callback-lifetimes/reordered.rs",
+      "source_sha256": "758ee763a1ec9ba86e04963675424797f669ba5fcf2ca13fb73cd791f122264e",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }
