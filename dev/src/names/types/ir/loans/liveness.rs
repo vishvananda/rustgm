@@ -421,6 +421,9 @@ impl Liveness {
         self.drop_uses
             .sort_unstable_by_key(|usage| (usage.entity, usage.ty.index(), usage.point));
         self.visited.fill(u32::MAX);
+        budget.charge(self.move_kills.len())?;
+        let moved: HashSet<_> = self.move_kills.values().copied().collect();
+        let mut reaching = Vec::new();
         for (epoch, group) in self
             .drop_uses
             .chunk_by(|a, b| (a.entity, a.ty) == (b.entity, b.ty))
@@ -433,28 +436,62 @@ impl Liveness {
                 continue;
             }
             let epoch = table_index(epoch)?;
+            let may_move = moved.contains(&entity);
             for &DropUse { point, block, .. } in group {
                 if self.visited[point as usize] != epoch {
                     self.visited[point as usize] = epoch;
-                    seed(regions, &self.required, point, budget)?;
                     self.pending.push((point, block));
                 }
             }
             while let Some((point, block)) = self.pending.pop() {
+                if !may_move {
+                    seed(regions, &self.required, point, budget)?;
+                } else if point == 0 {
+                    reaching.push((point, block));
+                }
                 for (previous, pred) in points.before(point, block) {
                     budget.charge(1)?;
-                    if self.visited[previous as usize] == epoch
-                        || self.definitions[previous as usize] == entity
-                        || self.move_kills.get(&previous) == Some(&entity)
+                    if self.move_kills.get(&previous) == Some(&entity)
                         || (pred != block
                             && matches!(cx.blocks()[pred.index()].terminator,
                             Terminator::FalseEdge(real, _) if real != block))
                     {
                         continue;
                     }
-                    self.visited[previous as usize] = epoch;
-                    seed(regions, &self.required, previous, budget)?;
-                    self.pending.push((previous, pred));
+                    if self.definitions[previous as usize] == entity {
+                        if may_move {
+                            reaching.push((point, block));
+                        }
+                    } else if self.visited[previous as usize] != epoch {
+                        self.visited[previous as usize] = epoch;
+                        self.pending.push((previous, pred));
+                    }
+                }
+            }
+            // A conditional drop at a join also reaches backwards along
+            // the branch that moved its owner. Seed only the part of that
+            // search reachable from a definition without crossing a move.
+            while let Some((point, block)) = reaching.pop() {
+                budget.charge(1)?;
+                if self.visited[point as usize] != epoch {
+                    continue;
+                }
+                self.visited[point as usize] = u32::MAX;
+                seed(regions, &self.required, point, budget)?;
+                if self.definitions[point as usize] == entity
+                    || self.move_kills.get(&point) == Some(&entity)
+                {
+                    continue;
+                }
+                if point + 1 < points.block(block).end {
+                    reaching.push((point + 1, block));
+                } else {
+                    let term = cx.blocks()[block.index()].terminator;
+                    for next in term.successors().into_iter().flatten() {
+                        if !matches!(term, Terminator::FalseEdge(real, _) if real != next) {
+                            reaching.push((points.block(next).start, next));
+                        }
+                    }
                 }
             }
         }

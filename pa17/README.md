@@ -90,6 +90,16 @@ loan. Reject early referent access, references to expired storage, incompatible
 reborrows and invalid destructor field moves. An empty destructor body still
 imposes its declared lifetime requirements.
 
+A [conditional move](tests/spec/loans/conditional-owner/taken.rs) ends
+the original owner's cleanup obligation on the path that moves it.
+If a function consumes the owner and drops it before returning, that
+branch can use the referent again. The other branch still needs the loan
+until cleanup. Moving the owner into a second local keeps the loan live
+until that local is destroyed.
+A [mutable reference to a slot](tests/spec/loans/conditional-owner/cursor.rs)
+holding a copy of the borrow can expire before the write. Reject the
+write when the [copy is read afterward](tests/spec/loans/conditional-owner/alias.rs).
+
 ## LowIR contract
 
 Use PA11's `rustgm --emit-lowir` interface and input/output options. Emit

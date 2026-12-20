@@ -9,6 +9,10 @@ for accepted programs, native outcomes. These are original RustGM tests;
 - `field-moves/`, `loans/`, `replacement-loans/` and `temporaries/`: ownership,
   destructor-induced liveness and storage/temporary validity, including unused
   bodies that still require proof.
+  [Conditional owners](spec/loans/conditional-owner/taken.rs) check
+  both paths through a move and count destructor effects. Reject a write
+  in the other branch, after a possible move, or with a new owner still
+  waiting for cleanup.
   In `field-moves/shared-cleanups/`, `many-returns` checks the storage bound
   with 96 partially moved rows and 400 returns. `count-drops` takes four
   exits with two different sets of remaining fields, checking one drop per

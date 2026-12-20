@@ -3269,6 +3269,98 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/loans/conditional-owner/taken.rs",
+      "source_sha256": "6c9ee44902004fdf546c1f5fbdb73e707efee92f5f11fb4a7550d4d11651e356",
+      "exit_status": 0,
+      "features": [
+        "pa17.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/conditional-owner/other-arm.rs",
+      "source_sha256": "6777117ef06789affbd33fd2c9aa55575872ec24c7d98f845fb9c72ee22a7bb8",
+      "exit_status": 1,
+      "features": [
+        "pa17.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/loans/conditional-owner/still-held.rs",
+      "source_sha256": "d91a586cf537a0a573e3e87fabc0c5f3e9897f9feb54b73d74fd62b4768c947c",
+      "exit_status": 1,
+      "features": [
+        "pa17.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/loans/conditional-owner/transferred.rs",
+      "source_sha256": "9892e7998906a547c603f44350fcd5190036e4f33edf0f93c8f517c484d47060",
+      "exit_status": 1,
+      "features": [
+        "pa17.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/loans/conditional-owner/cursor.rs",
+      "source_sha256": "9942d584fef8131fb6a605643472e18233ad53af623241905742f1f1b961c6e2",
+      "exit_status": 0,
+      "features": [
+        "pa17.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/conditional-owner/alias.rs",
+      "source_sha256": "272563f6f0ed1de63023a1dec787ad04bcd70c7ddafcefa43826a39350907577",
+      "exit_status": 1,
+      "features": [
+        "pa17.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }
