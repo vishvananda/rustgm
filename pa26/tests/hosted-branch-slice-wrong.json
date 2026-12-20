@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-branch-slice/main.rs",
+  "source_sha256": "b1a3b186eb144aa8b6fd41986e88b035e2ff1350a27e35cf48b0ff9b8f1696d5",
+  "cfg": [
+    "wrong"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0308",
+    "rustgm": "incompatible types"
+  }
+}

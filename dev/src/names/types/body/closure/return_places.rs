@@ -372,6 +372,22 @@ impl Body<'_, '_> {
                 {
                     inferred.insert(region, source);
                 }
+                // A local object cast with an omitted lifetime can supply
+                // a closure result, including behind a smart pointer. Its
+                // pointee must outlive the exported lifetime even when no
+                // explicit borrow occurs at the conversion.
+                if let RegionFact::Variable {
+                    body,
+                    source,
+                    region,
+                    origin: RegionOrigin::Annotation,
+                } = *fact
+                    && body == self.regions.root
+                    && !targets.is_empty()
+                    && matches!(self.checker.syntax(source), Syntax::TraitType(false, _))
+                {
+                    inferred.insert(region, source);
+                }
                 if let RegionFact::Variable {
                     body,
                     source,
@@ -448,8 +464,18 @@ impl Body<'_, '_> {
                     scope.is_captured_storage(region, captures)
                 })?
                 .is_empty();
-        let mut flow =
-            self.borrow_result_flow(start, captures.end(), &borrows, (&targets, names_enclosing))?;
+        let object_result = !inferred.is_empty()
+            && targets.iter().any(|target| {
+                inferred.get(target).is_some_and(|&source| {
+                    matches!(self.checker.syntax(source), Syntax::TraitType(false, _))
+                })
+            });
+        let mut flow = self.borrow_result_flow(
+            start,
+            captures.end(),
+            &borrows,
+            (&targets, names_enclosing, object_result),
+        )?;
         if let Some(flow) = &mut flow {
             if contextual_bounds || consuming_borrows {
                 self.anchor_contextual_requirements(
@@ -1398,7 +1424,7 @@ impl Body<'_, '_> {
         start: &FactStart,
         binders: u32,
         borrows: &HashMap<Region, ResultBorrow>,
-        (targets, names_enclosing): (&[Region], bool),
+        (targets, names_enclosing, object_result): (&[Region], bool, bool),
     ) -> Result<Option<OutputSources>> {
         let pending_target = targets
             .iter()
@@ -1441,7 +1467,7 @@ impl Body<'_, '_> {
             (self.regions.root, binders),
             facts,
             predicates,
-            false,
+            object_result,
         );
         for &(site, origin, borrow) in pattern_origins {
             flow.provenance(site, origin, borrow);

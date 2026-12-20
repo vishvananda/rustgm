@@ -2240,12 +2240,20 @@ impl<'a, 'g> Body<'a, 'g> {
             && matches!(lshape, Some(Shape::Item(..)))
         {
             left
-        } else if let Some(expected) = hint.filter(|&term| {
-            matches!(
-                self.shape(term).1,
+        } else if let Some(expected) = hint
+            && (matches!(
+                self.shape(expected).1,
                 Some(Shape::Function { .. } | Shape::Reference(..) | Shape::Pointer(..))
-            )
-        }) {
+            ) || left != right
+                && matches!(
+                    (lshape, rshape),
+                    (Some(Shape::Aggregate(a, ..)), Some(Shape::Aggregate(b, ..))) if a == b
+                )
+                && (self.unsizing_result_hint(site, left, expected)?
+                    || self.unsizing_result_hint(site, right, expected)?))
+        {
+            // Different concrete pointees can share an unsized destination.
+            // Each arm proves and records its own conversion to that target.
             if (self.return_type.is_none() || self.checker.flow.loans)
                 && let (Some(lhs), Some(rhs), Some(target)) = (
                     Reference::from_shape(lshape),

@@ -153,6 +153,19 @@ can use a precomputed mask by value on each call. Determine whether the
 mask is `Copy` from the associated type's declared bounds and inherited
 traits, including when its type was inferred at a trait constructor call.
 
+An `if` can return a [boxed iterator](tests/spec/hosted-branch-iterator/main.rs)
+from two different adapters or a [boxed slice](tests/spec/hosted-branch-slice/main.rs)
+from two different array lengths. Coerce both branches independently
+to the promised result. Check the item type in each branch.
+
+For a [nested iterator callback](tests/spec/hosted-nested-object-result/main.rs),
+an elided lifetime on a boxed object may be inferred from the converted
+iterator. A callback may return an owned iterator or one borrowing the
+input. An iterator borrowing a local that dies on return must fail.
+An [immediately called closure](tests/spec/hosted-immediate-object/main.rs)
+can infer a generic parameter from `self` before dispatch through
+an `Arc<dyn Trait<T>>` field.
+
 A [boxed iterator](tests/spec/hosted-inferred-iterator/main.rs) can
 infer its `Item` binding from the concrete iterator in an `as` cast.
 Carry the borrow from a callback's input through the boxed result.

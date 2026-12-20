@@ -149,6 +149,16 @@ borrowed result to be static.
 groups of samples. Its `-noncopy` case removes the inherited `Copy`
 guarantee and keeps the same concrete mask.
 
+`hosted-branch-iterator.json` chooses between a lazy iterator and a
+`take` adapter, and `hosted-branch-slice.json` uses different array
+lengths. Each `-wrong` case changes the item type in just one branch.
+
+`hosted-nested-object-result.json` returns both owned and borrowing
+iterators from `flat_map` callbacks. Its `-escape` case borrows a local.
+`hosted-immediate-object.json` invokes a closure with a partially
+written receiver type and dispatches through a field. Its `-wrong`
+case requires a conflicting type argument.
+
 `hosted-inferred-iterator.json` casts a borrowed iterator to
 `Box<dyn Iterator<Item = _> + Send + Sync>` inside a callback.
 Its `-wrong` case changes the yielded element.
