@@ -20630,6 +20630,40 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/pending-callback-inputs/whole-item/consume-flat-open.rs",
+      "source_sha256": "3aa57a1f8f8e7cd489cd87f72f3eae10e91be0fee66d49bf7ee26f9a70641c22",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/pending-callback-inputs/whole-item/consume-flat-open-field.rs",
+      "source_sha256": "dc208177ad620c1d09de791aac389a075a2d1041b3dcfd3ae591d00722a86910",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

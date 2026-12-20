@@ -718,7 +718,10 @@ impl TraitProof {
             return Ok(false);
         }
         let actual = match terms.shape(types, subject) {
-            Some(Shape::Item(_, signature, ..))
+            // A closure can expose the receiver of a forwarded item
+            // while a shared numeric input is still open. Its signature
+            // must be independent of the enclosing binder.
+            Some(Shape::Closure(_, signature, ..) | Shape::Item(_, signature, ..))
                 if matches!(
                     terms.shape(types, terms.find_root(signature)),
                     Some(Shape::Function { binders: 0, .. })

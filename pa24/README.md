@@ -317,6 +317,8 @@ LowIR instances.
   to a closure, a tuple pattern can name its components. Use the earlier
   source's associated type before checking field reads on those components.
   This also applies when a mapper constructs the tuple inside another source.
+  A literal can remain open while one callback builds a row and a later
+  callback uses that literal together with a known field.
   In nested calls to `collect`, the outer call can determine the shape of
   a callback's result. Use the inner call's bounds to infer the remaining
   arguments, including the error type. An incompatible element or error
