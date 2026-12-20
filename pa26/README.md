@@ -265,6 +265,12 @@ a method to a consumer of filtered fields. The writer's mutable
 borrow is fresh for each call. The fields borrow from the input,
 so [requiring static fields](tests/spec/hosted-writer-static/main.rs) fails.
 
+A [path visitor](tests/spec/hosted-path-visitor/main.rs) uses
+`str::from_utf8(bytes).map(AsRef::as_ref).map_err(...)`.
+The visitor's associated result selects `Path` even though the final
+callback changes only the error type. Preserve the input borrow on
+the path. Requiring a static path from arbitrary bytes must fail.
+
 A [boxed iterator](tests/spec/hosted-step-size/main.rs) can call
 `size_hint` on `step_by` before and after its first element. Test
 both the lower and upper bounds and the values yielded by the iterator.

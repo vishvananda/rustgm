@@ -148,6 +148,8 @@
     "pa26/tests/hosted-pair-conversions.json",
     "pa26/tests/hosted-parser-closure-wrong.json",
     "pa26/tests/hosted-parser-closure.json",
+    "pa26/tests/hosted-path-visitor-wrong.json",
+    "pa26/tests/hosted-path-visitor.json",
     "pa26/tests/hosted-pending-children-escape.json",
     "pa26/tests/hosted-pending-children-push.json",
     "pa26/tests/hosted-pending-children.json",

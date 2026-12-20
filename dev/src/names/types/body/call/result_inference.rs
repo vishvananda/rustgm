@@ -820,28 +820,30 @@ impl Body<'_, '_> {
             // The input can settle an item argument on which its result
             // projection depends. The ordinary call-trait proof still
             // opens the item binder and checks the result in the caller.
-            let inputs = self.relate_callable_operand(
+            self.relate_callable_operand(
                 (actual, expected),
                 Relation::CallableInference { inputs_only: true },
-            );
-            if inputs.is_ok()
-                && source_callable
-                && matches!(self.shape(expected).1, Some(Shape::Function { result, .. })
-                    if self.scratch.terms.find_root(result).concrete().is_none())
-            {
-                // A later consumer can determine the result without a
-                // written type hint on this call's immediate expression.
-                self.scratch
-                    .deferred_callable_inference
-                    .ensure()
-                    .push((source, actual, expected));
-            }
-            inputs
+            )
         } else {
             relation
         };
         if let Err(terms::Failure::Budget) = relation {
             return Err(self.checker.error(source, terms::Failure::Budget.message()));
+        }
+        if relation.is_ok()
+            && self.checker.for_lowir
+            && matches!(shape, Some(Shape::Item(..)))
+            && matches!(self.shape(expected).1, Some(Shape::Function { result, .. })
+                if self.scratch.terms.find_root(result).concrete().is_none())
+            && matches!(self.shape(actual).1, Some(Shape::Function { binders, .. }) if binders != 0)
+        {
+            // Matching inputs can succeed while a borrowed result cannot
+            // yet leave the item's binder. An enclosing call can supply
+            // the missing result type after this preview.
+            self.scratch
+                .deferred_callable_inference
+                .ensure()
+                .push((source, actual, expected));
         }
         if relation.is_ok() {
             match shape {

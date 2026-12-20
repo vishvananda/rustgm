@@ -178,6 +178,13 @@ LowIR instances.
   when the caller fixes `T` to `Field<'a>`. Infer the receiver's
   type parameters even if another argument will determine `T`.
   A returned borrow must still come from the required argument.
+  A [method used as a callback](tests/spec/method-item-results/through-self.rs)
+  may have several implementations for one receiver. In
+  `Wrap(r).map(View::read).same()`, the expected result of `same`
+  determines which field `read` borrows. Infer the receiver from
+  `r` and use the eventual result type to select the implementation.
+  The returned reference still borrows the input. If no context
+  distinguishes the implementations, reject the ambiguous call.
   A [callback field](tests/spec/callback-result-drop/) can return a
   generic enum by value. Plan cleanup for that result at its concrete
   type, including when a pattern moves out its payload and a replacement

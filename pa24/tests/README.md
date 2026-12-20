@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1106 source files, with 735 accepted
-and 371 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1116 source files, with 741 accepted
+and 375 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 634 runtime comparisons, five
+The accepted native classifications comprise 640 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -48,6 +48,10 @@ The inventory covers these families:
   a callable can keep a receiver lifetime independent of a borrowed
   field. The result may borrow the input chosen by the signature.
   Reject a different source or an unsupported static input.
+  The [method result cases](spec/method-item-results/) choose one of
+  two fields through a callback, directly or after another call.
+  They reject a missing or ambiguous implementation, a conflicting
+  explicit choice and a result that outlives the receiver.
   The [copied inputs](spec/copied-inputs/) cases pass a captured
   parameter or associated type by value on two calls. A missing
   `Copy` bound or a `Clone` bound alone makes the second call invalid.

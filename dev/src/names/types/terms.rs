@@ -1132,6 +1132,12 @@ impl Terms {
                 {
                     let child_scope = if rigid {
                         let alpha = alpha.get_or_insert_with(Alpha::default);
+                        if relation == Relation::CallableProof
+                            && original == (left, right)
+                            && b == 0
+                        {
+                            alpha.unquantified_requirement = true;
+                        }
                         if matches!(
                             relation,
                             Relation::CallableInference { .. } | Relation::CallableProof

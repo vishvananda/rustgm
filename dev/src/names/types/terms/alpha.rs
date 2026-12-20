@@ -26,6 +26,7 @@ pub(super) struct Alpha {
     names: HashMap<(u32, bool, u32), Slot>,
     outer: OuterBinder,
     report_callable_lifetimes: bool,
+    pub(super) unquantified_requirement: bool,
     callable_lifetime_mismatch: bool,
 }
 
@@ -102,6 +103,21 @@ impl Alpha {
                 index,
             },
             _ => region,
+        };
+        // A later consumer can supply a type after it has already
+        // been substituted into a callable signature. When the outer
+        // requirement introduces no lifetimes, this slot can only name
+        // a borrow in the caller. Leave inner binders unchanged.
+        let right = match right {
+            Region::Bound { depth, index }
+                if self.unquantified_requirement && depth + 1 == nesting =>
+            {
+                Region::Bound {
+                    depth: nesting,
+                    index,
+                }
+            }
+            _ => right,
         };
         match (left, right) {
             (
