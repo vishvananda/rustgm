@@ -147,6 +147,13 @@ derives. Generic patterns, moves, borrows, references and function-pointer calls
 use the preceding assignments' selected operations. Owned generic values pass
 through the same initialization and destruction checks as ordinary values.
 
+At an [`if` expression joining two generic values](tests/spec/arguments/branch-lifetimes/),
+one constructor can leave a type argument open while supplying a static
+reference for another argument. Infer the missing type from the other
+branch. A covariant argument can use the other branch's shorter borrow
+in either branch order. That borrow must still live long enough for
+each use of the result.
+
 Extend the built-in Drop implementation rules to type/const parameters. An impl
 must cover its complete nominal schema with distinct parameters; reordered type,
 const and lifetime parameters and aliases can express that same schema. Reject

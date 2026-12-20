@@ -49,11 +49,19 @@ impl Body<'_, '_> {
                     return true;
                 }
                 let (Argument::Type(from), Argument::Type(to)) = (from, to) else { return false };
+                let from = terms.find_root(from);
+                let to = terms.find_root(to);
+                // A constructor in the first branch can leave a sibling
+                // argument open, as in Result<&'static str, _>. The
+                // coercion can fill that argument from the other branch.
+                if from == to || terms.is_generic_argument(from) {
+                    return true;
+                }
                 if !nominal.covariant_argument(i) {
                     return false;
                 }
-                let from = terms.shape(types, terms.find_root(from));
-                let to = terms.shape(types, terms.find_root(to));
+                let from = terms.shape(types, from);
+                let to = terms.shape(types, to);
                 matches!((from, to),
                     (Some(Shape::Reference(a, Region::Static, from)), Some(Shape::Reference(b, _, to)))
                     if a == b && terms.find_root(from) == terms.find_root(to))
