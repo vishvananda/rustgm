@@ -32,50 +32,75 @@ pub(super) fn visit_component_regions(
     mut visit: impl FnMut(Region),
 ) {
     let types = &crate_data.types;
-    let mut visit_concrete = |ty, visit: &mut _| {
+
+    let signatures = walk.includes_signatures();
+    let mut visit_concrete = |ty, depth, visit: &mut _| {
         if types.has_regions(ty) {
             walk.summary(crate_data, ty)
                 .free
                 .iter()
                 .copied()
+                .filter_map(|region| outside(region, depth))
                 .for_each(visit);
         }
     };
     let term = terms.find_root(term);
     if let Some(ty) = term.concrete() {
-        visit_concrete(ty, &mut visit);
+        visit_concrete(ty, 0, &mut visit);
         return;
     }
     if terms.shape(types, term).is_none() {
         return;
     }
-    let mut work = vec![term];
+    let mut work = vec![(term, 0)];
     let mut seen = HashSet::default();
-    while let Some(term) = work.pop() {
+    while let Some((term, depth)) = work.pop() {
         let term = terms.find_root(term);
-        if !seen.insert(term) {
+        if !seen.insert((term, depth)) {
             continue;
         }
         if let Some(ty) = term.concrete() {
-            visit_concrete(ty, &mut visit);
+            visit_concrete(ty, depth, &mut visit);
             continue;
         }
         match terms.shape(types, term) {
             Some(Shape::Reference(_, region, child)) => {
-                visit(region);
-                work.push(child);
+                if let Some(region) = outside(region, depth) {
+                    visit(region);
+                }
+                work.push((child, depth));
             }
             Some(Shape::Tuple(list)) => {
                 let width = terms.list_len(types, term, list);
                 work.extend(
                     (0..width)
                         .rev()
-                        .map(|index| terms.list_child(types, term, list, index)),
+                        .map(|index| (terms.list_child(types, term, list, index), depth)),
                 );
             }
-            // Before a nested closure's inputs settle, its environment
-            // already carries the loans of the enclosing result.
-            Some(Shape::Array(child, _) | Shape::Closure(_, _, _, child)) => work.push(child),
+            Some(Shape::Array(child, _) | Shape::DependentArray(child, _)) => {
+                work.push((child, depth));
+            }
+            Some(Shape::Closure(_, signature, _, env)) => {
+                work.push((env, depth));
+                if signatures {
+                    work.push((signature, depth));
+                }
+            }
+            Some(Shape::Function {
+                parameters, result, ..
+            }) if signatures => {
+                // Match the concrete signature walk even while an output
+                // field is open. Only free lifetimes cross this binder.
+                let depth = depth + 1;
+                work.push((result, depth));
+                let width = terms.list_len(types, term, parameters);
+                work.extend(
+                    (0..width)
+                        .rev()
+                        .map(|index| (terms.list_child(types, term, parameters, index), depth)),
+                );
+            }
             Some(
                 Shape::Aggregate(_, _, regions, arguments)
                 | Shape::Opaque(_, _, regions, arguments),
@@ -85,11 +110,12 @@ pub(super) fn visit_component_regions(
                     .get(regions)
                     .iter()
                     .copied()
+                    .filter_map(|region| outside(region, depth))
                     .for_each(&mut visit);
                 work.extend(
                     terms.deferred_arguments(arguments).iter().filter_map(
                         |&argument| match argument {
-                            Argument::Type(ty) => Some(ty),
+                            Argument::Type(ty) => Some((ty, depth)),
                             Argument::Const(_) => None,
                         },
                     ),
@@ -99,7 +125,7 @@ pub(super) fn visit_component_regions(
         }
     }
 }
-use crate::names::types::regions::{capture::OutputSources, substitute::shift};
+use crate::names::types::regions::{capture::OutputSources, substitute::shift, types::outside};
 use declarations::generics::Argument;
 
 struct PlaceSources<'a> {
@@ -925,7 +951,7 @@ impl Body<'_, '_> {
             self.bind_output_storage_regions(start, replacements)?;
         }
         self.scratch.substitutions.reset();
-        let exported = self.rewrite_deferred_regions(output, replacements, &mut HashMap::default());
+        let exported = self.rewrite_output_signature(output, replacements)?;
         if contextual_coercion {
             // Apply the ordinary result variance, including equality for
             // invariant storage. The public callable still checks its
@@ -1587,6 +1613,13 @@ impl Body<'_, '_> {
             }
             Some(Shape::Array(child, length)) => (
                 Shape::Array(
+                    self.rewrite_deferred_regions(child, replacements, rewritten),
+                    length,
+                ),
+                Vec::new(),
+            ),
+            Some(Shape::DependentArray(child, length)) => (
+                Shape::DependentArray(
                     self.rewrite_deferred_regions(child, replacements, rewritten),
                     length,
                 ),

@@ -126,6 +126,10 @@ impl Walk {
         }
     }
 
+    pub(in crate::names::types) fn includes_signatures(&self) -> bool {
+        self.usage.includes_signatures()
+    }
+
     pub(in crate::names::types) fn signature_export() -> Self {
         Self {
             usage: RegionUse::Signature,
@@ -625,7 +629,7 @@ fn deferred_field_bound(
     ))
 }
 
-fn outside(region: Region, depth: u32) -> Option<Region> {
+pub(in crate::names::types) fn outside(region: Region, depth: u32) -> Option<Region> {
     match region {
         Region::Bound {
             depth: binder,

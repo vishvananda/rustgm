@@ -1,5 +1,16 @@
 # PA26 fixture development
 
+A [nested iterator](spec/hosted-nested-cell-map/main.rs)
+can return another adapter whose callback borrows an input element.
+Keep that borrow tied to the source collection while inferring the
+callback's result. A cloned vector local to the callback cannot
+supply those elements after the callback returns.
+
+When [an iterator yields arrays of references](spec/hosted-array-group-pattern/main.rs),
+a fixed pattern such as `[left, right]` can determine the array length.
+Preserve the lifetime of each element while inferring the length.
+Reject a pattern that disagrees with an explicit length.
+
 When [one branch already returns a boxed trait object](spec/hosted-box-branch-result/main.rs),
 its type can serve as the result of the entire `if`. The other branch
 must support the conversion even when it appears first.

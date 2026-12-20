@@ -2311,6 +2311,26 @@ impl Body<'_, '_> {
         ))
     }
 
+    pub(super) fn rewrite_output_signature(
+        &mut self,
+        output: Term,
+        replacements: &HashMap<Region, Region>,
+    ) -> Result<Term> {
+        self.map_closure_component(
+            self.regions.root,
+            output,
+            0,
+            &|region, depth| {
+                Some(
+                    replacements
+                        .get(&region)
+                        .map_or(region, |&bound| shift(bound, depth)),
+                )
+            },
+            &mut ComponentMap::default(),
+        )
+    }
+
     fn map_closure_component(
         &mut self,
         source: Site,
@@ -2371,6 +2391,10 @@ impl Body<'_, '_> {
             Some(Shape::Array(child, length)) => {
                 let child = self.map_closure_component(source, child, depth, map, components)?;
                 (Shape::Array(child, length), Vec::new())
+            }
+            Some(Shape::DependentArray(child, length)) => {
+                let child = self.map_closure_component(source, child, depth, map, components)?;
+                (Shape::DependentArray(child, length), Vec::new())
             }
             Some(Shape::Closure(id, signature, arguments, storage)) => {
                 // The environment belongs to the enclosing result. Enter

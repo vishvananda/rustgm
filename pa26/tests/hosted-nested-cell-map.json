@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-nested-cell-map/main.rs",
+  "source_sha256": "2878aea1c470ac50d8636c26df6a084d9d97158499fd371f25e826b6da639e22",
+  "stdout": "x 0 2\nx 0 3\nx 1 7\ny 0 5\n"
+}

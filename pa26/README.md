@@ -1021,6 +1021,17 @@ can use the menu's lifetime. A written `-> &'static str` fixes the output
 of the mapping callback. Likewise, borrowed menu entries cannot supply
 a static item.
 
+A [nested iterator](tests/spec/hosted-nested-cell-map/main.rs)
+can return another adapter whose callback borrows an input element.
+Keep that borrow tied to the source collection while inferring the
+callback's result. A cloned vector local to the callback cannot
+supply those elements after the callback returns.
+
+When [an iterator yields arrays of references](tests/spec/hosted-array-group-pattern/main.rs),
+a fixed pattern such as `[left, right]` can determine the array length.
+Preserve the lifetime of each element while inferring the length.
+Reject a pattern that disagrees with an explicit length.
+
 In a [`flat_map` callback](tests/spec/hosted-borrowing-collection/main.rs),
 one match arm returns `Vec::new()` while another calls `collect()`.
 Use the empty arm to infer the collection type. Then use the iterator's

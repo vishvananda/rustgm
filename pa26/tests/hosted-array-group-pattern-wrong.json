@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-array-group-pattern/main.rs",
+  "source_sha256": "47a60ed1bb28028b7e214a3aab95f4a2f54f4a272e5812a8d5c3e9dcec5bfec9",
+  "cfg": [
+    "wrong"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0527]",
+    "rustgm": "array pattern length disagrees with its type"
+  }
+}
