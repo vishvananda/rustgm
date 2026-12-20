@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-flatten-variants-wrong/main.rs",
+  "source_sha256": "293c0a0dcdec722737ac8d1ce9d0bd11bb9896f6271e9fe954933e9ae8869e9a",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0308",
+    "rustgm": "incompatible types"
+  }
+}

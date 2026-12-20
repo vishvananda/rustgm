@@ -262,6 +262,9 @@ record field. Its `-wrong` case supplies an incompatible signed range.
 `and_then` to an array reference of the requested length. The `-escape`
 case attempts to return that reference for `'static`.
 
+`hosted-flatten-variants.json` and `hosted-flatten-entry.json` infer
+arguments of enum variants from their destination vector. Both
+`-wrong` cases supply a conflicting explicit argument.
 `hosted-chain-flatten.json`, `hosted-chain-set.json` and
 `hosted-chain-sum.json` infer a flattened array's element type from the
 first iterator in a chain. `hosted-chain-mismatch.json` rejects a

@@ -558,6 +558,11 @@ surrounding result can determine the array length and the reference
 lifetime after the closure is formed. Keep the borrow tied to the
 group that owns the elements. A different length returns an error.
 
+When iterating over [optional enum variants](tests/spec/hosted-flatten-variants/main.rs),
+the loop body can supply their type arguments through `push`. Retain
+that connection across `flatten`, including when the vector comes from a
+[map entry](tests/spec/hosted-flatten-entry/main.rs).
+
 When [chaining iterators](tests/spec/hosted-chain-flatten/main.rs),
 use the first iterator's `u16` item type for unsuffixed integers in
 `flag.then_some([0, 1]).into_iter().flatten()`. The same inference
