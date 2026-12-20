@@ -45,8 +45,24 @@ impl Apply<&Arg> for &u8 {
     }
 }
 
+fn direct<'a, T>(data: &'a T, exp: Arg) -> T
+where
+    &'a T: for<'b> Apply<&'b Arg, Output = T>,
+{
+    Apply::apply(data, &exp)
+}
+
+#[cfg(escape)]
+fn escape<'a, T>(data: &'a T, exp: Arg) -> &'a u8
+where
+    &'a T: for<'b> Apply<&'b Arg, Output = &'b u8>,
+{
+    Apply::apply(data, &exp)
+}
+
 fn main() {
     let value = Expr(2u8);
     let output = Apply::apply(&value, Arg(40));
     assert_eq!(output.0, 42);
+    assert_eq!(direct::<u8>(&value.0, Arg(8)), 10);
 }

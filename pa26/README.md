@@ -378,7 +378,9 @@ A [forwarding method](tests/spec/hosted-borrowed-argument/main.rs)
 borrows an owned argument and calls another implementation. Match
 the receiver at its declared lifetime. Instantiate the quantified
 argument lifetime at the call and carry its associated output equality
-through the implementation's bounds.
+through the implementation's bounds. For a direct call, use the
+declared output to decide which borrows can reach the caller. Keep
+the argument's lifetime when the output borrows the argument.
 
 A [directory lookup](tests/spec/hosted-borrowed-table/main.rs) uses
 `find` on an iterator whose items borrow the directory. Keep the

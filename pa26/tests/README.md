@@ -118,7 +118,10 @@ of string references.
 
 `hosted-borrowed-argument.json` passes a local argument by reference.
 The higher-ranked bound permits a short borrow. The `wrong` control
-requires the local to live for the entire receiver lifetime.
+requires the local to live for the entire receiver lifetime. A
+direct call with `Output = T` returns an owned value. The `escape`
+case changes that equality to `Output = &'b u8` and tries to
+return a reference to the argument.
 
 `hosted-family-pairs.json` visits a borrowed table with a `for` loop and
 then explicit `next` calls. The table's iterator family promises a pair

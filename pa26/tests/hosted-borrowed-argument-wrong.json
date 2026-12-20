@@ -4,7 +4,7 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-borrowed-argument/main.rs",
-  "source_sha256": "900e9b7c8cf7b5278addde7aaef3f6136ef35217398aad5f1bf5d400ee5d2e2b",
+  "source_sha256": "2ff6a4e43fc75c69c4bfaf1d4affce4934214626c3813c9e62919d272b140465",
   "cfg": [
     "wrong"
   ],
