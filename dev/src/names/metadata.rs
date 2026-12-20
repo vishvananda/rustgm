@@ -2,6 +2,7 @@ pub(super) mod defining_paths;
 mod directory;
 pub(super) mod foreign_inherent;
 mod graph;
+mod hosted;
 mod payloads;
 mod proofs;
 pub(crate) use payloads::MetadataSource;
@@ -1206,7 +1207,17 @@ impl SourceArtifacts {
         mut metadata: MetadataOutput,
     ) -> std::result::Result<(), String> {
         let privacy = std::mem::take(&mut metadata.privacy);
-        let mut artifact = metadata.into_artifact().map_err(str::to_owned)?;
+        let artifact = metadata.into_artifact().map_err(str::to_owned)?;
+        self.install(key, name, artifact, privacy)
+    }
+
+    fn install(
+        &mut self,
+        key: &str,
+        name: &str,
+        mut artifact: Artifact,
+        privacy: SourcePrivacy,
+    ) -> std::result::Result<(), String> {
         Arc::get_mut(&mut artifact.data)
             .ok_or("source metadata was already shared")?
             .privacy = privacy;
@@ -1319,14 +1330,14 @@ impl MetadataOutput {
         }
     }
 
-    pub(crate) fn write(self, mut out: impl Write) -> io::Result<()> {
-        for section in self.sections {
-            out.write_all(&section)?;
+    pub(crate) fn write(&self, mut out: impl Write) -> io::Result<()> {
+        for section in &self.sections {
+            out.write_all(section)?;
         }
         out.write_all(&self.tail.0)?;
-        if let Some((bodies, inline)) = self.payloads {
-            out.write_all(&bodies)?;
-            out.write_all(&inline)?;
+        if let Some((bodies, inline)) = &self.payloads {
+            out.write_all(bodies)?;
+            out.write_all(inline)?;
         }
         Ok(())
     }

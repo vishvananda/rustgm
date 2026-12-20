@@ -25,18 +25,30 @@ impl<W: Write> UnitWriter<W> {
         mut program: Program,
         identity: &LibraryIdentity,
     ) -> io::Result<()> {
+        self.write_borrowed(&mut program, identity)
+    }
+
+    pub(crate) fn write_borrowed(
+        &mut self,
+        program: &mut Program,
+        identity: &LibraryIdentity,
+    ) -> io::Result<()> {
         program.linkage.joined = true;
         if program.library_prefix.is_none() {
             program.library_prefix = Some(identity.prefix().into());
         }
         self.templates
-            .add(Templates::from(&program))
+            .add(Templates::from(&*program))
             .write(&mut self.out)?;
         program.write_unit(&mut self.out, Some(&mut self.symbols))
     }
 
-    pub(crate) fn finish(mut self) -> io::Result<()> {
-        self.symbols.finish(&mut self.out, false)?;
+    pub(crate) fn finish(self) -> io::Result<()> {
+        self.finish_with_allocator(false)
+    }
+
+    pub(crate) fn finish_with_allocator(mut self, weak: bool) -> io::Result<()> {
+        self.symbols.finish(&mut self.out, weak)?;
         self.out.flush()
     }
 }

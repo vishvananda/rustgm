@@ -1,12 +1,7 @@
-//! rustc's interface (PA46): every command line without a course mode.
-//!
-//! Cargo, build scripts and people call `rustgm` as they call rustc 1.98.
-//! Queries are answered from the compiler's own tables. Each unit is one
-//! in-process source-graph session over the hosted std graph, its
-//! dependencies' recipes and the crate: a library is checked and leaves a
-//! recipe at each output rustc would write, a program is linked by the
-//! host, and a procedural-macro crate builds its host. Every option of the
-//! census that is not implemented fails with an error that names it.
+//! Rustc's interface (PA46). Queries use the compiler's own tables.
+//! A compilation imports the installed sysroot and the unit's dependencies
+//! through the indexed metadata reader. Cargo supplies the unit graph and
+//! decides which commands to repeat after a change.
 mod codegen;
 mod command;
 mod diagnostic;
@@ -47,10 +42,10 @@ impl Error {
         Self::Usage(format!("{option} is not supported by RustGM yet"))
     }
 
-    /// A census entry that waits for separate compilation.
+    /// A later object format or dynamic linking option.
     fn stage_b(option: &str) -> Self {
         Self::Usage(format!(
-            "{option} is not supported by RustGM yet: it needs separate compilation"
+            "{option} needs a library or object format RustGM does not support yet"
         ))
     }
 
@@ -73,6 +68,9 @@ impl Error {
 }
 
 pub(super) fn run(args: Vec<OsString>, files: &dyn SourceFiles) -> ExitCode {
+    if args.len() == 1 && args[0] == "--rustgm-build-sysroot" {
+        return finish(sysroot::build(files), &Emitter::early());
+    }
     if args.is_empty() {
         return finish(usage(), &Emitter::early());
     }

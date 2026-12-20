@@ -1,6 +1,7 @@
 mod counts;
 mod crate_options;
 mod graph_stdout;
+mod library;
 mod metadata_options;
 mod procedural;
 mod rustc;

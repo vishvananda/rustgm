@@ -118,6 +118,8 @@ def load():
             if 'stdin' in case:
                 declared.add(f'tests/{base}/{case["stdin"]}')
             for step in steps(case):
+                if not set(step.get('remove', ())) <= set(case.get('files', ())):
+                    raise ValueError(f'{NAME}: only declared source copies can be removed')
                 if not isinstance(step.get('status'), int) or not isinstance(step.get('args'), list):
                     raise ValueError(f'{NAME}: {family}/{case["name"]}: each step declares args and status')
             for program in runs(case):
@@ -200,6 +202,29 @@ def fresh(folder):
     return folder
 
 
+def installed_only(compiler, folder):
+    """Project the installed sysroot into a fresh tree with no library source.
+
+    The argument files name the original source locations absolutely. Point
+    those names at the absent copy too. Leave the shared toolchain untouched.
+    """
+    original = compiler.parent.parent
+    mirror = folder / 'installed'
+    rustlib = mirror / 'lib/rustlib'
+    rustlib.mkdir(parents=True)
+    for entry in (original / 'lib/rustlib').iterdir():
+        if entry.name not in ('src', 'rustgm'):
+            (rustlib / entry.name).symlink_to(entry)
+    options = rustlib / 'rustgm'
+    options.mkdir()
+    for entry in (original / 'lib/rustlib/rustgm').iterdir():
+        if entry.name in LAYOUT:
+            (options / entry.name).write_text(entry.read_text().replace(str(original), str(mirror)))
+        else:
+            (options / entry.name).symlink_to(entry)
+    return mirror
+
+
 def program_output(result):
     return [result.returncode, normalized_output(result.stdout), normalized_output(result.stderr)]
 
@@ -273,7 +298,8 @@ class Grader:
     def __init__(self, app, outcomes, work, jobs, refresh):
         self.rustc, self.cargo_tool = pinned_tools()
         # The candidate as given, and the same compiler inside a sysroot.
-        self.app = Path(app).resolve(strict=True)
+        import rustgm_toolchain
+        self.app = rustgm_toolchain.executable(app)
         self.rustgm = toolchain(self.app)
         self.outcomes = outcomes
         self.work = work
@@ -320,12 +346,17 @@ class Grader:
             shutil.copyfile(base / relative, target)
         for directory in case.get('directories', []):
             (folder / directory).mkdir(parents=True, exist_ok=True)
+        extra = []
+        if case.get('installed_only') and compiler == self.rustgm:
+            extra = ['--sysroot', str(installed_only(compiler, folder))]
         before = {path for path in folder.rglob('*') if path.is_file()}
         stdin = (base / case['stdin']).read_bytes() if 'stdin' in case else b''
         environment = clean_environment(case.get('environment'))
         observed = {'steps': []}
         for step in steps(case):
-            result = run([compiler, *step['args']], folder, stdin=stdin, environment=environment)
+            for relative in step.get('remove', ()):
+                (folder / relative).unlink()
+            result = run([compiler, *extra, *step['args']], folder, stdin=stdin, environment=environment)
             stdout = result.stdout.decode(errors='replace')
             sysroot = self.sysroot(compiler)
             lines = [line.replace(sysroot, 'SYSROOT') for line in stdout.splitlines()

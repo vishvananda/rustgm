@@ -1,9 +1,7 @@
-//! A program or shared library, as `scripts/link_self_hosting.py` links a host
-//! tool. The session's whole graph becomes one object: from the in-process
-//! backend bridge when it loads, otherwise as serialized `LowIR` through the
-//! pinned CPPGM driver the sysroot records. An unwinding program's tables
-//! are bound to Rust's personality, and the host's C compiler links the
-//! object with the native-link plan and the C runtime.
+//! Emit one object for the requested unit with the in-process bridge or
+//! the pinned CPPGM driver. Bind its unwind tables to Rust's personality.
+//! A program links that object, the compiled dependencies, the installed
+//! sysroot and the native libraries with the host linker.
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -133,7 +131,7 @@ fn run(mut command: Process, what: &str) -> Result<(), Error> {
 }
 
 /// Compile the session to an object at `object`.
-fn object(
+pub(super) fn object(
     invocation: &Invocation,
     files: &dyn SourceFiles,
     sysroot: &Sysroot,
@@ -151,7 +149,11 @@ fn object(
         }
     };
     let write_error = |error| Error::Compile(Failure::Write("object", error));
-    match files.open_backend() {
+    let installing = matches!(
+        invocation.source_graph.libraries.export,
+        crate::driver::library::Export::Sysroot(_)
+    );
+    let mut built = match files.open_backend() {
         Ok(backend) => {
             let mut writer = names::ObjectWriter::new(Ok(backend)).map_err(write_error)?;
             let built = invocation
@@ -162,10 +164,13 @@ fn object(
                         .map_err(|error| Failure::Write("object", error))
                 })
                 .map_err(Error::Compile)?;
+            if installing {
+                writer.allow_allocator_override();
+            }
             let bytes = writer.finish(level).map_err(write_error)?;
             std::fs::write(object, bytes)
                 .map_err(|error| Error::io(format_args!("writing {}", object.display()), &error))?;
-            Ok(built)
+            built
         }
         Err(bridge) => {
             let Some(cppgm) = sysroot.text_backend() else {
@@ -187,11 +192,11 @@ fn object(
                 })
                 .map_err(Error::Compile)?;
             writer
-                .finish()
+                .finish_with_allocator(installing)
                 .map_err(|error| Error::Compile(Failure::Write("LowIR", error)))?;
             let mut command = Process::new(cppgm);
             // The in-process bridge already requests position-independent code.
-            if shared {
+            if shared || installing || built.library.is_some() {
                 command.arg("-fPIC");
             }
             command
@@ -202,9 +207,34 @@ fn object(
                 .arg(object);
             run(command, "emitting the program's object")?;
             let _ = std::fs::remove_file(&text);
-            Ok(built)
+            built
         }
+    };
+    if built.links.rust_personality() {
+        // The pinned CPPGM writes GCC-compatible tables that name its C++
+        // personality; bind them, and their COMDAT cell, to Rust's.
+        // The COMDAT cell that holds a personality's address, `DW.ref.NAME`.
+        let cell = |name: &str| format!("DW.{}.{name}", "ref");
+        let mut command = Process::new("objcopy");
+        command
+            .args([
+                "--redefine-sym".into(),
+                "__gxx_personality_v0=rust_eh_personality".into(),
+                "--redefine-sym".into(),
+                format!(
+                    "{}={}",
+                    cell("__gxx_personality_v0"),
+                    cell("rust_eh_personality")
+                ),
+            ])
+            .arg(object);
+        run(command, "binding the unwind personality")?;
     }
+    if let Some(library) = &mut built.library {
+        library.object =
+            std::fs::read(object).map_err(|error| Error::io("reading library object", &error))?;
+    }
+    Ok(built)
 }
 
 /// The C compiler that links: `-C linker`, else `RUSTGM_LINKER`, else `cc`.
@@ -262,7 +292,7 @@ pub(super) fn program(
 ) -> Result<Built, Error> {
     let object_path = with_suffix(image.output, ".rustgm.o");
     let mut names = image.shared.then(Vec::new);
-    let built = object(
+    let mut built = object(
         invocation,
         files,
         sysroot,
@@ -270,26 +300,6 @@ pub(super) fn program(
         &object_path,
         names.as_mut(),
     )?;
-    if built.links.rust_personality() {
-        // The pinned CPPGM writes GCC-compatible tables that name its C++
-        // personality; bind them, and their COMDAT cell, to Rust's.
-        // The COMDAT cell that holds a personality's address, `DW.ref.NAME`.
-        let cell = |name: &str| format!("DW.{}.{name}", "ref");
-        let mut command = Process::new("objcopy");
-        command
-            .args([
-                "--redefine-sym".into(),
-                "__gxx_personality_v0=rust_eh_personality".into(),
-                "--redefine-sym".into(),
-                format!(
-                    "{}={}",
-                    cell("__gxx_personality_v0"),
-                    cell("rust_eh_personality")
-                ),
-            ])
-            .arg(&object_path);
-        run(command, "binding the unwind personality")?;
-    }
     image.natives.session(&built.links);
     let partial = with_suffix(image.output, ".rustgm-partial");
     let mut command = Process::new(linker(image.settings));
@@ -303,14 +313,27 @@ pub(super) fn program(
     } else {
         None
     };
+    let mut members = Vec::new();
+    for (index, object) in built.objects.iter_mut().enumerate() {
+        let path = with_suffix(&object_path, &format!(".{index}.o"));
+        object
+            .copy_to(&path)
+            .map_err(|error| Error::io("reading dependency object", &error))?;
+        members.push(path);
+    }
     command
         .arg(&object_path)
+        .args(&members)
+        .args(&invocation.source_graph.libraries.installed_objects)
         .args(image.natives.arguments())
         .arg("-lm")
         .args(link_arguments(image.settings))
         .arg(OsStr::new("-o"))
         .arg(&partial);
     let linked = run(command, "linking");
+    for member in members {
+        let _ = std::fs::remove_file(member);
+    }
     if let Some(path) = script {
         let _ = std::fs::remove_file(path);
     }

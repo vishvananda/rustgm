@@ -12,31 +12,60 @@ RUSTC=path/to/rustgm cargo build --offline --locked
 rustgm --edition 2024 main.rs && ./main
 ```
 
-Your compiler answers Cargo's `-vV` and `--print` queries itself. It then
-turns each unit into sessions over the hosted std graph of
-[PA38](../pa38/README.md):
+Your compiler answers Cargo's `-vV` and `--print` queries itself. Each
+invocation compiles the unit Cargo selected. It imports the checked
+libraries its dependencies produced.
 
-- **Library.** Write something at each output Cargo expects: `.rlib`,
-  `.rmeta` and dep-info. A recipe that your later units read is enough. Also
-  check a local library: compile it over std and the libraries it depends on,
-  and fail its unit on an error.
+- **Library.** Check the crate against its dependencies. Fail its unit on an
+  error. Write checked metadata at the requested `.rmeta` path and include
+  both the metadata and a native object in its `.rlib`.
 - **C-compatible shared library.** Link a `cdylib` as a native shared
   object and expose its `no_mangle` and `export_name` symbols. When Cargo
-  asks for both `cdylib` and `rlib`, emit the Rust recipe alongside the
-  shared object in the same session.
-- **Procedural macro.** Build a host, as in [PA38](../pa38/README.md) and
-  [PA39](../pa39/README.md), and leave what your users need at the `.so`
-  path.
-- **Program or build script.** Compile the program's whole crate graph in one
-  session and link it with its build scripts' link directives.
-- **Probe.** A compile that a build script runs to test the compiler, from a
-  file or standard input. It succeeds exactly when the crate compiles.
+  asks for both `cdylib` and `rlib`, produce both from the same compilation.
+- **Procedural macro.** Build a host as in [PA38](../pa38/README.md) and
+  [PA39](../pa39/README.md). Leave what your users need at the `.so` path.
+- **Program or build script.** Compile the root crate and link it with the
+  compiled libraries and the build scripts' link directives.
+- **Probe.** A build script may test the compiler with a file or standard
+  input. The probe succeeds exactly when the crate compiles.
 
-Cargo caches for you: it rebuilds a unit only when its inputs, as your
-dep-info reports them, or its dependencies change.
+## Separate compilation
 
-Separate compilation against std metadata is not part of this assignment,
-so every final unit compiles its whole graph.
+Extend [PA32](../pa32/README.md)'s standalone `core` approach through
+`alloc`, `std`, `proc_macro`, `test` and the libraries Cargo builds. A
+dependency chain of length *n* should check *n* crates. Reading each
+dependency's source again at every step would check *n(n + 1)/2* crates.
+
+1. **Prepare the sysroot.** The setup script puts the original sources and
+   [PA38](../pa38/README.md)'s recorded configuration under
+   `lib/rustlib` and runs `bin/rustgm --rustgm-build-sysroot`. Implement
+   this setup command in your compiler. Build the hosted libraries from
+   those sources for unwind and abort. Extend the unwind set with the
+   test-specific crates. Install the checked metadata and optimized native
+   objects under `lib/rustlib/x86_64-unknown-linux-gnu/lib`. A later
+   invocation must work with the installed artifacts alone, even when the
+   library sources are absent.
+2. **Publish each library.** Reuse the indexed declaration and checked
+   generic-body metadata from [PA29](../pa29/README.md) and PA32.
+   Preserve visibility, defining editions, crate identities, macro
+   re-exports, allocator requirements and native links. Include enough
+   information to locate transitive dependencies. A list of build inputs
+   alone cannot satisfy a consumer. The on-disk encoding is yours.
+3. **Load on demand.** For `--extern`, admit each compiled crate once per
+   invocation. Check its identity and dependency mapping. Read a generic
+   template when the client needs it. Generate the client's own instances
+   with distinct local symbols. Use the library's object for its existing
+   functions and statics. Two branches of a diamond may instantiate the same
+   template, but they must link the shared provider just once.
+4. **Let Cargo decide when to rebuild.** Report the inputs of this unit in
+   its dep-info. A change to a library must reach its dependents. A change
+   confined to the program must leave its dependencies reusable.
+   `cargo check` can use metadata alone. A native link needs the corresponding
+   objects. Reject incompatible or incomplete artifacts with a diagnostic.
+
+Try `make test-pa46 PA46_ARGS='--case compiled-std --case compiled-diamond --case compiled-visibility'`.
+These cases remove the sources before building the consumers. The
+[rebuild checks](tests/README.md#families) exercise Cargo's invalidation.
 
 ## Required implementation
 
@@ -85,8 +114,9 @@ because Cargo and build scripts parse them.
   output. `cargo test --lib --bins --tests` must report rustc's results.
   `-C panic=abort` with `--test` is an error, as on stable rustc.
 - **Build-script environment.** A unit's environment, `OUT_DIR` and its build
-  script's `rustc-env` variables included, belongs to that crate. When a
-  later session compiles the crate again, it must see the same values.
+  script's `rustc-env` variables included, belongs to that crate. Its
+  compiled output must retain the effects of those values when another
+  crate imports it under a different environment.
 
 Extend the source-graph options of [PA34](../pa34/README.md):
 

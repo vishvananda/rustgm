@@ -1,13 +1,7 @@
-//! Recipes: what `RustGM` writes at a library's `.rlib` and `.rmeta` names and
-//! at a procedural-macro crate's `.so`. Only `RustGM` reads them, as rustc
-//! reads only its own libraries.
-//!
-//! A recipe is a text file: the format line, then one `KEY VALUE` line per
-//! field, values escaped so that each stays on its line. It holds what a
-//! later session needs to compile the crate again: its guest options, the
-//! environment variables it read, its dependencies' recipe paths and its
-//! native link directives. A macro crate's recipe also names its interface
-//! and host.
+//! A recipe records a unit's identity, options, externs and native links.
+//! A Rust library embeds it in the directory of its compiled image. A
+//! procedural macro leaves just the recipe naming its interface and host.
+//! Values are escaped so each field occupies one line.
 use std::path::{Path, PathBuf};
 
 use super::Error;
@@ -31,6 +25,9 @@ pub(super) enum RecipeKind {
 }
 
 pub(super) struct Recipe {
+    // A compiled library keeps the same identity in every dependent's graph.
+    pub(super) key: Option<String>,
+    pub(super) image: Option<PathBuf>,
     pub(super) kind: RecipeKind,
     pub(super) crate_name: String,
     // The crate name and `-C extra-filename`: Cargo's unit identity.
@@ -107,6 +104,9 @@ impl Recipe {
         let mut add = |key: &str, value: &str| lines.push(format!("{key} {}", escape(value)));
         add("crate-name", &self.crate_name);
         add("unit", &self.unit);
+        if let Some(key) = &self.key {
+            add("key", key);
+        }
         add(
             "kind",
             match self.kind {
@@ -142,14 +142,14 @@ impl Recipe {
         Ok(super::query::lines_text(&lines))
     }
 
-    pub(super) fn load(path: &Path) -> Result<Self, Error> {
+    pub(super) fn load(path: &Path, link: bool) -> Result<Self, Error> {
         let invalid = |reason: &str| {
             Error::usage(format!(
                 "{} is not a RustGM library recipe: {reason}",
                 path.display()
             ))
         };
-        let text = std::fs::read_to_string(path).map_err(|error| {
+        let (text, image) = crate::driver::library::recipe(path, link).map_err(|error| {
             Error::usage(format!(
                 "cannot read the library at {}: {error}",
                 path.display()
@@ -162,6 +162,8 @@ impl Recipe {
             ));
         }
         let mut recipe = Self {
+            key: None,
+            image,
             kind: RecipeKind::Library,
             crate_name: String::new(),
             unit: String::new(),
@@ -185,6 +187,7 @@ impl Recipe {
             match key {
                 "crate-name" => recipe.crate_name = value,
                 "unit" => recipe.unit = value,
+                "key" => recipe.key = Some(value),
                 "kind" => {
                     recipe.kind = match value.as_str() {
                         "lib" => RecipeKind::Library,
@@ -223,6 +226,9 @@ impl Recipe {
         {
             return Err(invalid("a crate name, unit and root are required"));
         }
+        if recipe.image.is_some() && recipe.key.is_none() {
+            return Err(invalid("missing compiled unit identity"));
+        }
         recipe.host = match (interface, executable) {
             (Some(interface), Some(executable)) => Some(MacroHost {
                 interface,
@@ -246,15 +252,15 @@ pub(super) struct Closure {
 }
 
 impl Closure {
-    pub(super) fn new(externs: &[(String, PathBuf)]) -> Result<Self, Error> {
+    pub(super) fn new(externs: &[(String, PathBuf)], link: bool) -> Result<Self, Error> {
         let mut closure = Self::default();
         for (_, path) in externs {
-            closure.visit(path, &mut Vec::new())?;
+            closure.visit(path, &mut Vec::new(), link)?;
         }
         Ok(closure)
     }
 
-    fn visit(&mut self, path: &Path, active: &mut Vec<PathBuf>) -> Result<(), Error> {
+    fn visit(&mut self, path: &Path, active: &mut Vec<PathBuf>, link: bool) -> Result<(), Error> {
         let canonical = canonical(path)?;
         let identity = unit_identity(&canonical);
         if self
@@ -271,7 +277,7 @@ impl Closure {
                 path.display()
             )));
         }
-        let recipe = Recipe::load(&canonical)?;
+        let recipe = Recipe::load(&canonical, link)?;
         if recipe.kind == RecipeKind::ProcMacro {
             if recipe.host.is_none() {
                 return Err(Error::usage(format!(
@@ -284,7 +290,7 @@ impl Closure {
         }
         active.push(identity.clone());
         for (_, dependency) in &recipe.externs {
-            self.visit(dependency, active)?;
+            self.visit(dependency, active, link)?;
         }
         active.pop();
         self.libraries.push((identity, recipe));
@@ -332,6 +338,8 @@ mod tests {
     #[test]
     fn recipes_keep_multiline_values_on_one_line() -> Result<(), String> {
         let recipe = Recipe {
+            key: None,
+            image: None,
             kind: RecipeKind::Library,
             crate_name: "alpha".into(),
             unit: "alpha-0123".into(),

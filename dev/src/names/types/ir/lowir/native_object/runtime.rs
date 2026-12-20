@@ -70,6 +70,12 @@ impl Runtime {
 }
 
 impl ObjectWriter {
+    /// A separately compiled sysroot cannot see the final program's
+    /// global allocator. Let a strong definition there override the shim.
+    pub(crate) fn allow_allocator_override(&mut self) {
+        self.runtime.weak = true;
+    }
+
     pub(super) fn write_runtime(&mut self) -> io::Result<()> {
         use Ty::{I64, Ptr, Void};
         if !self.runtime.enabled {

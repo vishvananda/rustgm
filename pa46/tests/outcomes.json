@@ -1629,6 +1629,272 @@
           ]
         }
       ]
+    },
+    {
+      "name": "compiled-diamond",
+      "files": [
+        "compiled/provider.rs",
+        "compiled/left.rs",
+        "compiled/right.rs",
+        "compiled/client.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/provider.rs",
+            "--crate-type=lib",
+            "--emit=metadata,link",
+            "-Cmetadata=bottom"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/left.rs",
+            "--crate-type=lib",
+            "--extern",
+            "provider=libprovider.rmeta"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/provider.rs"
+          ]
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/right.rs",
+            "--crate-type=lib",
+            "--extern",
+            "provider=libprovider.rlib"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/left.rs"
+          ]
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/client.rs",
+            "-Ldependency=.",
+            "--extern",
+            "a=libleft.rlib",
+            "--extern",
+            "b=libright.rlib",
+            "-Copt-level=3"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/right.rs"
+          ]
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/client.rs",
+            "-Ldependency=.",
+            "--extern",
+            "a=libleft.rlib",
+            "--extern",
+            "b=libright.rlib",
+            "--test",
+            "-o",
+            "client_tests"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "client",
+          "status": 0
+        },
+        {
+          "program": "client_tests",
+          "args": [
+            "--test-threads=1"
+          ],
+          "status": 0,
+          "results": [
+            [
+              1,
+              0,
+              0
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "compiled-visibility",
+      "files": [
+        "compiled/provider.rs",
+        "compiled/left.rs",
+        "compiled/private.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/provider.rs",
+            "--crate-type=lib",
+            "--emit=metadata"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/left.rs",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--extern",
+            "provider=libprovider.rmeta"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/provider.rs"
+          ]
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/private.rs",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--extern",
+            "provider=libprovider.rmeta"
+          ],
+          "status": 1
+        }
+      ]
+    },
+    {
+      "name": "compiled-std",
+      "files": [
+        "compiled/hosted.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/hosted.rs",
+            "-Cpanic=unwind",
+            "-o",
+            "unwinding"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/hosted.rs",
+            "-Cpanic=abort",
+            "-o",
+            "aborting"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/hosted.rs",
+            "--test",
+            "-o",
+            "test_hosted"
+          ],
+          "status": 0
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "unwinding",
+          "status": 0
+        },
+        {
+          "program": "aborting",
+          "status": 0
+        },
+        {
+          "program": "test_hosted",
+          "args": [
+            "--test-threads=1"
+          ],
+          "status": 0,
+          "results": [
+            [
+              1,
+              0,
+              0
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "compiled-archive-mismatch",
+      "files": [
+        "compiled/provider.rs",
+        "compiled/left.rs",
+        "compiled/other.rs",
+        "compiled/stale.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/provider.rs",
+            "--crate-type=lib",
+            "--emit=metadata,link",
+            "-Cmetadata=bottom"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/left.rs",
+            "--crate-type=lib",
+            "--extern",
+            "provider=libprovider.rmeta"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/provider.rs"
+          ]
+        },
+        {
+          "remove": [
+            "compiled/left.rs"
+          ],
+          "args": [
+            "--edition=2024",
+            "compiled/other.rs",
+            "--crate-name=provider",
+            "--crate-type=lib",
+            "--emit=link",
+            "-Cmetadata=bottom"
+          ],
+          "status": 0
+        },
+        {
+          "remove": [
+            "compiled/other.rs"
+          ],
+          "args": [
+            "--edition=2024",
+            "compiled/stale.rs",
+            "-Ldependency=.",
+            "--extern",
+            "a=libleft.rlib"
+          ],
+          "status": 1
+        }
+      ]
     }
   ],
   "diagnostics": [

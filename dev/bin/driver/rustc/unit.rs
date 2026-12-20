@@ -1,13 +1,9 @@
-//! Units without a course mode: libraries, programs, procedural-macro crates
-//! and build-script probes.
-//!
-//! Each is one in-process source-graph session (`session.rs`) over the
-//! hosted std graph, the crate's recipe closure and the crate. A library is
-//! checked and leaves a recipe for Rust users. A program or `cdylib` is
-//! linked (`link.rs`). A macro crate leaves its recipe at the `.so`, naming
-//! the interface and host it built (`macro_host.rs`). The session writes the
-//! crate's dep-info as its expansion read it.
+//! Compile a Cargo unit, standalone program or probe. A library can
+//! publish both an indexed image and a native object. A program or
+//! `cdylib` links its dependencies' objects. The unit's expansion records
+//! its own inputs for Cargo's dep-info.
 use std::fmt::Write as _;
+use std::hash::BuildHasher;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -25,7 +21,6 @@ use super::sysroot::Sysroot;
 use crate::driver::source_graph::{Built, LintCap, Lints, Profile};
 use crate::driver::{DepInfo, LintSetting, Reads, SourceFiles};
 use crate::fasthash::HashSet;
-use crate::names;
 use crate::syntax::configuration::Level;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -183,9 +178,7 @@ fn lint_settings(command: &Command) -> Lints {
     }
 }
 
-/// The variables the crate's expansion read that were set, once each in
-/// name order: what rustc's dep-info records, and all a later session that
-/// compiles the crate again may see.
+/// The variables the crate read that were set, once each in name order.
 fn read_environment(reads: Option<&Reads>) -> Vec<(String, String)> {
     let mut seen = HashSet::default();
     let mut variables: Vec<(String, String)> = reads
@@ -264,7 +257,20 @@ fn describe(command: &Command, kind: Kind, root: PathBuf) -> Result<Recipe, Erro
                 .ok_or_else(|| Error::usage("a --cfg is not valid UTF-8"))
         })
         .collect::<Result<Vec<_>, Error>>()?;
+    // Cargo gives the same crate different unit hashes when features,
+    // profiles or versions differ. Keep those units apart even when they
+    // first meet in the graph of a much later consumer.
+    let key = matches!(kind, Kind::Library | Kind::Cdylib).then(|| {
+        let hash = crate::fasthash::Build.hash_one((
+            &crate_name,
+            &command.codegen.metadata,
+            &command.codegen.extra_filename,
+        ));
+        format!("unit_{hash:016x}")
+    });
     Ok(Recipe {
+        key,
+        image: None,
         kind: if kind == Kind::ProcMacro {
             RecipeKind::ProcMacro
         } else {
@@ -377,7 +383,7 @@ pub(super) fn compile(
     }
     let (root, stdin) = root(command)?;
     let mut recipe = describe(command, kind, root)?;
-    let closure = Closure::new(&recipe.externs)?;
+    let closure = Closure::new(&recipe.externs, linked && kind != Kind::Library)?;
     // The crate's own cfg table must parse before the session starts.
     query::configuration(command)?;
     let sysroot = Sysroot::find(command.sysroot.as_deref())?;
@@ -418,11 +424,11 @@ pub(super) fn compile(
         }
         None => files,
     };
-    let (built, program, host) = match (kind, link_output) {
+    let (built, host) = match (kind, link_output) {
         (Kind::ProcMacro, Some(output)) => {
             let (host, built) =
                 macro_host::build(command, files, &sysroot, &closure, unit, image(output))?;
-            (built, None, Some(host))
+            (built, Some(host))
         }
         (Kind::Program | Kind::Cdylib, Some(output)) => {
             let (invocation, _) = Plan {
@@ -437,21 +443,27 @@ pub(super) fn compile(
             (
                 link::program(&invocation, files, &sysroot, image(output))?,
                 None,
-                None,
             )
         }
         _ => {
-            let (built, program) = check(command, files, &sysroot, &closure, unit, kind)?;
-            (built, program, None)
+            let archive = outputs.iter().find_map(|(emit, destination)| {
+                (*emit == EmitKind::Link && kind == Kind::Library)
+                    .then(|| destination.path())
+                    .flatten()
+            });
+            (
+                check(command, files, &sysroot, &closure, unit, kind, archive)?,
+                None,
+            )
         }
     };
     recipe.environment = read_environment(built.reads.as_ref());
     recipe.host = host;
-    write_outputs(command, &outputs, &recipe, program)
+    write_outputs(command, &outputs, &recipe, &built)
 }
 
-/// A check session: every crate expands, checks and lowers, and the unit's
-/// own program is kept for `--emit=llvm-ir`.
+/// Only the unit itself expands, checks and lowers. An archive needs a
+/// native object as well. Keep the text view only for `--emit=llvm-ir`.
 fn check(
     command: &Command,
     files: &dyn SourceFiles,
@@ -459,8 +471,9 @@ fn check(
     closure: &Closure,
     unit: Unit<'_>,
     kind: Kind,
-) -> Result<(Built, Option<(names::Program, names::LibraryIdentity)>), Error> {
-    let (invocation, _) = Plan {
+    archive: Option<&Path>,
+) -> Result<Built, Error> {
+    let (mut invocation, _) = Plan {
         hosted: sysroot.hosted(command.codegen.panic, command.test)?,
         closure,
         unit,
@@ -469,24 +482,35 @@ fn check(
         arguments: Vec::new(),
     }
     .invocation()?;
-    let mut last = None;
-    let built = invocation
-        .compile_source_graph(files, |program, _| {
-            last = Some(program);
-            Ok(())
-        })
-        .map_err(Error::Compile)?;
-    Ok((built, last.zip(invocation.final_identity())))
+    invocation.source_graph.libraries.lowir = command
+        .emits()
+        .iter()
+        .any(|(emit, _)| *emit == EmitKind::LlvmIr);
+    if let Some(path) = archive {
+        let object = link::with_suffix(path, ".rustgm.o");
+        let built = link::object(
+            &invocation,
+            files,
+            sysroot,
+            command.codegen.object_level(),
+            &object,
+            None,
+        )?;
+        let _ = std::fs::remove_file(object);
+        return Ok(built);
+    }
+    invocation
+        .compile_source_graph(files, |_, _| Ok(()))
+        .map_err(Error::Compile)
 }
 
 fn write_outputs(
     command: &Command,
     outputs: &[(EmitKind, Destination)],
     recipe: &Recipe,
-    program: Option<(names::Program, names::LibraryIdentity)>,
+    built: &Built,
 ) -> Result<(), Error> {
     let text = recipe.render()?;
-    let mut program = program;
     for (index, (emit, destination)) in outputs.iter().enumerate() {
         match (emit, destination) {
             // Expansion wrote the dep-info and the linker wrote the image.
@@ -497,26 +521,30 @@ fn write_outputs(
                 let shadowed = outputs[index + 1..]
                     .iter()
                     .any(|(_, next)| matches!(next, Destination::Image(image) if image == path));
-                if !shadowed {
+                if shadowed {
+                    continue;
+                }
+                if let Some(library) = &built.library {
+                    library
+                        .write(path, &text, *emit == EmitKind::Link)
+                        .map_err(|error| {
+                            Error::io(format_args!("writing {}", path.display()), &error)
+                        })?;
+                } else {
                     write_atomically(path, text.as_bytes())?;
                 }
             }
             (EmitKind::LlvmIr, destination) => {
-                let (unit, identity) = program
-                    .take()
+                let bytes = built
+                    .lowir
+                    .as_deref()
                     .ok_or_else(|| Error::usage("the session produced no LowIR for the crate"))?;
-                let mut bytes = Vec::new();
-                let mut writer = names::UnitWriter::new(&mut bytes);
-                writer
-                    .write(unit, &identity)
-                    .and_then(|()| writer.finish())
-                    .map_err(|error| Error::io("writing LowIR", &error))?;
                 match destination {
-                    Destination::File(path) => write_atomically(path, &bytes)?,
+                    Destination::File(path) => write_atomically(path, bytes)?,
                     Destination::Image(_) => unreachable!(),
                     Destination::Stdout => io::stdout()
                         .lock()
-                        .write_all(&bytes)
+                        .write_all(bytes)
                         .map_err(|error| Error::io("writing LowIR", &error))?,
                 }
             }

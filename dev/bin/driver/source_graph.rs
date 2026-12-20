@@ -1,6 +1,7 @@
 use crate::fasthash::{HashMap, HashSet};
 use std::os::unix::ffi::OsStrExt;
 
+use super::library::{Export, Input as LibraryInput, Libraries, Object, Publication};
 use super::{
     DepInfo, Edition, Failure, File, FileSystem, Invocation, LintSetting, Mode, OsStr, OsString,
     Path, SourceFiles, Write, cfg, io, names, parse_edition, procedural, read_input, target_census,
@@ -8,6 +9,7 @@ use super::{
 
 #[derive(Default)]
 pub(super) struct Guests {
+    pub(super) libraries: Libraries,
     units: Vec<Guest>,
     cfgs: HashMap<String, Vec<OsString>>,
     environments: HashMap<String, HashMap<String, String>>,
@@ -71,6 +73,9 @@ pub(super) enum LintCap {
 /// What a session read and links: the native libraries its crates name, and
 /// the reads of the guest `Guests::set_reads` selects.
 pub(super) struct Built {
+    pub(super) library: Option<Publication>,
+    pub(super) lowir: Option<Vec<u8>>,
+    pub(super) objects: Vec<Object>,
     pub(super) links: names::NativeLinks,
     pub(super) reads: Option<super::Reads>,
 }
@@ -427,7 +432,13 @@ impl Invocation {
     /// Check aliases before opening the output or starting the first unit.
     pub(super) fn validate_roots(&self, files: &dyn SourceFiles) -> Result<(), Failure> {
         let mut roots = HashSet::default();
-        if let Some(source) = self.source.as_deref().filter(|path| *path != "-") {
+        let imports = &self.source_graph.libraries.imports;
+        if let Some(source) = self.source.as_deref().filter(|path| *path != "-")
+            && !self
+                .crate_name
+                .as_ref()
+                .is_some_and(|name| imports.contains_key(name))
+        {
             roots.insert(
                 files
                     .canonicalize(Path::new(source))
@@ -435,6 +446,9 @@ impl Invocation {
             );
         }
         for guest in &self.source_graph.units {
+            if imports.contains_key(&guest.name) {
+                continue;
+            }
             let path = files
                 .canonicalize(Path::new(&guest.path))
                 .map_err(Failure::Read)?;
@@ -624,8 +638,32 @@ impl Invocation {
         let mut allocator = names::AllocatorSelection::default();
         let mut links = names::NativeLinks::default();
         let mut reads = None;
+        let mut objects = Vec::new();
+        let mut library_output = None;
+        let mut lowir = None;
+        let libraries = &self.source_graph.libraries;
         let collect_links = self.metadata.native_links.is_some();
         let mut build = |unit: SourceUnit<'_>| {
+            if let Some(path) = libraries.imports.get(unit.key) {
+                let input = LibraryInput::open(path)?;
+                let (allocation, native) = artifacts
+                    .import(
+                        unit.key,
+                        unit.name,
+                        unit.identity,
+                        &input.header,
+                        input.metadata,
+                    )
+                    .map_err(Failure::Metadata)?;
+                allocator
+                    .extend(&allocation)
+                    .map_err(|message| Failure::Metadata(message.into()))?;
+                links.extend(native);
+                if let Some(object) = input.object {
+                    objects.push(object);
+                }
+                return Ok(());
+            }
             let inputs = if unit.provider {
                 None
             } else {
@@ -652,21 +690,57 @@ impl Invocation {
                     }
                 }
             }
-            allocator
+            let allocation = allocator
                 .include(&graph, !unit.library)
                 .map_err(|error| Failure::SourceUnit(unit.name.into(), error))?;
             let (program, metadata, native) =
                 unit.compile(graph, collect_links, links.links_libc())?;
+            let emitted = matches!(observer, Observer::Compile) && program.is_some();
             if matches!(observer, Observer::Compile)
-                && let Some(program) = program
+                && let Some(mut program) = program
             {
+                if libraries.lowir && unit.track_reads {
+                    let mut bytes = Vec::new();
+                    let mut writer = names::UnitWriter::new(&mut bytes);
+                    writer
+                        .write_borrowed(&mut program, unit.identity)
+                        .and_then(|()| writer.finish())
+                        .map_err(|error| Failure::Write("LowIR", error))?;
+                    lowir = Some(bytes);
+                }
                 write_unit(program, unit.identity)?;
-                links.extend(native);
             }
-            if let Some(metadata) = metadata {
+            if let Some(mut metadata) = metadata {
+                if matches!(libraries.export, Export::Sysroot(_))
+                    || (unit.track_reads && matches!(libraries.export, Export::Crate))
+                {
+                    let header = metadata
+                        .hosted_header(&allocation, &native)
+                        .map_err(|message| Failure::Metadata(message.into()))?;
+                    let output = Publication {
+                        header,
+                        metadata,
+                        object: Vec::new(),
+                    };
+                    if let Export::Sysroot(root) = &libraries.export {
+                        output
+                            .write(&root.join(format!("{}.rmeta", unit.key)), "", false)
+                            .map_err(|error| Failure::Write("sysroot library", error))?;
+                        metadata = output.metadata;
+                    } else {
+                        library_output = Some(output);
+                        if emitted {
+                            links.extend(native);
+                        }
+                        return Ok(());
+                    }
+                }
                 artifacts
                     .publish(unit.key, unit.name, metadata)
                     .map_err(Failure::Metadata)?;
+            }
+            if emitted {
+                links.extend(native);
             }
             Ok(())
         };
@@ -737,7 +811,13 @@ impl Invocation {
                 }),
             })?;
         }
-        Ok(Built { links, reads })
+        Ok(Built {
+            links,
+            reads,
+            objects,
+            lowir,
+            library: library_output,
+        })
     }
 }
 

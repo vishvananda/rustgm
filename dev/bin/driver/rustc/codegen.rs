@@ -132,8 +132,7 @@ impl Codegen {
                 string(name, value, "a string")?;
                 self.link.push(setting.into());
             }
-            // The backend emits no debug information and no bitcode; a
-            // program's whole graph is already one session.
+            // The backend emits neither debug information nor bitcode.
             "debuginfo" => one_of(
                 name,
                 value,

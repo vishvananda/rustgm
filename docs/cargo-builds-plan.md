@@ -71,17 +71,17 @@ reports the lints it implements, and `-D warnings` turns those into errors.
 
 ## Stages
 
-**Stage A, the driver (PA46).** Everything a caller observes, with
-whole-graph compilation inside. Library outputs are recipes that only RustGM
-reads. Rustc likewise reads only its own version's libraries, so one build
-cannot mix the two compilers.
+**Stage A, the driver and separate compilation (PA46).** Extend PA32's
+indexed metadata and native objects to the hosted libraries and Cargo
+units. A library publishes checked definitions and generic templates.
+Programs link compiled objects. Rechecking a chain of dependencies from
+source at each step would make the number of crate compilations quadratic.
+The [handout](../pa46/README.md#separate-compilation) describes the
+interface and the tests that remove sources before building clients.
 
-**Stage B, separate compilation (a later assignment).** Stage B starts by
-running the alloc and std export census, which the adopted direction requires
-before any metadata-transport work. It then makes `.rlib` hold RustGM
-metadata and a native object, and makes final units link objects instead of
-compiling the whole graph again. It adds `staticlib` and `dylib`, which
-stage A rejects. Relink, don't rebuild, builds on stage B.
+**Stage B, additional formats.** Support `staticlib`, `dylib` and the
+remaining object and link options. Relinking on an unchanged interface
+after Cargo requests a rebuild is separate work.
 
 ## Why a new assignment
 
@@ -152,26 +152,26 @@ driver, and urustc can ship it as its standalone driver.
     `--source-guest-env` options with absolute paths, so the existing
     parser and validation read them.
   - `lib/rustlib/rustgm/proc-macro-server/`, the server half of the bridge.
-- **Recipes.** A library's `.rlib` and `.rmeta` hold a recipe, a versioned
-  line format that only the driver reads (`dev/bin/driver/rustc/recipe.rs`):
-  - the crate's name, edition, root, release channel, debug assertions and
-    `cfg`s
-  - its environment: the variables its session read, as rustc's dep-info
-    records them (Cargo's variables, `OUT_DIR` and its build script's
-    `rustc-env` variables). A dependent's session reads only these.
-  - its `--extern` aliases with the paths of its dependencies' recipes
-  - its `-L` and `-l` link directives
-  - for a procedural-macro crate, the interface and host it built
-
-  A session reads the closure of its recipes, dependencies first, and
-  turns each into the driver's own source-graph options.
-- **Caching.** Cargo is the cache. It builds each macro host and build script
-  once and reuses it until its inputs change, so the driver keeps no identity
-  cache of its own.
-- **Programs.** One session compiles the closure and the program to a
-  backend object: in process when the backend bridge loads, otherwise
-  through the CPPGM executable `make toolchain` recorded. The host `cc`
-  links it with the closure's native libraries and the unwind personality.
+  - `lib/rustlib/x86_64-unknown-linux-gnu/lib/`, the checked libraries
+    that `--rustgm-build-sysroot` installs. Build the unwind and abort graphs
+    separately and reuse the unwind graph when compiling the test extension.
+- **Libraries.** The driver writes a small recipe with the crate's options,
+  extern aliases, dependency paths and link directives. A versioned directory
+  holds this recipe, the additional visibility and runtime facts from the
+  source graph, an object for a native build and an indexed PA32 image.
+  Keeping the index relative to the start of that image lets each consumer
+  use the same lazy reader. A procedural macro keeps its interface and host
+  paths in the recipe at its `.so` name.
+- **Unit identity.** Cargo can pipeline a library build with a dependency's
+  `.rmeta`. A later native link may reach the same crate through its
+  `.rlib`. Check the pairing, identify the unit once and give each
+  instantiating crate its own local generic symbols.
+- **Caching.** Cargo decides when to rebuild a workspace unit. Setup
+  refreshes the installed libraries when the compiler, backend pin, source
+  inputs or configuration change.
+- **Programs.** Compile the program with the in-process bridge or the
+  configured CPPGM executable. The host linker combines its object with
+  the dependencies, sysroot, native libraries and unwind personality.
 - **Procedural macros.** A macro unit writes the PA38 interface and links
   its PA39 host, a session over the unwinding std graph, the closure, the
   server half of the bridge and the generated harness. Dependents load it
@@ -180,12 +180,12 @@ driver, and urustc can ship it as its standalone driver.
 | Invocation | RustGM's answer |
 | --- | --- |
 | `-vV`, `--version`, `--print` kinds | Answers the compiler computes: version constants, its own cfg table adjusted for `--cfg` and `-C` settings, output names and the sysroot found |
-| lib/rlib, `--emit=dep-info,metadata,link` | A check session over std, the crate's recipe closure and the crate. It writes a *recipe* at the `.rlib` and `.rmeta` names and exact dep-info: the files and `env-dep`s the session read |
+| lib/rlib, `--emit=dep-info,metadata,link` | Check the unit using compiled dependencies. Emit metadata, the archive with its native object and exact dep-info for the files and environment reads of the unit |
 | proc-macro | A PA38/PA39 host from the recipe closure, left at the `.so` name |
-| bin, build-script bin, `rustgm main.rs` | One source-graph session over the recipe closure, ordered by dependency. Each crate is keyed apart from std's graph and gets exactly its own externs, environment and macro hosts. The host links the result with the `-l`/`-L` options and the recipes' native libraries |
+| bin, build-script bin, `rustgm main.rs` | Compile the root and link the dependency objects with the recorded native libraries and `-l`/`-L` options |
 | A build script's probe (`--emit=metadata`, `llvm-ir`, source `-`) | A check session; it succeeds exactly when rustc's would. Stable-channel rules apply: `#![feature]` is E0554 |
 | `--test` | Harness generation over the crate (`#[test]` expansion and a generated `main`), then a program unit |
-| cdylib | Link a native shared object from the whole graph. A simultaneous rlib gets the recipe from the same session |
+| cdylib | Link a native shared object. A simultaneous rlib gets the metadata and object from this compilation |
 | staticlib, dylib | Rejected until stage B |
 
 ## Student contract and fixtures
@@ -215,19 +215,12 @@ driver, and urustc can ship it as its standalone driver.
   `RUSTC` set to the student's compiler and compares.
 - The recipe format is the student's own: only the student's compiler reads it.
 
-## Relation to relink, don't rebuild
+## Relinking a changed dependency
 
-`cargo urc` and early cutoff (`~/rustgm-analysis/relink.md`) need each crate
-compiled separately to metadata and an object over std. That is stage B,
-so it is not part of PA46. The driver keeps the pieces it
-needs:
-
-- unit identity from Cargo's `-C metadata`, which private edits do not change
-- exact dep-info with `env-dep` lines
-- a recipe that can grow into the versioned build manifest
-
-With separate compilation, the driver can reuse an object when a
-dependency's interface digest is unchanged, even when Cargo reruns the unit.
+PA46 lets Cargo schedule rebuilds from unit identities, exact dep-info and
+`env-dep` lines. A future early cutoff can compare interface digests and
+reuse a dependent's existing object even when Cargo asks to rebuild it.
+That would also require accounting for generic bodies the dependent used.
 
 ## Steps
 
@@ -249,7 +242,7 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
    course mode. Done:
    - command-line parsing, `@file` expansion and the census's rejections
    - computed queries and output naming
-   - library recipes, exact dep-info and artifact notifications
+   - library metadata, objects, exact dep-info and artifact notifications
    - in-process check sessions for libraries and probes
 
    `cargo check` of a library workspace passes and rechecks as fresh.
@@ -259,25 +252,18 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
    names the file the crate opened, as rustc names it. Codes are given only
    where RustGM's diagnostic names one (E0554), and lint names only for the
    lints the driver reports.
-6. Programs and build scripts, done: a whole-graph session, the backend
-   object, and a `cc` link with the native-link plan and the unwind
-   personality. `-o`, `--out-dir`, `-C extra-filename`, `-C panic`,
+6. Programs and build scripts compile against installed libraries and link
+   with `cc`, including the native-link plan and unwind personality. `-o`, `--out-dir`, `-C extra-filename`, `-C panic`,
    `-C opt-level`, `-C linker`, `-C link-arg(s)`, debug assertions and
    overflow checks behave as rustc's; a build script links and runs. Each
    crate's arithmetic follows its own `-C overflow-checks`, the sysroot's
    wraps as rustc's dist build does, and a generic body keeps its crate's
    setting where it is instantiated, except that
    `#[rustc_inherit_overflow_checks]` functions and closures follow the
-   instantiating crate. PA46's `options/` family needs cases for
-   `-C overflow-checks` and `-O`. Two documented differences remain, both
-   in the census:
-   - A session's whole graph becomes one object at the final unit's
-     opt-level, where rustc builds each dependency at its own profile's
-     level, so a profile's per-package opt-level has no effect.
-   - The hosted std is built without std's `backtrace` feature, which would
-     add addr2line, gimli, object, miniz_oxide and adler2 to every hosted
-     session. A panicking program's standard error omits rustc's
-     `RUST_BACKTRACE` note, and `RUST_BACKTRACE=1` prints no backtrace.
+   instantiating crate. Each unit uses its own optimization level.
+   Hosted std omits the `backtrace` feature. A panicking program's standard
+   error omits rustc's `RUST_BACKTRACE` note and `RUST_BACKTRACE=1` prints
+   no backtrace.
 7. Procedural-macro units, done: the interface and the host build in
    process, left at the `.so` name with `-C prefer-dynamic` accepted. The
    five-crate workspace (a build script writing `OUT_DIR` code, a renamed
@@ -328,5 +314,3 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
     before and after. These are measurements, not fixtures, because the
     projects are outside the repository. `scripts/cargo_probe.py` stays the
     fast replay of one crate graph.
-
-Stage B, in a later assignment, starts with the alloc and std export census.

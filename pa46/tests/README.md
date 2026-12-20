@@ -42,6 +42,17 @@ failing case keeps its folders for diagnosis.
 - `direct/` (**direct**): command lines a person types, covering:
   - `rustgm main.rs`, `-o` and `--out-dir`
   - a library used through `--extern`
+  - `compiled-std` uses a sysroot with installed artifacts and no library
+    sources. Build ordinary programs with both panic strategies and run a
+    test harness over the original `test` crate.
+  - `compiled-diamond` removes each library source after compiling it.
+    Two libraries use the same generic instance. Their client calls a
+    different instance through a re-export and runs as a program and a test.
+  - `compiled-archive-mismatch` replaces the provider archive after its
+    dependent used the original metadata. The native link must reject the
+    mismatched builds.
+  - `compiled-visibility` removes a metadata-only provider. A public generic
+    function remains callable and a direct call to its private helper fails.
   - a `cdylib` and `rlib` built together, with one client using the shared
     library's C functions and static and another using its Rust API
   - `-C overflow-checks`, `-C panic` and `-C debug-assertions`
@@ -139,7 +150,7 @@ The **PA46** column lists what this assignment grades:
 - **required:** Cargo sends it for a unit or one of its profile keys, or a
   person types it.
 - **later:** a follow-on step implements it. Until then, reject it by name.
-- **stage B:** waits for separate compilation. Until then, reject it by name.
+- **stage B:** additional object and library formats. Reject these by name for PA46.
 
 Never accept an option silently without giving it its class's behaviour.
 rustc's errors for unstable and removed options stay errors.
@@ -161,7 +172,7 @@ rustc's errors for unstable and removed options stay errors.
 | `--emit` | per kind | required | See [emit kinds](#emit-kinds) |
 | `--print` | per kind | required | See [print kinds](#print-kinds) |
 | `-o`, `--out-dir` | same | required | |
-| `--extern NAME[=PATH]` | same | required | A recipe at `.rlib`/`.rmeta`, or a macro host at `.so`; the `priv:` and `noprelude:` modifiers are unstable errors |
+| `--extern NAME[=PATH]` | same | required | A compiled library at `.rlib`/`.rmeta`, or a macro host at `.so`. The `priv:` and `noprelude:` modifiers are unstable errors |
 | `-L [KIND=]PATH` | same | required | `framework` is an Apple-only error, as in rustc |
 | `-l [KIND[:MODIFIERS]=]NAME[:RENAME]` | same | required | `static` and `dylib` with `bundle`, `verbatim`, `whole-archive`, `as-needed` reach the host link; `framework` is an error |
 | `--target` | same | required | Only `x86_64-unknown-linux-gnu`; reject any other tuple or target file by name |
@@ -184,7 +195,7 @@ rustc's errors for unstable and removed options stay errors.
 
 | Type | Class | PA46 | Notes |
 | --- | --- | --- | --- |
-| `bin`, `lib`, `rlib`, `proc-macro` | same | required | A library's `.rlib` and `.rmeta` hold your recipe |
+| `bin`, `lib`, `rlib`, `proc-macro` | same | required | Both library files carry checked metadata. The `.rlib` also supplies native code |
 | `cdylib` | same | required | A native shared object, alone or together with `rlib` |
 | `dylib`, `staticlib` | same | stage B | `--print=file-names` already answers for them |
 
@@ -220,7 +231,7 @@ rustc's errors for unstable and removed options stay errors.
 
 | Setting | Class | PA46 | Notes |
 | --- | --- | --- | --- |
-| `opt-level` | difference | required | `0`–`3`, `s`, `z` pick the backend's level and the `debug-assertions` default. A program's whole graph is one object at the final unit's level, so a dependency's own level, such as a profile's per-package `opt-level`, has no effect |
+| `opt-level` | difference | required | `0`–`3`, `s`, `z` pick the backend's level and the `debug-assertions` default. Apply each Cargo unit's own level when compiling its object |
 | `debug-assertions`, `overflow-checks` | same | required | |
 | `panic` | same | required | `unwind`, `abort` |
 | `metadata`, `extra-filename` | same | required | Unit identity, symbols and output names |
@@ -229,7 +240,7 @@ rustc's errors for unstable and removed options stay errors.
 | `prefer-dynamic` | same | required | Required for procedural-macro units; elsewhere stage B |
 | `debuginfo`, `split-debuginfo` | difference | required | The backend emits no debug information |
 | `embed-bitcode`, `linker-plugin-lto` | difference | required | There is no bitcode; Cargo sends these for every unit and for an LTO build's dependencies |
-| `lto` | difference | required | A program's whole graph is already one session |
+| `lto` | difference | required | Accept the setting. Cross-object optimization is outside this assignment |
 | `collapse-macro-debuginfo`, `dwarf-version` | difference | later | No debug information |
 | `jump-tables`, `no-prepopulate-passes`, `no-vectorize-loops`, `no-vectorize-slp`, `remark` | difference | later | LLVM pass controls with no effect |
 | `code-model` | same | later | `small`, the default; reject other models |

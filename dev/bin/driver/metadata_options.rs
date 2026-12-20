@@ -194,7 +194,8 @@ impl Options {
 
 /// Retain the open descriptor so replacements of the path cannot redirect
 /// lazy template reads. Detect edits to the original file as well.
-struct MetadataFile {
+pub(super) struct MetadataFile {
+    offset: u64,
     file: File,
     length: u64,
     modified: Option<SystemTime>,
@@ -202,8 +203,20 @@ struct MetadataFile {
 
 impl MetadataFile {
     fn open(path: &Path) -> io::Result<Box<dyn names::MetadataSource>> {
-        let file = File::open(path)?;
+        Self::from_offset(File::open(path)?, 0)
+    }
+
+    pub(super) fn from_offset(
+        mut file: File,
+        offset: u64,
+    ) -> io::Result<Box<dyn names::MetadataSource>> {
         let info = file.metadata()?;
+        if offset > 0 {
+            if offset >= info.len() {
+                return Err(io::Error::other("truncated hosted metadata"));
+            }
+            io::Seek::seek(&mut file, io::SeekFrom::Start(offset))?;
+        }
         let modified = if info.is_file() {
             info.modified().ok()
         } else {
@@ -212,6 +225,7 @@ impl MetadataFile {
         Ok(Box::new(Self {
             file,
             length: info.len(),
+            offset,
             modified,
         }))
     }
@@ -219,7 +233,7 @@ impl MetadataFile {
 
 impl names::MetadataSource for MetadataFile {
     fn length(&self) -> u64 {
-        self.length
+        self.length - self.offset
     }
 
     fn indexed(&self) -> bool {
@@ -233,7 +247,7 @@ impl names::MetadataSource for MetadataFile {
 
     fn read_at(&self, start: u32, buffer: &mut [u8]) -> Result<(), &'static str> {
         self.file
-            .read_exact_at(buffer, start.into())
+            .read_exact_at(buffer, self.offset + u64::from(start))
             .map_err(|_| "truncated metadata payload")?;
         let info = self
             .file

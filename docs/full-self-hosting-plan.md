@@ -131,7 +131,13 @@ after M5. Under this rule PA38 is on the path and starts now.
 
 ## Separate compilation
 
-- **What exists.** Only `core` is compiled separately, and only for `no_std`
+The decision below describes PA38–PA45. [PA46](../pa46/README.md#separate-compilation)
+extends the PA32 reader to installed hosted libraries and Cargo archives.
+The hosted export census covers checked templates, privacy and native
+instances. Consumer-local symbols separate specializations. PA37 and
+the original host-tool source-graph sessions continue to work as before.
+
+- **At the time of this plan.** Only `core` is compiled separately, and only for `no_std`
   consumers (PA32's `standalone-core`). PA33 and PA36 qualified whole-graph
   sessions, although the PA33 handout asks for an alloc artifact
   (`pa33/README.md:8-10,29-31`). A source client must be `no_core` or `no_std`

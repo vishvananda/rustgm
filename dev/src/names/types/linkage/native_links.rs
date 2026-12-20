@@ -2,6 +2,7 @@ use std::io::{self, Write};
 
 use crate::lexer::Kind as TokenKind;
 use crate::names::load::File;
+use crate::names::metadata::{Reader, WireResult, Writer};
 use crate::syntax::configuration::BodyAttribute;
 use crate::token_tree::{Delimiter, TreeKind};
 
@@ -156,6 +157,45 @@ impl Graph {
 }
 
 impl NativeLinks {
+    pub(in crate::names) fn write_hosted(&self, out: &mut Writer) -> WireResult<()> {
+        out.byte(u8::from(self.unwind));
+        out.byte(u8::from(self.personality));
+        out.count(self.libraries.len())?;
+        for (is_static, name) in self.libraries() {
+            out.byte(u8::from(is_static));
+            out.string(name)?;
+        }
+        Ok(())
+    }
+
+    pub(in crate::names) fn read_hosted(input: &mut Reader<'_>) -> WireResult<Self> {
+        let unwind = input.boolean()?;
+        let personality = input.boolean()?;
+        let count = input.count(5)?;
+        if count > 1_024 || (personality && !unwind) {
+            return Err("invalid hosted native link manifest");
+        }
+        let mut libraries = Vec::with_capacity(count);
+        let mut bytes = 0;
+        for _ in 0..count {
+            let kind = if input.boolean()? { "static" } else { "dylib" };
+            let name = input.string()?;
+            bytes += name.len();
+            if name.is_empty() || name.len() > 4096 || bytes > 65_536 || name.contains('\0') {
+                return Err("invalid hosted native library name");
+            }
+            libraries.push(NativeLibrary {
+                kind,
+                name: name.into(),
+            });
+        }
+        Ok(Self {
+            libraries,
+            unwind,
+            personality,
+        })
+    }
+
     pub(crate) fn links_libc(&self) -> bool {
         self.libraries
             .iter()

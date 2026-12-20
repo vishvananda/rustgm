@@ -26,16 +26,19 @@ call it directly (`RUSTC=obj/toolchain/bin/rustgm cargo check`):
                                         bridge cannot load; absent when the
                                         backend is not configured
     lib/rustlib/x86_64-unknown-linux-gnu/lib/
-                                        empty: recipes live beside Cargo's units
+                                        compiled libraries and metadata for
+                                        unwind, its test extension and abort
 
-The library sources are copied once; rebuilding the compiler only re-links
-`bin/rustgm`. The configuration files are rewritten on every run, from the
+The compiler builds these libraries whenever the compiler, backend pin,
+hosted arguments or library sources change. Configuration comes from the
 recorded hosted configuration (`scripts/hosted_configuration.py`).
 """
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +62,14 @@ def default_compiler():
     if not built:
         raise ValueError('no compiler: run `make observe` or pass --compiler')
     return max(built, key=lambda path: path.stat().st_mtime)
+
+
+def executable(path):
+    """The maintainer launcher is relative to dev/ and cannot be moved."""
+    path = Path(path).resolve(strict=True)
+    if path == ROOT / 'dev/rustgm':
+        return (ROOT / 'obj/rust/release/rustgm').resolve(strict=True)
+    return path
 
 
 def link_compiler(compiler, destination):
@@ -132,6 +143,43 @@ def write_text_backend(path):
     write_text(path, f'{cppgm}\n')
 
 
+def fingerprint(paths):
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(os.fsencode(path) + b'\0')
+        with path.open('rb') as stream:
+            digest.update(hashlib.file_digest(stream, 'sha256').digest())
+    return digest.hexdigest()
+
+
+def build_libraries(root):
+    """Prepare reusable std artifacts once, outside the consumer's build."""
+    rustlib = root / 'lib/rustlib'
+    libraries = rustlib / TARGET / 'lib'
+    libraries.mkdir(parents=True, exist_ok=True)
+    compiler = root / 'bin/rustgm'
+    # The install owns this one set of libraries. Keep the storage wrapper
+    # from retiring the current sysroot after a successful test invocation.
+    (libraries / '.keep-artifacts').touch()
+    sources = rustlib / 'src/rust'
+    inputs = [compiler, ROOT / 'backend.lock.json',
+              *sorted((rustlib / 'rustgm').glob('hosted-*.args')),
+              *sorted(path for path in sources.rglob('*') if path.is_file())]
+    identity = fingerprint(inputs)
+    stamp = libraries / '.rustgm-inputs'
+
+    def receipt():
+        artifacts = sorted(path for path in libraries.rglob('*')
+                           if path.is_file() and path != stamp)
+        return identity + '\n' + fingerprint(artifacts) + '\n'
+
+    if stamp.is_file() and stamp.read_text() == receipt():
+        return
+    stamp.unlink(missing_ok=True)
+    subprocess.run([compiler, '--rustgm-build-sysroot'], check=True)
+    write_text(stamp, receipt())
+
+
 def lay_out(root, compiler):
     root = Path(root).resolve()
     rustlib = root / 'lib/rustlib'
@@ -149,8 +197,8 @@ def lay_out(root, compiler):
     write_text(configuration / 'hosted-unwind-test.args', ''.join(f'{line}\n' for line in lines))
     copy_server(configuration / 'proc-macro-server')
     write_text_backend(configuration / 'text-backend')
-    (rustlib / TARGET / 'lib').mkdir(parents=True, exist_ok=True)
     link_compiler(compiler, root / 'bin/rustgm')
+    build_libraries(root)
     return root
 
 
@@ -162,16 +210,17 @@ def main(argv=None):
     parser.add_argument('--root', type=Path, default=DEFAULT_ROOT,
                         help='the sysroot to write (default: obj/toolchain)')
     parser.add_argument('--link-only', action='store_true',
-                        help='only re-link bin/rustgm to the compiler')
+                        help='keep the installed sources and settings when replacing the compiler')
     args = parser.parse_args(argv)
     try:
-        compiler = (args.compiler or default_compiler()).resolve(strict=True)
+        compiler = executable(args.compiler or default_compiler())
         if args.link_only:
             link_compiler(compiler, Path(args.root).resolve() / 'bin/rustgm')
             root = Path(args.root).resolve()
+            build_libraries(root)
         else:
             root = lay_out(args.root, compiler)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f'rustgm_toolchain: {error}', file=sys.stderr)
         return 1
     print(f'{root}/bin/rustgm -> {compiler}')

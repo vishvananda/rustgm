@@ -18,7 +18,7 @@ observe:
 	$(PYTHON) scripts/storage.py run --no-prune -- env CARGO_INCREMENTAL=1 CARGO_BUILD_JOBS=8 $(CARGO) build --manifest-path dev/Cargo.toml --profile observe --locked --bin rustgm
 .PHONY: toolchain
 # RustGM's sysroot laid out as rustc's under obj/toolchain (PA46), for
-# RUSTC=obj/toolchain/bin/rustgm cargo check. Rebuilding only re-links the compiler.
+# RUSTC=obj/toolchain/bin/rustgm cargo check. Install metadata and objects for the current compiler.
 # Example: make toolchain TOOLCHAIN_ARGS='--compiler obj/rust/dev-fast/rustgm'
 toolchain:
 	$(PYTHON) scripts/storage.py run --no-prune -- $(PYTHON) scripts/rustgm_toolchain.py $(TOOLCHAIN_ARGS)

@@ -4,7 +4,19 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use super::codegen::Panic;
-use super::{Error, TARGET};
+use super::{Error, TARGET, link};
+use crate::driver::library::{Export, Libraries};
+use crate::driver::{Arguments, Invocation, SourceFiles};
+
+#[derive(Clone)]
+pub(super) struct Hosted {
+    pub(super) arguments: Vec<OsString>,
+    pub(super) libraries: Libraries,
+}
+
+const ABORT: &str = "hosted-abort";
+const UNWIND: &str = "hosted-unwind";
+const TEST: &str = "hosted-unwind-test";
 
 pub(super) struct Sysroot {
     root: PathBuf,
@@ -60,13 +72,22 @@ impl Sysroot {
     /// The hosted configuration for `panic`: the course's source-core and
     /// source-guest options, one argument per line. A test harness, which
     /// unwinds, adds the original `test` crate and its dependencies.
-    pub(super) fn hosted(&self, panic: Panic, test: bool) -> Result<Vec<OsString>, Error> {
+    pub(super) fn hosted(&self, panic: Panic, test: bool) -> Result<Hosted, Error> {
         let name = match (panic, test) {
-            (Panic::Abort, _) => "hosted-abort.args",
-            (Panic::Unwind, false) => "hosted-unwind.args",
-            (Panic::Unwind, true) => "hosted-unwind-test.args",
+            (Panic::Abort, _) => ABORT,
+            (Panic::Unwind, false) => UNWIND,
+            (Panic::Unwind, true) => TEST,
         };
-        let path = self.configuration().join(name);
+        let mut hosted = Hosted {
+            arguments: self.options(name)?,
+            libraries: Libraries::default(),
+        };
+        self.install(&mut hosted.libraries, name)?;
+        Ok(hosted)
+    }
+
+    fn options(&self, name: &str) -> Result<Vec<OsString>, Error> {
+        let path = self.configuration().join(format!("{name}.args"));
         let arguments = std::fs::read_to_string(&path).map_err(|error| {
             Error::usage(format!(
                 "no RustGM sysroot at {}: cannot read {}: {error}; run `make toolchain` or pass \
@@ -77,4 +98,76 @@ impl Sysroot {
         })?;
         Ok(arguments.lines().map(OsString::from).collect())
     }
+
+    fn install(&self, libraries: &mut Libraries, name: &str) -> Result<(), Error> {
+        if name == TEST {
+            self.install(libraries, UNWIND)?;
+        }
+        let root = self.target_libdir().join(name);
+        let manifest = root.join("crates");
+        let crates = std::fs::read_to_string(&manifest).map_err(|error| {
+            Error::io(
+                format_args!("reading {} (run `make toolchain`)", manifest.display()),
+                &error,
+            )
+        })?;
+        for key in crates.lines() {
+            if crate::names::LibraryIdentity::new(key, "source").is_none() {
+                return Err(Error::usage("invalid hosted crate name"));
+            }
+            libraries
+                .imports
+                .insert(key.into(), root.join(format!("{key}.rmeta")));
+        }
+        libraries.installed_objects.push(root.join("library.o"));
+        Ok(())
+    }
+
+    fn build(&self, name: &str, files: &dyn SourceFiles) -> Result<(), Error> {
+        let root = self.target_libdir().join(name);
+        std::fs::create_dir_all(&root)
+            .map_err(|error| Error::io("creating sysroot libraries", &error))?;
+        let mut arguments = Arguments::default();
+        let options = self.options(name)?;
+        let libraries = &mut arguments.source_graph.libraries;
+        if name == TEST {
+            self.install(libraries, UNWIND)?;
+        }
+        let mut manifest = String::new();
+        let guests = options.windows(2).filter_map(|pair| {
+            if pair[0] != "--source-guest" {
+                return None;
+            }
+            pair[1].to_str()?.split_once('@').map(|(key, _)| key)
+        });
+        for key in std::iter::once("core").chain(guests) {
+            if !libraries.imports.contains_key(key) {
+                manifest.push_str(key);
+                manifest.push('\n');
+            }
+        }
+        libraries.export = Export::Sysroot(root.clone());
+        arguments
+            .read(options.into_iter())
+            .map_err(Error::Compile)?;
+        arguments.source_graph.set_final_library();
+        let mut invocation = Invocation::configure(arguments).map_err(Error::Compile)?;
+        invocation.source_options.arithmetic = crate::names::Arithmetic::Wrapping;
+        // Like rustc, build an optimized sysroot independently of the
+        // consuming crate's optimization and overflow-check settings.
+        let object = root.join("library.o");
+        link::object(&invocation, files, self, 3, &object, None)?;
+        std::fs::write(root.join("crates"), manifest)
+            .map_err(|error| Error::io("publishing sysroot libraries", &error))
+    }
+}
+
+/// Build the pinned sources once per panic strategy. The test harness
+/// extends the ordinary unwind sysroot with just its additional crates.
+pub(super) fn build(files: &dyn SourceFiles) -> Result<(), Error> {
+    let sysroot = Sysroot::find(None)?;
+    for name in [UNWIND, TEST, ABORT] {
+        sysroot.build(name, files)?;
+    }
+    Ok(())
 }

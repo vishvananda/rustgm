@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use super::Error;
 use super::recipe::{self, Closure, Recipe, utf8};
+use super::sysroot::Hosted;
 use crate::driver::source_graph::{Profile, WarningSink};
 use crate::driver::{Arguments, DepInfo, Invocation, SourceFiles};
 use crate::fasthash::HashSet;
@@ -35,7 +36,7 @@ pub(super) struct Added {
 }
 
 pub(super) struct Plan<'a> {
-    pub(super) hosted: Vec<OsString>,
+    pub(super) hosted: Hosted,
     pub(super) closure: &'a Closure,
     pub(super) unit: Unit<'a>,
     pub(super) added: Vec<Added>,
@@ -50,6 +51,10 @@ pub(super) struct Plan<'a> {
 fn keys(reserved: &HashSet<String>, recipes: &[&Recipe]) -> Vec<String> {
     let mut keys: Vec<String> = Vec::with_capacity(recipes.len());
     for recipe in recipes {
+        if let Some(key) = &recipe.key {
+            keys.push(key.clone());
+            continue;
+        }
         let shared = recipes
             .iter()
             .filter(|other| other.crate_name == recipe.crate_name)
@@ -169,7 +174,7 @@ fn guest_arguments(
 impl Plan<'_> {
     /// The session's invocation and the unit crate's key.
     pub(super) fn invocation(self) -> Result<(Invocation, String), Error> {
-        let reserved = hosted_keys(&self.hosted, &self.added);
+        let reserved = hosted_keys(&self.hosted.arguments, &self.added);
         let recipes: Vec<&Recipe> = self
             .closure
             .libraries
@@ -222,12 +227,21 @@ impl Plan<'_> {
         arguments
             .read(
                 self.hosted
+                    .arguments
                     .into_iter()
                     .chain(generated)
                     .chain(self.arguments),
             )
             .map_err(Error::Compile)?;
+        arguments.source_graph.libraries = self.hosted.libraries;
         for (index, (_, dependency)) in self.closure.libraries.iter().enumerate() {
+            if let Some(image) = &dependency.image {
+                arguments
+                    .source_graph
+                    .libraries
+                    .imports
+                    .insert(keys[index].clone(), image.clone());
+            }
             arguments.source_graph.set_profile(
                 &keys[index],
                 Profile {
@@ -249,6 +263,9 @@ impl Plan<'_> {
         }
         if self.library {
             arguments.source_graph.set_final_library();
+            if self.unit.recipe.key.is_some() {
+                arguments.source_graph.libraries.export = crate::driver::library::Export::Crate;
+            }
         }
         let mut invocation = Invocation::configure(arguments).map_err(Error::Compile)?;
         // rustc's sysroot is built without overflow checks; every unit's
