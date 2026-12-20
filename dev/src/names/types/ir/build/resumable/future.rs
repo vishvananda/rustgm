@@ -344,8 +344,10 @@ impl Builder<'_> {
         self.enter(pending);
         self.end_storage(depth + 1, source);
         self.unit(source);
+        // Dropping the poll result can split the pending branch for
+        // unwinding. Record the block that actually suspends the frame.
         self.scratch.await_children.push(AwaitPoint {
-            pending,
+            pending: self.current.ok_or(Missing("await suspension block"))?,
             child,
             poll: status,
         });

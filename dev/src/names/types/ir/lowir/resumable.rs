@@ -365,7 +365,11 @@ impl GeneratorDispatch {
         (block, item): (BlockId, ValueId),
         frame: &GeneratorFrame,
     ) -> LowerResult<End> {
-        self.set_tag(build, self.yield_tags[block.index()]);
+        let tag = self.yield_tags[block.index()];
+        if tag == 0 {
+            return Err(Missing("resume state for suspension"));
+        }
+        self.set_tag(build, tag);
         Ok(if frame.kind == FrameKind::Future {
             lower.generator_return(build, frame.variants[1], None)?
         } else {

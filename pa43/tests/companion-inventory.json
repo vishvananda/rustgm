@@ -84,6 +84,7 @@
         "tests/spec/hosted-interrupted-returns/main.rs": "2310d6b771a3ffb0283592150970e951ae71bdf9bbf1b2856852b54119655bc6",
         "tests/spec/hosted-nested-resumables/main.rs": "142f58052f73dabd6d1c6dadf95be1f954c0d2ec040b42aedce08750e7a5ffb4",
         "tests/spec/hosted-operand-storage/main.rs": "aa35e3c0ba261e24242d1f7ad6487f310590eadb3bbdc179c8d89cd7d7b5e25c",
+        "tests/spec/hosted-pending-drop/main.rs": "b13c8ae70d8392467a06a5094637131a58111d0f979c845a8dfb80321a889607",
         "tests/spec/hosted-pin-macro/main.rs": "8eb2a1000a755f1213cea21f50734831accd43242ecc644d7f10eadb4035bfa3",
         "tests/spec/hosted-wide-state/main.rs": "cf4612654be26dd9a99e0693bbd3abfbf0a008042ffe7e417fef439b9e145081",
         "tests/spec/hosted-yield-places/main.rs": "3f2fe65a34220d54cd91f33bae0ff1acfbf0c85f86d49f1fbcb0cc3c0ab10c75"

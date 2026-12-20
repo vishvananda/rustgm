@@ -51,6 +51,11 @@ The [formatting fixture](hosted-async-format.json) resumes two instances
 of a generic function and an async block. It prints their saved values
 using the original formatting macros and checks the sequence of polls.
 
+The same job loop runs with [unwinding](hosted-pending-drop-unwind.json)
+and [abort](hosted-pending-drop-abort.json). Each child suspends once
+before returning a ticket. The drop log must read `1` after cancellation
+during the second job and `1234` after a complete run.
+
 The [hosted async fixture](hosted-async.json) builds original std with RustGM.
 It uses the source `Future`, `IntoFuture`, `Pin`, `Context`, and `Waker`
 declarations. The child suspends twice and the final poll returns its result

@@ -24,6 +24,13 @@ memory-safe. Track body effects and destruction so a repeated move or drop
 is visible. Separately check cancellation while pending and unwinding from
 a poll that has already resumed.
 
+In the [job loop](tests/spec/hosted-pending-drop/main.rs), each poll
+result can own a ticket with a destructor. With unwinding enabled,
+cleanup can split the pending path into several blocks. Associate the
+resume state with the actual suspension. The next poll must retry the
+same child before starting another job. Verify one drop per completed
+ticket in both panic strategies.
+
 Compiler-generated coroutines preserve their resume input, yielded item,
 and returned value, with the actual `Coroutine` associated items and
 `CoroutineState` variants. Preserve the authored body of a `gen` block.
