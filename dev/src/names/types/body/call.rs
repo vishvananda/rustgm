@@ -3011,6 +3011,17 @@ impl Body<'_, '_> {
         self.consuming_callback = previous_callback;
         self.call_operand = previous;
         let value = value?;
+        // A generic function item keeps its own type inside the box. Use
+        // the eventual object's signature to infer the item's arguments.
+        // The unsizing conversion still has to prove the full object bounds.
+        if let Some(target) = result_hint
+            && let (item, Some(Shape::Item(_, signature, ..))) = self.shape(value.term)
+            && item.concrete().is_none()
+            && let Err(terms::Failure::Budget) =
+                self.relate_callable_operand((signature, target), Relation::ClosureInference)
+        {
+            return Err(self.checker.error(site, terms::Failure::Budget.message()));
+        }
         if !value.diverges
             && let Some(ty) = self.scratch.terms.root(value.term).concrete()
             && !self.checker.typed.types.sized(ty)

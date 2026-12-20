@@ -34,6 +34,10 @@ determine the type of a `PhantomData` field in the next parser.
 borrowed strings. The negative configurations require mutable access,
 a string argument and a callback that accepts any input lifetime.
 
+`hosted-box-callable.json` boxes an associated function and a free
+function with generic iterator inputs. The `wrong_item` configuration
+requires a callback whose input violates the iterator item equality.
+
 `hosted-box-markers.json` erases a twenty-level value and checks
 its concrete identity. `hosted-box-markers-raw.json` changes the leaf
 to a raw pointer, which fails the required marker bounds.

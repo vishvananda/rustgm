@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-box-callable/main.rs",
+  "source_sha256": "3742c3b0cb8595b0e1c448877e3bec46738e4b6f045dbdadb588c43316d205b7",
+  "cfg": [
+    "wrong_item"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0271]",
+    "rustgm": "incompatible types"
+  }
+}

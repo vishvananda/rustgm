@@ -1,6 +1,6 @@
 use super::{
-    Adjustment, Body, Class, DefId, Missing, Predicate, Reference, Result, Shape, Site, Term,
-    declarations, store,
+    Adjustment, Body, Class, DefId, Missing, Predicate, Reference, Result, Shape, Site, Syntax,
+    Term, declarations, store,
 };
 use crate::names::source_bindings::Role;
 use declarations::generics::Argument;
@@ -24,6 +24,10 @@ impl Body<'_, '_> {
         if self
             .closure_expression(self.reborrow_source(source))
             .is_none()
+            && !matches!(
+                self.checker.syntax(self.transparent(source)),
+                Syntax::Name | Syntax::Path(..) | Syntax::Qualified(..)
+            )
         {
             return Ok(None);
         }

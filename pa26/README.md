@@ -248,6 +248,11 @@ a reference for a fresh lifetime on each call. Use its declared
 an inferred integer type. Check the completed signature, mutable access
 to the callback and the type of every argument.
 
+When [boxing a generic function](tests/spec/hosted-box-callable/main.rs),
+use the expected `dyn Fn` signature to infer the function's type arguments.
+Check both its own bounds and the object's marker bounds. For example,
+`Vec<Score>` satisfies `IntoIterator<Item = Score>` and `Vec<u32>` fails it.
+
 When [erasing a boxed value](tests/spec/hosted-box-markers/main.rs)
 to `Box<dyn Any + Send + Sync>`, prove both markers for the concrete
 type. Repeated fields of one type share the same obligations, even
