@@ -1596,7 +1596,7 @@ impl Body<'_, '_> {
         &mut self,
         id: OpaqueId,
         subject: Term,
-        function_item: bool,
+        callable: bool,
     ) -> Result<()> {
         let count = self.checker.typed.opaque_declaration(id)?.bounds.len();
         for row in 0..count {
@@ -1614,10 +1614,10 @@ impl Body<'_, '_> {
             let source = declaration.source;
             let mut goal = Goal::from_application(&typed.types, bound);
             goal.subject = subject;
-            if function_item {
-                // An implementation can constrain the item's signature
-                // through a callable premise. Infer those inputs before
-                // checking the generic function's own requirements.
+            if callable {
+                // A callable premise can constrain an item's or closure's
+                // signature. Infer those arguments before checking the
+                // body's pending requirements.
                 self.prove_body_trait(source, &goal)?;
             } else {
                 // A forwarded opaque result exposes its public bounds.
@@ -1652,12 +1652,12 @@ impl Body<'_, '_> {
             let typed = &self.checker.typed;
             let declaration = typed.opaque_declaration(id)?;
             let source = declaration.source;
-            let function_item = matches!(shape, Some(Shape::Item(..)));
+            let callable = matches!(shape, Some(Shape::Item(..) | Shape::Closure(..)));
             let projection = declaration
                 .bounds
                 .iter()
                 .any(|&(_, predicate)| matches!(predicate, Predicate::ProjectionEq(..)));
-            if !function_item && !projection {
+            if !callable && !projection {
                 continue;
             }
             // The body determines the hidden type's shape. Once its
@@ -1676,7 +1676,7 @@ impl Body<'_, '_> {
                 continue;
             }
             let count = declaration.bounds.len();
-            if function_item {
+            if callable {
                 self.infer_opaque_result_arguments(id, subject, true)?;
                 if !projection {
                     continue;

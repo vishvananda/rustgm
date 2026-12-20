@@ -122,6 +122,10 @@ LowIR instances.
   ([callback example](tests/spec/object-pointer-inputs/elided.rs)).
   A function item can satisfy an abstract callable input when its full
   signature matches that input. Required callable goals may wait for inference.
+  A returned [parser closure](tests/spec/opaque-closure-errors/inferred.rs)
+  can construct an error without spelling its generic argument. Infer
+  that argument from the declared parser result. Check the closure's
+  captured references against the stated lifetime bound.
   An [opaque parser](tests/spec/opaque-callables/inferred.rs) returned in
   a record can use a generic function item. Apply the parser's callable
   bound to infer the item's input and output types. Two fields may use
