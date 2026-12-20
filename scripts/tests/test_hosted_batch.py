@@ -1,10 +1,11 @@
 """A hosted batch reserves room for original std and its own selector."""
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, call, patch
 
-from check_hosted_fixture import SOURCE_GUEST_LIMIT, oracle, qualify_batch
+from check_hosted_fixture import SOURCE_GUEST_LIMIT, check_rejection, oracle, qualify_batch
 
 
 class HostedBatch(TestCase):
@@ -18,6 +19,36 @@ class HostedBatch(TestCase):
         for path in paths:
             path.touch()
         return paths
+
+    @patch("check_hosted_fixture.host_tools.build")
+    def test_rejections_share_library_but_keep_separate_diagnostics(self, build):
+        def reject(name, *args, cache, prepare, **kwargs):
+            folder = cache / name
+            sources, target = folder / "sources", folder / "target"
+            sources.mkdir(parents=True)
+            target.mkdir()
+            prepare(sources, folder, name)
+            (target / "program.lowir").touch()
+            (target / "receipt.json").write_text(json.dumps(
+                {"command": {"status": 1, "timed_out": False}}))
+            (target / "compile.stderr").write_text(name)
+            raise ValueError("compilation failed")
+
+        build.side_effect = reject
+        cache = self.root / "cache"
+        for name in ("first", "second", "different"):
+            expected = "first" if name == "different" else name
+            plan = {"panic_strategy": "abort", "compile_error": {"rustgm": expected}}
+            args = (name, plan, Path("main.rs"), Mock(), [], cache)
+            folder = cache / name
+            if name == expected:
+                check_rejection(*args)
+            else:
+                with self.assertRaisesRegex(ValueError, "compilation failed"):
+                    check_rejection(*args)
+            self.assertEqual((folder / "sources").exists(), name != expected)
+            self.assertEqual((folder / "target/program.lowir").exists(), name != expected)
+            self.assertEqual((folder / "target/compile.stderr").read_text(), name)
 
     @staticmethod
     def fixture(path):

@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -93,19 +94,31 @@ def oracle(check, plan, source, *, execute=True):
         compare(check, "rustc-run", oracle, plan)
 
 
-def check_rejection(name, plan, source, check, guests):
-    cache = check.folder / "cache"
+def check_rejection(name, plan, source, check, guests, cache):
+    # One assembled standard library can serve all the rejected guests.
+    # Inspect only the receipt for the compilation that actually started.
+    target = None
+
+    def remember_target(sources, folder, key):
+        nonlocal target
+        target = folder / "target"
+        return {}
+
     try:
         host_tools.build(name, guests, {"main.rs": source}, check.app, cache=cache,
-                         timeout=300, optimization=0, panic_strategy=plan["panic_strategy"])
+                         timeout=300, optimization=0, prepare=remember_target,
+                         panic_strategy=plan["panic_strategy"])
     except ValueError:
-        receipts = list(cache.glob("*/target/receipt.json"))
-        if len(receipts) == 1:
-            receipt = json.loads(receipts[0].read_text())
+        if target is not None and (target / "receipt.json").is_file():
+            receipt = json.loads((target / "receipt.json").read_text())
             command = receipt.get("command", {})
             if command.get("status") == 1 and command.get("timed_out") is False:
-                stderr = receipts[0].with_name("compile.stderr").read_text()
+                stderr = (target / "compile.stderr").read_text()
                 if plan["compile_error"]["rustgm"] in stderr:
+                    # A rejection stops host_tools before its normal cleanup.
+                    # Retain the receipt and diagnostics, as for a successful build.
+                    shutil.rmtree(target.parent / "sources")
+                    (target / "program.lowir").unlink(missing_ok=True)
                     return
         raise
     raise ValueError(f"{name} unexpectedly compiled over original std")
@@ -119,13 +132,13 @@ def missing_features(plan, supported, policy):
     return sorted(missing)
 
 
-def qualify(app, manifest, out, *, cpu_policy="strict"):
+def qualify(app, manifest, out, *, cpu_policy="strict", rejection_cache=None):
     name, plan, source = fixture(manifest)
     check = Check(app, out)
     guests = [{"name": "app", "edition": plan["edition"], "path": "main.rs", "cfg": plan.get("cfg", [])}]
     if "compile_error" in plan:
         oracle(check, plan, source)
-        check_rejection(name, plan, source, check, guests)
+        check_rejection(name, plan, source, check, guests, rejection_cache or check.folder / "cache")
         coverage({"executed": [], "compile_only": {}, "rejected": [name]})
         print(f"PASS: {name} rejected by RustGM, pinned Rust compile status "
               f"{plan['compile_error']['rustc_status']}. Evidence {check.folder}")
@@ -260,7 +273,7 @@ def qualify_assignment(app, stage, out, *, cpu_policy="strict"):
         name, plan, _ = fixture(manifest)
         if "compile_error" in plan:
             try:
-                qualify(app, manifest, out / name)
+                qualify(app, manifest, out / name, rejection_cache=out / "cache")
             except (OSError, ValueError, subprocess.SubprocessError):
                 coverage({"failed": [name], "executed": [], "compile_only": {}})
                 raise
