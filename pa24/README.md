@@ -200,6 +200,11 @@ LowIR instances.
   the caller, its lifetime stays in the caller's scope. Check this even
   when the callback argument is the first place that determines the
   element type of the collection.
+- A [callback view](tests/spec/projection-inputs/) can use a projected
+  default such as `<Borrow<&'v mut T> as Raw>::Elem`. When checking
+  `for<'v> FnOnce(View<'v, T>)`, the borrow in the input gives
+  `T: 'v` at each invocation. Requiring `T: 'static` or returning the
+  borrowed input still needs a separate proof.
 - A [wrapper](tests/spec/wrapped-output/) can implement a trait with
   `type Output = R` when its callback implements `FnOnce() -> R`.
   Infer the result before using its fields or methods, including when

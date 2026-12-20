@@ -393,6 +393,10 @@ projection and `Rc<Vec<_>>` inside an `and_then` callback. The
 `hosted-captured-fallback.json` passes a borrowed empty collection to
 `unwrap_or` after mapping a function pointer over an option. The
 inner closure infers the collection's callable element type.
+`hosted-pending-view.json` passes a view with a projected default to
+the standard `FnOnce` trait. It fills a row with a borrowed value.
+The `-escape` control asks for a static borrow of the destination.
+
 `hosted-aliased-view.json` checks a by-value trait method that returns
 a borrow from the input view. The `-missing` case removes the impl.
 A method found after dereferencing borrows the temporary instead.

@@ -1692,6 +1692,7 @@ impl Body<'_, '_> {
                     Some((index, typed.quantified(id)))
                 })
                 .collect();
+            let first = self.regions.next;
             let anchors = RefCell::new((
                 &mut publication.binders,
                 &mut self.regions,
@@ -1712,7 +1713,23 @@ impl Body<'_, '_> {
                 _ => region,
             };
             for ty in inputs.iter_mut() {
-                *ty = subst.rewrite(&mut typed.types, *ty, 0, &open);
+                let written = *ty;
+                *ty = subst.rewrite(&mut typed.types, written, 0, &open);
+                if written != *ty && family_arguments == store::List::EMPTY {
+                    // As in declaration checking, a freshly opened input
+                    // such as View<&'v mut T> supplies T: 'v for this
+                    // application. Its outer lifetime obligations remain
+                    // requirements of the enclosing body.
+                    let (_, unit, facts) = &mut *anchors.borrow_mut();
+                    if unit.next != first {
+                        facts.push(RegionFact::BoundInput {
+                            body: unit.root,
+                            source: site,
+                            ty: *ty,
+                            first,
+                        });
+                    }
+                }
             }
             for predicate in &mut requirements {
                 let mut ty = |ty| subst.rewrite(&mut typed.types, ty, 0, &open);

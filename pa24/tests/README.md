@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1322 source files, with 865 accepted
-and 457 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1337 source files, with 873 accepted
+and 464 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 764 runtime comparisons, five
+The accepted native classifications comprise 772 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -27,6 +27,11 @@ The inventory covers these families:
   The [stored borrow](spec/stored-borrows/) can outlive the call if it
   came from the caller. Exercise a typed collection, an inferred element
   type and a moved capture. A local borrow cannot become static.
+  A [projected callback input](spec/projection-inputs/) puts a borrowed
+  element into a temporary view and lets a closure replace it. Check
+  explicit and elided binders, independent lifetimes and a pending
+  row that becomes usable after the callback. A temporary borrow cannot
+  escape the call or satisfy an unrelated outlives bound.
   The [wrapped results](spec/wrapped-output/) use a trait's associated
   type to relay a callback result. Captures may be shared, exclusive or
   moved. The controls include invalid result types and escaping references.

@@ -1910,7 +1910,7 @@ impl Body<'_, '_> {
         }
         if clause.regions != 0 && self.checker.graph.has_source_sysroot() && self.checker.for_lowir
         {
-            self.discharge_quantified_callable_input(site, predicate, first_use)?;
+            self.discharge_quantified_callable_input(site, predicate, first_use, lifetimes)?;
         }
         Ok(())
     }
@@ -1920,6 +1920,7 @@ impl Body<'_, '_> {
         site: Site,
         predicate: Predicate,
         first: usize,
+        lifetimes: &[Region],
     ) -> Result<()> {
         let types = &self.checker.typed.types;
         let inputs = match predicate {
@@ -1940,6 +1941,19 @@ impl Body<'_, '_> {
         let Some(input) = input.concrete() else {
             return Ok(());
         };
+        // Normalizing a projected argument can also require formation
+        // of a nested borrow. It gets the same structural assumptions as
+        // its enclosing argument, only for this binder's fresh lifetimes.
+        if let [Region::Pending(slot), ..] = *lifetimes
+            && types.has_regions(input)
+        {
+            self.checker.typed.regions.push(RegionFact::BoundInput {
+                body: self.regions.root,
+                source: site,
+                ty: input,
+                first: slot,
+            });
+        }
         let uses = &self.checker.typed.contracts.uses;
         if !uses[first..]
             .iter()

@@ -191,6 +191,11 @@ in one branch leaves the other branch free to select a different
 iterator implementation. The result's `Item` binding can determine
 the type of `None.into_iter()` in that branch.
 
+A [pending row](tests/spec/hosted-pending-view/main.rs) can be filled by
+a callback that receives a fresh mutable view. The element type may
+contain a borrowed value. Check each input lifetime at the invocation
+and reject an attempt to keep the temporary view for longer.
+
 An [aliased view](tests/spec/hosted-aliased-view/main.rs) can supply
 a by-value trait method while its dereference target offers a borrowed
 method of the same name. Look up the view's method first, including

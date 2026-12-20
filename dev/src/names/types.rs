@@ -489,6 +489,12 @@ enum RegionFact {
         source: Site,
         regions: [[u32; 2]; 2],
     },
+    BoundInput {
+        body: Site,
+        source: Site,
+        ty: TypeId,
+        first: NonZeroU32,
+    },
     FamilyType {
         body: Site,
         source: Site,

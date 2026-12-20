@@ -397,6 +397,7 @@ impl RegionFact {
             | Self::AliasEqual { body, .. }
             | Self::FamilyRegion { body, .. }
             | Self::FamilyType { body, .. }
+            | Self::BoundInput { body, .. }
             | Self::Variable { body, .. }
             | Self::ClosureInput { body, .. }
             | Self::ClosureArgument { body, .. }
@@ -1515,6 +1516,11 @@ impl Proof {
                     };
                     self.relate_regions(lexical, input, true, false, body);
                     self.relate_regions(input, lexical, true, false, body);
+                }
+                RegionFact::BoundInput {
+                    source, ty, first, ..
+                } => {
+                    self.assume_bound_borrows(typed, ty, source, first);
                 }
                 RegionFact::FamilyType {
                     source, ty, target, ..
