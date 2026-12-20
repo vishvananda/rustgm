@@ -274,6 +274,16 @@ impl LocalProjections {
                 // An exact caller equation already establishes this shape.
                 // The surrounding result still owes its full proof.
                 result.into()
+            } else if nesting == 0
+                && let Some(public) = Self::public_result_shape(
+                    checker,
+                    terms,
+                    (source, projection.member),
+                    &goal,
+                    &mut projections,
+                )?
+            {
+                public
             } else if let Some(output) =
                 checker.authored_resumable_output(terms, projection.member, &goal)
             {

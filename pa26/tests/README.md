@@ -36,6 +36,10 @@ second argument and a blanket implementation for callbacks.
 `Result` and checks the parsed value in an `and_then` closure.
 `hosted-opaque-receiver.json` infers an opaque receiver's error
 type from a method result in a closure.
+`hosted-opaque-choice.json` checks a parser choice behind an optional
+output, including a blanket implementation for `FnMut`.
+`hosted-tuple-outputs.json` infers a common error type through
+nested tuple parsers and mapped outputs.
 `hosted-callback-inputs.json` selects callbacks accepting no arguments,
 a generic value or a reference. The first two infer a shared slot's
 element type through the call.

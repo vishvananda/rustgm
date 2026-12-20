@@ -2,6 +2,7 @@ use crate::names::types::FactResult;
 mod aliases;
 mod budget;
 mod call_traits;
+pub(in crate::names::types) use call_traits::ContextualCallable;
 mod coherence;
 pub(in crate::names::types) mod comparison;
 mod conformance;

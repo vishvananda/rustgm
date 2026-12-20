@@ -260,6 +260,27 @@ impl Checker<'_> {
         inputs: &[Argument],
         substitute: impl Fn(DefId) -> Option<Argument>,
     ) -> Option<Term> {
+        let (output, owner, captures) =
+            self.public_opaque_result(terms, operand, member, inputs, substitute)?;
+        let types = &self.typed.types;
+        let Shape::Parameter(parameter, _) = types.get(output) else {
+            return None;
+        };
+        let captures = terms.item_arguments(types, terms.find_root(operand), captures);
+        let Argument::Type(capture) = self.generics.argument(owner, captures, parameter)? else {
+            return None;
+        };
+        Some(capture)
+    }
+
+    pub(in crate::names::types) fn public_opaque_result(
+        &self,
+        terms: &Terms,
+        operand: Term,
+        member: DefId,
+        inputs: &[Argument],
+        substitute: impl Fn(DefId) -> Option<Argument>,
+    ) -> Option<(TypeId, DefId, List)> {
         let types = &self.typed.types;
         let root = terms.find_root(operand);
         let Shape::Opaque(id, _, List::EMPTY, captures) = terms.shape(types, root)? else {
@@ -300,15 +321,12 @@ impl Checker<'_> {
         if arguments != bound? {
             return None;
         }
-        let Shape::Parameter(parameter, _) = types.get(output) else {
-            return None;
-        };
         let declared = types.arguments.get(arguments);
         if inputs.len() != declared.len() {
             return None;
         }
-        let captures = terms.item_arguments(types, root, captures);
-        let capture = |p| self.generics.argument(id.owner, captures, p);
+        let values = terms.item_arguments(types, root, captures);
+        let capture = |p| self.generics.argument(id.owner, values, p);
         let parameter_of = |arg| {
             let Argument::Type(ty) = arg else {
                 return None;
@@ -327,10 +345,7 @@ impl Checker<'_> {
                 _ => return None,
             }
         }
-        let Argument::Type(capture) = capture(parameter)? else {
-            return None;
-        };
-        Some(capture)
+        Some((output, id.owner, captures))
     }
 
     pub(in crate::names::types) fn instantiate_hidden_type(

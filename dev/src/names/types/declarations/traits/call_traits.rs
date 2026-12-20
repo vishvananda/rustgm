@@ -2,7 +2,7 @@ use super::super::SignatureKind;
 use super::{
     Abi, Annotation, Application, Argument, Checker, Children, DefId, InputType, List, Missing,
     Predicate, ProjectionRequirement, Region, Result, Shape, Signature, Site, Syntax, Term, TypeId,
-    TypedCrate, regions, store, traits,
+    TypedCrate, Types, regions, store, traits,
 };
 use crate::names::external::CallTrait;
 use crate::names::source_bindings::Role;
@@ -25,7 +25,165 @@ impl ShapeMarker {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::names::types) enum ContextualCallable {
+    Function(TypeId, CallTrait),
+    Source {
+        parameters: List,
+        result: TypeId,
+        kind: CallTrait,
+    },
+}
+
+impl ContextualCallable {
+    pub(in crate::names::types) fn function_type(
+        self,
+        types: &mut Types,
+        quantified: u32,
+        substitute: &mut regions::substitute::Substituter,
+    ) -> TypeId {
+        match self {
+            Self::Function(signature, _) => {
+                substitute.merge_callable_binder(types, signature, quantified)
+            }
+            // The source tuple and Output already sit in the predicate's
+            // binder. The contextual function replaces that binder rather
+            // than adding a new one around its captured lifetimes.
+            Self::Source {
+                parameters, result, ..
+            } => types.intern(Shape::Function {
+                binders: quantified,
+                parameters,
+                result,
+                unsafe_: false,
+                abi: Abi::Rust,
+                variadic: false,
+            }),
+        }
+    }
+
+    pub(in crate::names::types) fn consumes_callback(self) -> bool {
+        matches!(
+            self,
+            Self::Function(_, CallTrait::Once)
+                | Self::Source {
+                    kind: CallTrait::Once,
+                    ..
+                }
+        )
+    }
+}
+
 impl Checker<'_> {
+    pub(in crate::names::types) fn contextual_call_signature(
+        &self,
+        predicates: impl IntoIterator<Item = Predicate> + Clone,
+        subject: impl Fn(TypeId) -> bool,
+    ) -> Option<(ContextualCallable, u32)> {
+        let graph = self.graph;
+        let types = &self.typed.types;
+        let unbind = |predicate| match predicate {
+            Predicate::ForAll(id) => {
+                let clause = self.typed.quantified(id);
+                (clause.predicate, clause.regions)
+            }
+            predicate => (predicate, 0),
+        };
+        let mut selected = None;
+        let mut source_inputs = None;
+        let mut source_kind = CallTrait::Once;
+        for predicate in predicates.clone() {
+            let (predicate, binders) = unbind(predicate);
+            let Predicate::Trait(bound) = predicate else {
+                continue;
+            };
+            if !subject(bound.subject) {
+                continue;
+            }
+            let builtin = graph.call_trait(bound.definition);
+            let source = if builtin.is_none() && graph.has_source_sysroot() {
+                graph
+                    .source_call_kind(bound.definition)
+                    .map(|kind| (kind, false))
+                    .or_else(|| {
+                        graph
+                            .source_async_call_kind(bound.definition)
+                            .map(|kind| (kind, true))
+                    })
+            } else {
+                None
+            };
+            if builtin.is_none() && source.is_none() {
+                continue;
+            }
+            let [Argument::Type(input)] = types.arguments.get(bound.arguments) else {
+                continue;
+            };
+            let input = input.concrete()?;
+            if let Some(kind) = builtin
+                && matches!(types.get(input), Shape::Function { .. })
+            {
+                // The strongest callable bound supplies the receiver kind
+                // when several bounds describe the same signature.
+                if let Some((ContextualCallable::Function(previous, _), depth)) = selected
+                    && (previous != input || depth != binders)
+                {
+                    return None;
+                }
+                source_kind = source_kind.min(kind);
+                selected = Some((ContextualCallable::Function(input, source_kind), binders));
+            }
+            if let Some((kind, asynchronous)) = source
+                && let Shape::Tuple(parameters) = types.get(input)
+            {
+                source_kind = source_kind.min(kind);
+                let inputs = (
+                    bound.subject,
+                    bound.arguments,
+                    binders,
+                    parameters,
+                    asynchronous,
+                );
+                if source_inputs
+                    .replace(inputs)
+                    .is_some_and(|previous| previous != inputs)
+                {
+                    return None;
+                }
+            }
+        }
+        let Some((subject, inputs, binders, parameters, asynchronous)) = source_inputs else {
+            return selected;
+        };
+
+        let output = graph.role(if asynchronous {
+            Role::AsyncFnOnceOutput
+        } else {
+            Role::FnOnceOutput
+        })?;
+        let mut result = None;
+        for predicate in predicates {
+            let (predicate, scope) = unbind(predicate);
+            if scope == binders
+                && let Predicate::ProjectionEq(projection, expected) = predicate
+                && types.get(projection) == Shape::Projection(output, subject, List::EMPTY, inputs)
+                && result
+                    .replace(expected)
+                    .is_some_and(|previous| previous != expected)
+            {
+                return None;
+            }
+        }
+        Some((
+            ContextualCallable::Source {
+                parameters,
+                result: result?,
+                kind: source_kind,
+            },
+            binders,
+        ))
+    }
+
     pub(in crate::names::types) fn builtin_copy_trait(
         &self,
         definition: DefId,

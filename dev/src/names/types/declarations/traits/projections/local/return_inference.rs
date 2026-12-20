@@ -50,14 +50,14 @@ impl LocalProjections {
     // An open receiver can have a blanket implementation and a direct
     // public associated equality. Keep the result available for operand
     // inference before selecting either parent.
-    pub(super) fn awaits_opaque_result(
+    pub(super) fn has_opaque_result_equation(
         checker: &Checker<'_>,
         terms: &Terms,
         goal: &Goal,
         member: DefId,
     ) -> bool {
         let root = terms.find_root(goal.subject);
-        if root.concrete().is_some() || goal.lifetimes != List::EMPTY {
+        if goal.lifetimes != List::EMPTY {
             return false;
         }
         let typed = &checker.typed;
@@ -72,6 +72,89 @@ impl LocalProjections {
             matches!(typed.types.get(projection), Shape::Projection(candidate,owner,List::EMPTY,_)
                 if candidate == member && owner == declaration.application)
         })
+    }
+
+    // A caller can immediately use the declared outer type, even when
+    // its element is another projection. The pending request must still
+    // prove the parent and equate this shape to its full normalized result.
+    pub(super) fn preview_opaque_result(
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        (source, member): (Site, DefId),
+        goal: &Goal,
+        assumptions: Option<&Assumptions>,
+    ) -> Result<Option<Term>> {
+        let mut nested = Vec::new();
+        let result =
+            Self::public_result_shape(checker, terms, (source, member), goal, &mut nested)?;
+        if !nested.is_empty() {
+            let checkpoint = terms.checkpoint();
+            let types = checker.typed.types.checkpoint();
+            let revision = checker.type_publication_revision();
+            let preview = Self::preview_projection_shapes(
+                (&mut super::TraitProof::default(), false),
+                checker,
+                (source, 0),
+                terms,
+                assumptions,
+                nested,
+            );
+            let retain = matches!(preview, Ok(true));
+            terms.resolve_checkpoint(checkpoint, retain);
+            if !retain && revision == checker.type_publication_revision() {
+                checker.typed.types.rewind(types);
+            }
+            preview?;
+        }
+        Ok(result)
+    }
+
+    pub(super) fn public_result_shape(
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        (source, member): (Site, DefId),
+        goal: &Goal,
+        nested: &mut Vec<super::DeferredProjection>,
+    ) -> Result<Option<Term>> {
+        if !Self::has_opaque_result_equation(checker, terms, goal, member) {
+            return Ok(None);
+        }
+        let root = terms.find_root(goal.subject);
+        if !goal.arguments.is_empty() {
+            super::TraitProof::infer_opaque_inputs(checker, source, terms, goal, root)?;
+        }
+        let Some((output, owner, captures)) =
+            checker.public_opaque_result(terms, root, member, &goal.arguments, |_| None)
+        else {
+            return Ok(None);
+        };
+        let types = &checker.typed.types;
+        if !matches!(
+            types.get(output),
+            Shape::Aggregate(..) | Shape::Tuple(..) | Shape::Parameter(..)
+        ) || types.has_regions(output)
+        {
+            return Ok(None);
+        }
+        let captures = terms.item_arguments(types, root, captures);
+        if let Shape::Parameter(parameter, _) = types.get(output) {
+            return Ok(
+                match checker.generics.argument(owner, captures, parameter) {
+                    Some(super::Argument::Type(argument)) => Some(argument),
+                    _ => None,
+                },
+            );
+        }
+        let arguments = captures.to_vec();
+        let result = super::super::super::proof::substitute_condition_type(
+            checker,
+            source,
+            terms,
+            output,
+            (Some(owner), &[], &arguments),
+            Some(nested),
+        )?;
+        Ok(Some(result))
     }
 
     // The child shares inference variables with its creator. Its own

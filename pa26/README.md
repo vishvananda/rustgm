@@ -173,6 +173,11 @@ the result of `and_then` to determine the remaining output and error types.
 A [parser held by a closure](tests/spec/hosted-opaque-receiver/main.rs)
 can get its error type from the closure's expected `Result`, including
 when a method also maps that type through an associated type family.
+The [choice adapter](tests/spec/hosted-opaque-choice/main.rs) combines
+two opaque callbacks. Infer their error types through `?` and their
+shared output through `Option::unwrap_or`. A [tuple of parsers](tests/spec/hosted-tuple-outputs/main.rs)
+can combine generic function items and opaque callbacks, with each
+mapped result sharing the error type of its enclosing parser.
 
 A closure can capture an `Option` whose element type depends on the
 callback implementation that the compiler selects. Use the closure's

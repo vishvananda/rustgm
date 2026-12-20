@@ -118,6 +118,15 @@ LowIR instances.
   A [captured parser](tests/spec/captured-opaque-receivers/process.rs)
   can also get its error type from the method result inside a closure.
   Use the receiver's public equality and check the method's full bounds.
+  A [blanket implementation](tests/spec/opaque-callback-results/choice.rs)
+  can connect those arguments to the public signature of a callback.
+  Check each callback's inputs, result and required call trait. An
+  [`FnOnce` promise](tests/spec/opaque-callback-results/once.rs) alone
+  cannot satisfy `FnMut`.
+  For a [tuple of parsers](tests/spec/opaque-callback-results/composed.rs),
+  infer the shared error type across the operands and give each map
+  closure its own tuple of outputs. Keep the same result when an operand
+  has [explicit type arguments](tests/spec/opaque-callback-results/fixed.rs).
   A closure can take a function pointer with an elided object
   lifetime. In `|f: fn(&dyn Query, &Ask) -> u32| ...`, the pointer
   binds two lifetimes. The `dyn Query` object inherits its reference's

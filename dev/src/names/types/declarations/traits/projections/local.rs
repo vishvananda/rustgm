@@ -804,6 +804,16 @@ impl LocalProjections {
                 let result = Self::separate_alias_input(terms, scope, &goal, &mut selected, result);
                 (Some(selected), result)
             }
+            None if checker.for_lowir && nesting == 0 => {
+                let preview = Self::preview_opaque_result(
+                    checker,
+                    terms,
+                    (site, declaration),
+                    &goal,
+                    assumptions,
+                )?;
+                (None, preview.unwrap_or_else(|| terms.variable(Class::Any)))
+            }
             None => (None, terms.variable(Class::Any)),
         };
         // Before invocation, the callable's result is under its own binder.
@@ -854,27 +864,6 @@ impl LocalProjections {
         Ok(result)
     }
 
-    // A sole visible implementation cannot fix an unknown receiver until
-    // the invocation's operands have had a chance to supply its type.
-    fn awaits_call_operands(
-        checker: &Checker<'_>,
-        terms: &Terms,
-        site: Site,
-        goal: &Goal,
-        scope: &HeaderScope<'_>,
-    ) -> bool {
-        checker.for_lowir
-            && scope.publish.is_some()
-            && matches!(scope.kind, ProjectionScope::Opened)
-            && matches!(
-                checker.syntax(site),
-                Syntax::Call(..) | Syntax::MethodCall(..) | Syntax::GenericMethodCall(..)
-            )
-            && terms
-                .shape(&checker.typed.types, terms.find_root(goal.subject))
-                .is_none()
-    }
-
     fn select_request(
         &mut self,
         (checker, terms): (&mut Checker<'_>, &mut Terms),
@@ -893,11 +882,7 @@ impl LocalProjections {
         use crate::names::source_bindings::Role;
 
         *escapes_binder = false;
-        if Self::awaits_call_operands(checker, terms, site, goal, &scope)
-            || checker.for_lowir
-                && nesting == 0
-                && scope.publish.is_some()
-                && Self::awaits_opaque_result(checker, terms, goal, declaration)
+        if Self::awaits_call_operands(checker, terms, (site, declaration, nesting), goal, &scope)
             || Self::awaits_caller_receiver(checker, terms, site, goal, assumptions)?
         {
             return Ok(None);
@@ -1325,6 +1310,23 @@ impl LocalProjections {
                             *right = shift(*right, nesting);
                         }
                     }
+                    // An opaque equation may expose a container whose element
+                    // projects from a capture. Normalize it in the caller's
+                    // proof environment before the result reaches a method.
+                    let normalized = if matches!(
+                        checker.typed.types.get(application.subject),
+                        Shape::Opaque(..)
+                    ) {
+                        self.normalize_local_result(
+                            checker,
+                            site,
+                            (Some(assumptions), scope.unit.as_deref_mut()),
+                            (nesting, false),
+                            result[0].into(),
+                        )?
+                    } else {
+                        result[0].into()
+                    };
                     let selected = Selected::Assumed {
                         application,
                         equalities,
@@ -1333,10 +1335,7 @@ impl LocalProjections {
                             && !assumptions.contains(matched))
                         .then_some(result[0]),
                     };
-                    return Ok(std::ops::ControlFlow::Break(Some((
-                        selected,
-                        result[0].into(),
-                    ))));
+                    return Ok(std::ops::ControlFlow::Break(Some((selected, normalized))));
                 }
                 Outcome::Missing => {}
                 _ => return Ok(std::ops::ControlFlow::Break(None)),
@@ -1447,7 +1446,7 @@ impl LocalProjections {
         }
         let selected = {
             let mut selected = None;
-            let mut competing_assumptions = None;
+            let mut confirmed = false;
             for bucket in buckets {
                 let counts = checker
                     .typed
@@ -1484,30 +1483,18 @@ impl LocalProjections {
                         Err(Failure::Unresolved) => return Ok(None),
                         Err(_) => {}
                         Ok(_) => {
-                            // Try the competing predicates when headers alone
-                            // cannot distinguish an open receiver's results.
-                            let assumptions = if let Some(assumptions) = competing_assumptions {
-                                assumptions
-                            } else {
-                                let Some(previous) = selected else {
-                                    selected = Some(implementation);
-                                    continue;
-                                };
-                                let Some(assumptions) = assumptions else {
-                                    return Ok(None);
-                                };
-                                if !proof.projection_candidate_viable(
-                                    checker,
-                                    source,
-                                    terms,
-                                    assumptions,
-                                    goal,
-                                    previous,
-                                )? {
-                                    selected = None;
-                                }
-                                competing_assumptions = Some(assumptions);
-                                assumptions
+                            // The nominal or tuple head is considered before
+                            // blanket implementations. If every alternative
+                            // fails its predicates, the first header is still
+                            // the only possible source of inference. Its own
+                            // conditions can depend on that inference and are
+                            // required again on the selected parent.
+                            let Some(previous) = selected else {
+                                selected = Some(implementation);
+                                continue;
+                            };
+                            let Some(assumptions) = assumptions else {
+                                return Ok(None);
                             };
                             if !proof.projection_candidate_viable(
                                 checker,
@@ -1519,9 +1506,20 @@ impl LocalProjections {
                             )? {
                                 continue;
                             }
-                            if selected.replace(implementation).is_some() {
+                            if confirmed
+                                || proof.projection_candidate_viable(
+                                    checker,
+                                    source,
+                                    terms,
+                                    assumptions,
+                                    goal,
+                                    previous,
+                                )?
+                            {
                                 return Ok(None);
                             }
+                            selected = Some(implementation);
+                            confirmed = true;
                         }
                     }
                 }
@@ -2125,10 +2123,15 @@ impl LocalProjections {
             return Ok(Some(matched));
         }
         let assumptions = assumptions.filter(|_| {
+            let subject = terms.find_root(goal.subject);
             checker.for_lowir
                 && !checker.inspect_traits
-                && checker.graph.has_source_sysroot()
-                && terms.find_root(goal.subject).concrete().is_none()
+                && (checker.graph.has_source_sysroot() && subject.concrete().is_none()
+                    || !goal.arguments.is_empty()
+                        && matches!(
+                            terms.shape(&checker.typed.types, subject),
+                            Some(Shape::Tuple(..) | Shape::Aggregate(..))
+                        ))
         });
         let Some(implementation) = Self::compatible_implementation(
             (&mut self.proof, self.resolve_unbound_impls, assumptions),

@@ -142,6 +142,12 @@ declared associated equality. Match the trait arguments too. A
 [blanket implementation](tests/spec/opaque/receiver-results/cases/lowir/blanket.rs)
 of `Tag<u16>` cannot determine a type exposed only by `Tag<u8>`.
 
+An equality such as `Output = Maybe<F::Output>` lets a
+[method call](tests/spec/opaque/optional-results/cases/lowir/nested.rs)
+on the result constrain the element type before all of `F` is known.
+Resolve `F::Output` under the caller's bounds and check the element
+type and its [borrow lifetime](tests/spec/opaque/optional-results/cases/lowir/escape.rs).
+
 A later method argument can infer the generic argument of the function
 that produced the opaque receiver. Use the public trait bound to connect
 those inputs, even across an [adapter call](tests/spec/opaque/receiver-inputs/chained.rs).

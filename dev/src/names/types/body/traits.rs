@@ -131,15 +131,19 @@ impl TraitWork {
         })
     }
 
+    pub(super) fn parked_obligations(&self) -> impl Iterator<Item = &Obligation> {
+        self.readiness.iter().flat_map(|work| {
+            work.blocked
+                .iter()
+                .flatten()
+                .map(|(obligation, _)| obligation)
+        })
+    }
+
     pub(super) fn unsettled_dispatches(&self) -> impl Iterator<Item = &Obligation> {
         self.pending
             .iter()
-            .chain(self.readiness.iter().flat_map(|work| {
-                work.blocked
-                    .iter()
-                    .flatten()
-                    .map(|(obligation, _)| obligation)
-            }))
+            .chain(self.parked_obligations())
             .filter(|(_, goal)| matches!(goal.origin, Some(GoalOrigin::Dispatch { .. })))
     }
 
@@ -2253,7 +2257,10 @@ impl Body<'_, '_> {
                 retried_partial = !progress;
                 continue;
             }
-            if partial && self.checker.for_lowir && self.infer_opaque_call_arguments(&pending)? {
+            if partial
+                && self.checker.for_lowir
+                && self.infer_pending_operand_equations(Some(&pending))?
+            {
                 continue;
             }
             if defaulted {

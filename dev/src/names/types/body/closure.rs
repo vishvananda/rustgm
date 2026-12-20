@@ -10,7 +10,6 @@ use super::{
     Result, Scalar, Shape, Site, Syntax, Term, Terms, TypeId, TypedCrate, Types, UNIT, UnaryOp,
     Value, declarations, instances, methods, store, terms,
 };
-use crate::names::external::CallTrait;
 use crate::source::output_index;
 use store::{Abi, List};
 
@@ -44,28 +43,7 @@ type ReceiverRegions = HashMap<NonZeroU32, Option<NonZeroU32>>;
 
 pub(super) type LateInputs = HashMap<ClosureId, HashSet<Region>>;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum ContextualCallable {
-    Function(TypeId, CallTrait),
-    Source {
-        parameters: List,
-        result: TypeId,
-        kind: CallTrait,
-    },
-}
-
-impl ContextualCallable {
-    pub(super) fn consumes_callback(self) -> bool {
-        matches!(
-            self,
-            Self::Function(_, CallTrait::Once)
-                | Self::Source {
-                    kind: CallTrait::Once,
-                    ..
-                }
-        )
-    }
-}
+pub(super) use declarations::traits::ContextualCallable;
 
 pub(super) struct CallableHint {
     pub(super) signature: Term,
@@ -455,143 +433,16 @@ impl Body<'_, '_> {
         (parameters.next().is_none() && !types.is_empty()).then(|| types.into_boxed_slice())
     }
 
-    pub(super) fn contextual_call_signature(
-        &self,
-        predicates: impl IntoIterator<Item = Predicate> + Clone,
-        subject: impl Fn(TypeId) -> bool,
-    ) -> Option<(ContextualCallable, u32)> {
-        use crate::names::source_bindings::Role;
-
-        use declarations::generics::Argument;
-        let graph = self.checker.graph;
-        let types = &self.checker.typed.types;
-        let unbind = |predicate| match predicate {
-            Predicate::ForAll(id) => {
-                let clause = self.checker.typed.quantified(id);
-                (clause.predicate, clause.regions)
-            }
-            predicate => (predicate, 0),
-        };
-        let mut selected = None;
-        let mut source_inputs = None;
-        let mut source_kind = CallTrait::Once;
-        for predicate in predicates.clone() {
-            let (predicate, binders) = unbind(predicate);
-            let Predicate::Trait(bound) = predicate else {
-                continue;
-            };
-            if !subject(bound.subject) {
-                continue;
-            }
-            let builtin = graph.call_trait(bound.definition);
-            let source = if builtin.is_none() && graph.has_source_sysroot() {
-                graph
-                    .source_call_kind(bound.definition)
-                    .map(|kind| (kind, false))
-                    .or_else(|| {
-                        graph
-                            .source_async_call_kind(bound.definition)
-                            .map(|kind| (kind, true))
-                    })
-            } else {
-                None
-            };
-            if builtin.is_none() && source.is_none() {
-                continue;
-            }
-            let [Argument::Type(input)] = types.arguments.get(bound.arguments) else {
-                continue;
-            };
-            let input = input.concrete()?;
-            if let Some(kind) = builtin
-                && matches!(types.get(input), Shape::Function { .. })
-            {
-                // The strongest callable bound supplies the receiver kind
-                // when several bounds describe the same signature.
-                if let Some((ContextualCallable::Function(previous, _), depth)) = selected
-                    && (previous != input || depth != binders)
-                {
-                    return None;
-                }
-                source_kind = source_kind.min(kind);
-                selected = Some((ContextualCallable::Function(input, source_kind), binders));
-            }
-            if let Some((kind, asynchronous)) = source
-                && let Shape::Tuple(parameters) = types.get(input)
-            {
-                source_kind = source_kind.min(kind);
-                let inputs = (
-                    bound.subject,
-                    bound.arguments,
-                    binders,
-                    parameters,
-                    asynchronous,
-                );
-                if source_inputs
-                    .replace(inputs)
-                    .is_some_and(|previous| previous != inputs)
-                {
-                    return None;
-                }
-            }
-        }
-        let Some((subject, inputs, binders, parameters, asynchronous)) = source_inputs else {
-            return selected;
-        };
-
-        let output = graph.role(if asynchronous {
-            Role::AsyncFnOnceOutput
-        } else {
-            Role::FnOnceOutput
-        })?;
-        let mut result = None;
-        for predicate in predicates {
-            let (predicate, scope) = unbind(predicate);
-            if scope == binders
-                && let Predicate::ProjectionEq(projection, expected) = predicate
-                && types.get(projection) == Shape::Projection(output, subject, List::EMPTY, inputs)
-                && result
-                    .replace(expected)
-                    .is_some_and(|previous| previous != expected)
-            {
-                return None;
-            }
-        }
-        Some((
-            ContextualCallable::Source {
-                parameters,
-                result: result?,
-                kind: source_kind,
-            },
-            binders,
-        ))
-    }
-
     pub(super) fn contextual_callable_type(
         &mut self,
         signature: ContextualCallable,
         quantified: u32,
     ) -> TypeId {
-        let types = &mut self.checker.typed.types;
-        match signature {
-            ContextualCallable::Function(signature, _) => self
-                .scratch
-                .substitutions
-                .merge_callable_binder(types, signature, quantified),
-            // The source tuple and Output already sit in the predicate's
-            // binder. The contextual function replaces that binder rather
-            // than adding a new one around its captured lifetimes.
-            ContextualCallable::Source {
-                parameters, result, ..
-            } => types.intern(Shape::Function {
-                binders: quantified,
-                parameters,
-                result,
-                unsafe_: false,
-                abi: store::Abi::Rust,
-                variadic: false,
-            }),
-        }
+        signature.function_type(
+            &mut self.checker.typed.types,
+            quantified,
+            &mut self.scratch.substitutions,
+        )
     }
 
     fn closure_result_hint(
@@ -607,7 +458,7 @@ impl Body<'_, '_> {
             let Shape::Opaque(id, ..) = types.get(application) else {
                 unreachable!()
             };
-            let selected = self.contextual_call_signature(
+            let selected = self.checker.contextual_call_signature(
                 predicates.into_iter().map(|(_, predicate)| predicate),
                 |ty| matches!(types.get(ty), Shape::Opaque(owner, ..) if owner == id),
             );
@@ -637,7 +488,7 @@ impl Body<'_, '_> {
             .get(id);
         // A quantified callable bound carries the same opaque declaration
         // with its captures shifted into the bound's scope.
-        let selected = self.contextual_call_signature(
+        let selected = self.checker.contextual_call_signature(
             declaration.bounds.iter().map(|&(_, predicate)| predicate),
             |ty| matches!(typed.types.get(ty), Shape::Opaque(owner, ..) if owner == id),
         );

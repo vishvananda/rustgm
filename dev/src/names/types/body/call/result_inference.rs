@@ -444,7 +444,7 @@ impl Body<'_, '_> {
                     .filter(|_| specialized.is_none())
                     .map(|&(_, predicate)| predicate),
             );
-        let Some((signature, binders)) = self.contextual_call_signature(
+        let Some((signature, binders)) = self.checker.contextual_call_signature(
             predicates,
             |ty| matches!(types.get(ty), Shape::Parameter(def, _) if subject(self, def)),
         ) else {
@@ -1166,7 +1166,7 @@ impl Body<'_, '_> {
         {
             return Ok(None);
         }
-        let selected = self.contextual_call_signature(
+        let selected = self.checker.contextual_call_signature(
             declaration.bounds.iter().map(|&(_, predicate)| predicate),
             |ty| {
                 // Each clause describes this declaration with its captures at
@@ -1216,21 +1216,31 @@ impl Body<'_, '_> {
     // Its parent goal supplies trait inputs, but the call's associated
     // equality can be the only constraint on another capture. Revisit
     // only those sites once the regular trait worklist stops advancing.
-    pub(in crate::names::types::body) fn infer_opaque_call_arguments(
+    pub(in crate::names::types::body) fn infer_pending_operand_equations(
         &mut self,
-        pending: &[super::super::traits::Obligation],
+        pending: Option<&[super::super::traits::Obligation]>,
     ) -> Result<bool> {
-        if self.checker.typed.opaque_returns.is_none() {
+        if self.scratch.generic_items.is_empty() || self.checker.typed.opaque_returns.is_none() {
             return Ok(false);
         }
         let terms = &self.scratch.terms;
         let mut sites = crate::fasthash::HashSet::default();
-        for (site, goal) in pending {
+        let parked = pending
+            .is_none()
+            .then_some(&self.scratch.trait_work)
+            .into_iter()
+            .flat_map(super::super::traits::TraitWork::parked_obligations);
+        for (site, goal) in pending.unwrap_or_default().iter().chain(parked) {
             let root = terms.find_root(goal.subject);
             if root.concrete().is_none()
                 && matches!(
                     terms.shape(&self.checker.typed.types, root),
-                    Some(Shape::Opaque(..))
+                    Some(
+                        Shape::Opaque(..)
+                            | Shape::Aggregate(..)
+                            | Shape::Tuple(..)
+                            | Shape::Item(..)
+                    )
                 )
             {
                 sites.insert(*site);
@@ -1261,12 +1271,12 @@ impl Body<'_, '_> {
                 )
                 .filter(|predicate| matches!(predicate, Predicate::ProjectionEq(..)))
                 .collect();
-            progress |= self.infer_opaque_operands(site, def, (item, arguments), &equations)?;
+            progress |= self.infer_operand_equations(site, def, (item, arguments), &equations)?;
         }
         Ok(progress)
     }
 
-    fn infer_opaque_operands(
+    fn infer_operand_equations(
         &mut self,
         site: Site,
         def: DefId,
@@ -1276,29 +1286,55 @@ impl Body<'_, '_> {
         if self.checker.typed.opaque_returns.is_none() {
             return Ok(false);
         }
-        let terms = &mut self.scratch.terms;
-        let types = &mut self.checker.typed.types;
+        let terms = &self.scratch.terms;
+        let types = &self.checker.typed.types;
         let actuals = terms.item_arguments(types, item, arguments);
-        if !actuals.iter().any(|&argument| {
-            matches!(argument, Argument::Type(ty)
-                if matches!(terms.shape(types, terms.find_root(ty)), Some(Shape::Opaque(..))))
+        // A projection of a closed, ordinary operand is already handled
+        // by call-result inference. Leave it off the open-equation path.
+        if !predicates.iter().any(|&predicate| {
+            let Predicate::ProjectionEq(left, _) = predicate else {
+                return false;
+            };
+            let Shape::Projection(_, subject, store::List::EMPTY, inputs) = types.get(left) else {
+                return false;
+            };
+            let Shape::Parameter(parameter, _) = types.get(subject) else {
+                return false;
+            };
+            let Some(Argument::Type(ty)) = self.function_argument(def, actuals, parameter) else {
+                return false;
+            };
+            let root = terms.find_root(ty);
+            match terms.shape(types, root) {
+                Some(Shape::Opaque(..)) => true,
+                Some(Shape::Aggregate(..) | Shape::Tuple(..) | Shape::Item(..)) => {
+                    root.concrete().is_none() && inputs != store::List::EMPTY
+                }
+                _ => false,
+            }
         }) {
             return Ok(false);
         }
         let mut actuals = actuals.to_vec();
-        finish_known_arguments((terms, types), self.checker.graph, site, &mut actuals)?;
+        finish_known_arguments(
+            (&mut self.scratch.terms, &mut self.checker.typed.types),
+            self.checker.graph,
+            site,
+            &mut actuals,
+        )?;
         let mut progress = false;
         for &predicate in predicates {
             if let Predicate::ProjectionEq(left, right) = predicate {
-                progress |= self.infer_opaque_capture(site, def, &actuals, (left, right))?;
+                progress |= self.infer_open_operand_equation(site, def, &actuals, (left, right))?;
             }
         }
         Ok(progress)
     }
 
-    // Only an explicit equality on the public opaque result can supply
-    // the parameter. The call still proves the entire trait and equation.
-    fn infer_opaque_capture(
+    // A public opaque equality can expose the parameter directly.
+    // Otherwise use the same preview as an open implementation premise.
+    // The call still proves the complete trait and equation.
+    fn infer_open_operand_equation(
         &mut self,
         source: Site,
         def: DefId,
@@ -1326,21 +1362,54 @@ impl Body<'_, '_> {
             types.arguments.get(inputs),
             |p| self.function_argument(def, actuals, p),
         ) else {
+            let root = terms.find_root(operand);
+            if root.concrete().is_none()
+                && matches!(
+                    terms.shape(types, root),
+                    Some(
+                        Shape::Opaque(..)
+                            | Shape::Aggregate(..)
+                            | Shape::Tuple(..)
+                            | Shape::Item(..)
+                    )
+                )
+                && !types.has_regions(left)
+                && !types.has_regions(right)
+                && !self.checker.typed.traits.method_traits.contains_key(&def)
+                && !self.checker.inherent.methods.contains_key(&def)
+                && matches!(types.get(right), Shape::Parameter(..))
+                && inputs != store::List::EMPTY
+            {
+                // The implementation's premises can connect a callback's
+                // signature to the associated result of a tuple or adapter.
+                return declarations::traits::TraitProof::infer_open_condition_equation(
+                    self.checker,
+                    source,
+                    &mut self.scratch.terms,
+                    &self.scratch.trait_work.assumptions,
+                    [left, right],
+                    (def, &[], actuals),
+                );
+            }
             return Ok(false);
         };
-        // The operand's known associated result can equally determine
-        // an otherwise unused method argument, as in P: Parser<I, Output = O>.
+        // An equality such as F: Parser<I, Error = E> can connect two
+        // still-open slots. Either the operand or a later use of E can
+        // determine their common type.
+        let capture = terms.find_root(capture);
         if let Shape::Parameter(destination, _) = types.get(right)
             && let Some(Argument::Type(target)) = self.function_argument(def, actuals, destination)
             && terms.variable_class(terms.find_root(target)) == Some(Class::Any)
-            && let Some(ty) = terms.find_root(capture).concrete()
-            && !types.has_regions(ty)
-            && !types.contains_projection(ty)
+            && terms.find_root(target) != capture
+            && (terms.variable_class(capture) == Some(Class::Any)
+                || capture
+                    .concrete()
+                    .is_some_and(|ty| !types.has_regions(ty) && !types.contains_projection(ty)))
         {
-            self.relate(target, ty.into(), Relation::Equal, source)?;
+            self.relate(target, capture, Relation::Equal, source)?;
             return Ok(true);
         }
-        if terms.variable_class(terms.find_root(capture)) != Some(Class::Any) {
+        if terms.variable_class(capture) != Some(Class::Any) {
             return Ok(false);
         }
         let generics = &self.checker.generics;
@@ -1627,7 +1696,7 @@ impl Body<'_, '_> {
             .collect();
         if infer_arguments {
             let predicates: Vec<_> = predicates().collect();
-            self.infer_opaque_operands(source, def, (item, arguments), &predicates)?;
+            self.infer_operand_equations(source, def, (item, arguments), &predicates)?;
             self.infer_normalized_call_equations(source, def, (item, arguments), &predicates)?;
         }
         if equations.is_empty() {

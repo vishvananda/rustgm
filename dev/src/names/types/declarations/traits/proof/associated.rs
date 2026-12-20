@@ -12,6 +12,7 @@ type CallableOutputInputs<'a> = (
     Application,
     (Option<DefId>, &'a [Region], &'a [Argument]),
     bool,
+    bool,
 );
 
 enum ProjectionDeduction<'a> {
@@ -96,14 +97,14 @@ impl TraitProof {
         Ok(())
     }
 
-    pub(super) fn infer_open_condition_equation(
+    pub(in crate::names::types) fn infer_open_condition_equation(
         checker: &mut Checker<'_>,
         source: Site,
         terms: &mut Terms,
         assumptions: &Assumptions,
         [left, right]: [TypeId; 2],
         (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let checkpoint = terms.checkpoint();
         let types = checker.typed.types.checkpoint();
         let revision = checker.type_publication_revision();
@@ -130,13 +131,14 @@ impl TraitProof {
             )
         })();
         let retain = matches!(result, Ok(true));
+        let progress = retain && !terms.preserves_bindings(&checkpoint);
         terms.resolve_checkpoint(checkpoint, retain);
         if !retain && revision == checker.type_publication_revision() {
             checker.typed.types.rewind(types);
         }
         // The ordinary condition check proves the selected parents and
         // retains their region obligations once inference has completed.
-        result.map(|_| ())
+        result.map(|_| progress)
     }
 
     pub(in crate::names::types) fn infer_open_object_equation(
@@ -590,6 +592,7 @@ impl TraitProof {
         };
         let mut projections = Vec::new();
         let mut binders = None;
+        let mut pending = false;
         for entry in 0..count {
             let index = checker
                 .typed
@@ -623,7 +626,7 @@ impl TraitProof {
                     source,
                     terms,
                     assumptions,
-                    (callable, env, quantified),
+                    (callable, env, quantified, proved.is_none()),
                     &mut projections,
                 )?;
                 if !matches!(outcome, Conditions::Complete) {
@@ -733,11 +736,16 @@ impl TraitProof {
                 Err(Failure::Unresolved) => return Ok(Conditions::Pending),
                 Err(_) => return Ok(Conditions::Rejected(None)),
             }
-            if open {
-                return Ok(Conditions::Pending);
-            }
+            // A preview can link an open associated result to its
+            // caller without settling it. Keep matching the other
+            // equations, which can determine that shared argument.
+            pending |= open;
         }
-        Ok(Conditions::Complete)
+        Ok(if pending {
+            Conditions::Pending
+        } else {
+            Conditions::Complete
+        })
     }
 
     fn early_callable_result(
@@ -827,7 +835,7 @@ impl TraitProof {
         source: Site,
         terms: &mut Terms,
         assumptions: &Assumptions,
-        (application, env, quantified): CallableOutputInputs<'_>,
+        (application, env, quantified, preview): CallableOutputInputs<'_>,
         projections: &mut Vec<DeferredProjection>,
     ) -> Result<Conditions> {
         let [Argument::Type(signature)] = checker.typed.types.arguments.get(application.arguments)
@@ -871,6 +879,13 @@ impl TraitProof {
         else {
             unreachable!();
         };
+        if preview
+            && !quantified
+            && waiting.is_empty()
+            && Self::preview_open_callback(checker, source, terms, subject, signature)?
+        {
+            return Ok(Conditions::Complete);
+        }
         let graph = checker.graph;
         let types = &mut checker.typed.types;
         for index in 0..terms.list_len(types, signature, parameters) {

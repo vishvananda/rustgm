@@ -15637,6 +15637,123 @@
         "pa21.opaque"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/optional-results/cases/lowir/nested.rs",
+      "source_sha256": "71a969b6d9b4016a4e50c619c30c9644b921780323e7bdb9c32a5be593378e5b",
+      "exit_status": 0,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/optional-results/cases/lowir/direct.rs",
+      "source_sha256": "942fa1aaa030598f6210fb901f38fd850a477ffdbc9971183437ea6e66fddc12",
+      "exit_status": 0,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/optional-results/cases/lowir/borrow.rs",
+      "source_sha256": "c04b397cf400ec939796134cbaa2e5842e9dad0bef71b866fabc28f010949f65",
+      "exit_status": 0,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/optional-results/cases/lowir/wrong-error.rs",
+      "source_sha256": "ca8631f5cf4e36a5a2aabd894d6b25c79f80841005a41c2efe14ab58f8f0f5fe",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/optional-results/cases/lowir/wrong-element.rs",
+      "source_sha256": "0a9e06fe9153a8161e831e0881dac0788a0b486115635cd0f7938e3be4bc8e89",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/optional-results/cases/lowir/hidden.rs",
+      "source_sha256": "bf551e2a2d42c5f0732b287ca91a20412a746414cefd94f07f9016a4db67b747",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/optional-results/cases/lowir/escape.rs",
+      "source_sha256": "b0bdb37656d0665d2526bd5fd853b9796bbb1a7069381180398e79c790177279",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

@@ -696,6 +696,86 @@ impl TraitProof {
         Ok((applied != stored.into()).then_some(applied))
     }
 
+    // A blanket impl can learn its inputs and associated result from
+    // a callable whose own type arguments are still open. Read
+    // only its public, unquantified signature. Matching the complete impl
+    // still proves the callable kind and any additional conditions.
+    pub(super) fn preview_open_callback(
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        subject: Term,
+        expected: Term,
+    ) -> Result<bool> {
+        let subject = terms.find_root(subject);
+        let types = &checker.typed.types;
+        if subject.concrete().is_some()
+            || !matches!(
+                terms.shape(types, terms.find_root(expected)),
+                Some(Shape::Function { binders: 0, .. })
+            )
+        {
+            return Ok(false);
+        }
+        let actual = match terms.shape(types, subject) {
+            Some(Shape::Item(_, signature, ..))
+                if matches!(
+                    terms.shape(types, terms.find_root(signature)),
+                    Some(Shape::Function { binders: 0, .. })
+                ) && !terms
+                    .has_free_bound_regions(types, signature)
+                    .map_err(|failure| checker.error(source, failure.message()))? =>
+            {
+                signature
+            }
+            Some(Shape::Opaque(id, _, List::EMPTY, args)) => {
+                let declaration = checker.typed.opaque_by_id(id);
+                if declaration.parent.is_some() || declaration.trait_result {
+                    return Ok(false);
+                }
+                let Some((signature, 0)) = checker.contextual_call_signature(
+                    declaration.bounds.iter().map(|&(_, predicate)| predicate),
+                    |ty| ty == declaration.application,
+                ) else {
+                    return Ok(false);
+                };
+                let signature = signature.function_type(
+                    &mut checker.typed.types,
+                    0,
+                    &mut regions::substitute::Substituter::default(),
+                );
+                let types = &checker.typed.types;
+                if types.has_regions(signature) || types.contains_projection(signature) {
+                    return Ok(false);
+                }
+                let captures = terms.item_arguments(types, subject, args).to_vec();
+                super::substitute_condition_type(
+                    checker,
+                    source,
+                    terms,
+                    signature,
+                    (Some(id.owner), &[], &captures),
+                    None,
+                )?
+            }
+            _ => return Ok(false),
+        };
+        let checkpoint = terms.checkpoint();
+        let relation = terms.relate(
+            &checker.typed.types,
+            actual,
+            expected,
+            Relation::CallableInference { inputs_only: false },
+            true,
+        );
+        terms.resolve_checkpoint(checkpoint, relation.is_ok());
+        match relation {
+            Ok(()) => Ok(true),
+            Err(Failure::Budget) => Err(checker.error(source, Failure::Budget.message())),
+            Err(_) => Ok(false),
+        }
+    }
+
     pub(super) fn preview_call_output(
         &mut self,
         checker: &mut Checker<'_>,
@@ -707,6 +787,14 @@ impl TraitProof {
     ) -> Result<Option<Term>> {
         let (subject, inputs) = (terms.root(subject), terms.root(inputs));
         let types = &checker.typed.types;
+        if matches!(terms.shape(types, subject), Some(Shape::Opaque(..)))
+            && matches!(terms.shape(types, inputs), Some(Shape::Tuple(_)))
+            && subject.concrete().is_none()
+        {
+            let (required, output) = Self::call_tuple_signature(checker, terms, inputs);
+            return Self::preview_open_callback(checker, source, terms, subject, required)
+                .map(|matched| matched.then_some(output));
+        }
         let signature = match terms.shape(types, subject) {
             Some(Shape::Closure(_, signature, ..) | Shape::Item(_, signature, ..)) => {
                 terms.find_root(signature)

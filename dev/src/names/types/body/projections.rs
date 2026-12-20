@@ -1261,6 +1261,9 @@ impl Body<'_, '_> {
             // local projection completion defaults a numeric variable.
             self.prepare_trait_assumptions()?;
             self.advance_callable_traits()?;
+            // The ordinary trait proof has now connected the inputs. A
+            // parked operand can still supply a receiver's open capture.
+            self.infer_pending_operand_equations(None)?;
         }
         self.finish_local_projections()?;
         self.solve_callable_traits()
