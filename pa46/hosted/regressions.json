@@ -63,6 +63,7 @@
     "pa26/tests/hosted-pair-conversions.json",
     "pa26/tests/hosted-parser-closure-wrong.json",
     "pa26/tests/hosted-parser-closure.json",
+    "pa26/tests/hosted-primitive-results.json",
     "pa26/tests/hosted-projected-zip.json",
     "pa26/tests/hosted-quantified-callback.json",
     "pa26/tests/hosted-range-filter-wrong.json",

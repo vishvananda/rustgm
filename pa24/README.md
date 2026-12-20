@@ -132,6 +132,11 @@ LowIR instances.
   the receiver's error argument from the enclosing result through the
   mapping implementation's `Error = E` bound. Check the callback
   against the receiver's original output and the mapped result.
+  An [opaque operand](tests/spec/opaque-primitive-results/mapped.rs)
+  may fix one element of the callback's input tuple with a public
+  `Output = u8` equation. Infer that element even if the producer's
+  error argument still depends on the enclosing call. Check the same
+  equation in a [nested tuple](tests/spec/opaque-primitive-results/composed.rs).
   A closure can take a function pointer with an elided object
   lifetime. In `|f: fn(&dyn Query, &Ask) -> u32| ...`, the pointer
   binds two lifetimes. The `dyn Query` object inherits its reference's

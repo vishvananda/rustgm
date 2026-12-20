@@ -186,6 +186,11 @@ such as `Output = u8` and `Error = E`. Apply the same rule to a
 An equation omitted from the producer's public bound cannot supply
 an argument.
 
+For a [pair of opaque values](tests/spec/opaque/primitive-results/cases/lowir/pair.rs),
+a public `Output = u8` determines a type argument of `pair`. The enclosing
+return type can determine the error type of both operands later. Reject
+[an incompatible error type](tests/spec/opaque/primitive-results/cases/lowir/wrong-error.rs).
+
 Implement edition-2024 generic capture and explicit `use<...>` capture bounds
 under the pinned rules. Preserve type, const and lifetime capture, including
 nested binders and implicit trait Self. Diagnose excluded captures and malformed
