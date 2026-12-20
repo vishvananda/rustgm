@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-copied-items-owned/main.rs",
+  "source_sha256": "bafc6be3286f53bc9280a7c2882be03534f836b965ce4beaabba46aa41eca590",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0277",
+    "rustgm": "no applicable method for this receiver"
+  }
+}

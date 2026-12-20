@@ -180,6 +180,14 @@ when selecting the concrete method. This applies when the operand lies
 inside a tuple and when a generic argument carries a borrow. A difference
 in the producer or its input element type still matters.
 
+An [adapter](tests/spec/opaque/item-borrows/borrow.rs) can require
+`R: Read<Item = &'a T>` while the caller is still inferring `T`.
+Use the producer's public `Read` bound during lookup. Once inference
+settles, check the associated equality and the adapter's `Copy`
+requirement. The [copied value](tests/spec/opaque/item-borrows/scope.rs)
+can outlive its source. The [reader](tests/spec/opaque/item-borrows/late.rs)
+retains the source borrow until the call.
+
 A [nested iterator-like result](tests/spec/opaque/nested-pairs/) can
 hide a chain of pairs. The public item bound still checks the lifetimes
 of both inputs at each step. An unrelated shorter input cannot supply

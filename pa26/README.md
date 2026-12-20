@@ -99,6 +99,13 @@ right operand only from the comparison, so a const fn may use it without the
 library's unstable const trait. An explicit `v.lt(&max)` call keeps the
 library's policy (`tests/hosted-const-inferred-comparison*.json`).
 
+In a generic function, the [first call to a closure](tests/spec/hosted-generic-add-operands/main.rs)
+can supply the operand types of `|a, b| a + b`. Select the operator
+using those types and the caller's bounds. For `T: Add<U>`, the
+result is `<T as Add<U>>::Output`. The bound says nothing about
+`U + T`. An [immediate call in a macro](tests/spec/hosted-generic-add-table/main.rs)
+uses the same rules for indexed operands.
+
 In a sort callback, `(key(a), a).cmp(&(key(b), b))` can shorten both
 borrows to the comparison. In a nested closure, a later call can supply
 an unsuffixed integer that rules out an otherwise possible comparison
@@ -809,6 +816,14 @@ the array pattern determines the target of `try_into()`. The fallback
 passed to `unwrap_or_else` can panic. Its argument still owns the vector
 of borrowed elements on failure. The successful conversion preserves
 those borrows and [cannot make them static](tests/spec/hosted-array-recovery-escape/main.rs).
+
+For an [opaque iterator](tests/spec/hosted-copied-items-array/main.rs)
+of references, check `copied().collect()` with the iterator's published
+`Item` equality. Keep the element type open for a
+[later annotation](tests/spec/hosted-copied-items-later/main.rs).
+An iterator still borrows its input until the final read, even when
+the [collected elements](tests/spec/hosted-copied-items-scope/main.rs)
+are independent copies.
 
 A [collected tuple](tests/spec/hosted-iterator-fields-collect/main.rs)
 can contain both an inferred integer and a slice. Preserve the slice

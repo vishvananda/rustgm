@@ -238,6 +238,13 @@ impl TraitProof {
         if bounds.next().is_some() {
             return Ok(false);
         }
+        // A receiver can owe an associated equality before its
+        // captured type settles, even when the trait takes no inputs.
+        // Leave that public bound pending until the full application
+        // can be checked with the producer's actual arguments.
+        if goal.arguments.is_empty() {
+            return Ok(bound.arguments == List::EMPTY && bound.lifetimes == List::EMPTY);
+        }
         // An inherent method captures its impl's parameters before
         // its own. A bound can refer to both, e.g. Parser<Input, Result>.
         let inherited = decl

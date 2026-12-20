@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-copied-items-wrong/main.rs",
+  "source_sha256": "12d934265b8bd547852cce4392937793faf2fb48333058001afcc81c10012cbf",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0277",
+    "rustgm": "associated type requires an unambiguous validated implementation"
+  }
+}

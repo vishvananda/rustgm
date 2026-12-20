@@ -170,7 +170,7 @@ enum Entry {
         rank: u8,
         bottom: bool,
         generic: bool,
-        operator_result: bool,
+        pending_operand: bool,
         captured: bool,
     },
     Link(Term),
@@ -587,7 +587,7 @@ impl Terms {
             rank: 0,
             bottom: false,
             generic: false,
-            operator_result: false,
+            pending_operand: false,
             captured: false,
         })
     }
@@ -613,7 +613,7 @@ impl Terms {
     // this slot after the closure has finished checking its body.
     pub(super) fn mark_captured_input(&mut self, term: Term) {
         let root = self.root(term);
-        if let Some((class, rank, bottom, generic, operator_result, false)) = self.var(root) {
+        if let Some((class, rank, bottom, generic, pending_operand, false)) = self.var(root) {
             self.set_entry(
                 root,
                 Entry::Variable {
@@ -621,7 +621,7 @@ impl Terms {
                     rank,
                     bottom,
                     generic,
-                    operator_result,
+                    pending_operand,
                     captured: true,
                 },
             );
@@ -632,7 +632,7 @@ impl Terms {
         matches!(self.var(root), Some((.., true)))
     }
 
-    pub(super) fn mark_operator_result(&mut self, term: Term) {
+    pub(super) fn mark_open_operator_operand(&mut self, term: Term) {
         let root = self.root(term);
         if let Some((class, rank, bottom, generic, false, captured)) = self.var(root) {
             self.set_entry(
@@ -642,7 +642,7 @@ impl Terms {
                     rank,
                     bottom,
                     generic,
-                    operator_result: true,
+                    pending_operand: true,
                     captured,
                 },
             );
@@ -985,9 +985,9 @@ impl Terms {
                     rank,
                     bottom,
                     generic,
-                    operator_result,
+                    pending_operand,
                     captured,
-                } => Some((class, rank, bottom, generic, operator_result, captured)),
+                } => Some((class, rank, bottom, generic, pending_operand, captured)),
                 _ => None,
             })
             .flatten()
@@ -995,13 +995,13 @@ impl Terms {
 
     pub(super) fn bottom(&mut self, term: Term) {
         let term = self.root(term);
-        if let Some((Class::Any, rank, _, generic, operator_result, captured)) = self.var(term) {
+        if let Some((Class::Any, rank, _, generic, pending_operand, captured)) = self.var(term) {
             self.entries[term.0 as usize] = Entry::Variable {
                 class: Class::Any,
                 rank,
                 bottom: true,
                 generic,
-                operator_result,
+                pending_operand,
                 captured,
             };
         }
@@ -1426,7 +1426,7 @@ impl Terms {
                         rank: ra.max(rb) + u8::from(ra == rb),
                         bottom: ba || bb,
                         generic: ga || gb,
-                        operator_result: oa || ob,
+                        pending_operand: oa || ob,
                         captured: ca || cb,
                     },
                 );

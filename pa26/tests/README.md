@@ -23,6 +23,12 @@ before the last use of its borrow.
 `hosted-opaque-comparison.json` checks equality and inequality of
 opaque keys from separate borrows, including a tuple that stores
 a borrowed generic input.
+The `hosted-generic-add-*` programs check addition inside untyped
+closures whose calls supply operand types. They cover different left
+and right types, indexed arrays, nested calls and ordinary integers.
+Reversing the operands, omitting the bound or omitting the output
+equality must fail.
+
 `hosted-operator-hooks.json` also checks a `String` key borrowed from
 an iterator, a tuple sort and an inferred integer inside `find_map`.
 `hosted-range-filter.json` infers the integer in an unbounded range through
@@ -401,6 +407,10 @@ compare `<u8>::MIN` on a value with `&<u8>::MIN` on a reference.
 conversion result. The fallback receives the original vector, which can
 contain shared or mutable references. The controls try to extend a
 reference to static storage or write the wrong element type.
+`hosted-copied-items-*.json` collects references and owned elements
+from an opaque iterator. It checks later numeric constraints, a borrowed
+receiver and the lifetime of the source. The controls request a copy
+of an owned string, a different item type or an expired source.
 `hosted-iterator-fields-*.json` checks collection followed by insertion,
 chaining local and static strings, and looping over opaque iterators
 whose item type depends on an unsuffixed literal. The controls change an

@@ -1074,7 +1074,7 @@ impl TraitProof {
         let heads = Head::proof_heads(&checker.typed.types, terms, root);
         let root = if matches!(heads[0], Some(Head::Opaque(_)))
             && root.concrete().is_none()
-            && !goal.arguments.is_empty()
+            && (checker.for_lowir || !goal.arguments.is_empty())
             && Self::infer_opaque_inputs(checker, source, terms, goal, root)?
         {
             let Some(ty) = terms

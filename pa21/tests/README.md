@@ -1,9 +1,9 @@
 # PA21 fixture ownership
 
-The manifest registers 1,077 cases with committed stdout, stderr and status
+The manifest registers 1,091 cases with committed stdout, stderr and status
 sidecars, including the independently checked ordinary result-supertrait regression.
-There are 361 semantic inspections and 716 LowIR checks.
-The 417 accepted LowIR programs declare native execution (413 pass, four destructor panics).
+There are 361 semantic inspections and 730 LowIR checks.
+The 427 accepted LowIR programs declare native execution (423 pass, four destructor panics).
 Source outcomes use the pinned rustc mode declared by each independent case.
 Fixtures preserve the source controls in the named `maintainer_origin` field.
 
@@ -61,6 +61,11 @@ The seven families are:
   concrete dispatch with a tuple operand, a generic borrow and a
   default method. Distinct producers and distinct input types must
   stay distinct.
+  The [item borrow cases](spec/opaque/item-borrows/) pass an opaque
+  source of references to a reader that copies its item. Inputs include
+  integers, a floating-point value and two independent borrows.
+  The controls use a non-`Copy` element, require a mutable reference,
+  change the result type or read from an expired source.
   The [numeric results](spec/opaque/numeric-results/) check integer
   and floating-point literals returned from opaque functions. Include
   trait arguments and lifetimes, check the selected implementation's

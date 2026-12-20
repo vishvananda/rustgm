@@ -1683,6 +1683,17 @@ impl Body<'_, '_> {
         (context, holes)
     }
 
+    fn inferred_closure_input(&mut self) -> Term {
+        // A later call can supply a generic or overloaded operand.
+        // Keep untyped parameters eligible for trait selection until
+        // that call determines the operator's input types.
+        let input = self.scratch.terms.variable(Class::Any);
+        if self.scratch.closure_parent.is_some() && self.checker.graph.has_source_sysroot() {
+            self.scratch.terms.mark_open_operator_operand(input);
+        }
+        input
+    }
+
     fn written_closure_input(
         &mut self,
         param: Site,
@@ -1773,7 +1784,7 @@ impl Body<'_, '_> {
                         view.filter(|_| !plain)
                             .map(|input| scope.input(self, input).into())
                     })
-                    .unwrap_or_else(|| self.scratch.terms.variable(Class::Any))
+                    .unwrap_or_else(|| self.inferred_closure_input())
             };
             let def = if plain {
                 let binding = self.transparent(pattern);

@@ -152,7 +152,7 @@ impl Body<'_, '_> {
             PendingOp::Known(Operation::OperatorCall(item, signature)),
         ));
         if source.is_some() {
-            self.scratch.terms.mark_operator_result(result);
+            self.scratch.terms.mark_open_operator_operand(result);
         }
         Ok(Some(Value {
             term: result,
