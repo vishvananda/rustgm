@@ -96,6 +96,7 @@ impl NominalBindingSources {
 #[derive(Clone, Copy)]
 pub(super) enum NominalValue {
     Path,
+    Unit,
     Constant(crate::names::NameId),
     Record {
         literal: Site,
@@ -847,12 +848,21 @@ impl Body<'_, '_> {
         if self.scratch.closure_body
             && self.checker.for_lowir
             && self.checker.graph.has_source_sysroot()
-            && let NominalValue::Record {
+        {
+            // A unit constructor introduces no input that can choose its
+            // elided lifetime. Like a tuple constructor with an owned
+            // payload, it can supply a caller-selected result lifetime.
+            if matches!(context, NominalValue::Unit) {
+                return (site, RegionOrigin::ResultArgument);
+            }
+            let NominalValue::Record {
                 literal,
                 expected: Some(expected),
                 ..
             } = context
-        {
+            else {
+                return (site, RegionOrigin::Inference);
+            };
             let terms = &self.scratch.terms;
             let expected = terms.find_root(expected);
             if terms.variable_class(expected) == Some(Class::Any)

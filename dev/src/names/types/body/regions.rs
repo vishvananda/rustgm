@@ -71,7 +71,12 @@ impl Body<'_, '_> {
                 crate::names::Kind::Variant | crate::names::Kind::Constructor
             )
         {
-            return self.nominal_value(site, term.resolved_type()?);
+            return self.nominal_application(
+                site,
+                term.resolved_type()?,
+                self.regions.root,
+                super::generics::NominalValue::Unit,
+            );
         }
         let Some(Shape::Item(def, signature, ..)) = shape else {
             return Ok(self.projection_value(original, term));

@@ -577,7 +577,14 @@ impl Body<'_, '_> {
             });
             let fixed = shared.is_none() && matches!(target, Region::Bound { .. });
             let mut witness = None;
+            // An outer constructor can wrap a result-only argument,
+            // such as Cow::Owned inside another enum. Follow its existing
+            // outlives edges before choosing a caller lifetime below.
+            let mut result_source = None;
             let mut collect = |region| {
+                if result_source.is_none() && !result_arguments.is_empty() {
+                    result_source = result_arguments.get(&region).copied();
+                }
                 if fixed && region == target {
                 } else if shared.is_none()
                     && let Some(&bound) = shared_bounds.get(&region)
@@ -666,7 +673,8 @@ impl Body<'_, '_> {
             if shared.is_none()
                 && witness.is_none()
                 && incoming.is_empty()
-                && let Some(&source) = result_arguments.get(&target)
+                && let Some(source) =
+                    result_source.or_else(|| result_arguments.get(&target).copied())
             {
                 // The call's result-only argument can use a region chosen
                 // by the closure's caller. Its local proof still owes

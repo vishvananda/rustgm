@@ -329,6 +329,11 @@ types when checking [a fallible call inside a closure](tests/spec/hosted-forward
 The reference still has to meet the full callable bound, including any
 explicit error type.
 
+A [map callback](tests/spec/hosted-owned-entries/main.rs) can keep
+borrowed keys and convert borrowed values to owned data. Its caller
+may choose the value lifetime after conversion. Retaining a borrowed
+value or returning the key still requires its source to live long enough.
+
 A [membership check](tests/spec/hosted-first-membership/main.rs)
 can determine the type of an empty vector captured by a callback.
 When `contains(&item)` supplies the element type before the first
