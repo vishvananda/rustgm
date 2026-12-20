@@ -1806,6 +1806,23 @@ impl Body<'_, '_> {
                 if refers_to_result(right) || refers_to_result(subject) {
                     return Some((left, right, None, false));
                 }
+                // A returned container can hold the projected operand itself.
+                // Keep P::Item = T connected to P in a result such as Option<P>
+                // until a later pattern supplies its tuple arity.
+                let terms = &self.scratch.terms;
+                if infer_arguments
+                    && arguments == store::List::EMPTY && lifetimes == store::List::EMPTY
+                    && matches!(types.get(right), Shape::Parameter(..) | Shape::Projection(..))
+                    && let Shape::Parameter(formal, _) = types.get(subject)
+                    && let Some(Argument::Type(input)) = self.function_argument(def, actuals, formal)
+                    && terms.variable_class(terms.find_root(input)) == Some(Class::Any)
+                    && let Some(Shape::Aggregate(_, _, _, args)) = terms.shape(types, result)
+                    && terms.item_arguments(types, result, args).iter().any(|&arg| {
+                        matches!(arg, Argument::Type(ty) if terms.find_root(ty) == terms.find_root(input))
+                    })
+                {
+                    return Some((left, right, None, false));
+                }
                 let (destination, reference) = match types.get(right) {
                     Shape::Reference(_, _, pointee) => (types.get(pointee), true),
                     shape => (shape, false),

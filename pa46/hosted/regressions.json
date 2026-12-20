@@ -681,6 +681,8 @@
     "pa26/tests/hosted-stored-view.json",
     "pa26/tests/hosted-temporary-filter.json",
     "pa26/tests/hosted-transaction-callback.json",
+    "pa26/tests/hosted-tuple-arity-wrong.json",
+    "pa26/tests/hosted-tuple-arity.json",
     "pa26/tests/hosted-tuple-comparison-escape.json",
     "pa26/tests/hosted-tuple-comparison-invariant.json",
     "pa26/tests/hosted-tuple-comparison-literal.json",

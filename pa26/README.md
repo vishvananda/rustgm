@@ -274,6 +274,14 @@ When a [mapped array](tests/spec/hosted-array-callback/main.rs)
 fills a field, its expected elements constrain the callback result even
 if the array length still needs inference. Check that length separately.
 
+A [tuple pattern](tests/spec/hosted-tuple-arity/main.rs) can select an
+implementation by its arity. When a call returns `Option<P>` with
+`P: Pair<Item = Self::Item>`, the pattern `(a, b)` can determine that
+`P` is a pair. Use the selected implementation's associated type to
+infer both elements before checking field accesses in a closure or
+match arm. The same reasoning applies to `Self: Iterator<Item = P::Item>`.
+A pattern with `..` leaves the full arity open.
+
 In [`iter().find(predicate)`](tests/spec/hosted-tuple-predicate/main.rs),
 a forwarded predicate can constrain a numeric literal inside a tuple.
 Use its declared input before defaulting integers or floats. The call

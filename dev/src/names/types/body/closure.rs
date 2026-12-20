@@ -711,6 +711,9 @@ impl Body<'_, '_> {
             hint = Some(callback.signature);
             consuming = callback.kind == CallTrait::Once;
         }
+        if let Some(signature) = hint {
+            self.infer_tuple_parameters(source, parameters, signature)?;
+        }
         // A nested callback can use a region imported by an enclosing
         // capture before the enclosing closure has finished its signature.
         let enclosing_slots = self

@@ -1362,6 +1362,97 @@ impl<'g> Body<'_, 'g> {
         nodes.filter_map(move |child| graph.unwrapped(site.child(child)))
     }
 
+    // A pattern can supply the arity that selects a tuple implementation.
+    // Apply its associated item equality in the caller before the closure
+    // imports the input into a separate inference scope.
+    pub(super) fn infer_tuple_parameters(
+        &mut self,
+        source: Site,
+        parameters: Children,
+        signature: Term,
+    ) -> Result<()> {
+        if !self.checker.for_lowir || self.scratch.local_projections.pending.is_none() {
+            return Ok(());
+        }
+        let (
+            signature,
+            Some(Shape::Function {
+                parameters: inputs, ..
+            }),
+        ) = self.shape(signature)
+        else {
+            return Ok(());
+        };
+        let count = self
+            .scratch
+            .terms
+            .list_len(&self.checker.typed.types, signature, inputs);
+        let graph = self.checker.graph;
+        let file = graph.modules.file(source.file);
+        for (index, param) in file
+            .arena
+            .children(parameters)
+            .filter_map(|node| graph.unwrapped(source.child(node)))
+            .take(count)
+            .enumerate()
+        {
+            let Syntax::Parameter(pattern, None) = self.checker.syntax(param) else {
+                continue;
+            };
+            let site = self.transparent(param.child(pattern));
+            let Syntax::Pattern(PatternFlavor::Tuple, _, children) = self.checker.syntax(site)
+            else {
+                continue;
+            };
+            let input =
+                self.scratch
+                    .terms
+                    .list_child(&self.checker.typed.types, signature, inputs, index);
+            if self.shape(input).1.is_none()
+                && let Some(arity) = self
+                    .pattern_children(site, children)
+                    .try_fold(0, |count, child| {
+                        (self.rest(child) != Some(false)).then_some(count + 1)
+                    })
+            {
+                self.infer_tuple_pattern(site, input, arity, true)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn infer_tuple_pattern(
+        &mut self,
+        site: Site,
+        input: Term,
+        required: usize,
+        preview: bool,
+    ) -> Result<Term> {
+        let terms = &self.scratch.terms;
+        let projections = if let Some(work) = self.scratch.local_projections.pending.as_deref() {
+            work.subject_projections(terms, terms.find_root(input))?
+        } else {
+            Vec::new()
+        };
+        if preview && projections.is_empty() {
+            return Ok(input);
+        }
+        let elements: Vec<_> = (0..required)
+            .map(|_| self.scratch.terms.variable(Class::Any))
+            .collect();
+        let tuple = self.scratch.terms.structure(
+            &mut self.checker.typed.types,
+            Shape::Tuple(List::EMPTY),
+            &elements,
+        );
+        self.unify(input, tuple, site)?;
+        if !projections.is_empty() {
+            self.settle_selected_projections(site, projections, true)?;
+            self.advance_callable_traits()?;
+        }
+        Ok(tuple)
+    }
+
     fn tuple_pattern(
         &mut self,
         site: Site,
@@ -1378,15 +1469,7 @@ impl<'g> Body<'_, 'g> {
         let (input, list) = match shape {
             Some(Shape::Tuple(list)) => (input, list),
             None if rest.is_none() => {
-                let elements: Vec<_> = (0..required)
-                    .map(|_| self.scratch.terms.variable(Class::Any))
-                    .collect();
-                let tuple = self.scratch.terms.structure(
-                    &mut self.checker.typed.types,
-                    Shape::Tuple(List::EMPTY),
-                    &elements,
-                );
-                self.unify(input, tuple, site)?;
+                let tuple = self.infer_tuple_pattern(site, input, required, false)?;
                 let (root, Some(Shape::Tuple(list))) = self.shape(tuple) else {
                     unreachable!()
                 };

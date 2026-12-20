@@ -1589,7 +1589,7 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    fn settle_selected_projections(
+    pub(super) fn settle_selected_projections(
         &mut self,
         site: Site,
         projections: impl IntoIterator<Item = u32>,

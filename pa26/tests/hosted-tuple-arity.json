@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-tuple-arity/main.rs",
+  "source_sha256": "2e0e7cc6efaf07ff06cc71d7210e4740db9c74c96b8ee71c0a56f26be9254950",
+  "stdout": "11\n"
+}

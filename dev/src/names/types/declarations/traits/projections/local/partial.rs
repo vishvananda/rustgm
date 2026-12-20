@@ -8,6 +8,23 @@ use crate::names::types::terms::Class;
 use std::num::NonZeroU32;
 
 impl LocalProjections {
+    pub(in crate::names::types) fn subject_projections(
+        &self,
+        terms: &Terms,
+        subject: Term,
+    ) -> Result<Vec<u32>> {
+        let mut indices = Vec::new();
+        for (index, request) in self.requests.iter().enumerate() {
+            if request.nesting == 0
+                && request.selected.is_none()
+                && terms.find_root(request.goal.subject) == subject
+            {
+                indices.push(u32::try_from(index)?);
+            }
+        }
+        Ok(indices)
+    }
+
     // A field of a collected item can be the first use that needs
     // the shape of a mapped result. The collection's element variable
     // may have become the representative after the map was selected.

@@ -1,5 +1,13 @@
 # PA26 fixture development
 
+A [tuple pattern](spec/hosted-tuple-arity/main.rs) can select an
+implementation by its arity. When a call returns `Option<P>` with
+`P: Pair<Item = Self::Item>`, the pattern `(a, b)` can determine that
+`P` is a pair. Use the selected implementation's associated type to
+infer both elements before checking field accesses in a closure or
+match arm. The same reasoning applies to `Self: Iterator<Item = P::Item>`.
+A pattern with `..` leaves the full arity open.
+
 The [operator kernel](units/operator-kernel.json),
 [iteration kernel](units/iteration-kernel.json),
 [format and derive](units/format-derive.json) and
