@@ -175,7 +175,7 @@ enum Entry {
     },
     Link(Term),
     Shape(u32),
-    ClosureWithCallerResult(u32),
+    ShapeWithCallerChild(u32),
     Object(u32),
 }
 
@@ -696,7 +696,7 @@ impl Terms {
             return Some(types.get(ty).map(Into::into, |list| list));
         }
         match self.entries[term.0 as usize] {
-            Entry::Shape(index) | Entry::ClosureWithCallerResult(index) => {
+            Entry::Shape(index) | Entry::ShapeWithCallerChild(index) => {
                 Some(self.shapes[index as usize])
             }
             _ => None,
@@ -797,15 +797,15 @@ impl Terms {
         signature.concrete().is_none()
             && matches!(
                 self.entries[signature.0 as usize],
-                Entry::ClosureWithCallerResult(_)
+                Entry::ShapeWithCallerChild(_)
             )
     }
 
-    pub(super) fn retain_caller_result(&mut self, signature: Term) {
-        let Entry::Shape(index) = self.entries[signature.0 as usize] else {
+    pub(super) fn retain_caller_child(&mut self, term: Term) {
+        let Entry::Shape(index) = self.entries[term.0 as usize] else {
             unreachable!();
         };
-        self.set_entry(signature, Entry::ClosureWithCallerResult(index));
+        self.set_entry(term, Entry::ShapeWithCallerChild(index));
     }
 
     /// Show a resumed closure body the shared hole its caller settled, in
@@ -1580,23 +1580,21 @@ impl Terms {
             |child| resolve(self, child).concrete().ok_or(Failure::Unresolved),
             |_| Ok(list),
         )?;
-        if let Entry::ClosureWithCallerResult(_) = self.entries[term.0 as usize]
-            && let Shape::Function { result, .. } = &mut shape
-        {
+        if let Entry::ShapeWithCallerChild(_) = self.entries[term.0 as usize] {
             use super::regions::substitute::{Substituter, shift};
 
-            // A shared output hole settles in the caller's frame. Add the
-            // function's frame on publication, after the type is known.
-            *result =
-                Substituter::default().rewrite(
-                    types,
-                    *result,
-                    0,
-                    &|region, nesting| match region {
-                        Region::Bound { depth, .. } if depth >= nesting => shift(region, 1),
-                        _ => region,
-                    },
-                );
+            // A closure result or inferred referent shared with the caller
+            // settles in the caller's frame. Shift it under the signature's
+            // binder on publication, after its type is known.
+            let child = match &mut shape {
+                Shape::Function { result, .. } | Shape::Reference(_, _, result) => result,
+                _ => unreachable!(),
+            };
+            *child =
+                Substituter::default().rewrite(types, *child, 0, &|region, nesting| match region {
+                    Region::Bound { depth, .. } if depth >= nesting => shift(region, 1),
+                    _ => region,
+                });
         }
         Ok(types.intern(shape))
     }
@@ -1663,10 +1661,10 @@ impl Terms {
                     (Class::Any, true) => self.never_fallback,
                     (Class::Any, false) => return Err(Failure::Unresolved),
                 },
-                Entry::Shape(index) | Entry::ClosureWithCallerResult(index) if finish => {
+                Entry::Shape(index) | Entry::ShapeWithCallerChild(index) if finish => {
                     self.finish_shape(types, term, self.shapes[index as usize], Self::root)?
                 }
-                Entry::Shape(index) | Entry::ClosureWithCallerResult(index) => {
+                Entry::Shape(index) | Entry::ShapeWithCallerChild(index) => {
                     self.pending.push((term, true));
                     self.walk.clear();
                     self.push_children(types, term, self.shapes[index as usize]);

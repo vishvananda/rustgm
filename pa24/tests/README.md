@@ -38,6 +38,10 @@ The inventory covers these families:
 - Two [opaque parser fields](spec/opaque-callables/) hold different
   instances of the same generic function. The declared output of each
   parser determines the type for that field.
+- A [generic function item](spec/item-binders/) uses an inferred or
+  explicit reference type as its input under a fresh mutable borrow.
+  The caller can return a token borrowed from the input. Requiring static
+  storage for either the input or the returned token fails.
 - Borrowed callable objects, projected and quantified inputs, distinct signature
   slots, captured input conditions and returned references.
 - Function pointers returned in a closure result, with a trait object's

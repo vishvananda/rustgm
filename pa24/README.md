@@ -144,6 +144,12 @@ LowIR instances.
   ([callback example](tests/spec/object-pointer-inputs/elided.rs)).
   A function item can satisfy an abstract callable input when its full
   signature matches that input. Required callable goals may wait for inference.
+  For a [generic function item](tests/spec/item-binders/inferred.rs)
+  satisfying `FnMut(&mut I)`, the caller may infer `I = &'a u8` from a
+  method argument. Keep the caller's `'a` distinct from the fresh borrow
+  of `I` for each call. Writing the type argument explicitly gives the
+  same result. A projected output may borrow the input's contents for
+  `'a`, and cannot keep that borrow for `'static` without a bound.
   A [callback field](tests/spec/callback-result-drop/) can return a
   generic enum by value. Plan cleanup for that result at its concrete
   type, including when a pattern moves out its payload and a replacement

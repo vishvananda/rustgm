@@ -1137,7 +1137,7 @@ impl Body<'_, '_> {
         if let Some(open) = open {
             let caller_result = self.closure_result_uses_caller_scope(public, &open, hint, scope);
             if caller_result {
-                self.scratch.terms.retain_caller_result(public);
+                self.scratch.terms.retain_caller_child(public);
             }
             // Imported regions have separate slots. A resumed body that
             // borrows an input for the caller's result must still send the

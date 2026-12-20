@@ -875,11 +875,29 @@ impl Walk<'_> {
             Shape::Pointer(mutable, target) => {
                 Shape::Pointer(mutable, self.selected(target, depth))
             }
-            Shape::Reference(mutable, lifetime, target) => Shape::Reference(
-                mutable,
-                self.substitute_region(lifetime, depth),
-                self.selected(target, depth),
-            ),
+            Shape::Reference(mutable, lifetime, target) => {
+                let selected = self.selected(target, depth);
+                let reference =
+                    Shape::Reference(mutable, self.substitute_region(lifetime, depth), selected);
+                // A generic item used as a callback may infer T in &T only
+                // after signature substitution. A still-open T couldn't be
+                // shifted into the callback's frame by shift_inserted.
+                if selected.concrete().is_none()
+                    && self.region_arguments.is_none()
+                    && matches!(lifetime, Region::Bound { depth: 0, .. })
+                    && self.depth(depth) == 1
+                    && matches!(self.types.get(target), Shape::Parameter(..))
+                    && self
+                        .terms
+                        .variable_class(self.terms.find_root(selected))
+                        .is_some()
+                {
+                    let reference = self.terms.defer_structure(reference, &[]);
+                    self.terms.retain_caller_child(reference);
+                    return Ok(reference);
+                }
+                reference
+            }
             Shape::Tuple(fields) => {
                 self.select_children(fields, depth);
                 Shape::Tuple(List::EMPTY)
