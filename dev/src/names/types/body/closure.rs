@@ -991,7 +991,7 @@ impl Body<'_, '_> {
             &mut state,
             &facts,
         )?;
-        self.record_creator(id, &mut state, &scope, &capture_regions)?;
+        self.record_creator((id, public), &mut state, &scope, &capture_regions)?;
         self.scratch.pending_closures.push(Pending {
             id,
             source,
@@ -1277,9 +1277,14 @@ impl Body<'_, '_> {
         self.translate_context_holes(holes, (scope, captures, &[]), Some(deferred));
         let shared = shared || open.is_some();
         if let Some(open) = open {
-            if self.closure_result_uses_caller_scope(public, &open, hint, scope, captures) {
+            let caller_result = self.closure_result_uses_caller_scope(public, &open, hint, scope);
+            if caller_result {
                 self.scratch.terms.retain_caller_result(public);
-            } else {
+            }
+            // Imported regions have separate slots. A resumed body that
+            // borrows an input for the caller's result must still send the
+            // corresponding outlives requirement back to its creator.
+            if !caller_result || captures.end() != scope.lexical() {
                 deferred.open_components = open;
             }
         }

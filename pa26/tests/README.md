@@ -68,6 +68,10 @@ target inferred from the collection.
 `hosted-fallible-groups.json` converts a borrowed group through a captured
 lookup. An extra `From` implementation prevents the outer `?` from choosing
 the error type by itself.
+`hosted-borrowed-words.json` collects borrowed strings into sets and
+checks the intersection. Its `-wrong` case tries to keep the words
+for `'static` regardless of the input lifetime.
+
 `hosted-collected-error.json` infers an error type parameter through
 `collect` and exercises success and failure. The `wrong_error` variant
 requires a conversion the caller cannot provide.

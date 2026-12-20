@@ -271,6 +271,11 @@ inner iterator's items to infer its error type even if the caller can
 convert several kinds of errors. Keep the lifetimes of borrowed inputs
 in their own scopes.
 
+A [collection of borrowed words](tests/spec/hosted-borrowed-words/main.rs)
+keeps the lifetime of the caller's input. The inner `collect` gets its
+result type from the outer collection. Check that each word lives long
+enough for that result, even when the closure parameter is inferred.
+
 A [fallible iterator](tests/spec/hosted-collected-error/main.rs) can
 give its callback an error type through `collect`. When that happens,
 retry the callback's pending `?` conversions with the new type.

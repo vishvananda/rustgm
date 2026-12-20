@@ -793,6 +793,14 @@ impl Terms {
         self.push(Entry::Shape(index))
     }
 
+    pub(super) fn has_caller_result(&self, signature: Term) -> bool {
+        signature.concrete().is_none()
+            && matches!(
+                self.entries[signature.0 as usize],
+                Entry::ClosureWithCallerResult(_)
+            )
+    }
+
     pub(super) fn retain_caller_result(&mut self, signature: Term) {
         let Entry::Shape(index) = self.entries[signature.0 as usize] else {
             unreachable!();

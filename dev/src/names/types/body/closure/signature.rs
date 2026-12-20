@@ -1698,9 +1698,8 @@ impl Body<'_, '_> {
         open: &[Term],
         hint: Option<Term>,
         scope: &Scope,
-        captures: &CapturedRegions,
     ) -> bool {
-        if scope.lexical() == 0 || captures.end() != scope.lexical() {
+        if scope.lexical() == 0 {
             return false;
         }
         let [component] = open else {
@@ -1713,8 +1712,8 @@ impl Body<'_, '_> {
             return false;
         };
         let terms = &self.scratch.terms;
-        // The closure body imported exactly the caller's lexical slots.
-        // Its only open component is the result shared with the context.
+        // Only the result is open. It is shared with the context and
+        // cannot refer to any bound input of the call itself.
         terms.find_root(result) == *component
             && terms.variable_class(*component) == Some(Class::Any)
             && hint
