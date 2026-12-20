@@ -68,7 +68,7 @@ impl Evaluation<'_, '_> {
         Ok((adjustment, target))
     }
 
-    pub(super) fn queue_value_adjustments(&mut self, site: Site) -> FactResult<()> {
+    pub(super) fn queue_value_adjustments(&mut self, site: Site) -> Result<()> {
         let Some(range) = self.value_adjustment_range(site) else {
             return Ok(());
         };
@@ -79,7 +79,7 @@ impl Evaluation<'_, '_> {
                     self.tasks.push(Task::Place(places::Task::Read(site)));
                 }
                 Adjustment::DerefCall(step) => {
-                    self.queue_deref_call(site, step);
+                    self.queue_deref_call(site, step)?;
                 }
                 Adjustment::Unsize(path) => {
                     self.tasks.push(Task::UnsizeValue(site, target, path));

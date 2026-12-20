@@ -108,6 +108,14 @@ transparent layout of `T` while suppressing automatic destruction of that
 field. Distinguish actual constructors from calls such as
 `ManuallyDrop::new` when deciding whether storage can be promoted.
 
+A const function can [match a borrowed enum](tests/spec/hosted-const-box-role/main.rs)
+and read a field through a `Box` in one arm. A constant initializer can
+select an arm with no box, while a runtime call reads the boxed field.
+Support explicit dereferences, nested boxes and const methods on the
+pointee. The returned borrow must still fit the input lifetime. Reject
+non-const methods and non-const user-defined dereference operations in
+every arm.
+
 Support the declared integer `MAX` constants and slice length operations
 through the selected type or receiver. A const function can read a slice
 length when building an array passed to another const function in a static

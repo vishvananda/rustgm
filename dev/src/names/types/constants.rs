@@ -1843,7 +1843,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             | Syntax::GenericMethodCall(receiver, _, args)
                 if let Some(call) = self.const_call(site, site.child(receiver)) =>
             {
-                self.queue_const_call(site.child(receiver), call, args);
+                self.queue_const_call(site.child(receiver), call, args)?;
             }
             Syntax::Call(callee, args)
                 if let Some(call) = self.const_value_call(site, site.child(callee)) =>

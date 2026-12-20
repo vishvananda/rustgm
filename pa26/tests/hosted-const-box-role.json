@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-const-box-role/main.rs",
+  "source_sha256": "b73dd2697b10e1849e71631cee93e3b3e727fdd9d35e6b4050e264ab4f2ba7d6",
+  "stdout": ""
+}

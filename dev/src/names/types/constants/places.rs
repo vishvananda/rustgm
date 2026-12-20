@@ -603,7 +603,7 @@ impl Evaluation<'_, '_> {
                     _ => unreachable!(),
                 };
                 self.tasks.push(Place(Task::Field(site, selection)));
-                self.project_const_base(site, base, steps);
+                self.project_const_base(site, base, steps)?;
             }
             Syntax::Index(base, index) => {
                 let index = site.child(index);
@@ -631,10 +631,10 @@ impl Evaluation<'_, '_> {
                     }
                     self.tasks.push(Eval(index));
                 }
-                self.project_const_base(site, base, steps);
+                self.project_const_base(site, base, steps)?;
             }
             Syntax::Unary(UnaryOp::Deref, operand) if !self.deref_call_steps(site).is_empty() => {
-                self.project_const_base(site, operand, self.deref_call_steps(site));
+                self.project_const_base(site, operand, self.deref_call_steps(site))?;
             }
             Syntax::Unary(UnaryOp::Deref, operand) => {
                 let operand = site.child(operand);
@@ -653,7 +653,7 @@ impl Evaluation<'_, '_> {
         Ok(())
     }
 
-    fn project_const_base(&mut self, site: Site, base: NodeId, steps: Range<u32>) {
+    fn project_const_base(&mut self, site: Site, base: NodeId, steps: Range<u32>) -> Result<()> {
         let references = self
             .checker
             .typed
@@ -661,7 +661,7 @@ impl Evaluation<'_, '_> {
             .get(&site)
             .copied()
             .unwrap_or(0);
-        self.queue_deref_steps(site, site.child(base), steps, references);
+        self.queue_deref_steps(site, site.child(base), steps, references)
     }
 
     pub(super) fn queue_deref_steps(
@@ -670,7 +670,7 @@ impl Evaluation<'_, '_> {
         base: Site,
         steps: Range<u32>,
         references: u32,
-    ) {
+    ) -> Result<()> {
         if references != 0 {
             self.tasks
                 .push(super::Task::Place(Task::Autoderef(site, references)));
@@ -678,27 +678,30 @@ impl Evaluation<'_, '_> {
         for step in steps.rev() {
             self.tasks
                 .push(super::Task::Place(Task::DereferenceReference(site)));
-            let references = self.queue_deref_call(site, step);
+            let references = self.queue_deref_call(site, step)?;
             if references != 0 {
                 self.tasks
                     .push(super::Task::Place(Task::Autoderef(site, references)));
             }
         }
         self.tasks.push(super::Task::Place(Task::Eval(base)));
+        Ok(())
     }
 
-    pub(super) fn queue_deref_call(&mut self, site: Site, step: u32) -> u32 {
+    pub(super) fn queue_deref_call(&mut self, site: Site, step: u32) -> Result<u32> {
         let DerefStep::Trait {
             item,
             signature,
             references,
         } = self.checker.typed.deref_steps[step as usize]
         else {
-            unreachable!("owned storage dereference was rejected before constant execution");
+            return Err(self
+                .checker
+                .error(site, "constant execution cannot dereference an owned box"));
         };
         let (invoke, borrow) = self.receiver_place_call(site, item, signature);
         self.tasks.extend([invoke, borrow]);
-        references
+        Ok(references)
     }
 
     fn receiver_place_call(
@@ -773,9 +776,10 @@ impl Evaluation<'_, '_> {
         context: Option<BodyEvaluation>,
     ) -> Result<()> {
         let DerefStep::Trait { item, .. } = self.checker.typed.deref_steps[step as usize] else {
-            return Err(self
-                .checker
-                .error(site, "constant execution cannot dereference an owned box"));
+            // Box has a built-in place projection. A const fn may read
+            // the pointee at runtime or take another arm in a constant.
+            // Check for owned storage when executing that projection.
+            return Ok(());
         };
         self.validate_const_place_call(site, item, root, key, promotion, context)
     }

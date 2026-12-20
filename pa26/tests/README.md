@@ -243,6 +243,10 @@ keeping the same concrete format.
 
 `hosted-borrowed-object-result.json` obtains a reference through
 `Borrow`, selects `AsRef` by its result and calls an object method.
+`hosted-const-box-*.json` exercises a borrowed box inside a const
+function. The constant and runtime calls select different arms.
+The `nonconst`, `borrow` and `wrapper` cases check non-const calls,
+escaping borrows and a non-const user-defined dereference.
 `hosted-boxed-text.json` converts a borrowed string into a boxed
 object by way of an owned string and checks its text.
 `hosted-boxed-output.json` selects two `From` implementations with

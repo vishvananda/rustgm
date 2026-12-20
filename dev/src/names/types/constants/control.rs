@@ -584,7 +584,12 @@ impl Evaluation<'_, '_> {
             .unwrap_or(fallback)
     }
 
-    pub(super) fn queue_const_call(&mut self, receiver: Site, call: Call, arguments: Children) {
+    pub(super) fn queue_const_call(
+        &mut self,
+        receiver: Site,
+        call: Call,
+        arguments: Children,
+    ) -> Result<()> {
         use super::places::Task as Place;
         self.tasks.push(Task::InvokeConst(call));
         self.tasks.extend(
@@ -613,8 +618,9 @@ impl Evaluation<'_, '_> {
                 receiver,
                 self.deref_call_steps(call.source),
                 method.dereferences,
-            );
+            )?;
         }
+        Ok(())
     }
 
     fn slice_length_intrinsic(&self, def: DefId) -> bool {
