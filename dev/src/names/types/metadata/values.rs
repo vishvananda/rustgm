@@ -1297,7 +1297,7 @@ fn portable_reference(crate_data: &TypedCrate, ty: TypeId, allocation: TypeId) -
     };
     // An unsized reference keeps its owned referent's concrete type, which
     // names the array behind a slice or the vtable behind a trait object.
-    target == allocation
+    types.same_constant_storage(allocation, target)
         || crate_data.slice_storage_matches(target, allocation)
         || types.sized(allocation)
             && !types.sized(target)

@@ -24,7 +24,8 @@
     "tests/spec/object-references",
     "tests/spec/erased-function-constant",
     "tests/spec/constructor-callbacks",
-    "tests/spec/imported-products"
+    "tests/spec/imported-products",
+    "tests/spec/borrowed-slice-fields"
   ],
   "cases": [
     {
@@ -1673,6 +1674,252 @@
       ],
       "externs": {
         "pages": "pages"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-slice-fields/client.rs",
+      "source_sha256": "ec00ee3c21c8d794b4a13ecbf1fa4838e1734e494fc160a2b57ed16d89edd1cf",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa29.array-storage"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "markers",
+          "path": "tests/spec/borrowed-slice-fields/markers.rs",
+          "crate_name": "markers",
+          "disambiguator": "vm_markers",
+          "externs": {}
+        },
+        {
+          "name": "rows",
+          "path": "tests/spec/borrowed-slice-fields/rows.rs",
+          "crate_name": "rows",
+          "disambiguator": "vm_rows",
+          "externs": {
+            "markers": "markers"
+          }
+        }
+      ],
+      "externs": {
+        "markers": "markers",
+        "rows": "rows"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-slice-fields/constant.rs",
+      "source_sha256": "eed88829e93b68c93c7b43467fcd996ec3ef47c09bbdb7b35f16e4b627b4af3a",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa29.array-storage"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "markers",
+          "path": "tests/spec/borrowed-slice-fields/markers.rs",
+          "crate_name": "markers",
+          "disambiguator": "vm_markers",
+          "externs": {}
+        },
+        {
+          "name": "rows",
+          "path": "tests/spec/borrowed-slice-fields/rows.rs",
+          "crate_name": "rows",
+          "disambiguator": "vm_rows",
+          "externs": {
+            "markers": "markers"
+          }
+        }
+      ],
+      "externs": {
+        "markers": "markers",
+        "rows": "rows"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-slice-fields/saved.rs",
+      "source_sha256": "5cbbfca08c22002a3ca7ef4ac32924b999690e91c2beb8a276afaed3ed595ed3",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa29.array-storage"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "markers",
+          "path": "tests/spec/borrowed-slice-fields/markers.rs",
+          "crate_name": "markers",
+          "disambiguator": "vm_markers",
+          "externs": {}
+        },
+        {
+          "name": "rows",
+          "path": "tests/spec/borrowed-slice-fields/rows.rs",
+          "crate_name": "rows",
+          "disambiguator": "vm_rows",
+          "externs": {
+            "markers": "markers"
+          }
+        }
+      ],
+      "externs": {
+        "markers": "markers",
+        "rows": "rows"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-slice-fields/other.rs",
+      "source_sha256": "034a547d9e36a70e2179b868808aa2e3eda0f8ecdc09d664e8a64013547fec00",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa29.array-storage"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "markers",
+          "path": "tests/spec/borrowed-slice-fields/markers.rs",
+          "crate_name": "markers",
+          "disambiguator": "vm_markers",
+          "externs": {}
+        },
+        {
+          "name": "rows",
+          "path": "tests/spec/borrowed-slice-fields/rows.rs",
+          "crate_name": "rows",
+          "disambiguator": "vm_rows",
+          "externs": {
+            "markers": "markers"
+          }
+        }
+      ],
+      "externs": {
+        "markers": "markers",
+        "rows": "rows"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-slice-fields/mutable.rs",
+      "source_sha256": "c064e9da9232b620cf0b6e772b7a38b07f31a2cd022c701c0b261171dd4a60b9",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa29.array-storage"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "markers",
+          "path": "tests/spec/borrowed-slice-fields/markers.rs",
+          "crate_name": "markers",
+          "disambiguator": "vm_markers",
+          "externs": {}
+        },
+        {
+          "name": "rows",
+          "path": "tests/spec/borrowed-slice-fields/rows.rs",
+          "crate_name": "rows",
+          "disambiguator": "vm_rows",
+          "externs": {
+            "markers": "markers"
+          }
+        }
+      ],
+      "externs": {
+        "markers": "markers",
+        "rows": "rows"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-slice-fields/layers.rs",
+      "source_sha256": "bb397af47d211756289f748f4538d5b5fb0fd1b353c0eaca3577153de84bbdb2",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa29.array-storage"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "levels",
+          "path": "tests/spec/borrowed-slice-fields/levels.rs",
+          "crate_name": "levels",
+          "disambiguator": "vm_levels",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "levels": "levels"
       },
       "native": {
         "kind": "execute",

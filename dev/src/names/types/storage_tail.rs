@@ -121,6 +121,61 @@ impl Aggregates {
     }
 }
 
+impl Types {
+    // A field declared under a nominal's lifetime parameters can name a
+    // different lifetime from its checked constant backing. The element
+    // still has the same definition, type and const arguments, or the
+    // same reference permission and pointee.
+    pub(super) fn same_transfer_type(&self, actual: TypeId, requested: TypeId) -> bool {
+        if actual == requested {
+            return true;
+        }
+        match (self.get(actual), self.get(requested)) {
+            (Shape::Reference(am, _, at), Shape::Reference(bm, _, bt)) => am == bm && at == bt,
+            (Shape::Aggregate(ad, _, _, aa), Shape::Aggregate(bd, _, _, ba)) => {
+                ad == bd && aa == ba
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn same_constant_storage(&self, actual: TypeId, requested: TypeId) -> bool {
+        if actual == requested {
+            return true;
+        }
+        if !matches!(
+            (self.get(actual), self.get(requested)),
+            (Shape::Tuple(_), Shape::Tuple(_)) | (Shape::Array(..), Shape::Array(..))
+        ) {
+            return self.same_transfer_type(actual, requested);
+        }
+        if !self.has_regions(actual) || !self.has_regions(requested) {
+            return false;
+        }
+        // Compare structural containers once per distinct pair. A tuple
+        // can repeat the same nested type in more than one field.
+        let mut seen = crate::fasthash::HashSet::default();
+        let mut work = vec![(actual, requested)];
+        while let Some((a, b)) = work.pop() {
+            if self.same_transfer_type(a, b) || !seen.insert((a, b)) {
+                continue;
+            }
+            match (self.get(a), self.get(b)) {
+                (Shape::Tuple(x), Shape::Tuple(y)) => {
+                    let (x, y) = (self.lists.get(x), self.lists.get(y));
+                    if x.len() != y.len() {
+                        return false;
+                    }
+                    work.extend(x.iter().copied().zip(y.iter().copied()));
+                }
+                (Shape::Array(x, n), Shape::Array(y, m)) if n == m => work.push((x, y)),
+                _ => return false,
+            }
+        }
+        true
+    }
+}
+
 impl TypedCrate {
     pub(super) fn transparent_storage(&self, mut ty: TypeId) -> TypeId {
         for _ in 0..128 {
@@ -166,7 +221,8 @@ impl TypedCrate {
         };
         match self.types.get(allocation) {
             Shape::Array(actual, _) => {
-                actual == expected || self.types.is_byte(actual) && self.types.is_byte(expected)
+                self.types.same_constant_storage(actual, expected)
+                    || self.types.is_byte(actual) && self.types.is_byte(expected)
             }
             Shape::Primitive(Primitive::Str) => self.types.is_byte(expected),
             _ => false,

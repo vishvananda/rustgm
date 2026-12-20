@@ -647,18 +647,7 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn same_transfer_type(&self, actual: Option<TypeId>, requested: TypeId) -> bool {
-        let types = &self.checker.typed.types;
-        let Some(actual) = actual else { return false };
-        if actual == requested {
-            return true;
-        }
-        match (types.get(actual), types.get(requested)) {
-            (Shape::Reference(am, _, at), Shape::Reference(bm, _, bt)) => am == bm && at == bt,
-            (Shape::Aggregate(ad, _, _, aa), Shape::Aggregate(bd, _, _, ba)) => {
-                ad == bd && aa == ba
-            }
-            _ => false,
-        }
+        actual.is_some_and(|ty| self.checker.typed.types.same_transfer_type(ty, requested))
     }
 
     fn transfer_element(

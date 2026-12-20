@@ -45,6 +45,15 @@ consume the original `core` crate.
   constant's allocations. A reference to a trait object keeps its referent's
   concrete type, and a client that copies the value emits the virtual tables
   it points to ([tests](tests/spec/object-references/README.md)).
+  In a [constant table](tests/spec/borrowed-slice-fields/rows.rs),
+  a borrowed slice may contain records with the enclosing record's
+  lifetime. Preserve its backing array and length when exporting the
+  table. A fresh client can use the elements in a
+  [constant](tests/spec/borrowed-slice-fields/constant.rs) or
+  [at runtime](tests/spec/borrowed-slice-fields/client.rs).
+  A [different enum](tests/spec/borrowed-slice-fields/other.rs) with
+  identical fields is still a different type, and a shared slice cannot
+  [become mutable](tests/spec/borrowed-slice-fields/mutable.rs).
   If a provider's `const fn` erases a reference to a client's function
   pointer, the client must emit both the function and the virtual table
   needed to call it ([example](tests/spec/erased-function-constant/client.rs)).
