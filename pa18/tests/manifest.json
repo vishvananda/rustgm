@@ -8454,6 +8454,161 @@
       "features": [
         "pa18.arguments"
       ]
+    },
+    {
+      "path": "tests/spec/destructor-field-bounds/direct.rs",
+      "source_sha256": "e7c0016328a0adac8f20193330de3d5c35ae7d5689ab1ad8da9eec5245640fbd",
+      "exit_status": 0,
+      "features": [
+        "pa18.drop-headers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/destructor-field-bounds/nested.rs",
+      "source_sha256": "5b4db922d0791ae58dc90ce5537edbc0e7420d5ab13ea22bfd350ff5e421b8e5",
+      "exit_status": 0,
+      "features": [
+        "pa18.drop-headers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/destructor-field-bounds/swapped.rs",
+      "source_sha256": "b887e934ad0f5b45204fca842f037aca87e8d750eb84731c63854cd1aae3a6e1",
+      "exit_status": 0,
+      "features": [
+        "pa18.drop-headers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/destructor-field-bounds/explicit.rs",
+      "source_sha256": "e93fc75a8c723f5382a1093cc8b8ce0c5426873d0c368deb60dda8fd59f1bb82",
+      "exit_status": 0,
+      "features": [
+        "pa18.drop-headers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/destructor-field-bounds/const-index.rs",
+      "source_sha256": "9941a3584bbc88c421316f8123b6a2335669db45066c81a303c954efbd777789",
+      "exit_status": 0,
+      "features": [
+        "pa18.drop-headers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/destructor-field-bounds/wrong-index.rs",
+      "source_sha256": "bdb54697ad08e7e72dc698b5b6b6b7154977f38fb06f5e25ce3b7070d3394c3b",
+      "exit_status": 1,
+      "features": [
+        "pa18.drop-headers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/destructor-field-bounds/missing.rs",
+      "source_sha256": "8313310124c14dd6b10216b8ee7eddad77ee05d02d7558cbfde64f6d8abec0f7",
+      "exit_status": 1,
+      "features": [
+        "pa18.drop-headers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/destructor-field-bounds/static.rs",
+      "source_sha256": "b3db2ebdc5de7c6c84e0c67bc4e1effe8581d6800d6a78f4450cedffe862a3d7",
+      "exit_status": 1,
+      "features": [
+        "pa18.drop-headers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/destructor-field-bounds/wrong-region.rs",
+      "source_sha256": "605bda6c169f90c539af01bf7a3b90f4b9011c5d617b863a9f9db99ab5cf90ba",
+      "exit_status": 1,
+      "features": [
+        "pa18.drop-headers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

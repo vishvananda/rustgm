@@ -164,6 +164,16 @@ assumptions. Resolve concrete dispatch and build the cleanup plan for each
 demanded instance. A partial move keeps the containing object's remaining
 cleanup and lifetime requirements.
 
+A [wrapped field](tests/spec/destructor-field-bounds/direct.rs) of type
+`Marker<&'a mut T>` already requires `T: 'a`. Use this fact when checking
+the destructor's bounds, including through [nested wrappers](tests/spec/destructor-field-bounds/nested.rs)
+and [reordered type parameters](tests/spec/destructor-field-bounds/swapped.rs).
+Keep the field's type argument at the correct index when
+[a const parameter comes first](tests/spec/destructor-field-bounds/const-index.rs).
+A reference to a
+[different parameter](tests/spec/destructor-field-bounds/missing.rs)
+cannot supply that bound.
+
 Demand destructor code only from actual selected cleanup roots. A cached recipe,
 an unused ordinary owner or a path that diverges before cleanup does not itself
 require executable destructor code. A selected method's dependencies participate

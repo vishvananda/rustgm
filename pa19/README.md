@@ -104,7 +104,9 @@ const type/bits and lifetime identities. First use actual caller assumptions;
 otherwise select a validated implementation and prove its own conditions. Support
 blanket and conditional impls, closed bounds, nominal requirements and the
 existing generic Drop coverage rules. Unknown Self is not guessed from a registry
-of impls. Type/const arguments may be inferred when complete goal equations select
+of impls. A [destructor](tests/spec/destructor-field-traits/trait.rs)
+may combine a nominal trait bound with a lifetime implied by a field.
+Reject an [additional trait requirement](tests/spec/destructor-field-traits/stronger.rs). Type/const arguments may be inferred when complete goal equations select
 an unambiguous candidate. Defer uncertain alternatives; numeric defaults apply
 only after ordinary inference and trait progress stop. Once a method call's
 receiver fixes Self, its dispatch goal makes that progress before an argument

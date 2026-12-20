@@ -46,6 +46,8 @@ parser whose public output determines the arithmetic type.
 its output type while forwarding its error type.
 `hosted-primitive-results.json` checks an inferred byte in a nested
 parser result passed to a callback.
+`hosted-destructor-field-bounds.json` checks a reference inside
+`PhantomData` in a generic guard that implements `Drop`.
 `hosted-callback-inputs.json` selects callbacks accepting no arguments,
 a generic value or a reference. The first two infer a shared slot's
 element type through the call.

@@ -30,6 +30,7 @@
     "pa26/tests/hosted-copied-filter.json",
     "pa26/tests/hosted-deferred-parser-residual.json",
     "pa26/tests/hosted-deferred-parser.json",
+    "pa26/tests/hosted-destructor-field-bounds.json",
     "pa26/tests/hosted-fallible-groups.json",
     "pa26/tests/hosted-family-accumulator.json",
     "pa26/tests/hosted-forwarded-equations.json",

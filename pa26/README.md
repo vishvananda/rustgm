@@ -188,6 +188,10 @@ type through the mapping implementation.
 A [tuple of opaque parsers](tests/spec/hosted-primitive-results/main.rs)
 can supply a callback with a byte through a nested optional pair.
 
+A [lock guard](tests/spec/hosted-destructor-field-bounds/main.rs) uses
+`PhantomData<&'a mut T>` to require `T: 'a` even though it stores a raw
+pointer. Check its destructor against the guard's inferred bounds.
+
 A closure can capture an `Option` whose element type depends on the
 callback implementation that the compiler selects. Use the closure's
 known signature to infer the implementation arguments. Keep the bound

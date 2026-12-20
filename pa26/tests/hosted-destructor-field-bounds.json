@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-destructor-field-bounds/main.rs",
+  "source_sha256": "f61729298c4fd85acb64c7a73b59e4568e7aeac85e86490156e817d213a5bdb3",
+  "stdout": "42\n"
+}

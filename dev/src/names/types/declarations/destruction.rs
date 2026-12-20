@@ -1024,7 +1024,7 @@ impl DropBounds {
         impl_bounds: &[Predicate],
     ) -> Result<()> {
         let typed = &checker.typed;
-        let Shape::Aggregate(_, nominal, lifetimes, _) = typed.types.get(target) else {
+        let Shape::Aggregate(owner, _, lifetimes, arguments) = typed.types.get(target) else {
             unreachable!()
         };
         let lifetimes = typed.types.region_lists.get(lifetimes);
@@ -1040,45 +1040,20 @@ impl DropBounds {
                 );
             }
         }
-        let mut pending: Vec<_> = typed
-            .aggregates
-            .variants(nominal)
-            .iter()
-            .flat_map(|variant| typed.aggregates.fields(variant))
-            .map(|field| field.ty)
-            .collect();
-        let mut seen = HashSet::default();
-        let mut implied = Vec::new();
-        while let Some(ty) = pending.pop() {
-            if !seen.insert(ty) {
-                continue;
-            }
-            match typed.types.get(ty) {
-                Shape::Reference(_, Region::Bound { depth: 0, index }, referent) => {
-                    implied.push((referent, lifetimes[index as usize]));
-                    pending.push(referent);
-                }
-                Shape::Tuple(fields) => pending.extend_from_slice(typed.types.lists.get(fields)),
-                Shape::Array(child, _) | Shape::DependentArray(child, _) => pending.push(child),
-                _ => {}
-            }
-        }
-        let Shape::Aggregate(owner, _, _, arguments) = typed.types.get(target) else {
-            unreachable!()
-        };
-        let arguments = typed.types.arguments.get(arguments);
-        for (ty, region) in implied {
-            for parameter in typed.types.type_parameters(ty) {
-                if let Some(Argument::Type(actual)) =
-                    checker.generics.argument(owner, arguments, parameter)
-                {
-                    allowed.extend(
-                        typed
-                            .types
-                            .type_parameters(actual.resolved_type()?)
-                            .into_iter()
-                            .map(|parameter| (parameter, region)),
-                    );
+        // The declaration's solved contract includes outlives bounds
+        // from fields such as Marker<&'a mut T>. Reuse its parameter
+        // indices with the impl's own ordering of types and lifetimes.
+        if let Some(contract) = typed.contracts.nominals.get(&owner) {
+            let arguments = typed.types.arguments.get(arguments);
+            for &(slot, shorter) in &contract.parameter_bounds {
+                let Region::Bound { depth: 0, index } = shorter else {
+                    continue;
+                };
+                let Some(Argument::Type(actual)) = arguments.get(slot as usize) else {
+                    continue;
+                };
+                if let Shape::Parameter(parameter, _) = typed.types.get(actual.resolved_type()?) {
+                    allowed.insert((parameter, lifetimes[index as usize]));
                 }
             }
         }

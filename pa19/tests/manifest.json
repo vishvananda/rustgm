@@ -20015,6 +20015,40 @@
         "pa19.trait-bounds"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/destructor-field-traits/trait.rs",
+      "source_sha256": "5001bbe8f41473cde6b0d2cc310915df6bd7a1a31e767933b0fb34fcad8e6aa6",
+      "exit_status": 0,
+      "features": [
+        "pa19.destructors"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/destructor-field-traits/stronger.rs",
+      "source_sha256": "bf67f5737cf0c433ec29f9026c68cc97b864c00d488e9342940b64a104a12a0b",
+      "exit_status": 1,
+      "features": [
+        "pa19.destructors"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }
