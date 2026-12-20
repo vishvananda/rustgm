@@ -68,7 +68,7 @@ type ScalarType = (Ty, bool);
 type LowerResult<T> = std::result::Result<T, Missing>;
 
 pub(in crate::names::types) struct Prepared {
-    vector_copies: bool,
+    source_sysroot: bool,
     order: Orders,
     native: Vec<Option<ScalarType>>,
     layouts: Layouts,
@@ -260,7 +260,7 @@ impl BodyCrate {
         let intrinsic_operands = self.check_intrinsic_operands(graph)?;
         self.target_features = None;
         Ok(Prepared {
-            vector_copies: graph.has_source_sysroot(),
+            source_sysroot: graph.has_source_sysroot(),
             intrinsic_operands,
             order,
             native: native.0,
@@ -522,7 +522,7 @@ impl BodyCrate {
             float_runtime: None,
             abort: None,
             unwind_resume: None,
-            vector_copies: prepared.vector_copies,
+            source_sysroot: prepared.source_sysroot,
             memory_runtime: [None; 4],
             drop_signature: None,
             dynamic_drop_signatures: [None; 2],
@@ -895,7 +895,7 @@ struct Lower<'a> {
     float_runtime: Option<Box<HashMap<float::Runtime, SignatureId>>>,
     abort: Option<SignatureId>,
     unwind_resume: Option<SignatureId>,
-    vector_copies: bool,
+    source_sysroot: bool,
     memory_runtime: [Option<SignatureId>; 4],
     drop_signature: Option<SignatureId>,
     dynamic_drop_signatures: [Option<SignatureId>; 2],
@@ -1237,7 +1237,7 @@ impl Lower<'_> {
         self.prepare_selections(body)?;
         let mut build = Builder::new(blocks.len());
         // Bootstrap programs retain their specified aggregate copy form.
-        build.vector_copies = self.vector_copies;
+        build.vector_copies = self.source_sysroot;
         build.wrapping = !self.source.checks_overflow(body.def);
         self.frame_saved = frame;
         let mut generator = frame
@@ -1531,7 +1531,7 @@ impl Lower<'_> {
         Ok(Procedure {
             symbol: Symbol::Rust(body.def),
             signature,
-            body: Some(build.body),
+            body: Some(build.finish_procedure(self.source_sysroot && frame.is_none())),
         })
     }
 

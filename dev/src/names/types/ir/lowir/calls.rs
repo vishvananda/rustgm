@@ -130,8 +130,7 @@ impl Lower<'_> {
             let slot = build.object(layout.size, layout.align());
             self.objects.insert(id, slot);
             if abi == Ty::Void {
-                self.call_args
-                    .push(build.memory_address(Memory::Slot(slot)));
+                self.call_args.push(build.argument_address(slot, !c_abi));
             }
             Some(slot)
         } else {
@@ -172,7 +171,11 @@ impl Lower<'_> {
                         value
                     }
                 } else {
-                    build.memory_address(Memory::Slot(slot))
+                    // An ordinary Rust callee copies this by-value object
+                    // into its parameter slot on entry. Do not assume that
+                    // property for a closure receiver or foreign call.
+                    let indirect = !c_abi && (!captured || index != 0) && intrinsic.is_none();
+                    build.argument_address(slot, indirect)
                 };
                 self.call_args.push(operand);
             } else if let Some(mut value) = self.values[input.index()] {

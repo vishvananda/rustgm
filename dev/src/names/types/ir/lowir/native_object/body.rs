@@ -260,7 +260,7 @@ impl Body<'_> {
                 inst.ops[1] = self.value(address)?;
                 inst
             }
-            Inst::SlotAddr(result, slot) => {
+            Inst::SlotAddr(result, slot) | Inst::IndirectAddr(result, slot) => {
                 self.define(Addr, Ty::Ptr, result, [abi::value(2, slot.index())])?
             }
             Inst::GlobalAddr(result, index) => {

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "stage": "pa40",
+  "suites": [
+    {
+      "id": "hosted-stack-cleanup",
+      "files": {
+        "tests/spec/hosted-stack-cleanup/main.rs": "6d6a8824f90a2d166382c878363f8d4d26346dcf5e533b009b86fa89de618c17"
+      }
+    }
+  ]
+}

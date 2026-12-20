@@ -4,6 +4,7 @@
   "language": "Rust 1.98.0",
   "edition": "2024",
   "target": "x86_64-unknown-linux-gnu",
+  "companion_inventory": "tests/companion-inventory.json",
   "cases": [
     {
       "path": "tests/spec/ffi-unwind/abort.rs",

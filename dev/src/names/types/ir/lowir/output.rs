@@ -771,7 +771,9 @@ impl Program {
                         show(dst),
                         symbols::VtableName(self, index)
                     )?,
-                    Inst::SlotAddr(dst, slot) => writeln!(out, "{} = addr {slot}", show(dst))?,
+                    Inst::SlotAddr(dst, slot) | Inst::IndirectAddr(dst, slot) => {
+                        writeln!(out, "{} = addr {slot}", show(dst))?
+                    }
                     Inst::Index(dst, ty, base, offset) => writeln!(
                         out,
                         "{} = index {ty} {}, {}",

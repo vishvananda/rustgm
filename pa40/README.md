@@ -20,6 +20,11 @@ the old value. Preserve the selected reference across the jump into its
 the other branch cannot conflict with that path. Overwriting the owner
 while the selected reference is still needed remains an error.
 
+When [building a large pair](tests/spec/hosted-stack-cleanup/main.rs),
+keep earlier borrows and partially initialized fields live across the
+call that supplies its second field. If that call unwinds, drop the
+first field and the preceding locals in cleanup order.
+
 Implement `C-unwind` interoperability and enforce the selected caller
 and callee's unwind boundary. Extend [PA32's `ffi_unwind_calls` check](../pa32/README.md#diagnostics-used-by-core)
 to foreign calls that can propagate an unwind through their enclosing

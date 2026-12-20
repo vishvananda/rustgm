@@ -1,0 +1,403 @@
+// Keep the frame bounded for functions that construct a large result in
+// many mutually exclusive arms. A slot is eligible only when every access
+// is visible here. No field or padding byte has to be known initialized.
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+use super::{Builder, Callee, End, Function, Inst, Memory, Operand, OperandKind, Slot, Ty};
+
+const LARGE_FRAME: u64 = 128 * 1024;
+
+impl Builder {
+    pub(in crate::names::types::ir::lowir) fn finish_procedure(
+        mut self,
+        compact: bool,
+    ) -> Function {
+        if compact {
+            self.share_large_objects();
+        }
+        self.body
+    }
+
+    fn share_large_objects(&mut self) {
+        let body = &mut self.body;
+        if body.objects.len() < 16
+            || body.target.is_some()
+            || body
+                .objects
+                .iter()
+                .fold(0u64, |size, layout| size.saturating_add(layout.0))
+                < LARGE_FRAME
+        {
+            return;
+        }
+        let mut access = Accesses::new(body, self.next_temp);
+        if access.collect(body, self.next_block) {
+            body.merge_objects(&access.aliases(body));
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Address {
+    None,
+    Ordinary(Slot),
+    Indirect(Slot),
+}
+
+struct Lifetime {
+    first: usize,
+    last: usize,
+    escaped: bool,
+}
+
+struct Accesses {
+    addresses: Vec<Address>,
+    lifetimes: Vec<Lifetime>,
+    point: usize,
+}
+
+impl Accesses {
+    fn new(body: &Function, count: u32) -> Self {
+        let mut uses = Self {
+            addresses: vec![Address::None; count as usize],
+            lifetimes: (0..body.slots.len())
+                .map(|_| Lifetime {
+                    first: usize::MAX,
+                    last: 0,
+                    escaped: false,
+                })
+                .collect(),
+            point: 0,
+        };
+        // Address temporaries and their byte offsets are built in
+        // definition order even when a handler precedes its landing pad.
+        for inst in &body.insts {
+            let (dst, address) = match *inst {
+                Inst::SlotAddr(dst, slot) => (dst, Address::Ordinary(slot)),
+                Inst::IndirectAddr(dst, slot) => (dst, Address::Indirect(slot)),
+                Inst::Index(dst, _, base, _) => (
+                    dst,
+                    uses.origin(base).map_or(Address::None, Address::Ordinary),
+                ),
+                _ => continue,
+            };
+            let OperandKind::Temporary(index) = dst.kind() else {
+                unreachable!()
+            };
+            uses.addresses[index as usize] = address;
+        }
+        uses
+    }
+
+    fn origin(&self, address: Operand) -> Option<Slot> {
+        let OperandKind::Temporary(index) = address.kind() else {
+            return None;
+        };
+        match self.addresses[index as usize] {
+            Address::None => None,
+            Address::Ordinary(slot) | Address::Indirect(slot) => Some(slot),
+        }
+    }
+
+    fn use_memory(&mut self, memory: Memory) {
+        let slot = match memory {
+            Memory::Slot(slot) => Some(slot),
+            Memory::Pointer(address) => self.origin(address),
+            Memory::Global(_) => None,
+        };
+        if let Some(slot) = slot {
+            let life = &mut self.lifetimes[slot.index() as usize];
+            life.first = life.first.min(self.point);
+            life.last = life.last.max(self.point);
+        }
+    }
+
+    fn escape(&mut self, value: Operand) {
+        if let Some(slot) = self.origin(value) {
+            self.lifetimes[slot.index() as usize].escaped = true;
+        }
+    }
+
+    fn call(&mut self, body: &Function, index: usize) -> bool {
+        let call = &body.calls[index];
+        if let Callee::Indirect(callee) = call.callee {
+            self.escape(callee);
+        }
+        let end = body
+            .calls
+            .get(index + 1)
+            .map_or(body.args.len(), |next| next.args as usize);
+        for &operand in &body.args[call.args as usize..end] {
+            match operand.kind() {
+                OperandKind::Slot(_) => return false,
+                OperandKind::Temporary(i)
+                    if matches!(self.addresses[i as usize], Address::Indirect(_)) =>
+                {
+                    self.use_memory(Memory::Pointer(operand));
+                }
+                _ => self.escape(operand),
+            }
+        }
+        true
+    }
+
+    fn collect(&mut self, body: &Function, block_count: usize) -> bool {
+        let Some(points) = body.block_points(block_count) else {
+            return false;
+        };
+        for (index, &point) in points.iter().enumerate() {
+            self.point = point;
+            for inst in body.instructions(index) {
+                match *inst {
+                    Inst::SlotAddr(_, slot) | Inst::IndirectAddr(_, slot) => {
+                        self.use_memory(Memory::Slot(slot))
+                    }
+                    Inst::Load(_, _, memory) => self.use_memory(memory),
+                    Inst::Store(_, value, memory) => {
+                        self.use_memory(memory);
+                        self.escape(value);
+                    }
+                    Inst::Index(_, _, base, offset) => {
+                        self.use_memory(Memory::Pointer(base));
+                        self.escape(offset);
+                    }
+                    Inst::CopyObj(id) => {
+                        let copy = &body.copies[id as usize];
+                        self.use_memory(Memory::Pointer(copy.source));
+                        self.use_memory(Memory::Pointer(copy.target));
+                    }
+                    Inst::Copy(_, _, v)
+                    | Inst::Unary(_, _, _, v)
+                    | Inst::Convert(_, _, _, _, v) => self.escape(v),
+                    Inst::Binary(_, _, _, a, b) | Inst::Cmp(_, _, _, a, b) => {
+                        self.escape(a);
+                        self.escape(b);
+                    }
+                    Inst::Call(_, id) => {
+                        if !self.call(body, id as usize) {
+                            return false;
+                        }
+                    }
+                    Inst::GlobalAddr(..)
+                    | Inst::VtableAddr(..)
+                    | Inst::Addr(..)
+                    | Inst::EhEnd
+                    | Inst::EhCatchAll(_)
+                    | Inst::Exception(_)
+                    | Inst::EhTry(_)
+                    | Inst::EhCleanup(_) => {}
+                    _ => return false,
+                }
+            }
+            match body.blocks[index].terminator {
+                End::Return(Some(value)) => {
+                    if matches!(value.kind(), OperandKind::Slot(_)) {
+                        return false;
+                    }
+                    self.escape(value);
+                }
+                End::Branch(value, _, _) => self.escape(value),
+                _ => {}
+            }
+        }
+        true
+    }
+
+    fn aliases(&self, body: &Function) -> Vec<usize> {
+        let mut choices = Vec::new();
+        let mut objects = body.objects.iter();
+        for (index, ty) in body.slots.iter().enumerate() {
+            if *ty == Ty::Object {
+                let Some(&layout) = objects.next() else {
+                    unreachable!()
+                };
+                let life = &self.lifetimes[index];
+                if !life.escaped && life.first <= life.last {
+                    choices.push((layout, life.first, life.last, index));
+                }
+            }
+        }
+        choices.sort_unstable();
+        // Allocate each exact layout separately. Retire a slot only
+        // strictly after its last use, including both ends of a copy.
+        let mut aliases: Vec<_> = (0..body.slots.len()).collect();
+        let mut pool = BinaryHeap::new();
+        let mut previous = None;
+        for (layout, first, last, index) in choices {
+            if previous != Some(layout) {
+                pool.clear();
+                previous = Some(layout);
+            }
+            if let Some(&Reverse((end, existing))) = pool.peek()
+                && end < first
+            {
+                pool.pop();
+                aliases[index] = existing;
+            }
+            pool.push(Reverse((last, aliases[index])));
+        }
+        aliases
+    }
+}
+
+impl Function {
+    fn instructions(&self, index: usize) -> &[Inst] {
+        let first = if index == 0 {
+            0
+        } else {
+            self.blocks[index - 1].end as usize
+        };
+        &self.insts[first..self.blocks[index].end as usize]
+    }
+
+    fn block_points(&self, block_count: usize) -> Option<Vec<usize>> {
+        let count = self.blocks.len();
+        let mut indices = vec![0; block_count];
+        let mut starts = vec![0];
+        let mut edges = Vec::new();
+        let mut leaves_scope = vec![false; count];
+        let mut carries_scope = vec![false; count];
+        let mut pending = Vec::new();
+        for (i, block) in self.blocks.iter().enumerate() {
+            indices[block.id.index()] = i;
+            let mut scopes = 0usize;
+            let mut handler = 0;
+            for inst in self.instructions(i) {
+                match inst {
+                    Inst::EhTry(target) | Inst::EhCleanup(target) => {
+                        edges.push(target.index());
+                        if scopes == 0 {
+                            handler = target.index();
+                        }
+                        scopes += 1;
+                    }
+                    Inst::EhEnd if scopes == 0 => leaves_scope[i] = true,
+                    Inst::EhEnd => scopes -= 1,
+                    _ => {}
+                }
+            }
+            if scopes > 1 {
+                return None;
+            }
+            if scopes == 1 {
+                carries_scope[i] = true;
+                pending.push((i, handler));
+            }
+            match block.terminator {
+                End::Jump(target) => edges.push(target.index()),
+                End::Branch(_, a, b) => edges.extend([a.index(), b.index()]),
+                _ => {}
+            }
+            starts.push(edges.len());
+        }
+        // A guard can split a protected call across blocks. Include the
+        // landing pad at every normal successor up to the matching end.
+        // Keep distinct or nested open scopes conservative.
+        let mut inherited = vec![None; count];
+        while let Some((from, handler)) = pending.pop() {
+            let next = match self.blocks[from].terminator {
+                End::Jump(next) => [Some(next), None],
+                End::Branch(_, yes, no) => [Some(yes), Some(no)],
+                _ => continue,
+            };
+            for target in next.into_iter().flatten() {
+                let child = indices[target.index()];
+                if let Some(previous) = inherited[child] {
+                    if previous != handler {
+                        return None;
+                    }
+                    continue;
+                }
+                inherited[child] = Some(handler);
+                if !leaves_scope[child] {
+                    if carries_scope[child] {
+                        return None;
+                    }
+                    pending.push((child, handler));
+                }
+            }
+        }
+        let successors = |i: usize| {
+            edges[starts[i]..starts[i + 1]]
+                .iter()
+                .chain(&inherited[i])
+                .map(|&id| indices[id])
+        };
+        let mut seen = vec![false; count];
+        let mut order = Vec::with_capacity(count);
+        let mut todo = Vec::new();
+        for i in 0..count {
+            todo.push((i, false));
+            while let Some((node, finished)) = todo.pop() {
+                if finished {
+                    order.push(node);
+                } else if !std::mem::replace(&mut seen[node], true) {
+                    todo.push((node, true));
+                    todo.extend(successors(node).map(|child| (child, false)));
+                }
+            }
+        }
+        order.reverse();
+        // Reverse postorder keeps most edges forward. Collapse each
+        // backward span, including exceptional control flow and overlaps.
+        // The resulting point never decreases along any execution path.
+        let mut points = vec![0; count];
+        for (position, &node) in order.iter().enumerate() {
+            points[node] = position;
+        }
+        let mut through = (0..count).collect::<Vec<_>>();
+        for (position, &node) in order.iter().enumerate() {
+            for succ in successors(node) {
+                let end = &mut through[points[succ]];
+                *end = (*end).max(position);
+            }
+        }
+        let mut first = 0;
+        let mut last = 0;
+        for (index, (&end, node)) in through.iter().zip(order).enumerate() {
+            if index > last {
+                first = index;
+            }
+            last = last.max(end);
+            points[node] = first;
+        }
+        Some(points)
+    }
+
+    fn merge_objects(&mut self, aliases: &[usize]) {
+        let mut index = 0;
+        let mut source = 0;
+        let mut object = 0;
+        let mut output = 0;
+        let mut numbers = vec![0; aliases.len()];
+        self.slots.retain(|ty| {
+            let keep = aliases[index] == index;
+            if *ty == Ty::Object {
+                if keep {
+                    self.objects[object] = self.objects[source];
+                    object += 1;
+                }
+                source += 1;
+            }
+            if keep {
+                numbers[index] = output;
+                output += 1;
+            }
+            index += 1;
+            keep
+        });
+        self.objects.truncate(object);
+        for inst in &mut self.insts {
+            if let Inst::SlotAddr(_, slot)
+            | Inst::IndirectAddr(_, slot)
+            | Inst::Load(_, _, Memory::Slot(slot))
+            | Inst::Store(_, _, Memory::Slot(slot)) = inst
+            {
+                *slot = Slot(crate::arena_index::slot(
+                    numbers[aliases[slot.index() as usize]],
+                ));
+            }
+        }
+    }
+}

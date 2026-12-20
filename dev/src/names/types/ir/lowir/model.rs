@@ -1,3 +1,5 @@
+mod slots;
+
 use crate::fasthash::HashMap;
 use crate::on_demand::OnDemand;
 use crate::source::{Missing, output_index};
@@ -589,6 +591,9 @@ pub(super) enum Inst {
     VolatileStore(Ty, Operand, Operand),
     Store(Ty, Operand, Memory),
     SlotAddr(Operand, Slot),
+    // A fresh address used only for the duration of a Rust call. Both an
+    // indirect result and a by-value argument are owned memory transfers.
+    IndirectAddr(Operand, Slot),
     GlobalAddr(Operand, u32),
     VtableAddr(Operand, u32),
     Index(Operand, Ty, Operand, Operand),
@@ -760,6 +765,14 @@ impl Builder {
     pub(super) fn object(&mut self, size: u64, align: u32) -> Slot {
         self.body.objects.push((size, align));
         self.slot(Ty::Object)
+    }
+
+    pub(super) fn argument_address(&mut self, slot: Slot, indirect: bool) -> Operand {
+        if indirect {
+            self.define(|out| Inst::IndirectAddr(out, slot))
+        } else {
+            self.memory_address(Memory::Slot(slot))
+        }
     }
 
     pub(super) fn memory_address(&mut self, memory: Memory) -> Operand {

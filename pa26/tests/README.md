@@ -34,6 +34,10 @@ determine the type of a `PhantomData` field in the next parser.
 borrowed strings. The negative configurations require mutable access,
 a string argument and a callback that accepts any input lifetime.
 
+`hosted-branch-records.json` chooses among 24 arms on a thread with
+a 2 MiB stack. It checks the tag and payload at the first, middle and
+last selected arms and checks the error case.
+
 `hosted-branch-words.json` joins two vectors of borrowed strings
 with the local borrow in each branch position. Its escape configuration
 tries to keep both elements for the static lifetime.
