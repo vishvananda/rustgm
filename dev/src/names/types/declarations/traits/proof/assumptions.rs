@@ -1417,6 +1417,29 @@ impl Assumptions {
                 continue;
             }
             self.unindex_application(goal);
+            // A callable's input tuple and its Output equation use the
+            // same key. Keep the normalized tuple available for both
+            // when an associated input becomes a generic parameter.
+            let types = &mut checker.typed.types;
+            if self.source_body
+                && checker.graph.source_call_trait(goal.definition)
+                && let Some(member) = checker.graph.callable_output_member()
+                && let Some(written) = types.find_shape(Shape::Projection(
+                    member,
+                    goal.subject,
+                    List::EMPTY,
+                    goal.arguments,
+                ))
+                && let Some(result) = self.equation_result(types, written)
+            {
+                let projection = types.intern(Shape::Projection(
+                    member,
+                    normalized.subject,
+                    List::EMPTY,
+                    normalized.arguments,
+                ));
+                self.record_equation(projection, result);
+            }
             let normalized = Application {
                 subject: self.subject_key(normalized.subject),
                 ..normalized

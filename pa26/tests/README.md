@@ -18,6 +18,8 @@ reference receipt of its own; the released units own every sidecar.
 priority of an exact implementation and incompatible element types.
 `hosted-operator-hooks.json` also checks a `String` key borrowed from
 an iterator, a tuple sort and an inferred integer inside `find_map`.
+`hosted-projected-zip.json` collects a mapped zip whose callback input
+is spelled as the item of a generic collection.
 `hosted-borrowed-negation*.json` checks the associated output of a freshly
 borrowed generic field and rejects a bound requiring a longer borrow.
 `hosted-callable-pair.json` executes both results of a parser pair whose

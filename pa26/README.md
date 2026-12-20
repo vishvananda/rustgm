@@ -135,6 +135,11 @@ available if the implementation names its own item as `T`. The two spellings
 describe the same requirement when the receiver implements
 `Iterator<Item = T>`
 ([paired iterators](tests/spec/hosted-iterator-equality/main.rs)).
+If `Data<T>: IntoIterator<Item = T>`, a callback taking
+`(B, <Data<T> as IntoIterator>::Item)` keeps its declared output
+type when a [zip adapter](tests/spec/hosted-projected-zip/main.rs)
+passes it a `B` and a `T`. Use that output to check the collection's
+`FromIterator` bound.
 In a fold over a tuple, an explicit callback result such as
 `(usize, bool)` also fixes the type of the initial `0` in `(0, false)`.
 Use that type when looking up methods on the accumulator in the callback.
