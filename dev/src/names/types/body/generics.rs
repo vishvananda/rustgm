@@ -683,7 +683,7 @@ impl Body<'_, '_> {
         Ok(arguments)
     }
 
-    fn output_type_parameter(&self, owner: DefId) -> Option<DefId> {
+    pub(super) fn output_type_parameter(&self, owner: DefId) -> Option<DefId> {
         let types = &self.checker.typed.types;
         let Shape::Item(_, signature, ..) =
             types.get(self.checker.typed.definitions[owner.index()]?)

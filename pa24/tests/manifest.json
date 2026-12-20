@@ -19688,6 +19688,108 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/trait-constructors/pair-constructor.rs",
+      "source_sha256": "bae1837650ed8f5ae1e3479edf38572dbe97561f5fa6448349cc86ffdafdf4f4",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-constructors/pair-explicit.rs",
+      "source_sha256": "e06580517d59d2d8b89d3db76f0c4ce0a9d1f9f7681a180c1f588fd6d9e9dc4c",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-constructors/returned-borrow.rs",
+      "source_sha256": "67623ea09ae8d19392714a1f398f6aca63ebb264a308468838e8ffea82698dbb",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-constructors/returned-short.rs",
+      "source_sha256": "a16fcdcfa323fa35c42105f5c6c5743d3e3ea5ed79f23f5a0b83b43cc15949b2",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/trait-constructors/returned-local.rs",
+      "source_sha256": "0efa2074e24a0bcfe19dde39b772c46f20ce4e4226d91773daa172507a5d1ff1",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/trait-constructors/returned-wrong.rs",
+      "source_sha256": "816507dff44e185b615195f8bf4b544c8ff5a41e842133a758adb5e54a2cc22e",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

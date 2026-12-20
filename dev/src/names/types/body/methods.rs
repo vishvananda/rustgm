@@ -966,6 +966,9 @@ impl Body<'_, '_> {
             }
             return Ok(None);
         };
+        if self.scratch.closure_body && self.checker.for_lowir && self.direct_callee == Some(site) {
+            self.trait_constructor_regions(prefix, subject, &chosen);
+        }
         let value = self.lexical_item(site, chosen, Some(prefix), None, None)?;
         if self.checker.listing.semantics
             && matches!(self.checker.syntax(prefix), Syntax::Applied(..))
@@ -975,6 +978,50 @@ impl Body<'_, '_> {
             self.known_method_subject(site, value.term)?;
         }
         Ok(Some(value))
+    }
+
+    /// In `View::build(arg)` the path opens the lifetimes of `View`
+    /// before trait lookup knows that the method returns `Self`. Give
+    /// these elided lifetimes the same output proof as an inherent
+    /// constructor. The call still checks all argument outlives bounds.
+    fn trait_constructor_regions(
+        &mut self,
+        prefix: Site,
+        subject: Term,
+        selected: &LexicalSelection,
+    ) {
+        let (_, Some(Shape::Aggregate(_, _, regions, _))) = self.shape(subject) else {
+            return;
+        };
+        let (method, definition, _) = selected.origin();
+        let types = &self.checker.typed.types;
+        let [first @ Region::Pending(_), ..] = types.region_lists.get(regions) else {
+            return;
+        };
+        let formal = self.checker.typed.traits.identities[&definition].subject;
+        if !matches!(types.get(formal), Shape::Parameter(param, _) if self.output_type_parameter(method) == Some(param))
+        {
+            return;
+        }
+        // The prefix opened these slots in order just before lookup.
+        // Stop at its first slot and leave written arguments alone.
+        for fact in self.checker.typed.regions.iter_mut().rev() {
+            if let RegionFact::Variable {
+                body,
+                source,
+                region,
+                origin,
+            } = fact
+                && *body == self.regions.root
+            {
+                if *source == prefix && matches!(origin, RegionOrigin::Inference) {
+                    *origin = RegionOrigin::ResultArgument;
+                }
+                if region == first {
+                    break;
+                }
+            }
+        }
     }
 
     pub(super) fn check_missing_trait_method(&self, site: Site) -> Result<()> {

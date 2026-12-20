@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1046 source files, with 698 accepted
-and 348 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1052 source files, with 701 accepted
+and 351 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 597 runtime comparisons, five
+The accepted native classifications comprise 600 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -26,6 +26,10 @@ The inventory covers these families:
   The [copied inputs](spec/copied-inputs/) cases pass a captured
   parameter or associated type by value on two calls. A missing
   `Copy` bound or a `Clone` bound alone makes the second call invalid.
+  The [trait constructors](spec/trait-constructors/) return a
+  wrapper from a callback. Both inferred and written type arguments
+  leave the wrapper lifetime open. Test an input borrow with sufficient
+  lifetime, a short one, a local borrow and a different element type.
 - Callable bounds with projected inputs distinguish a marker from an
   overlapping function pointer (`spec/projected-matchers/`).
 - A generator closure returns an element while its method returns a

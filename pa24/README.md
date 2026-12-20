@@ -55,6 +55,11 @@ LowIR instances.
   value on every invocation when its type has a `Copy` bound.
   This also works when a supertrait of the parameter or associated
   type requires `Copy`. A `Clone` bound alone does not allow copying.
+  When [a trait constructor](tests/spec/trait-constructors/) returns
+  `Self` without taking it as input, the caller can supply the lifetime
+  omitted from a result such as `View::build(v)`. The arguments still
+  have to satisfy the constructor's bounds. In particular, a borrow
+  stored in the view must last as long as that view.
   A closure written where an `FnOnce` bound is expected, or one whose body
   moves a capture out, is consumed by its call, so it may return an exclusive
   loan it holds, such as `&mut *cursor` for a uniquely borrowed `cursor`.
