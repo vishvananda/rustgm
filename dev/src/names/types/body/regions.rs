@@ -1133,6 +1133,18 @@ impl Body<'_, '_> {
                 self.scratch
                     .terms
                     .defer_structure(Shape::Reference(true, inner, target), &[])
+            } else if !mutable
+                && self.checker.flow.regions
+                && let Some(Shape::Slice(element)) = self.shape(referent).1
+                && let Some(Shape::Reference(false, _, target)) = self.shape(element).1
+            {
+                // A shared slice can shorten the borrows in its elements
+                // before the local is passed through an exclusive borrow.
+                let inner = self.region_var(source, RegionOrigin::LocalInput);
+                let terms = &mut self.scratch.terms;
+                let types = &mut self.checker.typed.types;
+                let element = terms.structure(types, Shape::Reference(false, inner, target), &[]);
+                terms.structure(types, Shape::Slice(element), &[])
             } else {
                 referent
             };

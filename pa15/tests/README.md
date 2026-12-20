@@ -8,8 +8,13 @@ records their source. No upstream reference text is copied.
 `declarations/`, `contracts/` and `provenance/` cover lifetime identity,
 elision, explicit/implied bounds, variance, callable quantifiers and local versus
 referent storage. `former-boundaries/` preserves earlier lifetime cases under
-this assignment's actual contract proof. All 218 cases inspect `--emit-regions`;
-none is counted as a native execution.
+this assignment's actual contract proof. All 224 cases inspect `--emit-regions`
+and count only toward lifetime checks.
+
+The [slice elements](spec/contracts/slice-elements/) cases borrow an
+inferred slice cursor exclusively. The cursor can hold a shorter view
+of shared elements. A returned reference must respect the outer borrow,
+and an existing mutable referent cannot change its type.
 
 The `alternative-bindings` cases select a reference from different tuple
 elements. They check reading the binding, returning it under a suitable

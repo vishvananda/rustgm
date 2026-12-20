@@ -34,6 +34,13 @@ reference lifetimes can shorten; mutable referents are invariant. Function
 parameters are contravariant and results covariant. Unsizing an array reference
 to a slice preserves the element type's required relationships.
 
+An inferred [slice cursor](tests/spec/contracts/slice-elements/binding.rs)
+can take a shorter view of shared references in its elements. A call
+with type `&mut &'a [&'a u8]` can use that local even when its initializer
+has different outer and element lifetimes. The original slice must live
+long enough, and a mutable reference supplied by the caller still has
+an invariant referent.
+
 In an [or-pattern](tests/spec/contracts/alternative-bindings/read.rs),
 a single binding may receive a reference from a different input in each
 alternative. Its lifetime must fit every input. Returning the reference
