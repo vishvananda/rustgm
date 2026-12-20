@@ -46,9 +46,7 @@ impl Selection {
         mut subject: TypeId,
         call: &BoundCall,
     ) -> Result<()> {
-        let specialize = |ty| instance.map_or(ty, |index| self.instances.bodies[index].ty(ty));
-        let signature = specialize(call.signature);
-        let borrow = call.borrow.map(specialize);
+        let (signature, borrow) = self.specialize_bound_call(checker, instance, call)?;
         let receiver = borrow.unwrap_or(subject);
         let types = &mut checker.typed.types;
         let mut kind = match borrow.map(|ty| types.get(ty)) {

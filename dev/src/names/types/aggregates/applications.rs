@@ -595,7 +595,7 @@ impl Checker<'_> {
         self.complete_application_properties(owner)
     }
 
-    pub(in crate::names::types) fn prepare_constructor_application(
+    pub(in crate::names::types) fn prepare_result_application(
         &mut self,
         owner: TypeId,
     ) -> Result<()> {

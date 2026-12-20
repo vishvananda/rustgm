@@ -161,6 +161,26 @@ fn type_arguments(types: &Types, arguments: List) -> impl Iterator<Item = TypeId
 }
 
 impl Selection {
+    pub(super) fn specialize_bound_call(
+        &self,
+        checker: &mut Checker<'_>,
+        instance: Option<usize>,
+        call: &BoundCall,
+    ) -> Result<(TypeId, Option<TypeId>)> {
+        let specialize = |ty| instance.map_or(ty, |index| self.instances.bodies[index].ty(ty));
+        let signature = specialize(call.signature);
+        let types = &checker.typed.types;
+        if let Shape::Function { result, .. } = types.get(signature)
+            && matches!(types.get(result), Shape::Aggregate(.., args) if args != List::EMPTY)
+        {
+            // A field can mention this result behind a callable before
+            // any by-value use. The caller needs its drop properties to
+            // decide whether a pattern subject needs temporary storage.
+            checker.prepare_result_application(result)?;
+        }
+        Ok((signature, call.borrow.map(specialize)))
+    }
+
     pub(super) fn select_written_call(
         &mut self,
         checker: &mut Checker<'_>,
@@ -169,9 +189,7 @@ impl Selection {
         subject: TypeId,
         call: BoundCall,
     ) -> Result<()> {
-        let specialize = |ty| instance.map_or(ty, |index| self.instances.bodies[index].ty(ty));
-        let signature = specialize(call.signature);
-        let borrow = call.borrow.map(specialize);
+        let (signature, borrow) = self.specialize_bound_call(checker, instance, &call)?;
         let types = &mut checker.typed.types;
         let kind = match borrow.map(|ty| types.get(ty)) {
             Some(Shape::Reference(true, ..)) => CallTrait::Mutable,
@@ -328,9 +346,7 @@ impl Selection {
         (receiver_template, subject, call): (TypeId, TypeId, BoundCall),
         application: (DefId, List),
     ) -> Result<()> {
-        let specialize = |ty| instance.map_or(ty, |index| self.instances.bodies[index].ty(ty));
-        let signature = specialize(call.signature);
-        let borrow = call.borrow.map(specialize);
+        let (signature, borrow) = self.specialize_bound_call(checker, instance, &call)?;
         let receiver = borrow.unwrap_or(subject);
         let types = &checker.typed.types;
         let mut layers = 0u32;

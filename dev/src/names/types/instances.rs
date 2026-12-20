@@ -1354,7 +1354,7 @@ impl Selection {
                 unreachable!()
             };
             if result_arguments != List::EMPTY {
-                checker.prepare_constructor_application(result)?;
+                checker.prepare_result_application(result)?;
             }
             if lifetimes == List::EMPTY {
                 result_lifetimes
