@@ -1,10 +1,12 @@
-use super::super::generics::rebase_callable_goal;
+use super::super::Argument;
+use super::super::generics::{rebase_callable_goal, rebase_callable_types};
 use super::{
     Annotation, Application, Assumptions, CONST_CAPTURE, Checker, Children, DefId, Goal, HashMap,
     HashSet, ItemKind, Missing, NameId, Predicate, ProjectionInputs, ProjectionUse, Region, Result,
     Shape, Site, Syntax, Term, TypeId, Types, UNIT, regions,
 };
 use crate::names::Kind;
+use crate::names::external::CallTrait;
 
 const EXPLICIT_HIGHER_RANKED: &str =
     "associated type requires explicit higher-ranked trait qualification";
@@ -474,6 +476,32 @@ impl Annotation<'_, '_> {
                 "associated type arguments require advanced generic relationships",
             ));
         }
+        // Before core is available a call-trait premise stores its result
+        // alongside the argument list in one signature. F::Output can
+        // name it only when the application has no late-bound lifetimes.
+        if self.checker.for_lowir
+            && self
+                .checker
+                .graph
+                .call_traits
+                .as_deref()
+                .is_some_and(|headers| headers.output == member)
+        {
+            let types = &mut self.checker.typed.types;
+            let [Argument::Type(ty)] = types.arguments.get(goal.arguments) else {
+                return Err(Missing("callable shorthand argument").into());
+            };
+            if let Some(ty) = ty.concrete()
+                && let Shape::Function {
+                    binders: 0, result, ..
+                } = types.get(ty)
+                && let Some([result]) =
+                    rebase_callable_types(types, &mut self.substitutions, [result], 1)
+            {
+                return Ok(result.into());
+            }
+            return Err(self.checker.error(site, EXPLICIT_HIGHER_RANKED));
+        }
         if self.projection_equality.is_some_and(|(active, receiver)| {
             let matches = |types: &Types, candidate: Application| match receiver {
                 Some(shape) => {
@@ -726,6 +754,7 @@ impl Annotation<'_, '_> {
         let alias = self.checker.graph.def(definition).kind == Kind::TraitAlias;
         if outer.is_some() && binder.is_some()
             || !alias
+                && self.builtin_output_owner(definition, name).is_none()
                 && (!self.checker.typed.traits.schemas.contains_key(&definition)
                     || !self.trait_can_supply_shorthand(site, definition, name)?)
         {
@@ -920,13 +949,25 @@ impl Annotation<'_, '_> {
         Ok(false)
     }
 
+    fn builtin_output_owner(&self, definition: DefId, name: NameId) -> Option<DefId> {
+        let graph = self.checker.graph;
+        let headers = graph.call_traits.as_deref()?;
+        (self.checker.for_lowir
+            && headers.definitions.contains(&definition)
+            && graph.def(headers.output).name == name)
+            .then_some(headers.definitions[CallTrait::Once as usize])
+    }
+
     fn consider_shorthand(
         &self,
         source: Site,
         name: NameId,
-        goal: Application,
+        mut goal: Application,
         found: &mut Option<(DefId, Application)>,
     ) -> Result<()> {
+        if let Some(owner) = self.builtin_output_owner(goal.definition, name) {
+            goal.definition = owner;
+        }
         if let Some(member) = self
             .checker
             .typed

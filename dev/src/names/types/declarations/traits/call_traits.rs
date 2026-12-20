@@ -389,7 +389,13 @@ impl Checker<'_> {
                     lifetimes: List::EMPTY,
                     arguments,
                 };
-                types.reserve_projection_member(headers.output, definition, true, (false, false));
+                // Standalone programs can name F::Output even when no
+                // source trait has registered an associated type.
+                self.typed
+                    .traits
+                    .results
+                    .get_or_insert_with(Box::default)
+                    .reserve_library_member(self.graph, types, definition, headers.output, true);
                 let projection = types.formal_projection(
                     headers.output,
                     application,

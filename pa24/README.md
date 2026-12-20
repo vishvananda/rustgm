@@ -20,6 +20,24 @@ LowIR instances.
   result to fill those holes before checking the body. When two
   inputs have independent lifetimes, only the input named by the
   result can supply an arbitrary borrow.
+  A call may return [two projected values](tests/spec/projected-pair/unzip.rs).
+  Infer both field types from the call's bounds. A nested closure can
+  put the outer value into a captured variable and return the inner
+  value. [Swapping them](tests/spec/projected-pair/swapped-reject.rs)
+  would let a loan outlive its call, even when both values contain
+  the same element type.
+  A [callback's output](tests/spec/callable-output/apply-tuple.rs)
+  can be written as `F::Output` when the bounds on `F` identify one
+  application of `Fn`, `FnMut` or `FnOnce`. Use that application's
+  result, including [its lifetime](tests/spec/callable-output/apply-lifetime.rs).
+  Check any bounds on the result. Reject ambiguous applications and
+  shorthand that would leave a higher-ranked input lifetime unspecified.
+  A [later assignment](tests/spec/late-fields/tuple.rs) can supply the
+  type of a tuple field ignored by a callback. Keep the field's borrow
+  tied to the assigned value. In a [reader](tests/spec/late-fields/reader.rs)
+  written as `|input: &mut _| ...`, a later call may determine what
+  `input` points to. Distinguish the short borrow of the cursor from
+  the lifetime of the data it reads.
   If a [pair of readers](tests/spec/callback-results/pair.rs) contains
   a generic function item, a call on the pair can determine the item's
   input and its projected result. This also works when the pair is

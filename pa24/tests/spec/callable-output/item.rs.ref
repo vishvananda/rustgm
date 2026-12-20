@@ -1,0 +1,30 @@
+function @rg.30() -> void {
+  block ^b0:
+    call void @rg.19.i2()
+    %t0 = call u8 @rg.28.i3()
+    %t1 = cmp eq u8 %t0, 42
+    %t2 = convert trunc i1 i64 %t1
+    %t3 = copy u8 %t2
+    %t4 = cmp eq u8 %t3, 0
+    branch %t4, ^b1, ^b2
+  block ^b2:
+    %t5 = binary udiv u8 1, %t3
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.19.i2() -> void {
+  block ^b0:
+    return void
+}
+function @rg.28.i3() -> u8 {
+  block ^b0:
+    return u8 42
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.30()
+    return i64 0
+}

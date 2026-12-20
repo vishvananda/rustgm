@@ -123,7 +123,6 @@ impl Body<'_, '_> {
             Some(Shape::Function {
                 binders: 1..,
                 parameters,
-                result,
                 ..
             }),
         ) = self.shape(signature)
@@ -132,9 +131,7 @@ impl Body<'_, '_> {
         };
         let terms = &self.scratch.terms;
         let types = &self.checker.typed.types;
-        if terms.list_len(types, signature, parameters) != 1
-            || terms.find_root(result).concrete().is_none()
-        {
+        if terms.list_len(types, signature, parameters) != 1 {
             return None;
         }
         let input = terms.find_root(terms.list_child(types, signature, parameters, 0));
@@ -154,7 +151,7 @@ impl Body<'_, '_> {
         let State::Deferred(deferred) = state else {
             return false;
         };
-        if holes.is_empty() || deferred.open_components.is_empty() {
+        if deferred.open_components.is_empty() {
             return false;
         }
         let Some((_, referent)) = self.sole_borrowed_parameter(deferred.signature) else {
@@ -167,15 +164,30 @@ impl Body<'_, '_> {
         // regions of its own yet and the caller can still supply it.
         let terms = &self.scratch.terms;
         let root = terms.find_root(referent);
+        // In a parser such as |input: &mut _| read(input), the later
+        // call supplies the referent without a contextual input hint.
+        // Its lifetimes belong outside the borrow of the input.
+        let open = deferred.open_components.contains(&root);
         if root.concrete().is_some()
-            || !holes.iter().any(|&ty| terms.find_root(ty) == root)
+            || !open && !holes.iter().any(|&ty| terms.find_root(ty) == root)
             || !self.signature_regions(referent, |_| true).is_empty()
         {
             return false;
         }
         self.scratch.terms.retain_caller_child(input);
-        deferred.open_components.clear();
-        deferred.open_components.push(referent);
+        // A bare projected result can be another open component of the
+        // same call. Its binding also comes from outside the signature.
+        if let Some(Shape::Function { result, .. }) = self.shape(public).1
+            && deferred
+                .open_components
+                .contains(&self.scratch.terms.find_root(result))
+        {
+            self.scratch.terms.retain_caller_child(public);
+        }
+        if !open {
+            deferred.open_components.clear();
+            deferred.open_components.push(referent);
+        }
         true
     }
 
@@ -231,6 +243,7 @@ pub(super) struct Settled {
     types: HashMap<Term, TypeId>,
     /// Each closure universal that names a creator region in a settled hole.
     slots: Vec<(u32, Region)>,
+    pending: HashMap<Region, u32>,
     binders: u32,
     added: u32,
 }
@@ -360,6 +373,7 @@ impl Body<'_, '_> {
             holes: Vec::new(),
             types: HashMap::default(),
             slots,
+            pending: HashMap::default(),
             binders,
             added,
         };
@@ -398,6 +412,7 @@ impl Body<'_, '_> {
                 .holes
                 .extend(self.scratch.terms.translate_hole(component, translated));
         }
+        settled.pending = pending;
         self.universal_slots += added;
         Ok(Some(settled))
     }
@@ -418,7 +433,16 @@ impl Body<'_, '_> {
             types,
             shape,
             settled.binders + settled.added,
-            &|region, _| region,
+            // A caller can finish a tuple before its closure resumes.
+            // The canonical tuple then bypasses the translated field
+            // hole. Give that field the same slot as its settled type.
+            &|region, depth| match region {
+                Region::Pending(_) => settled
+                    .pending
+                    .get(&region)
+                    .map_or(region, |&index| Region::Bound { depth, index }),
+                _ => region,
+            },
             SignatureOrder::Inputs,
         )
     }

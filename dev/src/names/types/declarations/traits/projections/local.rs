@@ -2391,8 +2391,15 @@ impl LocalProjections {
                 .any(|index| {
                     let request = &self.requests[index as usize];
                     let subject = terms.find_root(request.goal.subject);
-                    if request.selected.is_some() || subject.concrete().is_some() {
+                    if request.selected.is_some() {
                         return false;
+                    }
+                    if subject.concrete().is_some() {
+                        // A known tuple shape can hide open projected
+                        // fields. Let the receiver's premises determine
+                        // the trait arguments before splitting the tuple.
+                        return !call.rest.is_empty() && request.goal.arguments.iter().any(|arg|
+                            matches!(*arg, Argument::Type(ty) if terms.find_root(ty).concrete().is_none()));
                     }
                     // SliceIndex can depend on a numeric input directly (1)
                     // or through a range (1..). Prove it before a later argument
