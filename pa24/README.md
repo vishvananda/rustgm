@@ -48,6 +48,10 @@ LowIR instances.
   a generic function item, a call on the pair can determine the item's
   input and its projected result. This also works when the pair is
   [stored in a local](tests/spec/callback-results/binding.rs).
+  A call that takes [one reader](tests/spec/reader-arguments/reader.rs)
+  or [a stored pair](tests/spec/reader-arguments/scan.rs) as an argument
+  can also determine that result. Use the inferred type when a closure
+  calls a method on the result. Preserve the borrow from the input.
   A mapper may return a field with a [shorter lifetime](tests/spec/callback-results/shorter.rs)
   if the original borrow outlives it. Reject an unrelated lifetime.
   When a callback returns [an opaque reader](tests/spec/callback-results/token.rs)

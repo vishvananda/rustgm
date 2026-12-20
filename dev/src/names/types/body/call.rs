@@ -539,6 +539,9 @@ impl Body<'_, '_> {
             (callable, result, hint, constructor),
             hints.dispatch,
         )?;
+        if has_trait_context && argument_count != 0 {
+            self.settle_argument_projections(signature, parameters, offset)?;
+        }
         self.settle_call_receiver(
             (site, callee_source),
             (signature, parameters, result),

@@ -232,6 +232,9 @@ function and rejects an attempt to require a static input.
 `hosted-opaque-adapter.json` checks a parser's inferred input and rejects
 a wrong result. `hosted-reader-inputs.json` checks inference through
 an opaque reader and rejects the wrong error type.
+`hosted-reader-tail.json` searches labels with `find` using a slice
+returned by a pair of readers. The `escape` case requires the borrowed
+slice to live for `'static`.
 
 `hosted-borrowed-argument.json` passes a local argument by reference.
 The higher-ranked bound permits a short borrow. The `wrong` control

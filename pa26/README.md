@@ -530,6 +530,11 @@ before checking methods on that result. The same input may determine a
 [tuple field returned by a mapper](tests/spec/hosted-callback-inputs/tuple.rs).
 Reject an attempt to return the field for an unrelated lifetime.
 
+When a [pair of readers](tests/spec/hosted-reader-tail/main.rs) is an
+argument to `scan`, use its input to determine the type of the slice
+returned through `?`. A predicate passed to `find` can index the slice
+and call a method on an element. Keep the input lifetime on the slice.
+
 A [parser with a projected output](tests/spec/hosted-parser-output/main.rs)
 can return `impl Parser<I, I::Part>`. Once the caller selects `I`, use the
 same associated type in the local tuple, the mapper and its callback
