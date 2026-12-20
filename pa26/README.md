@@ -182,6 +182,11 @@ in one branch leaves the other branch free to select a different
 iterator implementation. The result's `Item` binding can determine
 the type of `None.into_iter()` in that branch.
 
+A callback can take a [borrowed view](tests/spec/hosted-borrowed-item-view/main.rs)
+whose default type argument is an associated item. The elided lifetime
+in this `FnOnce` bound belongs to the callback input. Check its
+projection with that lifetime and require the correct element type.
+
 A [boxed iterator](tests/spec/hosted-upcast-iterator/main.rs) returned
 by a callback and an [iterator in an Arc](tests/spec/hosted-upcast-arc/main.rs)
 may drop auto traits with `Item = _` on the destination. Preserve

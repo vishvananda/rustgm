@@ -2391,6 +2391,8 @@ impl Checker<'_> {
                 let (member, goal) = self.projection_goal(request.projection);
                 let family = self.family(member).is_some();
                 let written = (goal, request.nesting);
+                let first_local =
+                    (request.nesting != 0).then(|| work.regions.declaration_witness_base());
                 let goal = if family {
                     let callable = match request.requirement {
                         ProjectionRequirement::Callable(depth)
@@ -2429,6 +2431,7 @@ impl Checker<'_> {
                         self,
                         request.source,
                         (goal, written),
+                        first_local,
                         (request.requirement, impl_header),
                     )?;
                     if let Some(premise) = proven.filter(|&premise| premise != goal) {
@@ -3048,6 +3051,7 @@ impl ScopedProof {
         checker: &mut Checker<'_>,
         source: Site,
         (goal, (written, binders)): (Application, (Application, u32)),
+        first_local: Option<std::num::NonZeroU32>,
         (requirement, impl_header): (ProjectionRequirement<NodeId>, bool),
     ) -> Result<Option<Application>> {
         // The trait is proved for fresh lifetimes in place of the clause's
@@ -3059,8 +3063,15 @@ impl ScopedProof {
             self.regions
                 .well_formed_under_binders(&checker.typed, input, binders, source);
         }
-        if binders != 0 {
+        if let Some(first) = first_local {
             Self::application_inputs(&checker.typed.types, goal, &mut self.inputs);
+            // Selection can recheck the receiver through a generic impl.
+            // The borrow of each freshly opened input is valid within this
+            // application. Keep the outer debts checked above independent.
+            for &input in &self.inputs {
+                self.regions
+                    .assume_bound_borrows(&checker.typed, input, source, first);
+            }
         }
         self.applications.start(self.inputs.iter().copied());
         while let Some((ty, nesting)) = self.applications.next(&checker.typed.types) {

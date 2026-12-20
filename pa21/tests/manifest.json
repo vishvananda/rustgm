@@ -17081,6 +17081,170 @@
         "pa21.opaque"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/projected-views/mutable.rs",
+      "source_sha256": "ca567d05d3ddf86883506f90f9d45b9dea87956e392e3b51dab31e45605c3ddb",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.binders"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/projected-views/shared.rs",
+      "source_sha256": "c23f43805c5d208ffb117255affa9b1ae491595d30c004251a02065e87974e4a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.binders"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/projected-views/plain.rs",
+      "source_sha256": "4e1a79a1675b09ad7ea08574aa51b4d6298c3f264ae7aabf67c1587e8a268e80",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.binders"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/projected-views/explicit.rs",
+      "source_sha256": "8f54697b2d0b762330728d2325c40e426e8feb2a5d363a8e452391e6162dd997",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.binders"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/projected-views/nested.rs",
+      "source_sha256": "41d8142cd910bce61ebcaab7a40a2a8c49e6a0cbbd1848e6dbc3b7b07d5ced53",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.binders"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/projected-views/wrong-type.rs",
+      "source_sha256": "ed55af4db5c887a3e4e933548193a688f64d2c862786650f30b19cedb879d542",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.binders"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/projected-views/outer.rs",
+      "source_sha256": "26cfb1a24d867c8dc3328087204373cef770fd3a63e20030507a30fe257ec518",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.binders"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/projected-views/missing.rs",
+      "source_sha256": "6ce335284e87fd34278569b357cb8ecd6d28b8c9fdb1eb320560367dad15995b",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.binders"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/projected-views/extra-bound.rs",
+      "source_sha256": "64f8d9f979759a5e58180b5b25e2331d69014edc2a7c41e249350633e3ef4977",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.binders"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

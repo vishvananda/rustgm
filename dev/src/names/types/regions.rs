@@ -769,7 +769,7 @@ impl Proof {
         assumption: bool,
         source: Site,
     ) {
-        self.well_formed_in_scope(typed, ty, (assumption, 0), source);
+        self.well_formed_in_scope(typed, ty, (assumption, 0), source, |_| true);
     }
 
     pub(super) fn assume_input_formation(
@@ -808,7 +808,23 @@ impl Proof {
         binders: u32,
         source: Site,
     ) {
-        self.well_formed_in_scope(typed, ty, (false, binders), source);
+        self.well_formed_in_scope(typed, ty, (false, binders), source, |_| true);
+    }
+
+    pub(super) fn assume_bound_borrows(
+        &mut self,
+        typed: &TypedCrate,
+        ty: TypeId,
+        source: Site,
+        first: NonZeroU32,
+    ) {
+        self.well_formed_in_scope(
+            typed,
+            ty,
+            (true, 0),
+            source,
+            |target| matches!(target, Region::Pending(slot) if slot >= first),
+        );
     }
 
     fn well_formed_in_scope(
@@ -817,6 +833,7 @@ impl Proof {
         ty: TypeId,
         (assumption, binders): (bool, u32),
         source: Site,
+        include_target: impl Fn(Region) -> bool,
     ) {
         if !typed.types.has_regions(ty) && !typed.types.has_parameters(ty) {
             return;
@@ -834,9 +851,10 @@ impl Proof {
             }),
             _ => Some(region),
         };
+        let target = |region| outer(region).filter(|&region| include_target(region));
         if let Shape::Reference(_, region, referent) = typed.types.get(ty) {
             if let Shape::Parameter(parameter, _) = typed.types.get(referent) {
-                if let Some(shorter) = outer(region) {
+                if let Some(shorter) = target(region) {
                     self.relate_parameter(parameter, shorter, assumption, source);
                 }
                 return;
@@ -848,20 +866,20 @@ impl Proof {
         let mut walk = std::mem::take(&mut self.walk);
         let summary = walk.summary(typed, ty);
         for &(longer, shorter) in &summary.well_formed {
-            if let Some((longer, shorter)) = outer(longer).zip(outer(shorter)) {
+            if let Some((longer, shorter)) = outer(longer).zip(target(shorter)) {
                 self.relate_regions(longer, shorter, assumption, false, source);
             }
         }
         if let Some(rigid) = &summary.rigid {
             for &(parameter, shorter) in &rigid.bounds {
-                if let Some(shorter) = outer(shorter) {
+                if let Some(shorter) = target(shorter) {
                     self.relate_parameter(parameter, shorter, assumption, source);
                 }
             }
             if let Some(projections) = &rigid.projections {
                 for &(ty, shorter) in &projections.bounds {
                     if (!quantified || !typed.types.has_regions(ty))
-                        && let Some(shorter) = outer(shorter)
+                        && let Some(shorter) = target(shorter)
                     {
                         self.relate_projection(typed, ty, shorter, assumption, source);
                     }

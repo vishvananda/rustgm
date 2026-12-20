@@ -23,6 +23,8 @@
     "pa26/tests/hosted-borrowed-fallback-match.json",
     "pa26/tests/hosted-borrowed-fallback-reverse.json",
     "pa26/tests/hosted-borrowed-fallback.json",
+    "pa26/tests/hosted-borrowed-item-view-wrong.json",
+    "pa26/tests/hosted-borrowed-item-view.json",
     "pa26/tests/hosted-borrowed-key-cast-escape.json",
     "pa26/tests/hosted-borrowed-key-cast.json",
     "pa26/tests/hosted-borrowed-negation-short.json",

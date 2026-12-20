@@ -79,6 +79,12 @@ instantiates the clause forms its own inputs. A lifetime from outside the
 binder keeps its requirement, so `<&'b L as Reader>::Item` there still needs
 `L: 'b` (`tests/spec/binders/projection-formation/`).
 
+The same rule covers a [generic view](tests/spec/binders/projected-views/)
+such as `View<&'a mut T>` in a higher-ranked bound. If an associated
+type of the view supplies a default type argument, selecting its impl
+can rely on the borrow being valid for each use of `'a`. Check every
+other requirement of the impl, including bounds on `T`.
+
 When comparing a method with its trait declaration, keep the implementation's
 quantified premises available under the method's own lifetime binders. For
 example, if a tuple decodes each argument through `T: Decode<'a>`, the bound

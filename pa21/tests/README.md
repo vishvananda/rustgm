@@ -1,9 +1,9 @@
 # PA21 fixture ownership
 
-The manifest registers 1,047 cases with committed stdout, stderr and status
+The manifest registers 1,056 cases with committed stdout, stderr and status
 sidecars, including the independently checked ordinary result-supertrait regression.
-There are 361 semantic inspections and 686 LowIR checks.
-The 398 accepted LowIR programs declare native execution (394 pass, four destructor panics).
+There are 361 semantic inspections and 695 LowIR checks.
+The 403 accepted LowIR programs declare native execution (399 pass, four destructor panics).
 Source outcomes use the pinned rustc mode declared by each independent case.
 Fixtures preserve the source controls in the named `maintainer_origin` field.
 
@@ -12,6 +12,10 @@ The seven families are:
 - `binders`: both higher-ranked bound spellings, alpha-renaming, independent and
   correlated slots, nested callable scopes, outer captures, arbitrary local
   lifetimes, universal versus ordinary assumptions, inference retries and leaks.
+  The [projected views](spec/binders/projected-views/) infer an item
+  type from a borrowed field inside a higher-ranked trait argument.
+  Compare shared and mutable views, an explicit type argument, a missing
+  impl and a view that borrows for a lifetime outside the binder.
   The `method-arguments` programs compare a trait's projected input with the
   tuple an implementation writes under the method binder. They vary lifetime
   spelling and reject a static substitution and a mismatched element type.
