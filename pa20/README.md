@@ -119,6 +119,12 @@ with a projected default argument. When an associated result identifies
 the view, use its storage type to determine the element and select the
 method. A change in dimension must preserve the original borrow.
 
+An [input view](tests/spec/projections/view-inputs/) can have a
+default argument such as `<ViewRepr<&'a i64> as Storage>::Elem`. Resolve
+the associated type under the input lifetime when forwarding the view
+to a generic call. The element type can be concrete even while the
+reference has a lifetime bound by the signature.
+
 An [associated type bound](tests/spec/projections/member-inputs/)
 can use another associated type as an input. With
 `S::Pending: Replace<S::Elem, Output = S>` and `S::Elem = R`, a call

@@ -162,7 +162,9 @@ impl Body<'_, '_> {
     /// match; without one, only premises give the projection a normal form,
     /// and comparisons apply those where needed. A receiver such as
     /// `W<T>`, `&T` or `[T; 2]` can also match an impl for its outer shape.
-    /// A closed subject is normalized where the type is written.
+    /// A subject free of both parameters and regions is normalized
+    /// where the type is written. A default such as `View<&'a i64>::Item`
+    /// can still name an input lifetime, even without a type parameter.
     fn may_take_impl_member(&mut self, site: Site, ty: TypeId) -> Result<bool> {
         let types = &self.checker.typed.types;
         if !types.contains_projection(ty) {
@@ -198,7 +200,7 @@ impl Body<'_, '_> {
                         | Shape::Slice(..)
                         | Shape::Pointer(..)
                         | Shape::Tuple(_)
-                            if types.has_parameters(subject) =>
+                            if types.has_parameters(subject) || types.has_regions(subject) =>
                         {
                             receivers.push((types.declaring_trait(member), subject));
                         }
