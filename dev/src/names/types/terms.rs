@@ -1586,9 +1586,10 @@ impl Terms {
             // A closure result or inferred referent shared with the caller
             // settles in the caller's frame. Shift it under the signature's
             // binder on publication, after its type is known.
-            let child = match &mut shape {
-                Shape::Function { result, .. } | Shape::Reference(_, _, result) => result,
-                _ => unreachable!(),
+            let (Shape::Function { result: child, .. } | Shape::Reference(_, _, child)) =
+                &mut shape
+            else {
+                unreachable!()
             };
             *child =
                 Substituter::default().rewrite(types, *child, 0, &|region, nesting| match region {
