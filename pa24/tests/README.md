@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 968 source files, with 656 accepted
-and 312 rejected. Every source outcome was independently checked with pinned
+The manifest covers 973 source files, with 658 accepted
+and 315 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 555 runtime comparisons, five
+The accepted native classifications comprise 557 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -19,6 +19,8 @@ The inventory covers these families:
 - Shared, mutable, unique and moved captures; field precision, prefix merging,
   wildcard/rest patterns, discriminants and shared-reference truncation.
 - Environment Copy/Clone/auto-trait obligations, partial moves and destruction.
+  The [recursive capture](spec/recursive-captures/) cases move a whole value
+  into a callback. An unprotected raw pointer breaks the cycle's proof.
 - Fn/FnMut/FnOnce selection, generic and nested reference receivers, call
   permissions and noncapturing function-pointer conversion.
 - Callable bounds with projected inputs distinguish a marker from an

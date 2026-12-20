@@ -6,6 +6,7 @@
     "pa26/tests/hosted-borrowed-negation-short.json",
     "pa26/tests/hosted-borrowed-negation.json",
     "pa26/tests/hosted-borrowed-try.json",
+    "pa26/tests/hosted-borrowed-zip.json",
     "pa26/tests/hosted-callable-pair-wrong-error.json",
     "pa26/tests/hosted-callable-pair.json",
     "pa26/tests/hosted-callback-inputs.json",

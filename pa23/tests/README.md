@@ -1,8 +1,8 @@
 # PA23 fixtures
 
-The manifest owns 452 course-authored LowIR fixtures. Of these, 289 accept and 163 reject.
+The manifest owns 454 course-authored LowIR fixtures. Of these, 290 accept and 164 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 104 native execution controls and 185 explicit
+oracles. Accepted inputs include 105 native execution controls and 185 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
@@ -11,7 +11,7 @@ claiming to execute those bodies.
 | annotations | 59 | Dyn compatibility, associated bindings, quantified principals and default binding time |
 | conversions | 34 | Concrete implementations, equalities and object coercion proof |
 | members | 61 | Intrinsic object evidence, method selection and scoped requirements |
-| markers | 154 | Structural and explicit builtin markers, object marker sets and proof cycles |
+| markers | 156 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
 | dispatch | 47 | Virtual/default/inherited calls, ABI, conditional method slots and reification |
 | lifetimes | 28 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
@@ -21,6 +21,8 @@ claiming to execute those bodies.
 
 The `markers/shared-statics/recursive/` ring needs both `Send` and `Sync`
 at every link. A raw pointer in either field position breaks the proof.
+The [recursive inputs](spec/markers/recursive-inputs/) pair checks the same
+obligations at a generic call whose type is inferred from the argument.
 
 `members/forwarded-object/` checks a reference impl whose own bound
 requires the object's principal with a fresh lifetime. The executable case

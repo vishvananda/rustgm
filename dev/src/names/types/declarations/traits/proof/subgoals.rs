@@ -13,7 +13,7 @@ pub(super) struct ClosedSubgoals {
     proven: HashSet<(Application, bool, Option<WitnessMode>)>,
     // Conditional on the enclosing auto-trait proof succeeding. Discard
     // on backtracking, even if the stable type checkpoint has not moved.
-    provisional: HashSet<Application>,
+    provisional: HashSet<(Application, bool, Option<WitnessMode>)>,
     type_walk: ClosedTypeWalk,
     static_types: HashSet<TypeId>,
     region_requirements: HashSet<Predicate>,
@@ -597,9 +597,11 @@ impl TraitProof {
                     self.next_witness.map(|_| self.witness_mode),
                 )
             });
+        // A body proof can allocate region witnesses. Its cycle-dependent
+        // answers are reusable in the same mode only when selection left
+        // the witness counter and all region effects unchanged.
         let auto_chain = self.inductive_depth == 0
             && self.opaque_depth == 0
-            && self.next_witness.is_none()
             && !goal.assumption_only
             && self.constant_request.is_none();
         let revision = checker.type_publication_revision();
@@ -615,7 +617,7 @@ impl TraitProof {
             if memo.proven.contains(&key) {
                 return Ok(Some(true));
             }
-            if auto_chain && memo.provisional.contains(&key.0) {
+            if auto_chain && memo.provisional.contains(&key) {
                 // Parent goals also inherit this dependency on a cycle.
                 self.cycle_hits += 1;
                 return Ok(Some(true));
@@ -646,7 +648,7 @@ impl TraitProof {
                 self.requirements.truncate(requirements);
                 if cycles != self.cycle_hits {
                     if memo.provisional.len() < SELECTION_LIMIT {
-                        memo.provisional.insert(key.0);
+                        memo.provisional.insert(key);
                     }
                 } else if memo.proven.len() < SELECTION_LIMIT {
                     memo.proven.insert(key);

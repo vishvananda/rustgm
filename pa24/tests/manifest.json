@@ -18278,6 +18278,40 @@
         "emit": "obj"
       },
       "input": "file"
+    },
+    {
+      "path": "tests/spec/recursive-captures/ring.rs",
+      "source_sha256": "fc4a63ee7e461b0d1e7d62b7d6098407c61121fd608178ad92803c6a9ffef97d",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/recursive-captures/raw-field.rs",
+      "source_sha256": "1a13720be9a68c177de5e1ddcea3d86b4e3ca55c5e4637e6c6ebbee0dbe553dc",
+      "exit_status": 1,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
     }
   ]
 }

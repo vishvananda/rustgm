@@ -20,6 +20,10 @@ LowIR instances.
   output type. If the output stays open, apply the same fallback as for a
   diverging arm. An unconstrained generic call still needs a type
   (`tests/spec/empty-match/`).
+- Check `Send` and `Sync` on the fields a closure captures. Moving a
+  [recursive structure](tests/spec/recursive-captures/ring.rs) into a
+  callback requires proving those bounds on every reachable field unless
+  an explicit implementation supplies the proof.
 - Collect typed capture paths and the required shared, unique immutable,
   mutable or by-value permission. Merge overlapping prefixes using the
   strongest required permission. Respect explicit `move` and the difference

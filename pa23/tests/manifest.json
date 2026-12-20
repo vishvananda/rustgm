@@ -7078,6 +7078,40 @@
         "emit": "obj"
       },
       "input": "file"
+    },
+    {
+      "path": "tests/spec/markers/recursive-inputs/ring.rs",
+      "source_sha256": "59d4afcea56e1dcae7c3d3c9ce8213e02b6ba6b737045bf7104ba68c4f0e4816",
+      "exit_status": 0,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/markers/recursive-inputs/raw-field.rs",
+      "source_sha256": "cd020b28b81551b3301fdeebbd495f11f01d84f34d54acd991abaeef73a8589c",
+      "exit_status": 1,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
     }
   ]
 }

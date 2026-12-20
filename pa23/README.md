@@ -77,6 +77,9 @@ existing LowIR backend contract.
   For [recursive fields](tests/spec/markers/shared-statics/recursive/),
   a cycle of `Send` and `Sync` obligations can close provisionally. Check
   every other field, including those visited after the cycle closes.
+  The same rule applies to [an inferred function argument](tests/spec/markers/recursive-inputs/ring.rs).
+  Reuse repeated proofs within the same search only while the assumptions
+  they rely on still hold.
 - Auto-trait demands on return-position `impl Trait` may require a completed
   defining body. Retain the pending proof, finish that body once, and close its
   hidden lifetimes using the actual CFG and borrow proof. Keep private hidden
