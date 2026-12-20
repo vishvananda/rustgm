@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-match-fallback/main.rs",
+  "source_sha256": "2d9f4f230739a432744035b1f0221214e41ba58638ca691c840bcf9362b154c0",
+  "cfg": [
+    "escape"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "lifetime may not live long enough",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}

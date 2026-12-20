@@ -168,6 +168,11 @@ impl Body<'_, '_> {
                             });
                         distinct_references = true;
                     }
+                } else if self.checker.for_lowir
+                    && left != right
+                    && self.nominal_branch_accepts_static((left, lshape), (right, rshape))
+                {
+                    result = Some(right);
                 } else if !fresh_tuple
                     && left != right
                     && self.joins_tuple_storage(left, lshape)
@@ -200,12 +205,17 @@ impl Body<'_, '_> {
                             | Shape::Reference(..),
                         ) => true,
                         Some(Shape::Pointer(..)) => self.checker.for_lowir,
+                        Some(shape @ Shape::Aggregate(..)) => {
+                            self.checker.for_lowir
+                                && self.checker.flow.regions
+                                && self.nominal_arm_can_shorten(term, shape)
+                        }
                         _ => self.joins_tuple_storage(term, shape),
                     }
                 }
             {
-                // A later arm can widen a function item, closure or
-                // reference join.
+                // A later arm can widen a function item or closure,
+                // or shorten a borrow in the first arm.
                 // Coerce each arm once after the target type is known.
                 result = Some(value.term);
                 reference_join = Reference::from_shape(self.shape(value.term).1);

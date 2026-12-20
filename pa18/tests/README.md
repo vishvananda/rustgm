@@ -6,7 +6,7 @@ promoted from maintainer tests or authored for the public generic contract.
 `maintainer_origin` records that provenance. No upstream diagnostic or IR is
 used as a RustGM oracle.
 
-Of the 552 cases, 343 accept and 209 reject. Accepted cases include 330
+Of the 555 cases, 345 accept and 210 reject. Accepted cases include 332
 executed programs, six code-generation-only cases,
 four pattern inspections and three library object checks.
 The former method, associated-item and opaque boundaries belong to their later
@@ -33,7 +33,8 @@ include in-source value and cleanup counter assertions.
 
 In `arguments/branch-lifetimes/`, one branch constructs an enum with a
 static reference and an unknown error type. The other supplies a shorter
-borrow and fixes the error type. Both branch orders accept. Returning
+borrow and fixes the error type. Both branch orders accept for `if` and
+`match`, including a third arm that only supplies an error. Returning
 the shorter reference as static fails.
 
 The two `moved-pa12.rs` / `moved-pa17.rs` sources retain their original bytes and

@@ -331,6 +331,12 @@ Each call must keep its own live values while sharing space between
 mutually exclusive branches. A copy needs both its input and its
 output to remain live.
 
+A [name lookup](tests/spec/hosted-match-fallback/main.rs) can
+match an optional static name against a name borrowed from a
+`String`. Let the result use the shorter borrow, even when a
+fallback closure returns a static name. Reject a use that would
+require the borrowed name to outlive its owner.
+
 A [vector of borrowed strings](tests/spec/hosted-branch-words/main.rs)
 can hold both a function argument and a shorter local borrow.
 Check all elements and both arms of an inferred branch against a

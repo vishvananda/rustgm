@@ -147,10 +147,11 @@ derives. Generic patterns, moves, borrows, references and function-pointer calls
 use the preceding assignments' selected operations. Owned generic values pass
 through the same initialization and destruction checks as ordinary values.
 
-At an [`if` expression joining two generic values](tests/spec/arguments/branch-lifetimes/),
+At a [join of generic values](tests/spec/arguments/branch-lifetimes/) in
+an `if` or `match` expression,
 one constructor can leave a type argument open while supplying a static
 reference for another argument. Infer the missing type from the other
-branch. A covariant argument can use the other branch's shorter borrow
+branches. A covariant argument can use the other branch's shorter borrow
 in either branch order. That borrow must still live long enough for
 each use of the result.
 

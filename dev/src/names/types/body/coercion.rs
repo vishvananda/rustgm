@@ -12,6 +12,28 @@ mod unsize;
 pub(super) use unsize::UnsizingValue;
 
 impl Body<'_, '_> {
+    // A later match arm may shorten a static borrow. Retain the first
+    // arm as an operand until the other arms have supplied their types.
+    pub(super) fn nominal_arm_can_shorten(&self, term: Term, shape: Shape<Term>) -> bool {
+        use declarations::generics::Argument;
+        let Shape::Aggregate(owner, _, regions, args) = shape else {
+            return false;
+        };
+        let typed = &self.checker.typed;
+        let Some(nominal) = typed.contracts.nominals.get(&owner) else {
+            return false;
+        };
+        let types = &typed.types;
+        let terms = &self.scratch.terms;
+        types.region_lists.get(regions).iter().enumerate().any(|(i, &region)| {
+            region == Region::Static && nominal.covariant_lifetime(i)
+        }) || terms.item_arguments(types, term, args).iter().enumerate().any(|(i, &arg)| {
+            matches!(arg, Argument::Type(arg) if matches!(
+                terms.shape(types, terms.find_root(arg)), Some(Shape::Reference(_, Region::Static, _))
+            )) && nominal.covariant_argument(i)
+        })
+    }
+
     /// Join into an existing nominal type when its only differences from the
     /// first branch shorten covariant static lifetimes.
     pub(super) fn nominal_branch_accepts_static(
