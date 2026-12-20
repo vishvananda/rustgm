@@ -532,7 +532,14 @@ impl Annotation<'_, '_> {
             }
             return Ok(one);
         }
-        if self.local {
+        // A function pointer in a local annotation still declares a
+        // signature. Its owned object defaults to 'static, whereas an
+        // explicit '_ follows the signature's lifetime elision rules.
+        if self.local
+            && !self.frames.last().is_some_and(|frame| {
+                matches!(frame.mode, LifetimeMode::Input | LifetimeMode::Output)
+            })
+        {
             return self.lifetime(site, None);
         }
         Ok(Region::Static)

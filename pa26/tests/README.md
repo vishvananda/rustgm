@@ -1,5 +1,20 @@
 # PA26 fixture development
 
+When [a zipped iterator](spec/hosted-nested-zip-pattern/main.rs)
+already fixes the outer pair, the pattern `((a, b), item)` can still
+determine the first iterator's item type. Apply the inner tuple's
+associated type equality before checking dereferences in the callback.
+
+A [conversion from a borrowed value](spec/hosted-borrowed-conversion/main.rs)
+can use a bound such as `B: for<'a> TryFrom<&'a A, Error = E>`.
+Let the operand determine the borrowed input before selecting an
+implementation. Use the bound's error type when checking `?`.
+
+In [a local function pointer type](spec/hosted-object-factory-pointer/main.rs),
+a return type of `Box<dyn View>` defaults to a static object lifetime.
+An explicit `+ '_` uses output lifetime elision and needs a suitable
+input borrow.
+
 A [nested iterator](spec/hosted-nested-cell-map/main.rs)
 can return another adapter whose callback borrows an input element.
 Keep that borrow tied to the source collection while inferring the

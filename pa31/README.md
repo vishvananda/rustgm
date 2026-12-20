@@ -83,6 +83,12 @@ actual source signatures and selected bodies.
   that metadata even for a slice of trivial elements. Use the tail's
   actual alignment to locate the field before running its destructor.
 
+- A [function pointer parameter](tests/spec/hosted-object-input-choice/main.rs)
+  such as `&dyn Data` can select which `AsRef` implementation a boxed
+  argument uses. Check the selected object's lifetime independently of
+  the shorter borrow used for the call. The two functions in this
+  example must read different values.
+
 - An [implementation for a boxed trait object](tests/spec/hosted-forward-object-header/main.rs)
   can appear before its principal trait. Resolve the trait and its bounds
   before checking the implementation. If a box has two `AsRef` implementations,

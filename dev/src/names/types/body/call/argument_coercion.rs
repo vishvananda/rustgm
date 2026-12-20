@@ -244,6 +244,15 @@ impl Body<'_, '_> {
         {
             return Ok(false);
         }
+        // A method can return a reference to a still open trait input.
+        // Relate the referents before trait selection so the expected
+        // object can disambiguate the method's implementations.
+        if let Some(Shape::Reference(_, _, referent)) = self.shape(argument.actual).1
+            && self.shape(referent).1.is_none()
+            && self.pending_dispatch_input(referent)
+        {
+            return Ok(false);
+        }
         let ready = self
             .scratch
             .terms

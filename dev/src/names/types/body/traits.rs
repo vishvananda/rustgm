@@ -2075,6 +2075,16 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    pub(super) fn pending_dispatch_input(&self, input: Term) -> bool {
+        let terms = &self.scratch.terms;
+        let input = terms.find_root(input);
+        self.scratch
+            .trait_work
+            .pending
+            .iter()
+            .any(|(_, goal)| dispatch_takes(terms, goal, input))
+    }
+
     /// Selects the pending method dispatch goals whose trait arguments
     /// still include `input` before an argument meets it. rustc resolves
     /// that input with the call's obligations first, so a unique
@@ -2089,13 +2099,7 @@ impl Body<'_, '_> {
     /// once a closure argument has settled the holes they name.
     pub(super) fn advance_dispatch_input(&mut self, input: Term) -> Result<()> {
         let input = self.scratch.terms.find_root(input);
-        let scratch = &self.scratch;
-        if !scratch
-            .trait_work
-            .pending
-            .iter()
-            .any(|(_, goal)| dispatch_takes(&scratch.terms, goal, input))
-        {
+        if !self.pending_dispatch_input(input) {
             return Ok(());
         }
         self.prepare_trait_assumptions()?;

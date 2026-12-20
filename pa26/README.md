@@ -282,6 +282,11 @@ infer both elements before checking field accesses in a closure or
 match arm. The same reasoning applies to `Self: Iterator<Item = P::Item>`.
 A pattern with `..` leaves the full arity open.
 
+When [a zipped iterator](tests/spec/hosted-nested-zip-pattern/main.rs)
+already fixes the outer pair, the pattern `((a, b), item)` can still
+determine the first iterator's item type. Apply the inner tuple's
+associated type equality before checking dereferences in the callback.
+
 In [`iter().find(predicate)`](tests/spec/hosted-tuple-predicate/main.rs),
 a forwarded predicate can constrain a numeric literal inside a tuple.
 Use its declared input before defaulting integers or floats. The call
@@ -360,6 +365,16 @@ keep that input connected to the object's methods. A call through
 `Arc<dyn Process<T>>` can determine `T` from a mutable slice argument
 even when the calling module has no import of `Process`. Later calls
 must agree on `T` and respect the declared borrow.
+
+A [conversion from a borrowed value](tests/spec/hosted-borrowed-conversion/main.rs)
+can use a bound such as `B: for<'a> TryFrom<&'a A, Error = E>`.
+Let the operand determine the borrowed input before selecting an
+implementation. Use the bound's error type when checking `?`.
+
+In [a local function pointer type](tests/spec/hosted-object-factory-pointer/main.rs),
+a return type of `Box<dyn View>` defaults to a static object lifetime.
+An explicit `+ '_` uses output lifetime elision and needs a suitable
+input borrow.
 
 When [one branch already returns a boxed trait object](tests/spec/hosted-box-branch-result/main.rs),
 its type can serve as the result of the entire `if`. The other branch

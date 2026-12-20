@@ -101,7 +101,13 @@ impl LocalProjections {
         };
         let types = &checker.typed.types;
         let premises = assumptions.subject_premises(checker, subject, goal.definition);
-        let waits = premises.iter().any(|premise| {
+        // A higher-ranked bound can supply the associated result once
+        // the call determines its borrowed operand. Keep a blanket impl
+        // from fixing the result while that argument is still open.
+        let quantified = assumptions
+            .quantified_receivers(types, subject)
+            .map(|(premise, _)| premise);
+        let waits = premises.iter().copied().chain(quantified).any(|premise| {
             premise.definition == goal.definition
                 && compatible_arguments(types, terms, premise.arguments, None, &goal.arguments)
         });

@@ -1399,23 +1399,50 @@ impl<'g> Body<'_, 'g> {
             let Syntax::Parameter(pattern, None) = self.checker.syntax(param) else {
                 continue;
             };
-            let site = self.transparent(param.child(pattern));
-            let Syntax::Pattern(PatternFlavor::Tuple, _, children) = self.checker.syntax(site)
-            else {
-                continue;
-            };
             let input =
                 self.scratch
                     .terms
                     .list_child(&self.checker.typed.types, signature, inputs, index);
-            if self.shape(input).1.is_none()
-                && let Some(arity) = self
-                    .pattern_children(site, children)
-                    .try_fold(0, |count, child| {
-                        (self.rest(child) != Some(false)).then_some(count + 1)
-                    })
-            {
+            self.preview_tuple_pattern(param.child(pattern), input)?;
+        }
+        Ok(())
+    }
+
+    fn preview_tuple_pattern(&mut self, pattern: Site, input: Term) -> Result<()> {
+        if !matches!(
+            self.checker.syntax(self.transparent(pattern)),
+            Syntax::Pattern(PatternFlavor::Tuple, ..)
+        ) {
+            return Ok(());
+        }
+        let mut pending = vec![(pattern, input)];
+        while let Some((site, input)) = pending.pop() {
+            let site = self.transparent(site);
+            let Syntax::Pattern(PatternFlavor::Tuple, _, children) = self.checker.syntax(site)
+            else {
+                continue;
+            };
+            let Some(arity) = self
+                .pattern_children(site, children)
+                .try_fold(0, |count, child| {
+                    (self.rest(child) != Some(false)).then_some(count + 1)
+                })
+            else {
+                continue;
+            };
+            if self.shape(input).1.is_none() {
                 self.infer_tuple_pattern(site, input, arity, true)?;
+            }
+            // A zip can supply the outer pair while its first iterator
+            // still needs the arity of a nested tuple to select an impl.
+            if let (root, Some(Shape::Tuple(fields))) = self.shape(input) {
+                let terms = &self.scratch.terms;
+                let types = &self.checker.typed.types;
+                if terms.list_len(types, root, fields) == arity {
+                    for (index, child) in self.pattern_children(site, children).enumerate() {
+                        pending.push((child, terms.list_child(types, root, fields, index)));
+                    }
+                }
             }
         }
         Ok(())

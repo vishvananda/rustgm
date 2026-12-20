@@ -1008,6 +1008,23 @@ impl Body<'_, '_> {
         {
             self.advance_dispatch_input(a)?;
             (a, source) = self.shape(a);
+            if source.is_none()
+                && let Some(Shape::Object(Region::Pending(_), bounds)) = target
+                && b.concrete().is_some()
+                && self.pending_dispatch_input(a)
+            {
+                // The impl determines how long the object lives. The
+                // caller can borrow it for a shorter time, so infer the
+                // method's object bound separately from the reborrow.
+                let lifetime = self.region_var(diagnostic, RegionOrigin::Inference);
+                let object = self
+                    .checker
+                    .typed
+                    .types
+                    .intern(Shape::Object(lifetime, bounds));
+                self.unify(a, object.into(), diagnostic)?;
+                (a, source) = self.shape(a);
+            }
         }
         let (left, right, unsize) = match (source, target) {
             shapes if self.relate_abstract_storage(diagnostic, (a, b), shapes)? => {
