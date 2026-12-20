@@ -185,6 +185,11 @@ method that takes a captured value by value on each iteration when
 the captured type inherits `Copy` from a supertrait. The closure can
 then satisfy the `FnMut` requirement of `filter`.
 
+When [zipping a mutable slice with a borrowed iterator](tests/spec/hosted-borrowed-zip/main.rs),
+use the tuple from `Iterator::Item` to check the closure pattern even
+if the slice element type is still open. Its first field is a mutable
+reference. Passing that field to a shared parameter reborrows it.
+
 Support user-defined iterators, the declared shared and mutable slice and
 array cases, and half-open integer ranges. Shared slice iterator cloning
 copies cursor state independently of the elements. Every numeric type is

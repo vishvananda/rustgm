@@ -218,11 +218,11 @@ impl LocalProjections {
             }
             let caller_candidate = assumptions.is_some_and(|assumptions| {
                 assumptions.matching(goal.definition).iter().any(|premise| {
-                    // A rigid caller receiver cannot match a nominal
-                    // adapter even when its type arguments are open. A
+                    // A rigid caller receiver cannot match a reference
+                    // or nominal adapter even with open arguments. A
                     // projection is rigid unless an equation gives its
                     // normal form, as for a projected local's contract.
-                    !matches!(subject, Some(Shape::Aggregate(..)))
+                    !matches!(subject, Some(Shape::Aggregate(..) | Shape::Reference(..)))
                         || match types.get(premise.subject) {
                             Shape::Opaque(..) | Shape::Parameter(..) => false,
                             Shape::Projection(..) => assumptions
