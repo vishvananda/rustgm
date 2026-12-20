@@ -42,6 +42,8 @@ output, including a blanket implementation for `FnMut`.
 nested tuple parsers and mapped outputs.
 `hosted-forwarded-equations.json` checks a forwarded opaque numeric
 parser whose public output determines the arithmetic type.
+`hosted-mapped-entry.json` checks both sides of a mapped pair
+when the caller fixes the common error type through a projection.
 `hosted-mapped-opaque-receiver.json` checks that a parser can change
 its output type while forwarding its error type.
 `hosted-primitive-results.json` checks an inferred byte in a nested
@@ -119,6 +121,8 @@ case removes the wrapper's derive.
 in a predicate. Its `-wrong` case removes the `Copy` supertrait while
 keeping the same concrete format.
 
+`hosted-boxed-output.json` selects two `From` implementations with
+different marker sets, then calls the stored object's method.
 `hosted-mapped-field.json` converts a record and checks the first
 element's string key. Its `-wrong` case asks for a field missing from
 the converted type.

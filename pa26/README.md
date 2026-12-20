@@ -182,6 +182,11 @@ A [numeric parser](tests/spec/hosted-forwarded-equations/main.rs)
 can infer its integer type from the enclosing function's public
 `Output` equality. Check that the integer satisfies the producer's
 shift, addition and conversion bounds.
+An [iterator adapter](tests/spec/hosted-mapped-entry/main.rs)
+can require a common error type for both halves of a mapped pair.
+When the surrounding call fixes that type, apply it to both
+constructors in the callback and verify both requirements.
+
 A [mapping callback](tests/spec/hosted-mapped-opaque-receiver/main.rs)
 can convert a byte to a signed integer and preserve the parser's error
 type through the mapping implementation.
@@ -355,6 +360,11 @@ A [lookup by format](tests/spec/hosted-captured-projection/main.rs)
 passes the format's byte order by value in an iterator predicate.
 Use the associated type's supertrait bounds to decide whether each
 call can copy the captured value.
+
+A [conversion to a boxed object](tests/spec/hosted-boxed-output/main.rs)
+can first produce `Box<dyn Describe + Send + Sync>` and then drop
+the markers to return `Box<dyn Describe>`. Check each `From`
+implementation with the object lifetime required by its own header.
 
 A [record conversion](tests/spec/hosted-mapped-field/main.rs) returns
 elements of the associated type `P::Mapped<T>`. Infer `T` from the
