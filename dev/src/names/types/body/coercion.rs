@@ -19,11 +19,11 @@ impl Body<'_, '_> {
         let Shape::Aggregate(owner, _, regions, args) = shape else {
             return false;
         };
-        let typed = &self.checker.typed;
-        let Some(nominal) = typed.contracts.nominals.get(&owner) else {
+        let crate_data = &self.checker.typed;
+        let Some(nominal) = crate_data.contracts.nominals.get(&owner) else {
             return false;
         };
-        let types = &typed.types;
+        let types = &crate_data.types;
         let terms = &self.scratch.terms;
         types.region_lists.get(regions).iter().enumerate().any(|(i, &region)| {
             region == Region::Static && nominal.covariant_lifetime(i)
