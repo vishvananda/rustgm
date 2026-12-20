@@ -159,3 +159,34 @@ class HostedCapabilities(TestCase):
                Path("code.rs"), execute=False)
         check.run.assert_called_once()
         compare.assert_not_called()
+
+
+class InstalledFixtures(TestCase):
+    def test_pa46_uses_one_sysroot_for_success_and_expected_error(self):
+        import check_hosted_fixture as hosted
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            compiler = root / "bin/rustgm"
+            compiler.parent.mkdir()
+            compiler.touch()
+            ok, bad = (hosted.ROOT / "pa41/tests" / f"hosted-edition-safety-{case}.json"
+                       for case in ("legacy", "modern"))
+            with (patch("grade_cargo.toolchain", return_value=compiler) as install,
+                  patch.object(hosted.Check, "run") as run,
+                  patch.object(hosted, "coverage") as coverage):
+                run.return_value = Mock(stdout=b"", stderr=b"")
+                hosted.qualify_installed(compiler, [ok, bad], root / "evidence", cpu_policy="strict")
+            install.assert_called_once_with(compiler)
+            self.assertEqual([row.args[0] for row in run.call_args_list],
+                             ["rustc", "rustc-run", "rustgm", "rustgm-run", "rustc", "rustgm"])
+            for index, edition in [(2, "2021"), (5, "2024")]:
+                self.assertEqual(run.call_args_list[index].args[1][0], compiler)
+                self.assertIn(f"--edition={edition}", run.call_args_list[index].args[1])
+            self.assertEqual(run.call_args_list[5].kwargs["expected"], 1)
+            self.assertEqual(run.call_args_list[5].kwargs["codes"],
+                             (json.loads(bad.read_text())["compile_error"]["rustgm"],))
+            self.assertEqual(coverage.call_args_list[0].args[0]["executed"],
+                             ["pa41-hosted-edition-safety-legacy"])
+            self.assertEqual(coverage.call_args_list[1].args[0]["rejected"],
+                             ["pa41-hosted-edition-safety-modern"])

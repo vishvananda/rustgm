@@ -20,6 +20,6 @@ test check:
 
 .PHONY: test-regressions
 test-regressions:
-	$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/hosted-fixtures -- \
+	$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/hosted-fixtures --prune-under obj/pa46/toolchain -- \
 		$(PYTHON) "$(ROOT)/scripts/check_hosted_fixture.py" --assignment pa46 \
 		--app "$(abspath $(RUSTGM_TEST_APP))"

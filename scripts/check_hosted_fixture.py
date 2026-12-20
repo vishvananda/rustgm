@@ -75,22 +75,29 @@ def fixture(manifest):
     return name, plan, source
 
 
+def compile_options(plan):
+    return [*(f"--cfg={flag}" for flag in plan.get("cfg", [])),
+            f"--edition={plan['edition']}", f"--target={plan['target']}",
+            f"-Cpanic={plan['panic_strategy']}", "-Coverflow-checks=yes", "-Cdebug-assertions=off"]
+
+
+def bootstrap_env(plan):
+    return {"RUSTC_BOOTSTRAP": "1"} if plan.get("rustc_bootstrap") else None
+
+
 def oracle(check, plan, source, *, execute=True):
     oracle = check.folder / "oracle"
-    bootstrap = {"RUSTC_BOOTSTRAP": "1"} if plan.get("rustc_bootstrap") else None
-    cfg = [f"--cfg={flag}" for flag in plan.get("cfg", [])]
+    cfg = compile_options(plan)
     if plan.get("rustc_oracle_cfg"):
         cfg.append("--cfg=rustc_oracle")
     rejection = plan.get("compile_error")
     status = rejection["rustc_status"] if rejection else 0
     toolchain = plan.get("rustc_oracle_toolchain")
     rustc = ["rustup", "run", toolchain, "rustc"] if toolchain else ["rustc"]
-    check.run("rustc", [*rustc, *cfg, f"--edition={plan['edition']}", f"--target={plan['target']}",
-                        f"-Cpanic={plan['panic_strategy']}",
-                        "-Coverflow-checks=yes", "-Cdebug-assertions=off", source, "-o", oracle],
+    check.run("rustc", [*rustc, *cfg, source, "-o", oracle],
               expected=status,
               codes=(rejection["rustc"],) if status else (),
-              timeout=30, environment=bootstrap)
+              timeout=30, environment=bootstrap_env(plan))
     if not rejection and execute:
         compare(check, "rustc-run", oracle, plan)
 
@@ -260,13 +267,47 @@ def batch_sources(cases, folder):
     return inputs, guests, selectors
 
 
+def qualify_installed(app, manifests, out, *, cpu_policy):
+    """Exercise the PA46 command line and its compiled std for every crate."""
+    from grade_cargo import toolchain
+    from rustgm_toolchain import executable
+
+    compiler = toolchain(executable(app))
+    supported = cpu_features()
+    for manifest in manifests:
+        name, plan, source = fixture(manifest)
+        check = Check(compiler, out / name)
+        rejection = plan.get("compile_error")
+        missing = [] if rejection else missing_features(plan, supported, cpu_policy)
+        binary = check.folder / "program"
+        try:
+            oracle(check, plan, source, execute=not missing)
+            check.run("rustgm", [compiler, *compile_options(plan), source, "-o", binary],
+                      expected=1 if rejection else 0,
+                      codes=(rejection["rustgm"],) if rejection else (),
+                      environment=bootstrap_env(plan))
+            if rejection:
+                coverage({"executed": [], "compile_only": {}, "rejected": [name]})
+            elif missing:
+                coverage({"executed": [], "compile_only": {name: missing}})
+            else:
+                compare(check, "rustgm-run", binary, plan)
+                coverage({"executed": [name], "compile_only": {}})
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            coverage({"failed": [name], "executed": [], "compile_only": {}})
+            raise ValueError(f"{name}: {error}") from error
+        action = "rejected" if rejection else "compiled only" if missing else "executed"
+        print(f"PASS: {name} {action} with both compilers", flush=True)
+    print(f"Compared {len(manifests)} fixtures using the installed standard library. Evidence {out}")
+
+
 def qualify_assignment(app, stage, out, *, cpu_policy="strict"):
     """Keep negative contracts separate and share each positive hosted graph."""
     if stage == "pa46":
         suite = json.loads((ROOT / CARGO_REGRESSIONS).read_bytes())
         manifests = [ROOT / path for path in cargo_regressions(suite)]
-    else:
-        manifests = sorted((ROOT / stage / "tests").glob("hosted-*.json"))
+        return qualify_installed(app, manifests, out, cpu_policy=cpu_policy)
+    manifests = sorted((ROOT / stage / "tests").glob("hosted-*.json"))
     if not manifests:
         raise ValueError(f"{stage} has no hosted fixtures")
     batches = {}
@@ -290,6 +331,8 @@ def main():
     parser.add_argument("--app", required=True, type=Path)
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--manifest", type=Path)
+    selection.add_argument("--installed-manifest", type=Path,
+                           help="check one manifest with the PA46 driver and its installed libraries")
     selection.add_argument("--batch", type=Path, nargs="+")
     selection.add_argument("--assignment", choices=(
         "pa26", "pa27", "pa28", "pa30", "pa31", "pa42", "pa43", "pa44", "pa45", "pa46"))
@@ -307,7 +350,10 @@ def main():
         pa42 = args.assignment == "pa42" or (paths and all(p.resolve().parent == ROOT / "pa42/tests" for p in paths))
         args.cpu_policy = "supported" if pa42 else "strict"
     try:
-        if args.batch:
+        if args.installed_manifest:
+            qualify_installed(args.app, [args.installed_manifest.resolve(strict=True)], args.out,
+                              cpu_policy=args.cpu_policy)
+        elif args.batch:
             qualify_batch(args.app, args.batch, args.out, cpu_policy=args.cpu_policy)
         elif args.assignment:
             qualify_assignment(args.app, args.assignment, args.out, cpu_policy=args.cpu_policy)
