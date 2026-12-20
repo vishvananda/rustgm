@@ -81,6 +81,12 @@ holding `&mut U`. An associated type in a default argument can
 remain unknown when the rest of the header proves the two disjoint.
 Reject duplicate methods if the headers can still overlap.
 
+An [associated type bound](tests/spec/projections/member-inputs/)
+can use another associated type as an input. With
+`S::Pending: Replace<S::Elem, Output = S>` and `S::Elem = R`, a call
+through `Replace<R>` must still return `S`. Without the output equality,
+the call alone cannot justify returning `S`.
+
 Resolve the [type before `::`](tests/spec/projections/constructor-prefix/)
 using the caller's associated type equalities. If the last argument of
 `Row<S, D>` defaults to `S::Item` and the impl requires

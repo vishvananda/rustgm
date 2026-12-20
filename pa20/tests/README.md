@@ -1,5 +1,11 @@
 # PA20 fixture ownership
 
+The [member input cases](spec/projections/member-inputs/) use an
+equality on `Elem` to call a method on a pending row. The result
+must have the original storage type and preserve both fields and the
+dimension. Controls omit the bound or its output and change an argument
+or the expected return type.
+
 The [constructor calls](spec/projections/constructor-prefix/) use
 `Self` with a default type argument supplied by a projection. The
 receiving impl can spell that argument explicitly. Wrong arguments,
@@ -44,9 +50,9 @@ both an annotated variable and a returned value, generic owners and
 explicit trait qualification. Three controls reject a wrong result type,
 generic arguments on a constant and use of the constant as a function.
 
-The manifest registers 1,948 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 803 accepted and
-506 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,960 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 811 accepted and
+510 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter
@@ -216,7 +222,7 @@ features. Register every input in `manifest.json`; no undiscovered fixtures.
 
 All sources are original RustGM controls; `maintainer_origin` records promoted
 tests. Positive programs have separate semantic and LowIR identities so each
-mode has its own exact text oracle. The native suite executes 776 programs
+mode has its own exact text oracle. The native suite executes 784 programs
 and checks code generation for 27 cases with unused bodies. Three unused-fault fixtures explicitly allow
 `unconditional_panic`, preserving their original maintainer wrapper policy while
 keeping other default lints enabled. Two originally identically named selection
@@ -236,7 +242,7 @@ appears in every family named by its manifest features.
 | impl-lifetimes | 0 | 1 | 0 |
 | integration | 41 | 57 | 39 |
 | late-method-properties | 0 | 4 | 0 |
-| projections | 106 | 396 | 228 |
+| projections | 106 | 408 | 236 |
 | recursion | 27 | 44 | 25 |
 | selection | 112 | 251 | 164 |
 

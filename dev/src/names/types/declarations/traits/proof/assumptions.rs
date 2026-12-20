@@ -1470,6 +1470,7 @@ impl Assumptions {
             premises.append(&mut self.normalized.rigid);
             self.normalized.rigid_equations = equations;
         }
+        let mut rewritten_inputs = HashMap::default();
         for goal in premises {
             let normalized = self.normalize_application_equations(checker, source, goal)?;
             if normalized == goal {
@@ -1512,6 +1513,12 @@ impl Assumptions {
             {
                 premises.insert(normalized);
             }
+            if normalized.subject == goal.subject
+                && normalized.arguments != goal.arguments
+                && matches!(checker.typed.types.get(goal.subject), Shape::Projection(..))
+            {
+                rewritten_inputs.insert(goal, normalized);
+            }
             if self.seen.insert(normalized) {
                 if normalized.subject != goal.subject {
                     self.normalized
@@ -1522,10 +1529,50 @@ impl Assumptions {
                 self.index_application(&checker.typed.types, normalized);
             }
         }
+        if !rewritten_inputs.is_empty() {
+            self.retain_result_equations(checker, &rewritten_inputs);
+        }
         // A rewritten premise is already in normal form for these equations.
         let rewritten = std::mem::take(&mut self.normalized.pending);
         self.normalized.rigid.extend(rewritten);
         Ok(())
+    }
+
+    // A bound on a member may refer to another member of its parent,
+    // as in S::Pending: Replace<S::Item, Output = S>. If S::Item is T,
+    // remember that <S::Pending as Replace<T>>::Output is also S.
+    // Scan the equations once for all the applications that changed.
+    fn retain_result_equations(
+        &mut self,
+        checker: &mut Checker<'_>,
+        rewritten: &HashMap<Application, Application>,
+    ) {
+        let Some(equations) = self.equations.as_deref() else {
+            return;
+        };
+        let types = &checker.typed.types;
+        let mut copies = Vec::new();
+        for (&left, &right) in equations {
+            let Some(right) = right else { continue };
+            let Shape::Projection(member, subject, lifetimes, arguments) = types.get(left) else {
+                continue;
+            };
+            if arguments == List::EMPTY || types.arguments.trait_arguments(arguments) != arguments {
+                continue;
+            }
+            let source = Application {
+                definition: types.declaring_trait(member),
+                subject,
+                lifetimes,
+                arguments,
+            };
+            if let Some(&normalized) = rewritten.get(&source) {
+                copies.push((normalized.projection(member), right));
+            }
+        }
+        for (shape, right) in copies {
+            self.record_equation(checker.typed.types.intern(shape), right);
+        }
     }
 
     // Associated type shorthand names bounds written on a parameter.
