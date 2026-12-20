@@ -30286,6 +30286,58 @@
         "pa20.constants"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/forwarded-slices/relay-item.rs",
+      "source_sha256": "bf6ddc8ee743c05d0a70dcfed7a667660466c7eda1949bbd8308e2c9d6d78f13",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/forwarded-slices/relay-short.rs",
+      "source_sha256": "047e41e741c39d44fc1edb0de4f92dcae99f34fdc17635556902bc4b1b351123",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/forwarded-slices/relay-wrong.rs",
+      "source_sha256": "5003bf94cfd6b7dac5544217df72a84ec01dac1caa0f09944b2e3b38114f19c0",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

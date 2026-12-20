@@ -104,6 +104,11 @@ impl Checker<'_> {
                         body.initializer = Some(init.def);
                         if let Some(owner) = owner {
                             body.start_trait_assumptions(owner, arity)?;
+                            // A borrowed constant can rely on an outlives
+                            // clause of a projected element in its storage.
+                            if body.checker.typed.types.has_regions(init.ty) {
+                                body.retain_storage_outlives(init.ty);
+                            }
                         }
                         body.expect(init.value, init.ty.into(), init.value, true)?;
                         body.finish()?;

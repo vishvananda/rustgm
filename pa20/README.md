@@ -200,6 +200,10 @@ prove this. When each projection has just one input, a static
 `Self::Input` or a static `Self` also suffices. Check the override's
 element type against the selected input's item type.
 
+When a generic implementation [forwards a slice](tests/spec/constants/forwarded-slices/)
+from `T::ITEMS`, use `T::Item: 'static` to check its initializer too.
+The slice must still have the promised lifetime and element type.
+
 As for PA19's inherent functions, a value path to an inherent constant leaves
 its owner's omitted arguments open even where they have defaults, also in a
 const argument such as `Encoder<{ Oid::MAX }>`. The one inherent impl with that
