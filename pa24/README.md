@@ -20,6 +20,13 @@ LowIR instances.
   result to fill those holes before checking the body. When two
   inputs have independent lifetimes, only the input named by the
   result can supply an arbitrary borrow.
+  A [named fallback](tests/spec/borrowed-fallback/named.rs) may
+  capture a reference and return it from a closure with no arguments.
+  Infer a result lifetime that works for both the capture and the
+  alternative value. A hole such as `Choice<_>` leaves the borrow open.
+  A written `Choice<&'a Row>` fixes its lifetime. Check that the chosen
+  result can be returned from every possible branch, including when the
+  reference is mutable.
   In an [immediate call](tests/spec/immediate-object/inferred.rs), the
   argument can fill in an omitted type inside a closure's written parameter
   before a method is selected through one of its fields. Preserve the

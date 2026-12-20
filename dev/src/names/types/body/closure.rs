@@ -942,6 +942,15 @@ impl Body<'_, '_> {
             )?
         };
         let public = self.relate_exported_closure_output(source, public, signature.output_hint)?;
+        let public = if shared
+            && self.checker.for_lowir
+            && signature.infer_output_lifetimes
+            && signature.parameters.is_empty()
+        {
+            self.infer_captured_result(source, public)?
+        } else {
+            public
+        };
         self.record_closure_signature_owner(
             id,
             public,
@@ -949,6 +958,54 @@ impl Body<'_, '_> {
             matches!(state, State::Deferred(_)),
         );
         Ok(public)
+    }
+
+    // A named `|| Some(row)` can supply a fallback for a different borrow.
+    // Infer its result in the creator's scope. The function coercion checks
+    // variance and keeps the result within the captured borrow's lifetime.
+    // Input-dependent results keep their existing input witnesses.
+    fn infer_captured_result(&mut self, source: Site, public: Term) -> Result<Term> {
+        let Some(ty) = self
+            .scratch
+            .terms
+            .finish_known(&mut self.checker.typed.types, public)
+            .map_err(|failure| self.checker.error(source, failure.message()))?
+        else {
+            return Ok(public);
+        };
+        let Shape::Function {
+            binders: 0,
+            parameters,
+            result,
+            unsafe_,
+            abi,
+            variadic,
+        } = self.checker.typed.types.get(ty)
+        else {
+            return Ok(public);
+        };
+        if !self.checker.typed.types.has_regions(result) {
+            return Ok(public);
+        }
+        let inferred = self.fresh_operand_regions_under(source, result, 1)?;
+        if inferred == result {
+            return Ok(public);
+        }
+        let signature = self.checker.typed.types.intern(Shape::Function {
+            binders: 0,
+            parameters,
+            result: inferred,
+            unsafe_,
+            abi,
+            variadic,
+        });
+        self.scratch.region_coercions.push((
+            source,
+            public,
+            signature.into(),
+            RegionCoercion::FunctionPointer,
+        ));
+        Ok(signature.into())
     }
 
     fn reserve_closure(
@@ -1674,6 +1731,13 @@ impl Body<'_, '_> {
                 None => (self.scratch.terms.variable(Class::Any), None, Vec::new()),
             }
         };
+        // Record a hole in a written result such as `Option<_>` before the
+        // body supplies the captured reference. Honor explicit lifetimes.
+        let infer_output_lifetimes = context.is_none()
+            && (result.is_none()
+                || inputs.is_empty()
+                    && output.concrete().is_none()
+                    && self.signature_regions(output, |_| true).is_empty());
         if context.is_some() {
             self.closure_lexical
                 .as_mut()
@@ -1789,7 +1853,7 @@ impl Body<'_, '_> {
             // A written return type leaves holes in the input annotations
             // to be inferred from the body, just as for an inferred result.
             infer_input_lifetimes: context.is_none(),
-            infer_output_lifetimes: result.is_none() && context.is_none(),
+            infer_output_lifetimes,
             late_capture,
             inline_output: None,
             context_holes,
