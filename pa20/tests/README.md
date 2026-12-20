@@ -1,14 +1,20 @@
 # PA20 fixture ownership
 
+The [receiver defaults](spec/projections/default-receivers/) use a
+projection as a type argument in the impl header. A bound supplies its
+value. Check the implicit, explicit and aliased forms for shared,
+mutable and owned receivers. The controls require the expected
+receiver, result type, lifetime and mutability.
+
 The [impl value paths](spec/constants/impl-value-paths/) distinguish
 inherent constants from trait methods with the same name. They test
 both an annotated variable and a returned value, generic owners and
 explicit trait qualification. Three controls reject a wrong result type,
 generic arguments on a constant and use of the constant as a function.
 
-The manifest registers 1,873 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 759 accepted and
-475 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,886 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 767 accepted and
+480 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter

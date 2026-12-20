@@ -1,0 +1,55 @@
+function @rg.25() -> void {
+  slot $s0 : obj<4x4>
+  slot $s1 : obj<4x4>
+  slot $s2 : ptr
+  block ^b0:
+    store u32 42, $s1
+    %t0 = addr $s1
+    %t1 = addr $s0
+    copyobj 4x4 %t0, %t1
+    %t2 = addr $s0
+    %t3 = call ptr @rg.19.i2(%t2)
+    store ptr %t3, $s2
+    %t4 = load ptr $s2
+    %t5 = load u32 %t4
+    %t6 = cmp ne u32 %t5, 42
+    %t7 = convert trunc i1 i64 %t6
+    branch %t7, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b1:
+    %t8 = call u32 @rg.24(0)
+    jump ^b3
+  block ^b3:
+    return void
+}
+function @rg.19.i2(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = load ptr $s1
+    return ptr %t1
+}
+function @rg.24(%p0 : u32) -> u32 {
+  slot $s0 : u32
+  block ^b0:
+    store u32 %p0, $s0
+    %t0 = load u32 $s0
+    %t1 = cmp eq u32 %t0, 0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    %t2 = binary udiv u32 1, %t0
+    return u32 %t2
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.25()
+    return i64 0
+}

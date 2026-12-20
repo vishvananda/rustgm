@@ -1118,12 +1118,14 @@ impl Checker<'_> {
             destructor: false,
         };
         checker.record_const_method(id, owner, predicate_owner, source)?;
-        checker.declare_function(id, source, item, (terms, facts), Some(method))?;
+        let projected_self =
+            checker.declare_function(id, source, item, (terms, facts), Some(method))?;
         let Shape::Item(_, sig, ..) = checker.typed.types.get(checker.typed.definition_type(id)?)
         else {
             unreachable!();
         };
         let receiver = if let Some((parameter, ..)) = input {
+            let target = projected_self.unwrap_or(target);
             Some(checker.validate_receiver(id, parameter, sig, (predicate_owner, target))?)
         } else {
             None

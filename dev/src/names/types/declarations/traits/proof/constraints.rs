@@ -767,6 +767,7 @@ impl Checker<'_> {
         signature: Shape<TypeId>,
         facts: &mut [(Site, Term)],
         scoped_facts: &[(usize, u32)],
+        projected_self: Option<&mut TypeId>,
     ) -> Result<Shape<TypeId>> {
         if !self.has_associated_equations() {
             return Ok(signature);
@@ -784,7 +785,8 @@ impl Checker<'_> {
         };
         let types = &self.typed.types;
         let inputs = types.lists.get(parameters);
-        if !types.contains_projection(result)
+        if projected_self.is_none()
+            && !types.contains_projection(result)
             && !inputs.iter().any(|&ty| types.contains_projection(ty))
         {
             return Ok(signature);
@@ -792,6 +794,12 @@ impl Checker<'_> {
         let mut roots = inputs.to_vec();
         let arity = roots.len();
         roots.push(result);
+        // An impl's Self may include a default argument defined by an
+        // associated type. Compare receiver and Self after normalizing
+        // both under this method's equations, with the same binder depth.
+        if let Some(&target) = projected_self.as_deref() {
+            roots.push(target);
+        }
         let scoped = roots.iter().any(|&ty| types.has_regions(ty));
         let mut assumptions = Assumptions::default();
         assumptions.extend(self, owner, source)?;
@@ -855,6 +863,9 @@ impl Checker<'_> {
                 facts,
                 scoped_facts,
             )?;
+        }
+        if let Some(target) = projected_self {
+            *target = roots[arity + 1];
         }
         let parameters = self.typed.types.lists.intern(&roots[..arity]);
         Ok(Shape::Function {

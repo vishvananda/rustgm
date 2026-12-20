@@ -582,7 +582,7 @@ impl Checker<'_> {
         item: &Item,
         (terms, facts): (&mut Terms, &mut Vec<(Site, Term)>),
         mut method: Option<receivers::Method>,
-    ) -> Result<()> {
+    ) -> Result<Option<TypeId>> {
         let ItemKind::Function {
             ref qualifiers,
             parameters,
@@ -652,19 +652,15 @@ impl Checker<'_> {
         let mut predicates = std::mem::take(&mut lower.predicates);
         let receiver_inputs = lower.signature_receivers.take();
         drop(lower);
-        if self
+        let self_ty = receiver.and(method.as_ref()).map(|m| m.target);
+        let slice_len = self
             .graph
-            .role(crate::names::source_bindings::Role::SliceLen)
-            == Some(id)
+            .role(crate::names::source_bindings::Role::SliceLen);
+        if slice_len == Some(id)
             && !(qualifiers.constant
                 && body.is_some()
-                && method.as_ref().is_some_and(|method| {
-                    method.input.is_some()
-                        && receivers::valid_slice_length_signature(
-                            &self.typed.types,
-                            method.target,
-                            written,
-                        )
+                && self_ty.is_some_and(|ty| {
+                    receivers::valid_slice_length_signature(&self.typed.types, ty, written)
                 }))
         {
             return Err(self.error(
@@ -672,6 +668,7 @@ impl Checker<'_> {
                 "slice length language item requires a const inherent slice method",
             ));
         }
+        let mut projected_self = self_ty.filter(|&ty| self.typed.types.contains_projection(ty));
         let is_destructor = method.as_ref().is_some_and(|method| method.destructor);
         if let Some(method) = method {
             if is_destructor {
@@ -715,8 +712,14 @@ impl Checker<'_> {
         {
             self.retain_signature_family_regions(id, source.child(body), binder.next)?;
         }
-        let normalized =
-            self.normalize_signature_equations(id, source, written, facts, &scoped_facts)?;
+        let normalized = self.normalize_signature_equations(
+            id,
+            source,
+            written,
+            facts,
+            &scoped_facts,
+            projected_self.as_mut(),
+        )?;
         let normalized = self.inspect_conditional_signature(id, source, normalized, facts)?;
         if inspect_traits {
             self.retain_header_receiver_signature(id, normalized)?;
@@ -809,7 +812,8 @@ impl Checker<'_> {
             (input, parameters, required_trait),
             facts,
             is_destructor,
-        )
+        )?;
+        Ok(projected_self)
     }
 
     pub(super) fn permits_unsized_parameters(&self, signature: TypeId) -> bool {

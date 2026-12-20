@@ -74,6 +74,13 @@ of that equality until use, even if no lifetime escapes the callable. Such a
 declaration grants no proof to callers; incompatible equalities still reject
 when demanded. PA19 owns the corresponding subject and trait-argument rule.
 
+A default argument can be a projection in the impl's
+[receiver type](tests/spec/projections/default-receivers/). For
+`struct Bucket<S, A = <S as Storage>::Item>`, the bound
+`S: Storage<Item = A>` in an impl of `Bucket<S>` establishes that
+`Self` is `Bucket<S, A>`. Apply the same equations to the receiver
+and its target when checking the signature.
+
 Parameter-default eligibility uses the original bound before projection
 normalization. An erased lifetime still defers that bound, while a lifetime
 introduced by the normalized result does not. Type/const default subjects are
