@@ -217,14 +217,12 @@ impl Evaluation<'_, '_> {
     }
 
     /// A pointer cast, union read or transmute can view unsized storage
-    /// through a transparent wrapper of it, as with
-    /// `#[repr(transparent)] struct Raw { text: str }` over a `str`. The
-    /// place keeps the storage's own type, and the wrapper's field selects
-    /// that same place.
-    pub(super) fn wrapped_tail_field(
+    /// through another type. A transparent wrapper selects the backing
+    /// place itself. A struct with a prefix needs a field offset too.
+    pub(super) fn project_viewed_field(
         &mut self,
         site: Site,
-        place: Place,
+        place: &mut Place,
         selection: AggregateOp,
     ) -> Result<bool> {
         let AggregateOp::Field(field) = selection else {
@@ -258,6 +256,10 @@ impl Evaluation<'_, '_> {
             .transparent_field(owner)
             .is_some_and(|(selected, _)| selected == field)
         {
+            return Ok(true);
+        }
+        if let Some(projected) = self.project_sequence_field(site, *place, owner, field)? {
+            *place = projected;
             return Ok(true);
         }
         Err(self.checker.error(

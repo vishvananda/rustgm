@@ -135,7 +135,10 @@
     "tests/spec/raw-store-validity/typed-scalars.rs",
     "tests/spec/raw-store-validity/writable-aggregate.rs",
     "tests/spec/raw-store-validity/writable-before-shared.rs",
-    "tests/spec/raw-store-validity/writable-call.rs"
+    "tests/spec/raw-store-validity/writable-call.rs",
+    "tests/spec/raw-shared-reference/packet-cast.rs",
+    "tests/spec/raw-shared-reference/packet-empty.rs",
+    "tests/spec/raw-shared-reference/packet-short.rs"
   ],
   "cases": [
     {
@@ -2683,6 +2686,65 @@
     {
       "path": "tests/spec/raw-shared-reference/transparent-tail-index.rs",
       "source_sha256": "57f344ef6b33445c6ebda44c7f2a62e82bfa72a7200dbf4b5ce7eaeb072776a5",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/raw-shared-reference/packet-cast.rs",
+      "source_sha256": "cf4bfe64a2d7c7f4624765e2a8ce7f1b8bee3b2bc5c5016c2c05a40023e2b796",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/raw-shared-reference/packet-empty.rs",
+      "source_sha256": "fd81bf3c5ae1cfee590c9a289d195270e2bc695fb00bd6bfde649022f8c60b09",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/raw-shared-reference/packet-short.rs",
+      "source_sha256": "b7f3aed29647879be68e1777f371ee6c7cf2aa7b2a09d4b576956fef16a13f44",
       "exit_status": 1,
       "input": "file",
       "features": [

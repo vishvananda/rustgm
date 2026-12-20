@@ -87,6 +87,13 @@ it to view. The field of a `repr(transparent)` wrapper around an unsized tail
 is the viewed storage itself, as in the
 [`str` wrapper](tests/spec/union-reference-views/str-tail.rs).
 
+When the reference views a struct with a sized prefix, a field of that
+prefix uses its byte offset from the data address. The slice tail starts
+after the prefix and its padding. Keep the pointer's element count for
+the tail, including when that count is zero. Check the entire view against
+the original allocation. See the [cast](tests/spec/raw-shared-reference/packet-cast.rs)
+and [union](tests/spec/union-reference-views/packet-union.rs) examples.
+
 ## Run the tests
 
 Use the PA11 `rustgm --emit-lowir` interface. Run the PA27 test target from

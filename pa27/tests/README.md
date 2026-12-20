@@ -1,9 +1,14 @@
 # PA27 fixture ownership
 
-The released `unsafe-places` component publishes `units/unsafe-places.json` and
-the reference sidecars of its 262 cases; see the
-[release record](../../docs/pa27-unsafe-places-release.md) for its deferred
-list. Every other family here is unpublished.
+The [unsafe places](units/unsafe-places.json) and
+[raw pointer validity](units/raw-validity.json) units own the reference
+files. The [unsafe places release record](../../docs/pa27-unsafe-places-release.md)
+describes the original cases and deferred features.
+
+The `packet` cases in `raw-shared-reference/` and `union-reference-views/`
+read both prefix fields and match the slice tail of a constant reference.
+They include a nonzero starting offset, an empty payload and a view that
+would extend beyond its allocation.
 
 The fifteen `spec/capture-native` cases and the passing `spec/union-reference-views`
 cases declare `prelude: tests/prelude/check.rs`.

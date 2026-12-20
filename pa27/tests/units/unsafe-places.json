@@ -6048,6 +6048,27 @@
     "status": 1,
     "emit": "obj"
    }
+  },
+  {
+   "path": "tests/spec/union-reference-views/packet-union.rs",
+   "source_sha256": "05f48bd913f21aa96d5c0695da0dbc37af2f84c6cbc090231c3a82a89ea7cbc9",
+   "exit_status": 0,
+   "features": [
+    "pa27.unions"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs"
   }
  ]
 }

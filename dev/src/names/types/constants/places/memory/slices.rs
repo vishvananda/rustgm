@@ -12,6 +12,11 @@ impl TypedCrate {
         let (Shape::Pointer(_, target) | Shape::Reference(_, _, target)) = types.get(ty) else {
             return None;
         };
+        self.tail_element(target)
+    }
+
+    fn tail_element(&self, target: TypeId) -> Option<TypeId> {
+        let types = &self.types;
         match types.get(self.aggregates.terminal_storage(types, target)?) {
             Shape::Slice(element) => Some(element),
             Shape::Primitive(Primitive::Str) => Some(Primitive::Integer(IntType::U8).ty()),
@@ -259,7 +264,7 @@ impl Evaluation<'_, '_> {
         length: u64,
         mutable: bool,
         source: Site,
-    ) -> Result<()> {
+    ) -> Result<Extent> {
         let extent = self.pointer_extent(place, element)?;
         self.check_transfer_lifetime(extent, source)?;
         let layout = self.transfer_layout(element)?;
@@ -280,7 +285,67 @@ impl Evaluation<'_, '_> {
             Some((bytes, align)) => (Some(bytes), align),
             None => (None, layout.align()),
         };
-        self.check_reference_extent(extent, bytes, align, mutable, source)
+        self.check_reference_extent(extent, bytes, align, mutable, source)?;
+        Ok(extent)
+    }
+
+    /// A slice pointer viewed as a struct carries the number of elements
+    /// *after* the prefix. The prefix can therefore put the last element
+    /// beyond the source slice, while still inside the same allocation.
+    pub(in crate::names::types::constants::places) fn project_sequence_field(
+        &mut self,
+        source: Site,
+        place: Place,
+        owner: TypeId,
+        field: u32,
+    ) -> Result<Option<Place>> {
+        let Some(view) = self.slice_view(place) else {
+            return Ok(None);
+        };
+        let typed = &self.checker.typed;
+        let element = match place.ty.map(|ty| typed.types.get(ty)) {
+            Some(Shape::Array(ty, _) | Shape::Slice(ty)) => ty,
+            Some(Shape::Primitive(Primitive::Str)) => Primitive::Integer(IntType::U8).ty(),
+            _ => return Ok(None),
+        };
+        if typed.tail_element(owner) != Some(element) {
+            return Ok(None);
+        }
+        let target = typed.aggregates.field_type(owner, field);
+        let extent =
+            self.check_tail_reference(place, owner, element, view.length, false, source)?;
+        let work = self
+            .memory_layout
+            .as_ref()
+            .ok_or(super::Missing("constant memory layout"))?;
+        let offset = work.layouts.field_offset(owner, field);
+        if self.checker.typed.types.sized(target) {
+            let Some(root) = extent.root else {
+                return Ok(None);
+            };
+            let origin = self.products.location_child(
+                root,
+                StorageProjection::ByteOffset(extent.ty, extent.offset + offset),
+            );
+            return Ok(Some(Place {
+                ty: Some(target),
+                origin: Some(origin),
+                slice: None,
+                inline_index: u64::MAX,
+                byte_addressed: true,
+                ..place
+            }));
+        }
+        let size = self.transfer_layout(element)?.size;
+        if size == 0 || !offset.is_multiple_of(size) {
+            return Ok(None);
+        }
+        Ok(Some(self.offset_slice(
+            place,
+            view,
+            offset / size,
+            view.length,
+        )))
     }
 
     fn check_reference_extent(

@@ -974,6 +974,12 @@ impl Evaluation<'_, '_> {
                 self.checker
                     .error(site, "constant subslice is out of bounds")
             })?;
+        Ok(self.offset_slice(place, view, first, length))
+    }
+
+    /// The caller checks the new range against either the source slice
+    /// or its backing allocation before projecting it.
+    fn offset_slice(&mut self, place: Place, view: SliceView, first: u64, length: u64) -> Place {
         let Value::Pointer(pointer) = self.constant_pointer(ConstantPointer {
             address: PointerAddress::Subslice {
                 referent: view.referent,
@@ -983,10 +989,10 @@ impl Evaluation<'_, '_> {
         }) else {
             unreachable!()
         };
-        Ok(Place {
+        Place {
             slice: NonZeroU32::new(pointer + 1),
             ..place
-        })
+        }
     }
 
     pub(super) fn subarray_place(
@@ -1610,8 +1616,8 @@ impl Evaluation<'_, '_> {
             Task::Field(site, selection) => {
                 let mut place = self.pop_place()?;
                 self.project_raw_alignment(&mut place)?;
-                if self.wrapped_tail_field(site, place, selection)? {
-                    // The wrapper's field is the viewed storage itself.
+                if self.project_viewed_field(site, &mut place, selection)? {
+                    // The field was projected through the pointer's original backing storage.
                 } else if let Some(parent) =
                     place.projection_base(&mut self.products, &self.checker.typed.types)
                 {
