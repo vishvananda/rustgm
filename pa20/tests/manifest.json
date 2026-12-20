@@ -30841,6 +30841,174 @@
         "pa20.projections"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/impl-value-paths/self.rs",
+      "exit_status": 0,
+      "source_sha256": "7216d76f5e79c012ad63493e45264d3025fbedd32cb5540b62821fd442026563",
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/impl-value-paths/other.rs",
+      "exit_status": 0,
+      "source_sha256": "5030bfd122b629760402352452a49add2b422a3045e745a9b7b8ef370d889477",
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/impl-value-paths/explicit.rs",
+      "exit_status": 0,
+      "source_sha256": "a1697cbb4c2f05b4c8c04bd0458faf44794889155d18c5d4f92ac47180e08c1e",
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/impl-value-paths/generic.rs",
+      "exit_status": 0,
+      "source_sha256": "aaef1c53ccc85a59d753e9ec5aa24ef422d5cf5a429c455ea660b023c786b5fb",
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/impl-value-paths/bare.rs",
+      "exit_status": 0,
+      "source_sha256": "c707633e97a93bf52bb1f1789a9786f464b6ae8e732bcd3816bb76b3421d0ef9",
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/impl-value-paths/qualified.rs",
+      "exit_status": 0,
+      "source_sha256": "3e8d005c7c6c254f87f16e464f5964ad513e9050d3f88cb3724c164234d5e7fc",
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/impl-value-paths/same.rs",
+      "exit_status": 1,
+      "source_sha256": "43fc15a1f1b7c02e33987738a0afbe9071de527e19cf544ab1bec22fb9abab64",
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/impl-value-paths/wrong.rs",
+      "exit_status": 1,
+      "source_sha256": "5dca2b5adca328c38be30af639badf09fb378ee88f9db6fd6cd09f5e615f3b64",
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/impl-value-paths/args.rs",
+      "exit_status": 1,
+      "source_sha256": "9ffa3316bc7c349c4c859b8c38f1693630b5c810bd527e9bc004e20d0b42a70b",
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

@@ -1,8 +1,14 @@
 # PA20 fixture ownership
 
-The manifest registers 1,864 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 753 accepted and
-472 rejected programs. Three semantic-positive fixtures retain a lifetime
+The [impl value paths](spec/constants/impl-value-paths/) distinguish
+inherent constants from trait methods with the same name. They test
+both an annotated variable and a returned value, generic owners and
+explicit trait qualification. Three controls reject a wrong result type,
+generic arguments on a constant and use of the constant as a function.
+
+The manifest registers 1,873 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 759 accepted and
+475 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter

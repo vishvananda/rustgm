@@ -223,6 +223,12 @@ method from receiver lookup. Beside two impls of a trait with a constant,
 settles `T` before the field read; with two such impls the type stays unknown
 (`tests/spec/constants/member-lookup/`).
 
+A [value path inside a trait impl](tests/spec/constants/impl-value-paths/)
+can name an inherent constant that has the same spelling as a trait
+method. For example, `Self::answer` denotes the constant even in the
+body of `fn answer()`. To name the method as a function item use
+`<Self as Properties>::answer`.
+
 As in a free constant, an elided reference lifetime in an associated constant's
 type is `'static` when its trait or impl has no lifetime in scope
 (`tests/spec/constants/constant/lowir/elided-static.rs`).

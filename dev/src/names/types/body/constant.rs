@@ -464,14 +464,14 @@ impl Body<'_, '_> {
         let Syntax::Path(_, segments) = self.checker.syntax(site) else {
             return Ok(None);
         };
-        let direct = self
-            .checker
-            .references
-            .get(&site)
-            .copied()
-            .filter(|&def| self.checker.typed.traits.constant_owner(def).is_some());
+        let resolved = self.checker.references.get(&site).copied();
+        let direct =
+            resolved.filter(|&def| self.checker.typed.traits.constant_owner(def).is_some());
         let owner = self.checker.associated_values.get(&site).copied();
-        if direct.is_none() && owner.is_none() {
+        if owner.is_none()
+            && direct.is_none()
+            && resolved.is_none_or(|def| self.checker.graph.def(def).kind != Kind::Function)
+        {
             return Ok(None);
         }
         let mut segments = self.checker.children(site, segments).rev();
@@ -493,6 +493,31 @@ impl Body<'_, '_> {
             return Ok(None);
         }
         self.check_associated_qualifiers(segments)?;
+        if direct.is_none() && owner.is_none() {
+            // Self::NAME can resolve lexically to a trait impl method.
+            // A value path must first consider the inherent constant.
+            if self
+                .method_name(prefix)
+                .is_none_or(|name| self.checker.graph.names.get(name) != "Self")
+            {
+                return Ok(None);
+            }
+            let Some(owner) =
+                resolved.and_then(|def| self.checker.typed.associated.trait_impl_method_owner(def))
+            else {
+                return Ok(None);
+            };
+            let subject = self.checker.typed.definition_type(owner)?;
+            let value = self.inherent_impl_constant(site, prefix, subject, name, context)?;
+            if value.is_some() {
+                if self.rejects_const_captures() {
+                    self.checker.check_const_self_capture(prefix, owner)?;
+                }
+                self.checker.check_self_arguments(prefix)?;
+                self.check_constant_member_arguments(member)?;
+            }
+            return Ok(value);
+        }
         if let Some(def) = direct
             && let Some(origin) = self.checker.typed.traits.constant_owner(def)
         {
@@ -624,22 +649,8 @@ impl Body<'_, '_> {
         };
         let subject = implementation.application.subject;
         let name = self.checker.graph.def(declaration).name;
-        self.demand_primitive_constant_member(site, subject.into(), name)?;
-        if let (Some(member), _) =
-            self.pick_inherent_constant(site, name, subject.into(), Some(subject), false)?
-            && self
-                .checker
-                .graph
-                .unavailable_library_feature(member, site, None)
-                .is_none()
-        {
-            return self.inherent_constant_value(
-                site,
-                member,
-                prefix,
-                subject.into(),
-                (false, context, None),
-            );
+        if let Some(value) = self.inherent_impl_constant(site, prefix, subject, name, context)? {
+            return Ok(value);
         }
         let goal = Goal::from_application(&self.checker.typed.types, implementation.application);
         self.trait_constant_value(
@@ -649,6 +660,36 @@ impl Body<'_, '_> {
             (Some(prefix), false, false),
             context,
         )
+    }
+
+    fn inherent_impl_constant(
+        &mut self,
+        site: Site,
+        prefix: Site,
+        subject: TypeId,
+        name: crate::names::NameId,
+        context: ConstantContext,
+    ) -> Result<Option<Value>> {
+        self.demand_primitive_constant_member(site, subject.into(), name)?;
+        if let (Some(member), _) =
+            self.pick_inherent_constant(site, name, subject.into(), Some(subject), false)?
+            && self
+                .checker
+                .graph
+                .unavailable_library_feature(member, site, None)
+                .is_none()
+        {
+            return self
+                .inherent_constant_value(
+                    site,
+                    member,
+                    prefix,
+                    subject.into(),
+                    (false, context, None),
+                )
+                .map(Some);
+        }
+        Ok(None)
     }
 
     pub(super) fn constant_with_prefix(
