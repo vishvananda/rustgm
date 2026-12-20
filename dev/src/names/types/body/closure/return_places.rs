@@ -1042,13 +1042,13 @@ impl Body<'_, '_> {
             return Ok(signature);
         }
         self.universal_slots = end;
-        let types = &mut self.checker.typed.types;
+        let store = &mut self.checker.typed.types;
         let terms = &mut self.scratch.terms;
-        let inputs: Vec<_> = (0..terms.list_len(types, root, parameters))
-            .map(|index| terms.list_child(types, root, parameters, index))
+        let inputs: Vec<_> = (0..terms.list_len(store, root, parameters))
+            .map(|index| terms.list_child(store, root, parameters, index))
             .collect();
         Ok(terms.structure(
-            types,
+            store,
             Shape::Function {
                 binders: end,
                 parameters: List::EMPTY,
