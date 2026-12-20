@@ -65,7 +65,7 @@ impl LocalProjections {
             return false;
         };
         let declaration = typed.opaque_by_id(id);
-        declaration.parent.is_none() && declaration.bounds.iter().any(|&(_, predicate)| {
+        checker.opaque_capture_owner(id).is_some() && declaration.bounds.iter().any(|&(_, predicate)| {
             let Predicate::ProjectionEq(projection, _) = predicate else {
                 return false;
             };

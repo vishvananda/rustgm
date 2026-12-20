@@ -327,6 +327,11 @@ elements of the associated type `P::Mapped<T>`. Infer `T` from the
 callback and use the selected implementation to check the field of
 an indexed element, even without a type annotation on the result.
 
+A [labeled group](tests/spec/hosted-labeled-items/main.rs) splits into
+an iterator of labeled elements. Use the declared `Iterator::Item`
+equality when only the outer `Vec<_>` is known. Each label still carries
+the element type selected by the group's `IntoIterator` implementation.
+
 A [fallible iterator](tests/spec/hosted-collected-error/main.rs) can
 give its callback an error type through `collect`. When that happens,
 retry the callback's pending `?` conversions with the new type.

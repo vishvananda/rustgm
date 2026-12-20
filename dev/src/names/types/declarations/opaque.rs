@@ -249,6 +249,22 @@ pub(in crate::names::types) struct HiddenSubstitution {
 }
 
 impl Checker<'_> {
+    // Inherent methods capture the impl's parameters before their own.
+    // When all captures belong to one declaration, its argument slots
+    // can be read directly even before a numeric capture is settled.
+    pub(in crate::names::types) fn opaque_capture_owner(&self, id: OpaqueId) -> Option<DefId> {
+        let declaration = self.typed.opaque_by_id(id);
+        match declaration.parent {
+            None => Some(id.owner),
+            Some(parent)
+                if !declaration.trait_result && self.generics.range(id.owner).is_empty() =>
+            {
+                Some(parent)
+            }
+            Some(_) => None,
+        }
+    }
+
     // Only a direct equality on the corresponding public bound can name
     // an opaque capture. A blanket implementation for a different input
     // of the same trait can have an unrelated associated result.
@@ -287,9 +303,7 @@ impl Checker<'_> {
             return None;
         };
         let declaration = self.typed.opaque_by_id(id);
-        if declaration.parent.is_some() {
-            return None;
-        }
+        let capture_owner = self.opaque_capture_owner(id)?;
         let parent = types.declaring_trait(member);
         let mut bound = None;
         let mut output = None;
@@ -326,7 +340,7 @@ impl Checker<'_> {
             return None;
         }
         let values = terms.item_arguments(types, root, captures);
-        let capture = |p| self.generics.argument(id.owner, values, p);
+        let capture = |p| self.generics.argument(capture_owner, values, p);
         let parameter_of = |arg| {
             let Argument::Type(ty) = arg else {
                 return None;
@@ -345,7 +359,7 @@ impl Checker<'_> {
                 _ => return None,
             }
         }
-        Some((output, id.owner, captures))
+        Some((output, capture_owner, captures))
     }
 
     pub(in crate::names::types) fn instantiate_hidden_type(

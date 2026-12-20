@@ -43,6 +43,8 @@
     "pa26/tests/hosted-inherited-copy.json",
     "pa26/tests/hosted-initializer-length.json",
     "pa26/tests/hosted-iterator-equality.json",
+    "pa26/tests/hosted-labeled-items-wrong.json",
+    "pa26/tests/hosted-labeled-items.json",
     "pa26/tests/hosted-literal-parser.json",
     "pa26/tests/hosted-mapped-callback.json",
     "pa26/tests/hosted-mapped-field-wrong.json",

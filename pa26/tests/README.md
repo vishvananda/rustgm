@@ -102,6 +102,10 @@ keeping the same concrete format.
 element's string key. Its `-wrong` case asks for a field missing from
 the converted type.
 
+`hosted-labeled-items.json` collects a method's opaque iterator with
+an inferred integer type. Its `-wrong` case expects a string
+reference from a label containing an integer.
+
 `hosted-collected-error.json` infers an error type parameter through
 `collect` and exercises success and failure. The `wrong_error` variant
 requires a conversion the caller cannot provide.

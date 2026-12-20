@@ -1056,7 +1056,24 @@ impl Body<'_, '_> {
                 _ => Ok(None),
             };
         };
-        if matches!(shape, Shape::Generator(..)) && self.checker.generator_iterator(definition) {
+        // An opaque receiver can name the trait before its captured
+        // arguments are known. Keep those arguments open for the method
+        // call and let the normal trait proof check the application.
+        let declared_bound = if self.checker.for_lowir
+            && root.concrete().is_none()
+            && let Shape::Opaque(id, ..) = shape
+        {
+            let opaque = self.checker.typed.opaque_by_id(id);
+            opaque.bounds.iter().any(|&(_, predicate)| {
+                matches!(predicate, Predicate::Trait(bound)
+                    if bound.definition == definition && bound.subject == opaque.application)
+            })
+        } else {
+            false
+        };
+        if declared_bound
+            || matches!(shape, Shape::Generator(..)) && self.checker.generator_iterator(definition)
+        {
             return Ok(Some(LexicalSelection::Inferred {
                 declaration,
                 definition,
