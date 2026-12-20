@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-numeric-input/typed-reject.rs",
+  "source_sha256": "05682b45cd156a050f71fed42dfe2b82a6e5a4ae98c7dd70c3a58b3364ae2ad7",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0277]",
+    "rustgm": "associated type requires an unambiguous validated implementation"
+  }
+}

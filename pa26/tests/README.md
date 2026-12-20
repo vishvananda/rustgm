@@ -27,6 +27,10 @@ before the last use of its borrow.
 `hosted-opaque-comparison.json` checks equality and inequality of
 opaque keys from separate borrows, including a tuple that stores
 a borrowed generic input.
+`hosted-numeric-input-*.json` checks immediate and named closures
+whose calls supply numeric operands. It includes a user overload,
+a floating-point argument, two shift counts and an invalid integer width.
+
 The `hosted-generic-add-*` programs check addition inside untyped
 closures whose calls supply operand types. They cover different left
 and right types, indexed arrays, nested calls and ordinary integers.

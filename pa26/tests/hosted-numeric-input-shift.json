@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-numeric-input/shift.rs",
+  "source_sha256": "da0f1d7e0176c464b33271408390736b4c8757d29c8484a279a1009984cddc40",
+  "stdout": ""
+}

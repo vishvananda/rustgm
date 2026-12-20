@@ -836,13 +836,13 @@ impl Body<'_, '_> {
         child.pause_closure_traits();
         std::mem::swap(&mut child.scratch.terms, &mut self.scratch.terms);
         let (mut signature, known) = checked?;
-        if let Some(comparisons) = child.scratch.deferred_comparisons.take() {
+        if let Some(operands) = child.scratch.deferred_numeric_operands.take() {
             // These variables belong to the shared inference table. A call
-            // outside the closure can give the right operand a numeric class.
-            if let Some(pending) = self.scratch.deferred_comparisons.get_mut() {
-                pending.extend(*comparisons);
+            // outside the closure can give one operand a numeric class.
+            if let Some(pending) = self.scratch.deferred_numeric_operands.get_mut() {
+                pending.extend(*operands);
             } else {
-                self.scratch.deferred_comparisons.restore(comparisons);
+                self.scratch.deferred_numeric_operands.restore(operands);
             }
         }
         let mut facts = starts.take(&mut child.checker.typed, root)?;

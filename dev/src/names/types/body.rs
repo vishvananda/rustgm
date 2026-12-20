@@ -60,6 +60,10 @@ use super::{
     declarations, instances, ir, layout, patterns, site_key, store, table_slot, terms,
 };
 
+// Operator inputs shared with an enclosing closure call. Comparisons
+// have a fixed boolean result and need only the input equation.
+type NumericOperands = (Site, DefId, Term, Term, Option<Term>);
+
 type PatternSelection = (Site, Option<TypeId>);
 
 type DelayedArgumentBorrow = (u32, Option<NonZeroU32>);
@@ -242,7 +246,7 @@ pub(super) struct BodyScratch {
     nominal_break_values: Option<Box<HashMap<Site, Vec<Site>>>>,
     callable_uses: Vec<(usize, Term)>,
     deferred_callable_inference: OnDemand<Vec<(Site, Term, Term)>>,
-    deferred_comparisons: OnDemand<Vec<(Site, DefId, Term, Term)>>,
+    deferred_numeric_operands: OnDemand<Vec<NumericOperands>>,
     nonproducing: crate::fasthash::HashSet<Site>,
     // One expression can open an implicit deref and a different written callable.
     generic_predicates: HashMap<(Site, DefId), Vec<Predicate>>,
@@ -679,7 +683,7 @@ impl<'a, 'g> Body<'a, 'g> {
         self.infer_opaque_output_equalities()?;
         self.finish_outer_signature_premises()?;
         self.finish_deferred_callable_inference()?;
-        self.infer_numeric_comparisons()?;
+        self.infer_numeric_operands()?;
         self.finish_capture_formations()?;
         self.finish_projection_and_callable_types()?;
         self.finish_deferred_object_arguments()?;

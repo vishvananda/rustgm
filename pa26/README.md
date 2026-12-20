@@ -112,6 +112,15 @@ result is `<T as Add<U>>::Output`. The bound says nothing about
 `U + T`. An [immediate call in a macro](tests/spec/hosted-generic-add-table/main.rs)
 uses the same rules for indexed operands.
 
+An [index passed to a closure](tests/spec/hosted-numeric-input/arrays.rs)
+may be an unsuffixed integer. In `|index| stride * index` the known
+`usize` stride and the argument's numeric class together can determine
+the implementation before the literal defaults to `i32`. Check both
+operand orders and the [result of the call](tests/spec/hosted-numeric-input/reverse.rs).
+A [user-defined operand](tests/spec/hosted-numeric-input/overload.rs)
+can select another implementation. A shift count can have a different
+width from the value being shifted.
+
 In a sort callback, `(key(a), a).cmp(&(key(b), b))` can shorten both
 borrows to the comparison. In a nested closure, a later call can supply
 an unsuffixed integer that rules out an otherwise possible comparison

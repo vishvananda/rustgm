@@ -132,6 +132,24 @@ impl Body<'_, '_> {
                         | BinaryOp::BitXor
                 )
             );
+        if source.is_some()
+            && (shift || same_width)
+            && self.scratch.closure_body
+            && !self.checker.inspect_traits
+            && let Some(other) = input
+            && (self.open_numeric_pair(subject.term, other)
+                || self.open_numeric_pair(other, subject.term))
+        {
+            // The first call of |index| stride * index may supply an
+            // unsuffixed literal. Keep the operand open for overloads.
+            self.scratch.deferred_numeric_operands.ensure().push((
+                site,
+                definition,
+                subject.term,
+                other,
+                Some(result),
+            ));
+        }
         if (shift || same_width)
             && self.shape(result).1.is_none()
             && let Some(rhs) = input
@@ -158,6 +176,55 @@ impl Body<'_, '_> {
             term: result,
             diverges: diverges || self.is_never(result),
         }))
+    }
+
+    fn open_numeric_pair(&mut self, known: Term, open: Term) -> bool {
+        let terms = &self.scratch.terms;
+        terms.variable_class(terms.find_root(open)) == Some(Class::Any)
+            && matches!(
+                self.shape(known).1,
+                Some(Shape::Primitive(
+                    Primitive::Integer(_) | Primitive::Float(_)
+                ))
+            )
+    }
+
+    pub(in crate::names::types::body) fn infer_numeric_operands(&mut self) -> Result<()> {
+        let Some(pending) = self.scratch.deferred_numeric_operands.take() else {
+            return Ok(());
+        };
+        for (site, definition, subject, other, output) in *pending {
+            let terms = &self.scratch.terms;
+            if [subject, other].into_iter().any(|operand| {
+                matches!(
+                    terms.variable_class(terms.find_root(operand)),
+                    Some(Class::Integer | Class::Float)
+                )
+            }) {
+                // A literal can rule out overloads involving a local type.
+                // The closure still has to prove its dispatch obligation.
+                let goal = Goal {
+                    definition,
+                    subject,
+                    lifetimes: store::List::EMPTY,
+                    arguments: vec![Argument::Type(other)],
+                    assumption_only: false,
+                    origin: None,
+                };
+                self.prove_body_trait(site, &goal)?;
+            }
+            // A caller may immediately use the closure's result in
+            // another operation. Primitive arithmetic and shifts return
+            // the left operand's type, including for unequal shift widths.
+            if let Some(output) = output
+                && self.shape(output).1.is_none()
+                && let Some(left) = self.numeric_operator_operand(subject)
+                && self.numeric_operator_operand(other).is_some()
+            {
+                self.unify(output, left, site)?;
+            }
+        }
+        Ok(())
     }
 
     fn retain_scalar_operator_item(

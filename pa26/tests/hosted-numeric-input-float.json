@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-numeric-input/float.rs",
+  "source_sha256": "42a4825e46956422e92abb372f57f84d972c5f37804a9f51d8451b260e7348fd",
+  "stdout": ""
+}

@@ -265,9 +265,9 @@ impl Body<'_, '_> {
                 self.unify(other, expected, site)?;
             } else {
                 self.scratch
-                    .deferred_comparisons
+                    .deferred_numeric_operands
                     .ensure()
-                    .push((site, definition, subject, other));
+                    .push((site, definition, subject, other, None));
             }
         }
         self.finish_comparison_call(
@@ -277,35 +277,6 @@ impl Body<'_, '_> {
             (definition, declaration),
             (subject, other),
         )
-    }
-
-    pub(super) fn infer_numeric_comparisons(&mut self) -> Result<()> {
-        let Some(pending) = self.scratch.deferred_comparisons.take() else {
-            return Ok(());
-        };
-        for (site, definition, subject, other) in *pending {
-            let terms = &self.scratch.terms;
-            let other = terms.find_root(other);
-            if !matches!(
-                terms.variable_class(other),
-                Some(Class::Integer | Class::Float)
-            ) {
-                continue;
-            }
-            // A primitive may also implement PartialEq for a local type.
-            // An unsuffixed literal rules that candidate out. Use normal
-            // selection before fallback, leaving dispatch in the child.
-            let goal = Goal {
-                definition,
-                subject,
-                lifetimes: store::List::EMPTY,
-                arguments: vec![Argument::Type(other)],
-                assumption_only: false,
-                origin: None,
-            };
-            self.prove_body_trait(site, &goal)?;
-        }
-        Ok(())
     }
 
     fn finish_comparison_call(

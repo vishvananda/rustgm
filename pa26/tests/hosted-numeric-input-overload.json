@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-numeric-input/overload.rs",
+  "source_sha256": "4dabc30a302edaefd66baaf4eb65ba7dc0d95b241fc9ce6cd07126f6106bb7ac",
+  "stdout": ""
+}
