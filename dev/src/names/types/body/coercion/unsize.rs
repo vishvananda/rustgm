@@ -279,6 +279,20 @@ impl Body<'_, '_> {
         actual: Term,
         expected: Term,
     ) -> Result<bool> {
+        if self.scratch.terms.has_deferred_objects()
+            && let (left, Some(Shape::Aggregate(from, _, _, a))) = self.shape(actual)
+            && let (right, Some(Shape::Aggregate(to, _, _, b))) = self.shape(expected)
+            && from == to
+            && self.checker.graph.role(Role::OwnedBox) == Some(from)
+        {
+            let terms = &self.scratch.terms;
+            let types = &self.checker.typed.types;
+            if let Some(&Argument::Type(subject)) = terms.item_arguments(types, left, a).first()
+                && let Some(&Argument::Type(target)) = terms.item_arguments(types, right, b).first()
+            {
+                self.infer_object_results(diagnostic, subject, target)?;
+            }
+        }
         if !self.prove_unsize_relation(source, Role::CoerceUnsized, actual, expected)? {
             return Ok(false);
         }

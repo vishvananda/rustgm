@@ -974,7 +974,12 @@ impl Body<'_, '_> {
         })
     }
 
-    fn complete_object_referents(&mut self, left: Term, right: Term, site: Site) -> Result<()> {
+    pub(super) fn complete_object_referents(
+        &mut self,
+        left: Term,
+        right: Term,
+        site: Site,
+    ) -> Result<()> {
         let terms = &mut self.scratch.terms;
         if !terms.has_deferred_objects() {
             return Ok(());
@@ -983,6 +988,7 @@ impl Body<'_, '_> {
         terms
             .infer_object_match(types, left, right)
             .map_err(|failure| self.checker.error(site, failure.message()))?;
+        self.infer_object_results(site, left, right)?;
         for term in [left, right] {
             if self.scratch.terms.is_deferred_object(term) {
                 self.scratch

@@ -77,6 +77,10 @@ existing LowIR backend contract.
   [its implementor](tests/spec/conversions/object-arguments/inferred.rs).
   Reject [an independent parameter](tests/spec/conversions/object-arguments/ambiguous.rs)
   that remains ambiguous.
+  In a local cast or coercion to `&dyn Read<Value = _>`, infer the
+  [associated result](tests/spec/conversions/inferred-equality/cast.rs)
+  from the pointee. Check inherited bindings, marker requirements and
+  the object lifetime after inference.
   A reborrow may shorten the object lifetime in an
   [unsized tail](tests/spec/lifetimes/object-tail/mutable.rs) when the other
   arguments stay unchanged. Keep a parameter fixed when an

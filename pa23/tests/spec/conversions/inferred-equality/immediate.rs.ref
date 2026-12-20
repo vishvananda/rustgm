@@ -1,0 +1,93 @@
+global @rg.vtable.0 : obj<32x8> [storage=readonly] = {
+  zero 8
+  i64 4
+  i64 4
+  ptr addr @rg.21
+}
+function @rg.23() -> void {
+  slot $s0 : obj<4x4>
+  slot $s1 : obj<4x4>
+  slot $s2 : obj<16x8>
+  slot $s3 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s1
+    call void @rg.18(%t0, 42)
+    %t1 = addr $s1
+    %t2 = addr $s0
+    copyobj 4x4 %t1, %t2
+    %t3 = addr $s0
+    %t4 = addr @rg.vtable.0
+    store ptr %t3, $s2
+    %t5 = addr $s2
+    %t6 = index u8 %t5, 8
+    store ptr %t4, %t6
+    %t7 = load ptr $s2
+    %t8 = addr $s2
+    %t9 = index u8 %t8, 8
+    %t10 = load ptr %t9
+    store ptr %t7, $s3
+    %t11 = addr $s3
+    %t12 = index u8 %t11, 8
+    store ptr %t10, %t12
+    %t13 = addr $s3
+    %t14 = call u32 @rg.virtual.0.0(%t13)
+    %t15 = cmp ne u32 %t14, 42
+    %t16 = convert trunc i1 i64 %t15
+    branch %t16, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b1:
+    %t17 = call u32 @rg.22(0)
+    jump ^b3
+  block ^b3:
+    return void
+}
+function @rg.18(%p0 : ptr, %p1 : u32) -> void {
+  slot $s0 : u32
+  slot $s1 : obj<4x4>
+  block ^b0:
+    store u32 %p1, $s0
+    %t0 = load u32 $s0
+    store u32 %t0, $s1
+    %t1 = addr $s1
+    copyobj 4x4 %t1, %p0
+    return void
+}
+function @rg.virtual.0.0(%p0 : ptr) -> u32 {
+  block ^b0:
+    %t0 = load ptr %p0
+    %t1 = index u8 %p0, 8
+    %t2 = load ptr %t1
+    %t3 = index u8 %t2, 24
+    %t4 = load ptr %t3
+    %t5 = call u32 %t4(%t0) as (%p0 : ptr) -> u32
+    return u32 %t5
+}
+function @rg.22(%p0 : u32) -> u32 {
+  slot $s0 : u32
+  block ^b0:
+    store u32 %p0, $s0
+    %t0 = load u32 $s0
+    %t1 = cmp eq u32 %t0, 0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    %t2 = binary udiv u32 1, %t0
+    return u32 %t2
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.21(%p0 : ptr) -> u32 {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = load u32 %t0
+    return u32 %t1
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.23()
+    return i64 0
+}

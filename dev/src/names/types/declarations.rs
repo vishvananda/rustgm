@@ -2393,7 +2393,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     kind,
                     super::super::Kind::Trait | super::super::Kind::TraitAlias
                 ) {
-                    let ty = self.lower_single_trait_object(site, object_default)?.into();
+                    let ty = self.lower_single_trait_object(site, object_default)?;
                     return self.push_type_fact(site, ty);
                 }
                 if self.elision.reject_const_captures && kind == super::super::Kind::Generic {
@@ -2501,7 +2501,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             Syntax::TraitType(false, bounds)
                 if self.checker.for_lowir || self.checker.inspect_traits =>
             {
-                self.lower_object_type(site, bounds, object_default)?.into()
+                self.lower_object_type(site, bounds, object_default)?
             }
             Syntax::TraitType(false, bounds) => {
                 self.check_erased_self_defaults(site, bounds)?;

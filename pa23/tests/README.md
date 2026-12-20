@@ -1,15 +1,15 @@
 # PA23 fixtures
 
-The manifest owns 489 course-authored LowIR fixtures. Of these, 313 accept and 176 reject.
+The manifest owns 499 course-authored LowIR fixtures. Of these, 319 accept and 180 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 128 native execution controls and 185 explicit
+oracles. Accepted inputs include 134 native execution controls and 185 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
 | Family | Cases | Responsibility |
 | --- | ---: | --- |
 | annotations | 59 | Dyn compatibility, associated bindings, quantified principals and default binding time |
-| conversions | 46 | Concrete implementations, equalities and object coercion proof |
+| conversions | 56 | Concrete implementations, equalities and object coercion proof |
 | members | 61 | Intrinsic object evidence, method selection and scoped requirements |
 | markers | 161 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
@@ -23,6 +23,11 @@ The `lifetimes/wrapped-result` cases compare inferred and explicit
 conversion targets when a wrapper contains a trait object. The
 outer return can shorten a result, but selecting a producer with
 an explicit type still requires the exact implementation.
+
+The [inferred equalities](spec/conversions/inferred-equality/) use the
+associated result of a concrete or generic implementor to fill in a local
+object type. The controls vary the principal, return type and lifetime
+and try to bind the same member twice.
 
 The `conversions/borrowed-result` tests distinguish selecting
 `AsRef<dyn Value>` by the result type from widening a concrete

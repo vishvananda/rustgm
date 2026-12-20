@@ -168,6 +168,60 @@ impl Body<'_, '_> {
         site
     }
 
+    /// When forming an object, the pointee determines holes in the
+    /// associated type equalities. The conversion still has to prove
+    /// every bound against that pointee, including its object lifetime.
+    pub(super) fn infer_object_results(
+        &mut self,
+        site: Site,
+        subject: Term,
+        target: Term,
+    ) -> Result<()> {
+        let terms = &mut self.scratch.terms;
+        if !terms.is_deferred_object(target) {
+            return Ok(());
+        }
+        let types = &mut self.checker.typed.types;
+        let Some(subject) = terms
+            .finish_known(types, subject)
+            .map_err(|failure| self.checker.error(site, failure.message()))?
+        else {
+            return Ok(());
+        };
+        let types = &self.checker.typed.types;
+        if matches!(types.get(subject), Shape::Object(..)) {
+            return Ok(());
+        }
+        let Some(bounds) = terms.object_bound_terms(types, target) else {
+            return Ok(());
+        };
+        let mut equations = Vec::new();
+        for (bound, arguments) in bounds {
+            let ObjectBound::Equality(member, inputs, result) = bound else {
+                continue;
+            };
+            if inputs.binders == 0
+                && terms.find_root(result).concrete().is_none()
+                && arguments.iter().all(|arg| match arg {
+                    Argument::Type(ty) => ty.concrete().is_some(),
+                    Argument::Const(value) => {
+                        !matches!(value, declarations::generics::ConstArgument::Infer(_))
+                    }
+                })
+            {
+                equations.push((member, inputs.lifetimes, arguments.to_vec(), result));
+            }
+        }
+        for (member, lifetimes, arguments, expected) in equations {
+            let types = &mut self.checker.typed.types;
+            let arguments = types.arguments.intern(&arguments);
+            let projection = types.intern(Shape::Projection(member, subject, lifetimes, arguments));
+            let actual = self.normalize_required_type(site, projection)?;
+            self.unify(expected, actual.into(), site)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn relate_object_storage(
         &mut self,
         source: Site,

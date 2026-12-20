@@ -15,6 +15,7 @@ impl Body<'_, '_> {
         (actual, from): (Term, Reference),
         (expected, to): (Term, Reference),
     ) -> Result<()> {
+        self.complete_object_referents(from.referent, to.referent, site)?;
         let (left, from_shape) = self.shape(from.referent);
         let (right, to_shape) = self.shape(to.referent);
         let same_referent = left == right;

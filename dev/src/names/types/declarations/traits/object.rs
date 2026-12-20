@@ -1,7 +1,7 @@
 use super::{
     Annotation, Application, Argument, Assumptions, Checker, Children, DefId, GenericKind, Graph,
     HashMap, HashSet, Item, ItemKind, LifetimeMode, List, Missing, Namespace, NodeId, Predicate,
-    Region, Result, Shape, Site, Syntax, Terms, TraitProof, TraitTable, TypeEnvironment,
+    Region, Result, Shape, Site, Syntax, Term, Terms, TraitProof, TraitTable, TypeEnvironment,
     TypeFlavor, TypeId, Types, UNIT, generics, is_lifetime, regions,
 };
 use crate::names::Kind;
@@ -110,7 +110,8 @@ impl Parent {
 #[derive(Default)]
 struct ObjectContract {
     required: Vec<(DefId, Parent)>,
-    equalities: HashMap<(DefId, ObjectInputs), TypeId>,
+    equalities: HashMap<(DefId, ObjectInputs), Term>,
+    deferred: bool,
     markers: Vec<DefId>,
     parents: Vec<Parent>,
     lifetimes: Vec<Region>,
@@ -121,7 +122,7 @@ impl Annotation<'_, '_> {
         &mut self,
         site: Site,
         default: Option<Region>,
-    ) -> Result<TypeId> {
+    ) -> Result<Term> {
         self.checker.lint_bare_trait_object(site)?;
         self.lower_object_bounds(site, default, std::iter::once(Some((site, None, site))))
     }
@@ -131,7 +132,7 @@ impl Annotation<'_, '_> {
         site: Site,
         bounds: Children,
         default: Option<Region>,
-    ) -> Result<TypeId> {
+    ) -> Result<Term> {
         self.check_erased_self_defaults(site, bounds)?;
         let graph = self.checker.graph;
         let file = graph.modules.file(site.file);
@@ -165,7 +166,7 @@ impl Annotation<'_, '_> {
         site: Site,
         default: Option<Region>,
         bounds: impl Iterator<Item = Option<(Site, Option<Children>, Site)>>,
-    ) -> Result<TypeId> {
+    ) -> Result<Term> {
         let mut principal = None;
         let mut explicit = None;
         let mut markers = Vec::new();
@@ -332,7 +333,7 @@ impl Annotation<'_, '_> {
                             arguments,
                         },
                     ),
-                    right,
+                    right.into(),
                 );
             }
         }
@@ -378,6 +379,15 @@ impl Annotation<'_, '_> {
                 .filter(|&region| seen.insert(region))
                 .map(ObjectBound::SelfOutlives),
         );
+        self.publish_object_bounds(lifetime, normalized, contract.deferred)
+    }
+
+    fn publish_object_bounds(
+        &mut self,
+        lifetime: Region,
+        mut normalized: Vec<ObjectBound<Term>>,
+        deferred: bool,
+    ) -> Result<Term> {
         let types = &mut self.checker.typed.types;
         if normalized
             .iter()
@@ -388,8 +398,29 @@ impl Annotation<'_, '_> {
                 *bound = lower_independent_object_bound(types, &mut substitutions, *bound);
             }
         }
+        if deferred {
+            // An inferred associated value shares the surrounding body's
+            // terms. Keep its object inputs in the same arena as other
+            // deferred objects until the pointee can constrain it.
+            for bound in &mut normalized {
+                *bound = bound.map(
+                    |inputs| ObjectInputs {
+                        arguments: self
+                            .terms
+                            .defer_object_arguments(types.arguments.get(inputs.arguments)),
+                        ..inputs
+                    },
+                    |ty| ty,
+                );
+            }
+            return Ok(self.terms.defer_object(lifetime, &normalized)?);
+        }
+        let normalized: Vec<_> = normalized
+            .into_iter()
+            .map(|bound| bound.map(|inputs| inputs, Term::canonical_type))
+            .collect();
         let bounds = types.intern_object_bounds(&normalized);
-        Ok(types.intern(Shape::Object(lifetime, bounds)))
+        Ok(types.intern(Shape::Object(lifetime, bounds)).into())
     }
 
     fn lower_source_object_callable(
@@ -542,10 +573,15 @@ impl Annotation<'_, '_> {
                 "dynamic associated members must be unique and ordered",
             ));
         }
-        let mut result = self
-            .lower(constraint.child(value), 0)?
-            .concrete()
-            .ok_or_else(|| self.checker.error(constraint, "type annotations needed"))?;
+        let value = self.lower(constraint.child(value), 0)?;
+        let Some(mut result) = value.concrete() else {
+            if self.local && inputs.binders == 0 && outer_binders == 0 {
+                contract.deferred = true;
+                contract.equalities.insert((member, inputs), value);
+                return Ok(());
+            }
+            return Err(self.checker.error(constraint, "type annotations needed"));
+        };
         if inputs.binders != 0 && outer_binders == 0 {
             self.substitutions.reset();
             result = self.substitutions.rewrite(
@@ -564,7 +600,7 @@ impl Annotation<'_, '_> {
             self.checker
                 .check_object_equality_regions(constraint, inputs, result)?;
         }
-        contract.equalities.insert((member, inputs), result);
+        contract.equalities.insert((member, inputs), result.into());
         Ok(())
     }
 }
@@ -572,8 +608,8 @@ impl Annotation<'_, '_> {
 fn lower_independent_object_bound(
     types: &mut Types,
     substitutions: &mut regions::substitute::Substituter,
-    bound: ObjectBound,
-) -> ObjectBound {
+    bound: ObjectBound<Term>,
+) -> ObjectBound<Term> {
     let Some(inputs) = bound.inputs().filter(|inputs| inputs.binders != 0) else {
         return bound;
     };
@@ -582,7 +618,9 @@ fn lower_independent_object_bound(
         ObjectBound::Principal(definition, _) | ObjectBound::Supertrait(definition, _) => {
             (definition, UNIT)
         }
-        ObjectBound::Equality(member, _, result) => (types.declaring_trait(member), result),
+        ObjectBound::Equality(member, _, result) => {
+            (types.declaring_trait(member), result.canonical_type())
+        }
         _ => unreachable!(),
     };
     let clause = Clause {
@@ -601,7 +639,7 @@ fn lower_independent_object_bound(
                 lifetimes: application.lifetimes,
                 arguments: application.arguments,
             },
-            |_| application.subject,
+            |_| application.subject.into(),
         ),
         None => bound,
         _ => unreachable!(),
@@ -620,7 +658,7 @@ impl ObjectContract {
                         arguments,
                     },
                 ),
-                right,
+                right.into(),
             );
         }
     }
