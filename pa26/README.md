@@ -611,6 +611,11 @@ keeps the lifetime of the caller's input. The inner `collect` gets its
 result type from the outer collection. Check that each word lives long
 enough for that result, even when the closure parameter is inferred.
 
+In a [vector conversion](tests/spec/hosted-array-conversion/main.rs),
+`let [word] = words.try_into().ok()?` supplies the array length.
+For a `Vec<String>`, infer `word` as an owned `String` before
+coercing `&word` to `&str`. A different vector length returns `None`.
+
 In an [array of borrows](tests/spec/hosted-array-deref/main.rs),
 a later element may determine the common target. For example, use
 `&str` for `[&String::from("a"), "b"]`. Apply each required `Deref`

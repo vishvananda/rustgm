@@ -204,6 +204,10 @@ the error type by itself.
 checks the intersection. Its `-wrong` case tries to keep the words
 for `'static` regardless of the input lifetime.
 
+`hosted-array-conversion.json` converts vectors of owned strings to
+arrays, then borrows each binding as `&str`. It checks exact lengths
+and failed conversions. The `-wrong` case requests a byte slice.
+
 `hosted-array-deref.json` joins a borrowed string with a literal,
 a vector with a slice and a user-defined wrapper with its target.
 The `wrong` case mixes references to incompatible integer types.

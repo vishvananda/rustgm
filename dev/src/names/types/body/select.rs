@@ -1471,6 +1471,19 @@ impl<'g> Body<'_, 'g> {
                 .checker
                 .error(site, "array pattern length disagrees with its type"));
         }
+        if len.is_some()
+            && rest.is_none()
+            && required != 0
+            && self.checker.for_lowir
+            && self.checker.graph.has_source_sysroot()
+            && self.has_open_callable_traits()
+            && self.shape(element).1.is_none()
+        {
+            // Fixing the array length can make a conversion ready to prove.
+            // Resolve its element before a borrow of the binding can infer
+            // the dereference target instead.
+            self.advance_callable_traits()?;
+        }
         let scratch_start = self.scratch.selection.fields.len();
         for (index, child) in children.into_iter().enumerate() {
             let (member, ty) = if rest == Some(index) {
