@@ -656,6 +656,13 @@ An `if let` or `match` may select a supplied slice or borrow a
 If their elements contain shared references, the common view must
 respect the lifetime of both element sources.
 
+In a [fallible map](tests/spec/hosted-projected-error-collect/main.rs),
+a conversion callback returns `Result<Item, _>`. Its caller can infer
+the error from `collect::<Result<Vec<_>, _>>()?`. A projection such as
+`<D as Input<'a>>::Error` keeps the caller's `'a` when the compiler
+checks the callback. A [different error](tests/spec/hosted-projected-error-conversion/main.rs)
+needs the corresponding `From` implementation for `?`.
+
 A visitor can [extend a captured vector](tests/spec/hosted-visitor-storage-collection/main.rs)
 with references from the visited page. Check the iterator's associated
 `Item` against the lifetime needed by the vector. An [opaque iterator](tests/spec/hosted-visitor-storage-opaque/main.rs)

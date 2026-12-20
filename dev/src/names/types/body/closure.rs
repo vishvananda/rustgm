@@ -1238,7 +1238,15 @@ impl Body<'_, '_> {
             // Imported regions have separate slots. A resumed body that
             // borrows an input for the caller's result must still send the
             // corresponding outlives requirement back to its creator.
-            if !caller_result || captures.end() != scope.lexical() {
+            // A nested result hole can also be settled by an associated
+            // output of a second callable. That proof writes its arguments
+            // under a signature binder. Translate those names on resumption.
+            if !caller_result
+                || captures.end() != scope.lexical()
+                || matches!(self.shape(public).1,
+                    Some(Shape::Function { result, .. })
+                        if !open.contains(&self.scratch.terms.find_root(result)))
+            {
                 deferred.open_components = open;
             }
         }

@@ -77,6 +77,11 @@ LowIR instances.
   and another returns static text, the caller may keep the result only
   as long as the input permits.
 
+  A [callback result](tests/spec/pending-callback-inputs/projected-error/outer.rs)
+  such as `Step<u32, _>` can acquire its missing type from a caller's
+  later use. If that type is `<S as Source<'a>>::Error`, keep the
+  caller's `'a` when using the type inside the callback signature.
+  The same rule applies to a missing first argument.
   For a [closure returning a literal](tests/spec/pending-callback-inputs/collections/literal.rs),
   an inferred shared reference can shorten to the lifetime required by
   another item. A written `-> &'static str` fixes the associated output.
@@ -116,6 +121,10 @@ LowIR instances.
   A borrowed item must stay live while the caller uses the slot.
   If the item is a [copy](tests/spec/captured-slot/associated-item/copier.rs),
   its source borrow can end inside the visitor.
+  When [several associated types](tests/spec/captured-slot/associated-item/transient.rs)
+  constrain an operand, distinguish the one that fixes the slot from
+  one that fixes a method parameter. A second borrow used only by
+  the method can end before the slot is read.
   If an [inferred parameter](tests/spec/captured-slot/projected-inferred.rs)
   selects an associated type, the first call can determine the slot's
   element type. Preserve the lifetime of the selected value when the

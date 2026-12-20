@@ -1750,29 +1750,45 @@ impl Body<'_, '_> {
             return terms.variable_class(hint) == Some(Class::Any);
         }
 
-        // isolate_nominal_result also separates the two inner holes of a
-        // result such as Option<_>. The caller can settle the argument with
-        // a lexical lifetime after this signature has been exported. The
-        // wrapper itself must introduce no other lifetime to shift.
-        let inner = |term: Term| {
-            use declarations::generics::Argument;
-
-            if term.concrete().is_some() {
-                return None;
-            }
-            let Shape::Aggregate(def, _, List::EMPTY, arguments) =
-                terms.shape(&self.checker.typed.types, term)?
-            else {
-                return None;
-            };
-            let [Argument::Type(ty)] = *terms.deferred_arguments(arguments) else {
-                return None;
-            };
-            Some((def, terms.find_root(ty)))
+        // A callback may leave one argument of a nominal result open. In
+        // Result<Value, _>, for example, the caller's error projection can
+        // carry a lifetime. Only shift the complete nominal if its other
+        // arguments contain no regions of their own.
+        let types = &self.checker.typed.types;
+        let Some(Shape::Aggregate(def, _, List::EMPTY, arguments)) = terms.shape(types, result)
+        else {
+            return false;
         };
-        matches!((inner(result), inner(hint)),
-            (Some((def, ty)), Some((expected, hole))) if def == expected
-                && ty == *component && terms.variable_class(hole) == Some(Class::Any))
+        let contextual = match terms.shape(types, hint) {
+            None if terms.variable_class(hint) == Some(Class::Any) => None,
+            Some(Shape::Aggregate(expected, _, List::EMPTY, args)) if def == expected => {
+                Some(terms.item_arguments(types, hint, args))
+            }
+            _ => return false,
+        };
+        let mut found = false;
+        for (index, argument) in terms
+            .item_arguments(types, result, arguments)
+            .iter()
+            .enumerate()
+        {
+            let declarations::generics::Argument::Type(ty) = *argument else {
+                continue;
+            };
+            let ty = terms.find_root(ty);
+            if ty == *component {
+                if let Some(args) = contextual
+                    && !matches!(args.get(index), Some(declarations::generics::Argument::Type(hole))
+                        if terms.variable_class(terms.find_root(*hole)) == Some(Class::Any))
+                {
+                    return false;
+                }
+                found = true;
+            } else if ty.concrete().is_none_or(|ty| types.has_regions(ty)) {
+                return false;
+            }
+        }
+        found
     }
 
     // Preserve the expected constructor without letting its open type

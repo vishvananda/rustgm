@@ -1333,19 +1333,14 @@ impl Body<'_, '_> {
         site: Site,
         actual: Term,
         expected: Term,
-        projected: Option<TypeId>,
+        projected: Option<&[Region]>,
     ) -> Result<()> {
         let next = self.regions.next;
         let mut regions = self.signature_regions(actual, |region| {
             matches!(region, Region::Bound { depth: 0, .. })
                 || matches!(region, Region::Pending(id) if id < next)
         });
-        if let Some(item) = projected {
-            let stored = &self
-                .scratch
-                .region_types
-                .summary(&self.checker.typed, item)
-                .free;
+        if let Some(stored) = projected {
             regions.retain(|region| stored.contains(region));
         }
         // Bound inputs already have names in the standalone environment.

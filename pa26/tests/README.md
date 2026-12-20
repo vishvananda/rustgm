@@ -323,6 +323,10 @@ case attempts to return that reference for `'static`.
 `hosted-borrowed-fallback*.json` selects between a slice and a
 borrowed vector with independent element lifetimes, in either order.
 The `escape` case attempts to keep a fallback element too long.
+`hosted-projected-error-*.json` checks a mapped callback whose error
+type comes from a caller's lifetime-parameterized trait. Exercise both
+returning the collection directly and using `?`, including a missing
+conversion and an unsupported bound on the error type.
 `hosted-visitor-storage-*.json` checks borrowed entries from vectors,
 arrays, mapped and opaque iterators. The lifetime controls reject
 temporary entries and an escaping input to a higher-ranked callback.

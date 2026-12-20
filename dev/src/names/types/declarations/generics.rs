@@ -267,7 +267,7 @@ impl Generics {
         arguments.get(index - range.start).copied()
     }
 
-    pub(super) fn parameter_owner(&self, def: DefId) -> Option<DefId> {
+    pub(in crate::names::types) fn parameter_owner(&self, def: DefId) -> Option<DefId> {
         self.indices
             .get(&def)
             .map(|&slot| self.parameters[slot as usize].owner)

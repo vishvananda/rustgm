@@ -397,44 +397,68 @@ impl Body<'_, '_> {
         let Some(parameter) = self.call_type_parameter(template, position) else {
             return Ok(());
         };
-        let Some((member, lifetimes, arguments)) = self
-            .checker
-            .owner_predicates(template.owner)
-            .iter()
-            .find_map(|&(_, predicate)| {
-                let Predicate::ProjectionEq(left, right) = predicate else {
-                    return None;
+        let mut selected = Vec::new();
+        let mut projected = false;
+        'bounds: for &(_, predicate) in self.checker.owner_predicates(template.owner) {
+            let Predicate::ProjectionEq(left, right) = predicate else {
+                continue;
+            };
+            for (ty, result) in [(left, right), (right, left)] {
+                let Shape::Projection(member, subject, regions, args) = types.get(ty) else {
+                    continue;
                 };
-                [left, right].into_iter().find_map(|ty| {
-                    let Shape::Projection(member, subject, regions, args) = types.get(ty) else {
-                        return None;
-                    };
-                    matches!(types.get(subject), Shape::Parameter(def, _) if def == parameter)
-                        .then_some((member, regions, args))
-                })
-            })
-        else {
+                if !matches!(types.get(subject), Shape::Parameter(def, _) if def == parameter) {
+                    continue;
+                }
+                projected = true;
+                if captured.is_none() {
+                    break 'bounds;
+                }
+                // Several associated bounds can constrain the same operand.
+                // Select the ones that infer parameters of the enclosing
+                // trait or impl. A method's own parameters can be transient.
+                if regions == store::List::EMPTY
+                    && args == store::List::EMPTY
+                    && let Shape::Parameter(dest, _) = types.get(result)
+                    && let Some(owner) = self.checker.generics.parameter_owner(dest)
+                    && owner != template.owner
+                {
+                    selected.push(member);
+                }
+            }
+        }
+        if !projected {
             return Ok(());
-        };
+        }
         // A mutable method may infer the captured container's element
         // through a bound such as I: IntoIterator<Item = T>. A borrow
         // used only by the iterator can expire at the call.
         if let Some(owner) = captured
-            && lifetimes == store::List::EMPTY
-            && arguments == store::List::EMPTY
+            && !selected.is_empty()
             && let Some(operand) = self
                 .scratch
                 .terms
                 .finish_known(&mut self.checker.typed.types, actual)
                 .map_err(|failure| self.checker.error(source, failure.message()))?
         {
-            let projection = self
-                .checker
-                .typed
-                .types
-                .intern(Shape::Projection(member, operand, lifetimes, arguments));
-            let item = self.normalize_scoped_requirement(source, projection, (None, 0))?;
-            self.infer_storage_write(owner, source, actual, expected, Some(item))?;
+            let mut stored = Vec::new();
+            for member in selected {
+                let projection = self.checker.typed.types.intern(Shape::Projection(
+                    member,
+                    operand,
+                    store::List::EMPTY,
+                    store::List::EMPTY,
+                ));
+                let item = self.normalize_scoped_requirement(source, projection, (None, 0))?;
+                stored.extend_from_slice(
+                    &self
+                        .scratch
+                        .region_types
+                        .summary(&self.checker.typed, item)
+                        .free,
+                );
+            }
+            self.infer_storage_write(owner, source, actual, expected, Some(&stored))?;
             if self.scratch.terms.root(expected) != expected {
                 return Ok(());
             }

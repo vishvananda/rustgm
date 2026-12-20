@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1231 source files, with 808 accepted
-and 423 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1240 source files, with 814 accepted
+and 426 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 707 runtime comparisons, five
+The accepted native classifications comprise 713 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -24,6 +24,10 @@ The inventory covers these families:
   determine that the input is a shared string slice. Test both arm
   orders, a static function result, repeated use of the parameter and
   a call whose result would let the input escape.
+  The [projected error](spec/pending-callback-inputs/projected-error/outer.rs)
+  comes from a lifetime in the caller. Tests move the open type between
+  the first and second argument, use a borrowed error and reject a
+  callback choosing its own incompatible error type.
   The [static callback](spec/pending-callback-inputs/collections/literal.rs)
   returns text alongside an input borrow. Controls require the declared
   lifetime for a named function and a written closure result.
@@ -56,6 +60,9 @@ The inventory covers these families:
   borrows briefly and stores an owned value. A [pair](spec/captured-slot/associated-item/mixed.rs)
   supplies two borrows with different lifetimes. Only the selected one
   must outlive the slot's use.
+  With [two associated bounds](spec/captured-slot/associated-item/two-bounds.rs),
+  the first can constrain a constant type or a [method parameter](spec/captured-slot/associated-item/transient.rs).
+  Check both equalities and keep just the stored borrow alive.
   The [inferred selector](spec/captured-slot/projected-inferred.rs)
   leaves the parameter type open until the first call. The associated
   result must preserve the lifetime of the borrowed slice in both cases.
