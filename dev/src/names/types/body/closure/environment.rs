@@ -1249,7 +1249,7 @@ impl Body<'_, '_> {
         site: Site,
         receiver: methods::SelectedReceiver,
     ) -> Option<(Term, Site)> {
-        if receiver.borrow != Some(true)
+        if receiver.borrow.is_none()
             || receiver.dereferences != 0
             || !self.checker.for_lowir
             || !self.checker.graph.has_source_sysroot()
@@ -1271,7 +1271,12 @@ impl Body<'_, '_> {
             .filter(|view| view.exact)?;
         let root = uses.paths[view.path as usize].root;
         let (base, shape) = self.shape(receiver.base);
-        if base.concrete().is_some() || !matches!(shape, Some(Shape::Aggregate(..))) {
+        if base.concrete().is_some()
+            || !matches!(
+                (receiver.borrow, shape),
+                (Some(true), Some(Shape::Aggregate(..))) | (Some(false), Some(Shape::Slice(_)))
+            )
+        {
             return None;
         }
         Some((base, self.capture_storage_owner(root)?))
@@ -1285,22 +1290,33 @@ impl Body<'_, '_> {
         expected: Term,
     ) -> Result<()> {
         let terms = &self.scratch.terms;
-        let expected = terms.find_root(expected);
+        let types = &self.checker.typed.types;
+        let receiver = terms.find_root(receiver);
+        let (actual, expected) = (terms.find_root(actual), terms.find_root(expected));
+        let (actual, expected) = match terms.shape(types, receiver) {
+            Some(Shape::Aggregate(_, _, _, arguments))
+                if terms.item_arguments(types, receiver, arguments).iter().any(|&argument| {
+                    matches!(argument, declarations::generics::Argument::Type(ty) if terms.find_root(ty) == expected)
+                }) => (actual, expected),
+            Some(Shape::Slice(element)) => {
+                // A shared slice method such as contains(&T) can infer the
+                // captured container's element before its first insertion.
+                // Keep the argument borrow local and name only T's regions
+                // in the creator of the captured storage.
+                let (Some(Shape::Reference(false, _, value)), Some(Shape::Reference(false, _, slot))) =
+                    (terms.shape(types, actual), terms.shape(types, expected))
+                else {return Ok(())};
+                let slot=terms.find_root(slot);
+                if slot != terms.find_root(element) {
+                    return Ok(());
+                }
+                (value, slot)
+            }
+            _ => return Ok(()),
+        };
         if terms.variable_class(expected) != Some(Class::Any) {
             return Ok(());
         }
-        let types = &self.checker.typed.types;
-        let receiver = terms.find_root(receiver);
-        let Some(Shape::Aggregate(_, _, _, arguments)) = terms.shape(types, receiver) else {
-            return Ok(());
-        };
-        if !terms.item_arguments(types, receiver, arguments).iter().any(|&argument| {
-            matches!(argument, declarations::generics::Argument::Type(ty) if terms.find_root(ty) == expected)
-        }) {
-            return Ok(());
-        }
-        // The argument fills a type hole in the mutably borrowed place.
-        // Type the reference in that place's owner, just like an assignment.
         let next = self.regions.next;
         let regions = self.signature_regions(actual, |region| {
             matches!(region, Region::Bound { depth: 0, .. })

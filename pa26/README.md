@@ -317,6 +317,12 @@ types when checking [a fallible call inside a closure](tests/spec/hosted-forward
 The reference still has to meet the full callable bound, including any
 explicit error type.
 
+A [membership check](tests/spec/hosted-first-membership/main.rs)
+can determine the type of an empty vector captured by a callback.
+When `contains(&item)` supplies the element type before the first
+`push`, the argument borrow belongs to this call. Check the references
+inside stored elements against the lifetime of the vector's uses.
+
 A [visitor stored by reference](tests/spec/hosted-cursor-visitor/main.rs)
 can accept a mix of per-call borrows and a value borrowed for the
 enclosing lifetime. When checking a method's `FnMut` bound, use the

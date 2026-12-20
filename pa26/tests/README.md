@@ -61,6 +61,10 @@ of a trait-object lifetime through a `RefCell` tail.
 `hosted-callback-inputs.json` selects callbacks accepting no arguments,
 a generic value or a reference. The first two infer a shared slot's
 element type through the call.
+`hosted-first-membership.json` deduplicates a callback's borrowed
+arguments by searching a captured vector before inserting a pair.
+The `escape` and `wrong_item` configurations demand a static borrow
+and attempt to insert a mismatched element, respectively.
 `hosted-cursor-visitor.json` calls a borrowed visitor with a mix of
 bound and enclosing lifetimes. The `short_input` and `wrong_output`
 configurations break the captured lifetime and the result separately.
