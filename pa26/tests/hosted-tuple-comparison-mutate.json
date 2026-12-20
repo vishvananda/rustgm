@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-tuple-comparison-mutate/main.rs",
+  "source_sha256": "d7649b5fc937ab0de9c9dd7ba45b3c56eb78eb815cc5047402992cf22ced731b",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0502",
+    "rustgm": "access conflicts with a live reference loan"
+  }
+}

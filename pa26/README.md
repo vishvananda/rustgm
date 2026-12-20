@@ -71,7 +71,13 @@ Both comparison operands are borrowed in source order. Each borrow views its
 operand through a supertype, so `Option<&'static str>` compares with
 `Option<&'a str>` without requiring `'a: 'static`. An invariant operand type
 or an implementation for a named lifetime still constrains the operands.
-This also applies to a tuple of options. A vector of borrowed values
+This also applies to a tuple of options. In
+[`(id, label) == (7, "map")`](tests/spec/hosted-tuple-comparison-literal/main.rs),
+infer the integer from `id` and borrow the two strings for the comparison.
+The same rule applies when [both integers](tests/spec/hosted-tuple-comparison-nested/main.rs)
+are unsuffixed. The comparison cannot extend the lifetime of a string
+[returned by the function](tests/spec/hosted-tuple-comparison-escape/main.rs).
+A vector of borrowed values
 can compare with an array that borrows a temporary. The vector remains
 usable after the temporary drops
 ([`hosted-operator-hooks`](tests/spec/hosted-operator-hooks/main.rs)).

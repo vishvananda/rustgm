@@ -449,7 +449,26 @@ impl Body<'_, '_> {
             }
         }
         let [Some(left), Some(right)] = known else {
-            return Ok(originals);
+            if sequence {
+                return Ok(originals);
+            }
+            // A tuple can still have an unsuffixed literal when the
+            // comparison chooses the lifetime of another field. Borrow
+            // both tuples through fresh views. Preserve the open fields
+            // for PartialEq or PartialOrd to relate before fallback.
+            let mut views = [originals.0, originals.1];
+            for (view, (operand, value)) in views.iter_mut().zip(operands) {
+                if let Some(fresh) = self.fresh_tuple_storage(site, value.term)? {
+                    self.scratch.region_coercions.push((
+                        operand,
+                        value.term,
+                        fresh,
+                        RegionCoercion::SameShape,
+                    ));
+                    *view = fresh;
+                }
+            }
+            return Ok((views[0], views[1]));
         };
         let types = &self.checker.typed.types;
         if left == right

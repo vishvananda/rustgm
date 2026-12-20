@@ -16,6 +16,10 @@ reference receipt of its own; the released units own every sidecar.
 
 `spec/borrowed-keys/` checks direct slice keys, array-to-slice coercion,
 priority of an exact implementation and incompatible element types.
+`hosted-tuple-comparison-*.json` checks equality and order with borrowed
+strings and unsuffixed numeric fields. The controls change the field type,
+require a longer lifetime, introduce an invariant field or mutate a string
+before the last use of its borrow.
 `hosted-opaque-comparison.json` checks equality and inequality of
 opaque keys from separate borrows, including a tuple that stores
 a borrowed generic input.

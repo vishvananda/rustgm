@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-tuple-comparison-wrong/main.rs",
+  "source_sha256": "f20916880b4affa1a5df880e4a6361ec8458c5b7c69eb1476c1b26b31233f82b",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0308",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}
