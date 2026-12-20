@@ -130,6 +130,12 @@ those inputs, even across an [adapter call](tests/spec/opaque/receiver-inputs/ch
 Check the full bound, including associated type projections, when the
 arguments are known.
 
+The same inference applies to a [forwarded opaque result](tests/spec/opaque/forwarded-inputs/direct.rs).
+If the declared result is `impl Produce<T>` and the returned call produces
+`impl Produce<U>`, the shared trait bound can determine `U`. Check the
+producer's requirements on that argument and the caller's full return
+contract.
+
 Implement edition-2024 generic capture and explicit `use<...>` capture bounds
 under the pinned rules. Preserve type, const and lifetime capture, including
 nested binders and implicit trait Self. Diagnose excluded captures and malformed

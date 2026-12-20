@@ -100,7 +100,7 @@ impl TraitProof {
     // to method arguments before the caller can form the opaque type.
     // The ordinary proof still needs the complete application, including
     // projections whose inputs can depend on those arguments.
-    pub(super) fn infer_opaque_inputs(
+    pub(in crate::names::types) fn infer_opaque_inputs(
         checker: &Checker<'_>,
         source: Site,
         terms: &mut Terms,

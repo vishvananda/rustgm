@@ -1611,6 +1611,29 @@ impl Body<'_, '_> {
                 .ok_or(Missing("opaque return table"))?
                 .get(id);
             let source = declaration.source;
+            if matches!(shape, Some(Shape::Opaque(_, _, List::EMPTY, _))) {
+                // The returned call can have its own public opaque bound.
+                // Match its open arguments against the caller's declared
+                // result before proving the call's pending requirements.
+                // Final return checking still proves every public bound.
+                for &(_, predicate) in &declaration.bounds {
+                    if let Predicate::Trait(bound) = predicate
+                        && bound.subject == declaration.application
+                        && bound.arguments != List::EMPTY
+                        && bound.lifetimes == List::EMPTY
+                    {
+                        let mut goal = Goal::from_application(&typed.types, bound);
+                        goal.subject = subject;
+                        declarations::traits::TraitProof::infer_opaque_inputs(
+                            self.checker,
+                            source,
+                            &mut self.scratch.terms,
+                            &goal,
+                            subject,
+                        )?;
+                    }
+                }
+            }
             if !declaration
                 .bounds
                 .iter()
