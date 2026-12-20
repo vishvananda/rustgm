@@ -452,6 +452,10 @@ impl Layouts {
         layout: Layout,
         graph: &Graph,
     ) -> Option<Niche> {
+        // The producer can construct Option<Hidden> and expose it as
+        // Option<impl Trait>. The size and alignment already come from
+        // Hidden. Its invalid patterns must select the same payload.
+        let ty = types.revealed(ty).unwrap_or(ty);
         if let Some(niche) = self.scalar_niche(types, ty, graph.has_source_sysroot()) {
             return Some(niche);
         }

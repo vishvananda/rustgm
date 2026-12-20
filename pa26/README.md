@@ -230,6 +230,12 @@ Check all elements and both arms of an inferred branch against a
 common lifetime where the container allows shortening. A borrowed
 element must remain valid whenever the vector can still use it.
 
+An [optional opaque iterator](tests/spec/hosted-optional-iterator/main.rs)
+has the same representation as the option of its concrete iterator.
+When the iterator leaves an invalid bit pattern for `None`, both the
+constructor and the consumer must agree on that pattern and on the
+position of the `Some` payload.
+
 In a [parser pair](tests/spec/hosted-opaque-operand/main.rs) the second
 operand supplies the output type through its own opaque bound. This
 inference also applies when callable types implement the parsing trait.

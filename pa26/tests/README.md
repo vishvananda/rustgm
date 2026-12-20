@@ -38,6 +38,10 @@ a string argument and a callback that accepts any input lifetime.
 with the local borrow in each branch position. Its escape configuration
 tries to keep both elements for the static lifetime.
 
+`hosted-optional-iterator.json` returns a one-element iterator or
+`None` with an opaque iterator type. The consumer checks the borrowed
+key, the sum of the values and the absent case.
+
 `hosted-opaque-operand.json` checks a parser pair with an opaque
 second argument and a blanket implementation for callbacks.
 `hosted-opaque-invocation.json` invokes a parser that returns a
