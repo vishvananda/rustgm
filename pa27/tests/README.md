@@ -8,7 +8,8 @@ describes the original cases and deferred features.
 The `packet` cases in `raw-shared-reference/` and `union-reference-views/`
 read both prefix fields and match the slice tail of a constant reference.
 They include a nonzero starting offset, an empty payload and a view that
-would extend beyond its allocation.
+would extend beyond its allocation. In [packet-published](spec/raw-shared-reference/packet-published.rs),
+the reference alone is invalid even though no expression reads a field.
 
 The fifteen `spec/capture-native` cases and the passing `spec/union-reference-views`
 cases declare `prelude: tests/prelude/check.rs`.

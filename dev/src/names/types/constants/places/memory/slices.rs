@@ -226,12 +226,18 @@ impl Evaluation<'_, '_> {
         let Shape::Reference(mutable, _, target) = typed.types.get(ty) else {
             return Ok(());
         };
-        let element = match typed.types.get(target) {
-            Shape::Slice(element) => element,
-            Shape::Primitive(Primitive::Str) => Primitive::Integer(IntType::U8).ty(),
-            _ => return Ok(()),
+        let Some(element) = typed.tail_element(target) else {
+            return Ok(());
         };
+        let tail = !matches!(
+            typed.types.get(target),
+            Shape::Slice(_) | Shape::Primitive(Primitive::Str)
+        );
         let place = self.dereference_place(root, Value::Pointer(pointer))?;
+        if tail {
+            self.check_tail_reference(place, target, element, metadata, mutable, root)?;
+            return Ok(());
+        }
         let extent = self.pointer_extent(place, element)?;
         let layout = self.transfer_layout(element)?;
         let bytes = metadata.checked_mul(layout.size);

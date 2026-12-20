@@ -91,7 +91,8 @@ When the reference views a struct with a sized prefix, a field of that
 prefix uses its byte offset from the data address. The slice tail starts
 after the prefix and its padding. Keep the pointer's element count for
 the tail, including when that count is zero. Check the entire view against
-the original allocation. See the [cast](tests/spec/raw-shared-reference/packet-cast.rs)
+the original allocation when publishing a constant reference, even if the
+program never reads its fields. See the [cast](tests/spec/raw-shared-reference/packet-cast.rs)
 and [union](tests/spec/union-reference-views/packet-union.rs) examples.
 
 ## Run the tests

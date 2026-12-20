@@ -296,7 +296,8 @@
   "tests/spec/raw-store-validity/writable-call.rs",
   "tests/spec/raw-shared-reference/packet-cast.rs",
   "tests/spec/raw-shared-reference/packet-empty.rs",
-  "tests/spec/raw-shared-reference/packet-short.rs"
+  "tests/spec/raw-shared-reference/packet-short.rs",
+  "tests/spec/raw-shared-reference/packet-published.rs"
  ],
  "cases": [
   {
@@ -8813,6 +8814,23 @@
   {
    "path": "tests/spec/raw-shared-reference/packet-short.rs",
    "source_sha256": "b7f3aed29647879be68e1777f371ee6c7cf2aa7b2a09d4b576956fef16a13f44",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/packet-published.rs",
+   "source_sha256": "fd413df34031d45b8a25a83cfbe70f8642aa7895d910df1c2e79001cc6b8983e",
    "exit_status": 1,
    "input": "file",
    "features": [

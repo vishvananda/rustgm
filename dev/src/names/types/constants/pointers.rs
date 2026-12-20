@@ -115,6 +115,20 @@ impl Evaluation<'_, '_> {
         let target_wide = !typed.types.sized(to);
         let source_wide = !typed.types.sized(from);
         if source_wide == target_wide {
+            // A cast from a slice to a struct with a slice tail preserves
+            // the element count. The prefix can extend the resulting view
+            // beyond its allocation even if no field is read.
+            if target_wide
+                && from != to
+                && matches!(typed.types.get(to), Shape::Aggregate(..))
+                && let Value::Pointer(id) = value
+                && matches!(
+                    self.products.pointer(id).address,
+                    PointerAddress::Subslice { .. }
+                )
+            {
+                self.lifetimes.has_transient_borrows = true;
+            }
             return Ok(value);
         }
         let metadata = if target_wide {
