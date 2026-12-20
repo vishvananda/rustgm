@@ -1,8 +1,8 @@
 # PA20 fixture ownership
 
-The manifest registers 1,844 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 740 accepted and
-465 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,847 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 742 accepted and
+466 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter
@@ -43,6 +43,9 @@ Fixture families:
   Include method-local trait Self bounds versus trait-impl Self lookup, reordered
   projected where-subjects, duplicate versus distinct trait applications, captured
   callable lifetimes, alias proof isolation and generic-default rejection.
+  `borrow-arguments` covers coercion of a double borrow to a projected
+  input with inferred and explicit type arguments, plus a mismatched
+  element whose equality to the associated item cannot be proved.
   `self-defaults` leaves a trait argument to a default naming `Self`'s other
   trait member at impl references, bounds, where clauses, qualified prefixes,
   shorthand and a nested default, with missing-implementation and object

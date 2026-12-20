@@ -110,8 +110,14 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn settle_reference_argument(&mut self, expected: Term, actual: Term) -> Result<()> {
-        if !self.checker.graph.has_source_sysroot() || expected.concrete().is_some() {
+    pub(super) fn settle_reference_argument(
+        &mut self,
+        (call, template, position): (Site, Option<CallTemplate>, usize),
+        expected: Term,
+        actual: Term,
+    ) -> Result<()> {
+        let hosted = self.checker.graph.has_source_sysroot();
+        if expected.concrete().is_some() || !hosted && !self.checker.for_lowir {
             return Ok(());
         }
         let (Some(Shape::Reference(_, _, expected)), Some(Shape::Reference(_, _, actual))) =
@@ -124,7 +130,21 @@ impl Body<'_, '_> {
         {
             // A known receiver can determine the argument through a bound.
             // Resolve that input before a nested borrow supplies its shape.
-            self.advance_callable_traits()?;
+            if hosted {
+                self.advance_callable_traits()?;
+            }
+            // In f(&S, &S::Item), the first operand can fix S. Resolve
+            // its projection before &&S::Item infers an extra reference
+            // for the second operand instead of a dereference coercion.
+            if position != 0
+                && self.checker.for_lowir
+                && let Some(template) = template
+                && let types = &self.checker.typed.types
+                && let Some(&formal) = types.lists.get(template.parameters).get(position)
+                && matches!(types.get(formal), Shape::Reference(false, _, target) if matches!(types.get(target), Shape::Projection(..)))
+            {
+                self.settle_call_equation(call)?;
+            }
         }
         Ok(())
     }

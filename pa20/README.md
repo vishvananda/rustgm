@@ -43,6 +43,12 @@ inferred argument must still meet the callee's other bounds, and one parameter
 cannot take two distinct caller results
 (`tests/spec/projections/equality-arguments/`).
 
+When the first argument fixes `S` in a [call](tests/spec/projections/borrow-arguments/)
+to `fn accept<S: Values>(&S, &S::Item)`, use that choice to check the
+second argument. A value of type `&&S::Item` can then coerce to
+`&S::Item` whether the caller infers `S` or writes it explicitly. The
+caller still needs evidence that an unrelated element type matches.
+
 When a [method](tests/spec/projections/method-equalities/) requires
 `F: Feed<Item = Self::Part>`, an implementation can repeat that equality.
 If it defines `type Part = Self`, both spellings supply the same result

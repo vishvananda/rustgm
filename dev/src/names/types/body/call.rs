@@ -106,6 +106,7 @@ struct ArgumentScope {
 }
 
 struct ArgumentContext {
+    call: Site,
     trait_inputs: TraitCallInputs,
     origin: ArgumentOrigin,
     opaque_argument: Option<ReborrowTarget>,
@@ -749,6 +750,7 @@ impl Body<'_, '_> {
                 .as_ref()
                 .is_some_and(|calls| calls.sites.contains_key(&callee_source));
         let mut argument_context = ArgumentContext {
+            call: site,
             trait_inputs: self.trait_call_inputs(has_trait_context, operand.1),
             origin: ArgumentOrigin {
                 projected_signature: self.checker.inspect_traits
@@ -3036,7 +3038,7 @@ impl Body<'_, '_> {
         {
             self.prepare_shared_trait_input(site, template, value.term, expected)?;
         }
-        self.settle_reference_argument(expected, value.term)?;
+        self.settle_reference_argument((inputs.call, template, index), expected, value.term)?;
         if trait_input {
             self.settle_const_callable_argument(expected, value.term)?;
         }
