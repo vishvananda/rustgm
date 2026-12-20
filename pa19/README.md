@@ -43,6 +43,11 @@ arbitrary permissions on other argument types. Detect supertrait cycles by trait
 identity and share diamond expansion. Defaults referring to parameters keep the
 same capture-safe substitution rules as PA18.
 
+For a [generic function item cast with `as _`](tests/spec/trait-bounds/inferred-item-casts/),
+use the function pointer type required by the surrounding call to
+infer the item's arguments. Then check the item's bounds on those
+arguments before forming the pointer.
+
 For parameter defaults, any lifetime occurrence in the original requirement
 defers that bound to actual use. This includes explicit static trait arguments
 and lifetimes inside callable type arguments. Lifetimes introduced only by the

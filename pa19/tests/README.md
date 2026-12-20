@@ -1,7 +1,7 @@
 # PA19 fixture ownership
 
-The manifest owns 1,124 fixtures: 440 semantic inspection cases and 684 LowIR
-cases. Expected outcomes were recorded before compiler probes and reference
+The manifest owns 1,339 fixtures, with 473 semantic inspection cases and 866
+LowIR cases. Expected outcomes were recorded before compiler probes and reference
 creation. The source corpus comes from the independently qualified maintainer
 trait/method tests, with `maintainer_origin` preserving each source's origin.
 The declaration and extraction records remain in `obj/pa19-work/course-v1`.
@@ -12,9 +12,13 @@ conformance, impl selection, caller assumptions, qualified and implicit paths,
 lexical visibility, default/required dispatch, receiver adjustments, callable
 binders, lifetime equality, generic Drop requirements and execution. Native
 programs use the same `check`/`fail` helper as their original maintainer checks.
-The 285 accepted LowIR programs declare runtime outcomes; the other 399 LowIR
-cases are required rejections. Semantic inspection contributes 436 accepted
-cases and four required early rejections.
+The LowIR cases include 378 accepted programs and 488 required rejections.
+Semantic inspection contributes 457 accepted cases and 16 required early
+rejections.
+
+In `trait-bounds/inferred-item-casts/` a function pointer parameter
+determines the generic argument of an item cast with `as _`. The
+negative program lacks the required implementation for that argument.
 
 The instantiated-storage receiver controls pair shared, mutable, nested,
 generic, reference-field, enum and const-argument receivers with invalid

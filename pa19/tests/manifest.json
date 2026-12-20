@@ -19979,6 +19979,42 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-bounds/inferred-item-casts/as-item.rs",
+      "source_sha256": "ab3fc08986ed3857e61567e8a5ed3d7aa6ac12f71e1ab230cb9a8a1549174ccb",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa19.trait-bounds"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-bounds/inferred-item-casts/as-item-bound.rs",
+      "source_sha256": "0e258fe4686a4f290bdcfb2cbc73efe965694c57ed95f00eb2d3b0cbdb855c0a",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa19.trait-bounds"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

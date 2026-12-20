@@ -59,27 +59,13 @@ impl Body<'_, '_> {
                     self.reference_cast(site, operand, (root, from), (target, to))?;
                     PendingOp::Known(Operation::Cast(Cast::ReferenceUnsize, root, target))
                 }
-                (Some(Shape::Item(def, signature, ..)), Some(Shape::Function { .. })) => {
-                    self.require_reifiable(def, operand)?;
-                    self.record_callable(operand, root);
-                    let signature = if safe_features {
-                        self.safe_feature_signature(signature)
-                    } else {
-                        signature
-                    };
-                    if self.checker.listing.semantics
-                        && self.checker.typed.traits.method_traits.contains_key(&def)
-                    {
-                        self.relate(signature, target, Relation::FunctionPointer, site)?;
-                    } else {
-                        self.pointer_cast(site, signature, target)?;
-                    }
-                    if self.checker.flow.regions {
-                        let signature = self.finish_term(signature)?;
-                        self.cast_item_regions(site, signature, target)?;
-                    }
-                    PendingOp::Known(Operation::Cast(Cast::FunctionPointer, source.term, target))
-                }
+                (Some(Shape::Item(def, signature, ..)), Some(Shape::Function { .. })) => self
+                    .cast_item_pointer(
+                        (site, operand),
+                        (root, def, signature),
+                        target,
+                        safe_features,
+                    )?,
                 (Some(Shape::Function { .. }), Some(Shape::Function { .. })) => {
                     self.pointer_cast(site, root, target)?;
                     PendingOp::Known(Operation::Cast(Cast::FunctionPointer, source.term, target))
@@ -105,14 +91,11 @@ impl Body<'_, '_> {
                 }
                 _ => PendingOp::Cast(source.term, target),
             };
-            if self.checker.graph.has_source_sysroot()
-                && matches!(operation, PendingOp::Cast(..))
-                && let Some(Shape::Pointer(_, pointee)) = to
-                && self
-                    .scratch
-                    .terms
-                    .variable_class(self.scratch.terms.find_root(pointee))
-                    .is_some()
+            if matches!(operation, PendingOp::Cast(..))
+                && (self.checker.for_lowir && to.is_none() && matches!(from, Some(Shape::Item(..)))
+                    || self.checker.graph.has_source_sysroot()
+                        && matches!(to, Some(Shape::Pointer(_, pointee))
+                            if self.scratch.terms.variable_class(self.scratch.terms.find_root(pointee)).is_some()))
             {
                 let index = u32::try_from(self.scratch.operations.len())?;
                 self.scratch.inferred_pointer_casts.ensure().push(index);
@@ -125,6 +108,38 @@ impl Body<'_, '_> {
         })
     }
 
+    fn cast_item_pointer(
+        &mut self,
+        (site, operand): (Site, Site),
+        (root, def, signature): (Term, super::DefId, Term),
+        target: Term,
+        safe_features: bool,
+    ) -> Result<PendingOp> {
+        self.require_reifiable(def, operand)?;
+        self.record_callable(operand, root);
+        let signature = if safe_features {
+            self.safe_feature_signature(signature)
+        } else {
+            signature
+        };
+        if self.checker.listing.semantics
+            && self.checker.typed.traits.method_traits.contains_key(&def)
+        {
+            self.relate(signature, target, Relation::FunctionPointer, site)?;
+        } else {
+            self.pointer_cast(site, signature, target)?;
+        }
+        if self.checker.flow.regions {
+            let signature = self.finish_term(signature)?;
+            self.cast_item_regions(site, signature, target)?;
+        }
+        Ok(PendingOp::Known(Operation::Cast(
+            Cast::FunctionPointer,
+            root,
+            target,
+        )))
+    }
+
     pub(super) fn finish_inferred_pointer_casts(&mut self) -> Result<()> {
         let Some(mut casts) = self.scratch.inferred_pointer_casts.take() else {
             return Ok(());
@@ -134,8 +149,26 @@ impl Body<'_, '_> {
             else {
                 unreachable!();
             };
-            let Some(Shape::Pointer(_, to)) = self.shape(target).1 else {
-                unreachable!()
+            let target_shape = self.shape(target).1;
+            if let Some(Shape::Function { unsafe_, .. }) = target_shape
+                && let (root, Some(from @ Shape::Item(def, signature, ..))) = self.shape(source)
+                && let Syntax::Cast(operand, _) = self.checker.syntax(site)
+            {
+                // A surrounding application can fix the target of item as _.
+                // Infer the item's arguments before proving its declared bounds.
+                let safe_features =
+                    self.check_pointer_target_features(site, Some(from), unsafe_)?;
+                let operation = self.cast_item_pointer(
+                    (site, site.child(operand)),
+                    (root, def, signature),
+                    target,
+                    safe_features,
+                )?;
+                self.scratch.operations[index as usize].1 = operation;
+                continue;
+            }
+            let Some(Shape::Pointer(_, to)) = target_shape else {
+                continue;
             };
             if let Some(Shape::Reference(_, _, from) | Shape::Pointer(_, from)) =
                 self.shape(source).1
