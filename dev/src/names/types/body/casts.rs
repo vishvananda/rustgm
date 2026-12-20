@@ -92,9 +92,9 @@ impl Body<'_, '_> {
                 _ => PendingOp::Cast(source.term, target),
             };
             if matches!(operation, PendingOp::Cast(..))
-                && (self.checker.for_lowir && to.is_none() && matches!(from, Some(Shape::Item(..)))
-                    || self.checker.graph.has_source_sysroot()
-                        && matches!(to, Some(Shape::Pointer(_, pointee))
+                && self.checker.for_lowir
+                && (to.is_none() && matches!(from, Some(Shape::Item(..)))
+                    || matches!(to, Some(Shape::Pointer(_, pointee))
                             if self.scratch.terms.variable_class(self.scratch.terms.find_root(pointee)).is_some()))
             {
                 let index = u32::try_from(self.scratch.operations.len())?;
@@ -141,6 +141,16 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn finish_inferred_pointer_casts(&mut self) -> Result<()> {
+        // Surrounding uses have had a chance to choose a cast target.
+        // Apply the same fallback to a deferred closure's open output
+        // before its caller proves bounds on that pointer.
+        for index in 0..self.scratch.pending_closures.len() {
+            if let Some((site, to, from)) = self.scratch.pending_closures[index]
+                .result_pointee(&self.checker.typed.types, &self.scratch.terms)
+            {
+                self.unify(to, from.into(), site)?;
+            }
+        }
         let Some(mut casts) = self.scratch.inferred_pointer_casts.take() else {
             return Ok(());
         };

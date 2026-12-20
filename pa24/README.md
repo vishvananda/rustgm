@@ -169,6 +169,10 @@ LowIR instances.
   `Source::Item` for `Mapped<F>` with `F: FnMut(u8) -> B`, takes the
   closure's still-open result, which the caller's bound then fixes
   (`tests/spec/blanket-callable-projections/`).
+  When a [closure returns a pointer](tests/spec/closure-pointer-results/inferred.rs),
+  the caller can infer its pointee from a cast inside the closure.
+  An [expected element pointer](tests/spec/closure-pointer-results/element.rs)
+  still takes precedence for a reference to an array.
   When only the creator's later inference settles a closure's result, check
   the closure body with that result in the body's own lifetime frame. The
   creator proves what the body requires between the creator's lifetimes

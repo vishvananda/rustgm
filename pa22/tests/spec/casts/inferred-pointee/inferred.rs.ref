@@ -1,0 +1,61 @@
+global @rg.data.0 : obj<4x4> [storage=readonly] = {
+  u32 42
+}
+function @rg.15() -> void {
+  slot $s0 : ptr
+  block ^b0:
+    %t0 = addr @rg.data.0
+    store ptr %t0, $s0
+    %t1 = load ptr $s0
+    %t2 = call i1 @rg.14(%t1)
+    %t3 = unary not i1 %t2
+    branch %t3, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b1:
+    %t4 = call u32 @rg.16(0)
+    jump ^b3
+  block ^b3:
+    return void
+}
+function @rg.14(%p0 : ptr) -> i1 {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = load ptr $s1
+    %t2 = call i1 @rg.13.i3(%t1)
+    return i1 %t2
+}
+function @rg.16(%p0 : u32) -> u32 {
+  slot $s0 : u32
+  block ^b0:
+    store u32 %p0, $s0
+    %t0 = load u32 $s0
+    %t1 = cmp eq u32 %t0, 0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    %t2 = binary udiv u32 1, %t0
+    return u32 %t2
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.13.i3(%p0 : ptr) -> i1 {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = copy i64 %t0
+    %t2 = cmp ne i64 %t1, 0
+    %t3 = convert trunc i1 i64 %t2
+    return i1 %t3
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.15()
+    return i64 0
+}

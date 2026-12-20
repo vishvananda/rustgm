@@ -156,6 +156,50 @@ pub(super) struct Pending {
 }
 
 impl Pending {
+    // A parked closure and its caller share type variables. The caller
+    // can use a concrete pointee without importing child-local regions.
+    pub(super) fn result_pointee(
+        &self,
+        types: &Types,
+        terms: &Terms,
+    ) -> Option<(Site, Term, TypeId)> {
+        let State::Deferred(child) = &self.state else {
+            return None;
+        };
+        let scratch = child.scratch.full()?;
+        let casts = scratch.inferred_pointer_casts.get()?;
+        let shape = |term| terms.shape(types, terms.find_root(term));
+        let Shape::Pointer(_, result) = shape(child.output)? else {
+            return None;
+        };
+        let result = terms.find_root(result);
+        terms.variable_class(result)?;
+        let mut selected = None;
+        for &index in casts {
+            let (site, PendingOp::Cast(source, target)) = scratch.operations[index as usize] else {
+                continue;
+            };
+            let Some(Shape::Pointer(_, pointee)) = shape(target) else {
+                continue;
+            };
+            if terms.find_root(pointee) != result {
+                continue;
+            }
+            let Some(Shape::Reference(_, _, from) | Shape::Pointer(_, from)) = shape(source) else {
+                continue;
+            };
+            let from = terms.find_root(from).concrete()?;
+            if types.has_regions(from)
+                || types.has_parameters(from)
+                || selected.is_some_and(|(_, _, ty)| ty != from)
+            {
+                return None;
+            }
+            selected = Some((site, result, from));
+        }
+        selected
+    }
+
     pub(super) fn source_for(closures: &[Self], id: ClosureId) -> Option<Site> {
         let mut work: Vec<_> = closures.iter().collect();
         while let Some(closure) = work.pop() {

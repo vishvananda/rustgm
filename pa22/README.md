@@ -94,6 +94,11 @@ right operand to that pointer type. A [reference to a static](tests/spec/pointer
 can supply its address. A reference to an incompatible pointee still fails.
 These tests never dereference a fabricated or dangling pointer.
 
+A cast to `*const _` can take its pointee from the reference being
+[cast](tests/spec/casts/inferred-pointee/inferred.rs) after surrounding
+uses have had a chance to determine it. A shared reference cannot supply
+[a mutable pointer](tests/spec/casts/inferred-pointee/mutability.rs).
+
 `&raw const` and `&raw mut` require an initialized permitted place. They check
 conflicts at address creation and create no lasting reference loan or alignment
 promise. Direct `&raw const *p` / `&raw mut *p` forms a pointer without reading

@@ -6542,6 +6542,59 @@
       "features": [
         "pa22.casts"
       ]
+    },
+    {
+      "path": "tests/spec/casts/inferred-pointee/inferred.rs",
+      "source_sha256": "cbd8a29af2cac079e425fe1beaf0948397cbdc2b7e6175cb692a1d6c4acc07ed",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa22.casts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/casts/inferred-pointee/written.rs",
+      "source_sha256": "6f38b117443455f0f63c89b4b72c3848244ef8d844e8e2c7fe57190edd84028e",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa22.casts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/casts/inferred-pointee/mutability.rs",
+      "source_sha256": "cac47d33fbf4021617049448ddcaf4781532ef46a1c8313860aa73b585bb2b7b",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa22.casts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }
