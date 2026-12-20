@@ -160,6 +160,14 @@ A matching hidden representation does not make two opaque declarations equal.
 Return values must establish one compatible hidden type and satisfy its declared
 bounds through ordinary body typing.
 
+A [default argument that uses `Self`](tests/spec/opaque/default-self/)
+refers to the result itself. In `fn key(n: u32) -> impl Pair`, the
+bound `Pair<Rhs = Self>` lets callers pair two results of `key`.
+A result of a second function with the same bound has a different
+identity. When proving the definition and selecting a concrete method,
+replace both occurrences of the result with its hidden type. Apply
+the same rule inside tuple arguments and respect an explicit `Rhs`.
+
 An [unsuffixed literal](tests/spec/opaque/numeric-results/) can be
 the hidden type. For example, if only `u16` implements `Number`,
 returning `31` from `fn sample() -> impl Number` selects `u16`.

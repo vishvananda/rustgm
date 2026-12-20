@@ -16877,6 +16877,158 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/default-self/associated.rs",
+      "source_sha256": "8da514faf77a29b15d96363fbe1a41f9628cabafd38713902e4af6331590e5b2",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/default-self/default_method.rs",
+      "source_sha256": "396f359b76080044a15736764d63c98bad56fe712ea91ccbe1bd6dbdb9cd802f",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/default-self/different.rs",
+      "source_sha256": "880a31b9dea1fbed676aee239303e612bc17b408462c6f854194d66011c2fce9",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/default-self/direct.rs",
+      "source_sha256": "7b20ad7dc4b2330ce9707e3e3db833ea7be9de271ddaf265ad9559fd21d0017c",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/default-self/explicit.rs",
+      "source_sha256": "6bb30b029ad9099c00a18658bb67aa6e200f5495774fb2b853408b88a5b01c6a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/default-self/generic.rs",
+      "source_sha256": "c2bf54e929bd9fc6bccdc61308965850801a1619aac1101f12096da78832de8c",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/default-self/nested.rs",
+      "source_sha256": "015bfe15da7f2aa204983d9191b57d604ae93b4b451c52dcb5a8403c95e73e37",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/default-self/wrong.rs",
+      "source_sha256": "c5ccd70ba6c2406cdbe9616940c7ffa802bf27cfed621eba59bcd66cbc2dc310",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

@@ -432,6 +432,31 @@ impl Checker<'_> {
         self.specialize_opaque_predicates(source, opaque, subject, public)
     }
 
+    /// A default argument can contain the result type itself, directly
+    /// or inside another type. Reveal only this particular application.
+    /// Other opaque results keep their own public identities.
+    pub(in crate::names::types) fn opaque_bound_argument(
+        &mut self,
+        source: Site,
+        terms: &mut Terms,
+        argument: Argument,
+        opaque: TypeId,
+        hidden: TypeId,
+    ) -> Result<Argument> {
+        let Argument::Type(ty) = argument else {
+            return Ok(argument);
+        };
+        let ty = ty.resolved_type()?;
+        if ty == opaque {
+            return Ok(hidden.into());
+        }
+        let replacements = [(opaque, hidden.into())];
+        let actual = Substitute::new(&mut self.typed.types, terms, self.graph, source, |_| None)
+            .with_defining_opaque_applications(&replacements)
+            .apply(ty)?;
+        Ok(Argument::Type(actual))
+    }
+
     fn specialize_opaque_predicates(
         &mut self,
         source: Site,
@@ -480,11 +505,7 @@ impl Checker<'_> {
             *predicate = match *predicate {
                 Predicate::ForAll(id) => env.opaque_quantified_predicate(id, subject, public)?,
                 Predicate::Trait(goal) => {
-                    let goal = env.application(Application {
-                        subject: UNIT,
-                        ..goal
-                    })?;
-                    Predicate::Trait(Application { subject, ..goal })
+                    Predicate::Trait(env.opaque_bound_application(goal, opaque, subject)?)
                 }
                 Predicate::Type(_, region) => Predicate::Type(subject, env.region(region)),
                 Predicate::Capability(_, capability, cause) => {
@@ -492,10 +513,7 @@ impl Checker<'_> {
                 }
                 Predicate::ProjectionEq(left, right) => {
                     let (member, goal) = env.checker.projection_goal(left);
-                    let parent = env.application(Application {
-                        subject: UNIT,
-                        ..goal
-                    })?;
+                    let parent = env.opaque_bound_application(goal, opaque, subject)?;
                     let early_result = if captured_result {
                         None
                     } else {
@@ -546,6 +564,34 @@ impl Checker<'_> {
 }
 
 impl TypeEnvironment<'_, '_, '_> {
+    fn opaque_bound_application(
+        &mut self,
+        goal: Application,
+        opaque: TypeId,
+        subject: TypeId,
+    ) -> Result<Application> {
+        let goal = self.application_with_arguments(
+            Application {
+                subject: UNIT,
+                ..goal
+            },
+            |env, argument| {
+                let actual = env.argument(argument)?;
+                if opaque == subject {
+                    return Ok(actual);
+                }
+                env.checker.opaque_bound_argument(
+                    env.source,
+                    &mut env.terms,
+                    actual,
+                    opaque,
+                    subject,
+                )
+            },
+        )?;
+        Ok(Application { subject, ..goal })
+    }
+
     fn opaque_family_inputs(&mut self, projection: TypeId, trait_arguments: List) -> Result<List> {
         let types = &self.checker.typed.types;
         let Shape::Projection(_, _, _, inputs) = types.get(projection) else {

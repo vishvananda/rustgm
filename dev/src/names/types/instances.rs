@@ -1822,6 +1822,19 @@ impl Selection {
             subject,
         )?;
         goal.subject = storage.into();
+        // A trait such as PartialEq defaults its second operand to
+        // Self. Dispatch must use the same representation for both.
+        if storage != subject && matches!(checker.typed.types.get(subject), Shape::Opaque(..)) {
+            for argument in &mut goal.arguments {
+                *argument = checker.opaque_bound_argument(
+                    site,
+                    &mut self.terms,
+                    *argument,
+                    subject,
+                    storage,
+                )?;
+            }
+        }
         // A default method keeps its caller's generic arguments. Select
         // that method with the same receiver as the implementation proof.
         let arguments = if storage != subject && checker.typed.types.contains_projection(subject) {
