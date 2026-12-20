@@ -7,13 +7,34 @@ impl Body<'_, '_> {
         site: Site,
         operands: [(Site, Term, Option<Shape<Term>>); 2],
     ) -> Result<Option<Term>> {
-        if !self.checker.for_lowir || self.checker.graph.role(Role::Deref).is_none() {
-            return Ok(None);
-        }
         let [Some(left), Some(right)] = operands.map(|(_, _, shape)| Reference::from_shape(shape))
         else {
             return Ok(None);
         };
+        let Some(target) = self.deref_branch_target(site, left, right)? else {
+            return Ok(None);
+        };
+        let common = self.fresh_reference_join(site, target);
+        for (source, operand, _) in operands {
+            self.coerce(operand, common, source, site)?;
+        }
+        Ok(Some(common))
+    }
+
+    // The lookup only picks a target. Each arm still needs the normal
+    // coercion, which publishes selected methods and proves the borrows.
+    pub(in crate::names::types::body) fn deref_branch_target(
+        &mut self,
+        site: Site,
+        left: Reference,
+        right: Reference,
+    ) -> Result<Option<Reference>> {
+        if left.referent == right.referent
+            || !self.checker.for_lowir
+            || self.checker.graph.role(Role::Deref).is_none()
+        {
+            return Ok(None);
+        }
         let mutable = left.mutable && right.mutable;
         let left = Reference { mutable, ..left };
         let right = Reference { mutable, ..right };
@@ -40,13 +61,7 @@ impl Body<'_, '_> {
         };
         for (subject, to) in [(right_ty, left), (left_ty, right)] {
             if self.reaches_deref_target(site, subject, to, marker)? {
-                let common = self.fresh_reference_join(site, to);
-                // The lookup only picks a coercion target. The normal coercions
-                // publish each selected method and prove the actual borrows.
-                for (source, operand, _) in operands {
-                    self.coerce(operand, common, source, site)?;
-                }
-                return Ok(Some(common));
+                return Ok(Some(to));
             }
         }
         Ok(None)

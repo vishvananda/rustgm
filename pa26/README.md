@@ -184,6 +184,12 @@ a `FnMut(&mut I) -> Result<O, E>` bound. Match the signature with the
 impl's inputs, keeping the reference lifetime bound. Check the full bound
 when the types are known.
 
+In a [match on a borrowed option](tests/spec/hosted-match-deref/main.rs),
+`Some(name) => name` can produce `&Arc<str>` while `None => "none"` gives
+`&str`. Choose a common target and coerce each arm to it. For a mutable
+target, require `DerefMut` and keep the resulting loan active through the
+last use.
+
 A [struct update](tests/spec/hosted-inherited-copy/main.rs) reads each
 inherited field. Determine whether that field implements `Copy` with
 the same bounds as an explicit read. A pointer like `NonNull<T::Output>`

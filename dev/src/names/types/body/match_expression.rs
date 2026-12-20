@@ -161,7 +161,11 @@ impl Body<'_, '_> {
                     if left != right
                         && let Some(next) = Reference::from_shape(rshape)
                     {
-                        reference_join = Some(self.reference_join(reference, next, site)?);
+                        reference_join =
+                            Some(match self.deref_branch_target(site, reference, next)? {
+                                Some(target) => target,
+                                None => self.reference_join(reference, next, site)?,
+                            });
                         distinct_references = true;
                     }
                 } else if !fresh_tuple
