@@ -41,6 +41,12 @@ has different outer and element lifetimes. The original slice must live
 long enough, and a mutable reference supplied by the caller still has
 an invariant referent.
 
+An `if` or `match` can [select a shared slice](tests/spec/contracts/slice-branches/)
+whose elements borrow data with different lifetimes. Find a common
+lifetime for those elements as well as for the slice, including when
+one branch borrows an array. A returned element must fit the lifetime
+of both sources. Keep mutable referents invariant.
+
 In an [or-pattern](tests/spec/contracts/alternative-bindings/read.rs),
 a single binding may receive a reference from a different input in each
 alternative. Its lifetime must fit every input. Returning the reference

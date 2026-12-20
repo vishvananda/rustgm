@@ -226,7 +226,7 @@ impl Body<'_, '_> {
         }
         self.record_pattern_promotion(subject, borrow)?;
         if let Some(reference) = reference_join.filter(|_| distinct_references) {
-            result = Some(self.fresh_reference_join(site, reference));
+            result = Some(self.fresh_branch_reference(site, reference)?);
         }
         for index in join_mark..self.scratch.join_operands.len() {
             let (arm, value) = self.scratch.join_operands[index];

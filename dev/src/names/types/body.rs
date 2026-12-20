@@ -2305,7 +2305,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 let shape = Shape::Reference(reference.mutable, region, reference.referent);
                 self.scratch.terms.defer_structure(shape, &[])
             } else {
-                self.fresh_reference_join(site, reference)
+                self.fresh_branch_reference(site, reference)?
             };
             if self.checker.flow.regions {
                 let target = Reference::from_shape(self.shape(common).1)

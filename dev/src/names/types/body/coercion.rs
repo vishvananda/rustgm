@@ -1095,6 +1095,25 @@ impl Body<'_, '_> {
         })
     }
 
+    // Two slices can borrow for different lengths of time, and so
+    // can their elements. Let each arm constrain the shared element
+    // type through normal variance and dereference coercions.
+    pub(super) fn fresh_branch_reference(
+        &mut self,
+        site: Site,
+        mut reference: Reference,
+    ) -> Result<Term> {
+        if !reference.mutable
+            && self.checker.flow.regions
+            && let Some(ty) = self.scratch.terms.find_root(reference.referent).concrete()
+            && self.checker.typed.types.has_regions(ty)
+            && matches!(self.checker.typed.types.get(ty), Shape::Slice(_))
+        {
+            reference.referent = self.fresh_operand_regions(site, ty)?.into();
+        }
+        Ok(self.fresh_reference_join(site, reference))
+    }
+
     pub(super) fn fresh_reference_join(&mut self, site: Site, reference: Reference) -> Term {
         let region = self.region_var(site, RegionOrigin::Inference);
         let shape = Shape::Reference(reference.mutable, region, reference.referent);

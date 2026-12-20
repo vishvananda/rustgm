@@ -14,7 +14,7 @@ impl Body<'_, '_> {
         let Some(target) = self.deref_branch_target(site, left, right)? else {
             return Ok(None);
         };
-        let common = self.fresh_reference_join(site, target);
+        let common = self.fresh_branch_reference(site, target)?;
         for (source, operand, _) in operands {
             self.coerce(operand, common, source, site)?;
         }

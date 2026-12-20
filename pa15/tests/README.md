@@ -8,8 +8,12 @@ records their source. No upstream reference text is copied.
 `declarations/`, `contracts/` and `provenance/` cover lifetime identity,
 elision, explicit/implied bounds, variance, callable quantifiers and local versus
 referent storage. `former-boundaries/` preserves earlier lifetime cases under
-this assignment's actual contract proof. All 224 cases inspect `--emit-regions`
+this assignment's actual contract proof. All 237 cases inspect `--emit-regions`
 and count only toward lifetime checks.
+
+The [slice branches](spec/contracts/slice-branches/) tests select
+between slices or between a slice and an array. They check a shorter
+shared lifetime, an explicit bound, invariant fields and escaping borrows.
 
 The [slice elements](spec/contracts/slice-elements/) cases borrow an
 inferred slice cursor exclusively. The cursor can hold a shorter view
