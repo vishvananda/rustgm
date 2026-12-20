@@ -1,8 +1,18 @@
 //! A derive macro that a library re-exports beside the trait it implements.
 use proc_macro::{TokenStream, TokenTree};
 
-#[proc_macro_derive(Describe)]
-pub fn derive_describe(input: TokenStream) -> TokenStream {
+macro_rules! register {
+    ($entry:ident) => {
+        #[proc_macro_derive(Describe)]
+        pub fn $entry(input: TokenStream) -> TokenStream {
+            describe(input)
+        }
+    };
+}
+
+register!(derive_describe);
+
+fn describe(input: TokenStream) -> TokenStream {
     let mut tokens = input.into_iter();
     let mut name = String::new();
     while let Some(token) = tokens.next() {

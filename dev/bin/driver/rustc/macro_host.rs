@@ -48,20 +48,17 @@ pub(super) fn build(
     // A macro host always unwinds, whatever the unit's panic strategy, as
     // the original `proc_macro` bridge catches a macro's panic.
     let hosted = sysroot.hosted(Panic::Unwind, false)?;
-    let plan = |unit, added| Plan {
+    let plan = |unit, added, arguments| Plan {
         hosted: hosted.clone(),
         closure,
         unit,
         added,
         library: false,
-        arguments: vec![
-            "--proc-macro-crate".into(),
-            recipe.crate_name.clone().into(),
-        ],
+        arguments,
     };
-    // The interface session expands the same graph, without the server and
-    // the harness, so its final guest is the macro crate. It writes no
-    // dep-info; the host session does.
+    // The interface expands the final guest under its own proc_macro
+    // profile. Only the host session adds the server and harness, marks
+    // the preceding library as the macro crate and writes dep-info.
     let interface_unit = Unit {
         recipe,
         profile: unit.profile.clone(),
@@ -74,7 +71,7 @@ pub(super) fn build(
         &query::configuration(command)?,
         &recipe.crate_name,
         &options,
-        || match plan(interface_unit, Vec::new()).invocation() {
+        || match plan(interface_unit, Vec::new(), Vec::new()).invocation() {
             Ok((invocation, _)) => invocation.expand_source_graph(files),
             Err(error) => {
                 planning = Some(error);
@@ -97,6 +94,10 @@ pub(super) fn build(
                 key: "app",
                 root: harness.clone(),
             },
+        ],
+        vec![
+            "--proc-macro-crate".into(),
+            recipe.crate_name.clone().into(),
         ],
     )
     .invocation()?;

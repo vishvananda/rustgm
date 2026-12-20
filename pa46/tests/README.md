@@ -90,8 +90,10 @@ failing case keeps its folders for diagnosis.
     `rustc-cfg` and `rustc-env`, a local crate named `hashbrown`, and a
     derive macro.
   - `native`: a build script that compiles C with `cc` and links it.
-  - `mixed`: a derive macro re-exported beside its trait under one name, and
-    a package whose library and program share a crate name.
+  - `mixed`: a crate-root invocation of `macro_rules!` generates the
+    [derive entry](workspaces/mixed/derive_macros/src/lib.rs). A library
+    re-exports it beside its trait under one name. Another package's
+    library and program share a crate name.
   - `tested`: `cargo test --lib --bins --tests --no-fail-fast --
     --test-threads=1` over a library's unit tests, a program's, and an
     integration test whose `#[should_panic]` expects the library's overflow
