@@ -9,6 +9,7 @@
     "unicode_ident": {"crate": "unicode-ident-1.0.26", "edition": "2021", "root": "src/lib.rs", "features": []},
     "proc_macro2": {"crate": "proc-macro2-1.0.107", "edition": "2021", "root": "src/lib.rs", "features": ["default", "proc-macro"], "script": "proc-macro2", "dependencies": ["unicode_ident"]},
     "quote": {"crate": "quote-1.0.47", "edition": "2021", "root": "src/lib.rs", "features": ["default", "proc-macro"], "script": "quote", "dependencies": ["proc_macro2"]},
+    "facade": {"package": "tests/libraries/facade", "edition": "2021", "root": "src/lib.rs", "features": [], "macros": ["introspect"]},
     "directives": {"package": "tests/build-scripts/directives", "edition": "2021", "root": "src/lib.rs", "features": ["extra"], "script": "directives"}
   },
   "scripts": [
@@ -64,6 +65,7 @@
     {"name": "generated-uninvoked", "macros": ["generator"], "status": 1, "rustc_status": 1, "stderr_contains": ["unresolved macro"]}
   ],
   "programs": [
+    {"name": "reexported-host", "crates": ["facade"], "status": 0},
     {"name": "introspection", "macros": ["introspect"], "status": 0},
     {"name": "counter", "macros": ["isolation"], "status": 0},
     {"name": "hygiene", "macros": ["hygiene"], "status": 0},

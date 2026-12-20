@@ -27,6 +27,7 @@
     "tests/oracles/native/generated.stdout": "fe15b075858696dd88bb5555b02a62dbe9f92b100e1590b8081e6aaced045804",
     "tests/oracles/native/hygiene.stdout": "13b9194407c834c4e685a13f684d74d084fbfe4b5c2dce83d918a31b26c46401",
     "tests/oracles/native/introspection.stdout": "2b2ebafebef9fa44773d24659340e7f57d801bc9578af1ad36b3498c9e8da259",
+    "tests/oracles/native/reexported-host.stdout": "ed527df40d344dd3f9c9551fdd3d4c36c29d655cef97fe4bc48cedcc5c712274",
     "tests/oracles/scripts/directives.json": "735b3798d9a2c904b72c9cd1b751866824ce9f96559b372c6ccef808bf379065",
     "tests/oracles/scripts/exits.json": "df8f1d55c7f0326e0f0748f6f148532d934de239a97e107832517b5990954edd",
     "tests/oracles/scripts/pa34-driver.json": "260be623d815a34ae01d4465f2a9ef41af82f7e1988f1253b83350e2bc10ace1",
@@ -34,5 +35,5 @@
     "tests/oracles/scripts/proc-macro2.json": "e2b252cbbb351cd104b468b85cd11f0d21bf9f6768378a483317c7c37b65e142",
     "tests/oracles/scripts/quote.json": "64960201f27d0caf1e9a8a0253888a222eb82a5fda2fc7ce5f7dfafbb5cdc1ac"
   },
-  "outcomes_sha256": "5dbcf01edd6857bc81f5875e66b5c5bc0b5fda411a1fdce1a4f0ec1b5df70d3e"
+  "outcomes_sha256": "03926757a6f041e61f881bc9fa66fd0efeac7e7f69c44012e8cb83fffadef00a"
 }

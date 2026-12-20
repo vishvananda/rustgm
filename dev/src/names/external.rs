@@ -360,7 +360,10 @@ impl Resolver {
                 site: None,
                 members: Some(crate_scope),
                 namespace: Namespace::Type,
-                kind: Kind::ExternCrate,
+                // A proc-macro dependency has a root module, just like a
+                // library. Re-exporting it publishes that module and its
+                // entries, each carrying the defining host's identity.
+                kind: Kind::Module,
             });
             self.graph.extern_aliases.insert(alias, def);
             let identity: Box<str> = hosts
