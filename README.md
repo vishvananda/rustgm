@@ -175,7 +175,7 @@ already downloaded one with `--bundle PATH`, checks it and every locked file,
 and keeps private read-only copies under `obj/backend/pins/`. The local
 configuration contains machine paths and stays outside Git.
 
-The [backend lock](backend.lock.json) pins [urustc v0.15.0](https://github.com/urustc/urustc/releases/tag/v0.15.0).
+The [backend lock](backend.lock.json) pins [urustc v0.15.1](https://github.com/urustc/urustc/releases/tag/v0.15.1).
 Its `liburc_c_api` provides ABI 6. The Cargo driver requests separate
 function and data sections through `cppgm_lowir_compile_with_flags`.
 Use `liburc_c_api.a` for static linking or `liburc_c_api.so` for dynamic

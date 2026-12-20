@@ -1,4 +1,59 @@
-# RustGM handoff · 2026-12-19
+# RustGM handoff · 2026-12-20
+
+Resume on **`real-crate-fixes`**. At recovery, `65c2bf02e` was 480 commits
+ahead of remote `main` (`8119c23d1`), with none behind. The five projects in
+[step 10](docs/cargo-builds-plan.md#steps) have all reached real Cargo.
+The compiler now installs the sysroot and reuses compiled dependencies
+(`33fe7ce01`). The backend is now urustc v0.15.1, ABI 6. PA46 is still
+a draft.
+
+The local restart guide is `obj/parallel/recovery-20261220/README.md`.
+It points to the captured Cargo invocations, reducers, outstanding changes
+and a source comparison with v1sol. Check `git worktree list` and each
+tree's status before integrating. Several trees were still in use.
+
+## Resume in this order
+
+1. **Keep the corrected lifetime cases in the regression set.**
+   The integration branch now includes the scoped call and implicit drop
+   checks in `de1468f41`. See PA24's `scoped-captures`, `opaque-drop` and
+   `producer-consumer` and PA26's hosted producer and consumer cases.
+   The older dangling captures live in `context-hole-lifetimes`.
+   Keep the tracing experiments in the detached `~/rustgm-integrate`
+   tree separate from production changes.
+2. **Check the next failures in the real projects.** Reduce each issue
+   against pinned Rust, add positive and negative fixtures in the earliest
+   owning assignment and check the original unit after the fix. Inspect
+   the existing branches first. Their histories include copies of changes
+   already on the integration branch.
+
+   | Project | Where to resume |
+   | --- | --- |
+   | Cantrip | The Rayon and tract-data fixes are in, along with temporary cleanup and macro alignment (`515670fdd`, `e88621931`). Check the indexed move in tract-linalg and the next run in `~/rustgm-cantrip-dec19`. |
+   | Ironsmith | The reader and fold fixes (`9835ebbea`, `bd9b126fd`) reach `effects/chain_splitting/recognition/core.rs`. Check the nested factory with an explicit input lifetime and the negative case returning an input as static. |
+   | Vizier | The fallback lifetime and callable dependency fixes (`8f9d88fe4`, `9a7ca88ad`) are in. Check the snapshot `43dd8649cb` test run in `~/rustgm-coherence-dec19`, then verify the current checkout separately. |
+   | Ironspark and Oracle Grammar | Both passed on earlier compilers. Include both in the clean rerun. |
+
+3. **Run all five on one compiler.** Use `make toolchain` and guarded
+   `scripts/cargo_acceptance.py --compare-rustc` with fresh target names.
+   Preserve project files, lockfiles and local edits. A replay of a single
+   unit cannot establish workspace or test success.
+4. **Compare v1sol** in `~/work/v1sol` from the import cutoff
+   `00b4b4f4`. Review source changes separately from urustc backend work.
+   Measure the missing optimizations on frozen inputs and repeat acceptance
+   after integrating them.
+5. **Qualify PA46 and publish only after the gates pass.** Rework the
+   held release draft `39a99c3dc` against the actual candidate. Its 109-row
+   inventory, backend version and whole-graph description are obsolete.
+   Include the current grader, hosted regressions, student export,
+   consumers, self-hosting and independent checks. Run
+   `make integration-check` on the final tree before publishing to main.
+
+<details>
+<summary>Historical handoff from 2026-12-19, including earlier worktree and reducer locations</summary>
+
+The status, priorities, resource figures and proposed branch operations
+below are historical. Use the current checkout and controller for those.
 
 The previous handoff (2026-12-09) described the compiler before its frontend
 was replaced: `git show 93090dee4:handoff.md`. Its paths under
@@ -20,8 +75,7 @@ committed, so it exists only in this checkout.
      RustGM under real Cargo.
   2. Release PA46, in which `rustgm` itself accepts rustc's command line.
   3. Push the result to `main`.
-- **Backend.** The lock pins urustc v0.15.0 and its LowIR library at ABI 6. It
-  moves only when the user asks.
+- **Backend.** This snapshot used urustc v0.15.0 and its LowIR library at ABI 6.
 
 ## What to do next
 
@@ -292,3 +346,5 @@ ask before deleting any.
 | `/mnt/vizier/rustgm-scratch/rustgm-core-alias-work` | 22 commits |
 | `/mnt/vizier/rustgm-scratch/pa42-*` (four) | 21 to 41 uncommitted files each |
 | `/mnt/vizier/rustgm-scratch/rustgm-async-work`, `rustgm-pa29-work` | nothing |
+
+</details>

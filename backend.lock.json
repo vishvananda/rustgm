@@ -1,16 +1,16 @@
 {
   "schema": 1,
   "repository": "https://github.com/urustc/urustc",
-  "release": "v0.15.0",
-  "commit": "6d448031fa3a478a6fb0a0231d61e738939b31b7",
+  "release": "v0.15.1",
+  "commit": "d108bbbd621fc5c84179950cbcf1fe19645076b3",
   "target": "x86_64-linux",
   "sha256": {
-    "lowir": "2fa19d162a099ec098c4a6262ca71aa3cd5854f8f499e5724f231ad51fa40468",
-    "lowir2native": "dd0813ea65ed0fe61ca5b142bbb5f82654ff4383c873662eb13b6314028f341f"
+    "lowir": "3e7179aa1e53c08ff60888a4309363097bf3401c297b8738d149ac7b2e5bab57",
+    "lowir2native": "ffdb0ea8310aa1f0c3aee253dc49a8e442581b1eac3f44347570ba737c339289"
   },
   "optional": {
     "object": {
-      "commit": "6d448031fa3a478a6fb0a0231d61e738939b31b7",
+      "commit": "d108bbbd621fc5c84179950cbcf1fe19645076b3",
       "target": "x86_64-linux",
       "object_format": "elf64-x86-64",
       "capabilities": [
@@ -18,11 +18,11 @@
         "assembly"
       ],
       "sha256": {
-        "cppgm": "0f23db49661df2b0ca871a189156730c9312abff1d0b2bd62633f175063e2aba"
+        "cppgm": "b4af1ae2da901ae6a8adc5a7710d76b2b17cb8ac223fcbc5c81d710c68acf222"
       }
     },
     "library": {
-      "commit": "6d448031fa3a478a6fb0a0231d61e738939b31b7",
+      "commit": "d108bbbd621fc5c84179950cbcf1fe19645076b3",
       "target": "x86_64-linux",
       "abi_version": 6,
       "sha256": {
@@ -33,8 +33,8 @@
         "lowir_local_model.h": "c86e297feb696a680fb5a71cd660a616dbdcd35f2240b7940aa24b51ab76fa0b",
         "lowir_model.h": "6b837fee4b987ad3a5eed88f191e12805bcda89db7cc51d3c19166c5230ba467",
         "lowir_records.h": "2510c117cadadaec532c0e6265c41296377e1811d85e8b7e889aafdcfcd543a0",
-        "liburc_c_api.a": "8a012842e9e24b79708df54e39383e2d6c65a5fb6318de00b017d05a87bb25bf",
-        "liburc_c_api.so": "84046e94b5df2c92c4d3386608f8f357e336579c11286c16f794139a3a9cc0d5"
+        "liburc_c_api.a": "b07447467f4347a5ea2b960bd4aedb52d3a7598261ae37fa995ed56afc666267",
+        "liburc_c_api.so": "fb219fea6a8b18e857fe90d7e261f393cb605f912957dbfc9e646aa93d17b1f9"
       }
     }
   }
