@@ -585,6 +585,49 @@ impl Premises {
         self.elaborated = 0;
     }
 
+    pub(super) fn under_signature_binders(
+        &self,
+        typed: &mut TypedCrate,
+        depth: u32,
+        target: Application,
+    ) -> Box<Self> {
+        let mut scoped = Box::<Self>::default();
+        let mut shift = regions::substitute::Substituter::default();
+        for &clause in &self.clauses {
+            // The method's own quantified input can prove the parent
+            // trait without supplying its associated value. Select that
+            // value from an impl using the other header premises.
+            if matches!(clause.predicate, Predicate::Trait(goal)
+                if goal.definition == target.definition && goal.subject == target.subject
+                    && goal.arguments == target.arguments)
+            {
+                continue;
+            }
+            // The quantified premise binds its own innermost slots. Move
+            // only its free inputs past the method signature's binders.
+            let predicate = regions::quantified::rewrite(
+                &mut typed.types,
+                &mut shift,
+                clause.predicate,
+                &|region, inner| match region {
+                    Region::Bound { depth: slot, .. } if slot > inner => {
+                        regions::substitute::shift(region, depth)
+                    }
+                    _ => region,
+                },
+            );
+            scoped.insert_local(
+                typed,
+                Clause {
+                    predicate,
+                    ..clause
+                },
+            );
+        }
+        scoped.index_receivers(&mut typed.types);
+        scoped
+    }
+
     pub(super) fn insert_local(&mut self, typed: &TypedCrate, clause: Clause) {
         if typed.quantified_id(clause).is_none() {
             self.local.get_or_insert_with(Box::default).insert(clause);

@@ -67,7 +67,7 @@ impl TraitProof {
         let assumptions = if application.has_concrete_inputs(&checker.typed.types) {
             Assumptions::default()
         } else if let Some((header, nesting)) = signature {
-            header.under_signature_binders(&mut checker.typed.types, nesting)
+            header.under_signature_binders(&mut checker.typed, nesting, application)
         } else {
             return Ok(None);
         };
@@ -124,6 +124,13 @@ impl TraitProof {
         else {
             return Ok(None);
         };
+        if signature.is_some()
+            && !checker.closed_trait(application)
+            && !checker.final_associated_type(member, implementation.owner)
+        {
+            // A concrete caller may select a more specialized result.
+            return Ok(None);
+        }
         if family {
             let Shape::Projection(_, _, _, inputs) = checker.typed.types.get(projection) else {
                 unreachable!()

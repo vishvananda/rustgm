@@ -1338,9 +1338,15 @@ impl Assumptions {
         Ok(())
     }
 
-    /// Ordinary trait premises remain available inside a method signature.
+    /// Header trait premises remain available inside a method signature.
     /// Keep callable-local slots distinct from equally numbered header slots.
-    pub(super) fn under_signature_binders(&self, types: &mut Types, depth: u32) -> Self {
+    pub(super) fn under_signature_binders(
+        &self,
+        crate_data: &mut TypedCrate,
+        depth: u32,
+        target: Application,
+    ) -> Self {
+        let types = &mut crate_data.types;
         let mut scoped = Self::default();
         let mut shift = regions::substitute::Substituter::default();
         for &premise in self.applications.values().flatten() {
@@ -1353,6 +1359,9 @@ impl Assumptions {
             if scoped.seen.insert(premise) {
                 scoped.index_application(types, premise);
             }
+        }
+        if let Some(premises) = self.quantified.as_deref().filter(|p| p.len() != 0) {
+            scoped.quantified = Some(premises.under_signature_binders(crate_data, depth, target));
         }
         scoped
     }

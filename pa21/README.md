@@ -79,6 +79,14 @@ instantiates the clause forms its own inputs. A lifetime from outside the
 binder keeps its requirement, so `<&'b L as Reader>::Item` there still needs
 `L: 'b` (`tests/spec/binders/projection-formation/`).
 
+When comparing a method with its trait declaration, keep the implementation's
+quantified premises available under the method's own lifetime binders. For
+example, if a tuple decodes each argument through `T: Decode<'a>`, the bound
+`T: for<'x> Decode<'x>` lets the method spell out the tuple of decoded values.
+The method's `'a` remains independent of the receiver borrow and cannot be
+replaced with `'static`
+([method arguments](tests/spec/binders/method-arguments/)).
+
 Support quantified premises in function and nominal contracts, implementation
 conditions, supertraits and associated result bounds. Check unused declarations
 and impl conformance as well as demanded calls. A caller bound may justify a

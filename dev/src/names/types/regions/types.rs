@@ -970,7 +970,7 @@ impl Proof {
             left_env: 0,
             right_env: u32::from(first.is_some()),
         });
-        self.drain_comparison(typed, sources, &mut scratch);
+        self.drain_comparison(typed, sources, &mut scratch, false);
         self.compare_scratch = scratch;
     }
 
@@ -1068,7 +1068,7 @@ impl Proof {
                 ..result
             });
         }
-        self.drain_comparison(typed, (source, source), &mut scratch);
+        self.drain_comparison(typed, (source, source), &mut scratch, true);
         self.compare_scratch = scratch;
     }
 
@@ -1113,6 +1113,7 @@ impl Proof {
         typed: &TypedCrate,
         sources: (Site, Site),
         scratch: &mut CompareScratch,
+        method: bool,
     ) {
         while let Some(pair) = scratch.stack.pop() {
             if scratch.work == 0 || self.overflow {
@@ -1131,6 +1132,7 @@ impl Proof {
                 sources,
                 &mut scratch.frames,
                 &mut scratch.stack,
+                method,
             );
         }
     }
@@ -1142,6 +1144,7 @@ impl Proof {
         sources: (Site, Site),
         frames: &mut Vec<Frame>,
         stack: &mut Vec<Pair>,
+        method: bool,
     ) {
         let types = &crate_data.types;
         let left = match types.get(pair.left) {
@@ -1321,7 +1324,12 @@ impl Proof {
                 use super::super::declarations::generics::Argument;
                 let (lfr, lfa) = types.arguments.family_arguments(la);
                 let (rfr, rfa) = types.arguments.family_arguments(ra);
-                if (lfr, lfa, rfr, rfa) == (List::EMPTY, List::EMPTY, List::EMPTY, List::EMPTY) {
+                // An implementation must accept every lifetime chosen by
+                // its trait caller, including lifetimes that only occur
+                // in the parent trait of an associated type.
+                if !method
+                    && (lfr, lfa, rfr, rfa) == (List::EMPTY, List::EMPTY, List::EMPTY, List::EMPTY)
+                {
                     return;
                 }
                 descend(ls, rs, Variance::Invariant);
