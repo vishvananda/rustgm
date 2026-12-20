@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-parser-callbacks/tied-reject.rs",
+  "source_sha256": "78923b5f2294c4bac0548699a1c6d1c4c40a6360876398b2e938c2edc204905c",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0599]",
+    "rustgm": "no applicable method for this receiver"
+  }
+}

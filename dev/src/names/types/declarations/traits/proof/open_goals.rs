@@ -276,24 +276,46 @@ impl TraitProof {
             let mut next = Some((formal.resolved_type()?, actual));
             let mut pending = Vec::new();
             while let Some((formal, actual)) = next.take().or_else(|| pending.pop()) {
-                let receiver =
-                    match types.get(formal) {
-                        Shape::Parameter(parameter, _) => capture(terms, parameter),
-                        Shape::Tuple(fields) => {
-                            let actual = terms.find_root(actual);
-                            let fields = types.lists.get(fields);
-                            if let Some(Shape::Tuple(args)) = terms.shape(types, actual) {
-                                if fields.len() == terms.list_len(types, actual, args) {
-                                    pending.extend(fields.iter().enumerate().map(|(i, &f)| {
+                let receiver = match types.get(formal) {
+                    Shape::Parameter(parameter, _) => capture(terms, parameter),
+                    Shape::Aggregate(def, index, List::EMPTY, arguments) => {
+                        // An adapter can expose a wrapper such as
+                        // Option<T> before all its inputs are known.
+                        // Share the capture with the callback instead
+                        // of waiting for a concrete opaque receiver.
+                        let args = types.arguments.get(arguments);
+                        let args = args
+                            .iter()
+                            .map(|arg| {
+                                let Argument::Type(ty) = *arg else {
+                                    return None;
+                                };
+                                let Shape::Parameter(param, _) = types.get(ty.concrete()?) else {
+                                    return None;
+                                };
+                                Some(Argument::Type(capture(terms, param)?))
+                            })
+                            .collect::<Option<Vec<_>>>();
+                        args.filter(|args| !args.is_empty())
+                            .map(|args| terms.defer_nominal(def, index, List::EMPTY, &args))
+                    }
+                    Shape::Tuple(fields) => {
+                        let actual = terms.find_root(actual);
+                        let fields = types.lists.get(fields);
+                        if let Some(Shape::Tuple(args)) = terms.shape(types, actual) {
+                            if fields.len() == terms.list_len(types, actual, args) {
+                                pending.extend(
+                                    fields.iter().enumerate().map(|(i, &f)| {
                                         (f, terms.list_child(types, actual, args, i))
-                                    }));
-                                }
-                                continue;
+                                    }),
+                                );
                             }
-                            Self::open_output_tuple(terms, types, actual, fields, &capture)
+                            continue;
                         }
-                        _ => None,
-                    };
+                        Self::open_output_tuple(terms, types, actual, fields, &capture)
+                    }
+                    _ => None,
+                };
                 let Some(receiver) = receiver else {
                     continue;
                 };

@@ -395,7 +395,12 @@ impl Body<'_, '_> {
     /// coerces to `&?K`. Only a referent that can dereference, a reference or
     /// a nominal type once the crate has `Deref`, coerces differently from
     /// unifying with the open input.
-    pub(super) fn settle_borrowed_input(&mut self, expected: Term, actual: Term) -> Result<()> {
+    pub(super) fn settle_borrowed_input(
+        &mut self,
+        site: Site,
+        expected: Term,
+        actual: Term,
+    ) -> Result<()> {
         let open = match self.shape(expected).1 {
             None => true,
             Some(Shape::Reference(_, _, referent)) => self.shape(referent).1.is_none(),
@@ -408,10 +413,7 @@ impl Body<'_, '_> {
             return Ok(());
         };
         if self.checker.for_lowir && self.shape(expected).1.is_none() {
-            self.scratch.terms.dispatch_borrow = Some((expected, mutable, region));
-            let result = self.advance_dispatch_input(expected);
-            self.scratch.terms.dispatch_borrow = None;
-            result?;
+            self.advance_borrowed_dispatch(site, expected, mutable, Some(region))?;
         }
         let derefs = match self.shape(referent).1 {
             Some(Shape::Reference(..)) => true,

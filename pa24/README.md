@@ -398,6 +398,14 @@ LowIR instances.
   can live as long as its source. Returning it as
   [static](tests/spec/returned-signatures/open-escape-reject.rs) needs
   a static source.
+  A [parser adapter](tests/spec/parser-callbacks/map.rs) can take a
+  closure whose input comes from the parser's result. Infer that input
+  before checking field access or method calls in the closure. Use
+  the [public type arguments](tests/spec/parser-callbacks/pair.rs)
+  of an opaque parser. A [borrowed result](tests/spec/parser-callbacks/returned.rs)
+  can keep the lifetime of the input data through the adapter.
+  An [unrelated lifetime](tests/spec/parser-callbacks/unrelated-reject.rs)
+  cannot replace it.
   When a [function item](tests/spec/borrowed-dispatch/slice.rs)
   implements a trait through `FnMut(&mut I)`, the argument can supply
   the borrow for `I` while the function determines its referent. This

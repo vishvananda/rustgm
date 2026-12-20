@@ -407,6 +407,9 @@ compare `<u8>::MIN` on a value with `&<u8>::MIN` on a reference.
 conversion result. The fallback receives the original vector, which can
 contain shared or mutable references. The controls try to extend a
 reference to static storage or write the wrong element type.
+`hosted-parser-callbacks-*.json` checks how the standard call traits
+propagate a parser's borrowed result or an `Option` into a closure.
+
 `hosted-borrowed-dispatch-*.json` exercises inferred parser inputs
 with source call traits, string dereferencing, slice coercion and
 lifetime checks on borrowed results.

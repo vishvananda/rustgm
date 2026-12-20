@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-parser-callbacks/result-reject.rs",
+  "source_sha256": "36be66ffc32abf7a7c8dad71d403f336faca688e3e632f908b7ee588bd946bce",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0308]",
+    "rustgm": "incompatible types"
+  }
+}

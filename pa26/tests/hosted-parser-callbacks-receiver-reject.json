@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-parser-callbacks/receiver-reject.rs",
+  "source_sha256": "4bbf91ba15c496678355c856b5e1370c9b3a2e77909b5fbdd732f046e94df223",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0521]",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}

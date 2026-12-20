@@ -701,6 +701,9 @@ impl Body<'_, '_> {
             {
                 // The closure receives its own inference scope. Give the
                 // outer body's obligations a chance to determine the input.
+                if self.checker.for_lowir && self.shape(input).1.is_none() {
+                    self.advance_borrowed_dispatch(site, input, true, None)?;
+                }
                 self.advance_callable_traits()?;
                 break;
             }

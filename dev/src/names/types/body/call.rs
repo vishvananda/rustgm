@@ -3094,7 +3094,7 @@ impl Body<'_, '_> {
         if let Some(receiver) = inputs.captured_receiver {
             self.infer_captured_receiver_operand(site, receiver, value.term, expected)?;
         }
-        self.settle_borrowed_input(expected, value.term)?;
+        self.settle_borrowed_input(site, expected, value.term)?;
         let bound_input = inferred_receiver
             .is_some_and(|(call, item)| self.retain_inferred_bound_self(call, item, value.term));
         // A named call gets the Self constraints from its first operand.

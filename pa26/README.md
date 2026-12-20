@@ -817,6 +817,12 @@ passed to `unwrap_or_else` can panic. Its argument still owns the vector
 of borrowed elements on failure. The successful conversion preserves
 those borrows and [cannot make them static](tests/spec/hosted-array-recovery-escape/main.rs).
 
+An [optional parser](tests/spec/hosted-parser-callbacks/option.rs)
+exposes `Option<T>` in its public bound. Its mapping closure can call
+`unwrap_or` before the caller supplies the parser input. Check the
+[default value](tests/spec/hosted-parser-callbacks/option-reject.rs)
+against the parser's output type.
+
 A [parser function](tests/spec/hosted-borrowed-dispatch/string.rs) can
 accept a borrow of a string through a generic method. Use the function's
 input type to coerce `&String` to `&str`, including when an associated

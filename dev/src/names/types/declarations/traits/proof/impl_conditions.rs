@@ -469,7 +469,7 @@ impl TraitProof {
                     types,
                     signature,
                     required,
-                    super::Relation::CallableInference { inputs_only: true },
+                    super::Relation::CallableInference { inputs_only: false },
                     true,
                 );
                 terms.resolve_checkpoint(checkpoint, inference.is_ok());

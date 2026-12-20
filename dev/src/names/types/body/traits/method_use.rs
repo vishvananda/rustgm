@@ -4,6 +4,47 @@ use super::{
 };
 
 impl Body<'_, '_> {
+    // A function item used as a receiver can take a borrowed argument
+    // or supply one to the closure of a chained adapter. Keep any
+    // named caller lifetime outside the function's own binder.
+    pub(in crate::names::types::body) fn advance_borrowed_dispatch(
+        &mut self,
+        site: Site,
+        input: Term,
+        mutable: bool,
+        region: Option<super::Region>,
+    ) -> Result<()> {
+        let terms = &self.scratch.terms;
+        let types = &self.checker.typed.types;
+        let input = terms.find_root(input);
+        if !self.scratch.trait_work.pending.iter().any(|(_, goal)| {
+            if !super::dispatch_takes(terms, goal, input) {
+                return false;
+            }
+            let subject = terms.find_root(goal.subject);
+            let signature = match terms.shape(types, subject) {
+                Some(Shape::Item(_, sig, ..)) => terms.find_root(sig),
+                _ => subject,
+            };
+            matches!(
+                terms.shape(types, signature),
+                Some(Shape::Function { binders: 1.., .. })
+            )
+        }) {
+            return Ok(());
+        }
+        let region = match region {
+            None | Some(super::Region::Bound { .. }) => {
+                self.region_var(site, RegionOrigin::Inference)
+            }
+            Some(region) => region,
+        };
+        self.scratch.terms.dispatch_borrow = Some((input, mutable, region));
+        let result = self.advance_dispatch_input(input);
+        self.scratch.terms.dispatch_borrow = None;
+        result
+    }
+
     pub(in crate::names::types::body) fn trait_declaration_item(
         &mut self,
         site: Site,
