@@ -2129,9 +2129,9 @@ impl Body<'_, '_> {
         source: Site,
         signature: Term,
         expected: Option<Term>,
-    ) -> Result<()> {
+    ) -> Result<Term> {
         let Some(expected) = expected else {
-            return Ok(());
+            return Ok(signature);
         };
         let (
             _,
@@ -2172,8 +2172,41 @@ impl Body<'_, '_> {
         } else {
             result
         };
-        self.relate(result, expected, Relation::Equal, source)
-            .map(|_| ())
+        if binders == 0
+            && self.checker.for_lowir
+            && self.checker.flow.regions
+            && self.shape(expected).1.is_none()
+            && matches!(
+                self.shape(result).1,
+                Some(Shape::Reference(..) | Shape::Tuple(_))
+            )
+            && self.shared_callback_output(expected)
+        {
+            // Two callbacks can return the same inferred type from
+            // different borrows. Give the caller a result lifetime it
+            // can shorten. Keep the actual borrow as an upper bound and
+            // expose the same shortened type to the call-trait proof.
+            let (actual, shape) = self.shape(result);
+            let view = if let Some(reference) = super::super::Reference::from_shape(shape) {
+                Some(self.fresh_reference_join(source, reference))
+            } else if self.joins_tuple_storage(actual, shape) {
+                self.fresh_tuple_storage(source, actual)?
+            } else {
+                None
+            };
+            if let Some(view) = view {
+                self.scratch.region_coercions.push((
+                    source,
+                    result,
+                    view,
+                    super::RegionCoercion::SameShape,
+                ));
+                self.unify(view, expected, source)?;
+                return Ok(self.replace_call_result(signature, view));
+            }
+        }
+        self.unify(result, expected, source)?;
+        Ok(signature)
     }
 
     pub(in crate::names::types::body) fn map_deferred_closure_signature(

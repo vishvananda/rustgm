@@ -186,6 +186,58 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    pub(in crate::names::types::body) fn shared_callback_output(&self, expected: Term) -> bool {
+        let Some((_, template)) = self.aggregate_callable_context else {
+            return false;
+        };
+        let types = &self.checker.typed.types;
+        let terms = &self.scratch.terms;
+        let expected = terms.find_root(expected);
+        let predicates = self.checker.owner_predicates(template.owner);
+        if predicates.len() < 2 {
+            return false;
+        }
+        let args = terms.item_arguments(types, template.item, template.arguments);
+        let source_output = self.checker.graph.role(Role::FnOnceOutput);
+        // Built-in call traits carry the result in a signature, while
+        // the original core declarations use FnOnce::Output equations.
+        predicates
+            .iter()
+            .filter_map(|&(_, predicate)| {
+                let result = match predicate {
+                    Predicate::Trait(bound)
+                        if self.checker.graph.call_trait(bound.definition).is_some() =>
+                    {
+                        let [Argument::Type(input)] = types.arguments.get(bound.arguments) else {
+                            return None;
+                        };
+                        let Shape::Function { result, .. } = types.get(input.concrete()?) else {
+                            return None;
+                        };
+                        result
+                    }
+                    Predicate::ProjectionEq(projection, result)
+                        if matches!(types.get(projection),
+                            Shape::Projection(member, ..) if Some(member) == source_output) =>
+                    {
+                        result
+                    }
+                    _ => return None,
+                };
+                let Shape::Parameter(formal, _) = types.get(result) else {
+                    return None;
+                };
+                let Argument::Type(output) =
+                    self.function_argument(template.owner, args, formal)?
+                else {
+                    return None;
+                };
+                (terms.find_root(output) == expected).then_some(())
+            })
+            .nth(1)
+            .is_some()
+    }
+
     pub(super) fn infer_shared_tuple(
         &mut self,
         source: Site,

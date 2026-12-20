@@ -64,6 +64,10 @@ LowIR instances.
   hierarchy, complete argument tuples and Output, generic bounds, method
   selection and shared/mutable/consuming receiver adapters. A shared receiver
   does not authorize mutation or consumption of its referent.
+  Two [callbacks returning the same type](tests/spec/shared-callback-output/)
+  may borrow different inputs. Infer a common lifetime that both can
+  supply, including for a reference inside a tuple. Reject returning
+  that reference for longer than either input allows.
   In the [inferred capture cases](tests/spec/inferred-captures/),
   consuming a wrapper can move it into the closure before the
   type of its borrowed integer is known. Keep the loan in the

@@ -21091,6 +21091,176 @@
       "features": [
         "pa24.closures"
       ]
+    },
+    {
+      "path": "tests/spec/shared-callback-output/branches-tiny.rs",
+      "source_sha256": "823fa2c1ac93134271fb905345ac369b725bb43ff22b56109f918101372c90fa",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/shared-callback-output/branches-tiny-ref.rs",
+      "source_sha256": "4a97dc3c705aaa57f5aace376dbd6b721411182de20289e58b8800d8fa6483b7",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/shared-callback-output/branches-nested.rs",
+      "source_sha256": "424a5e1782dae89aebe7271839c762705932d3d3e0f93de965ebbe9ea6b9139b",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/shared-callback-output/branches-left-field.rs",
+      "source_sha256": "dd95b6b770d900acadeb759a48f0a290d6924b268f6940b500d41f0941e251a2",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/shared-callback-output/branches-mutable.rs",
+      "source_sha256": "39dcd57497b4d94fc44013421ba53f0e75574fc9012a9a4c2638a0dd0ac19631",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/shared-callback-output/branches-short.rs",
+      "source_sha256": "90662c5be64ddab441d4a6f6a7584b2cc19e49fd1a0d47f3637f09c9bd9a16ba",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/shared-callback-output/branches-short-left.rs",
+      "source_sha256": "1619c890707390dca5f18956bb9b930c9422cca4bee5a5a1a3f5d057580a04ae",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/shared-callback-output/branches-reference-short.rs",
+      "source_sha256": "2bd59fd282e0331bfd377f1710c179b71938ad7697f501fb7562a0f66d0fd3a6",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/shared-callback-output/branches-generic-local.rs",
+      "source_sha256": "6e9e5dab746cec823733806b12421db600d90b576087d144d1e9b4ae99ba9319",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/shared-callback-output/branches-mismatch.rs",
+      "source_sha256": "cd39fc8c2a9966285f54170aeebe3c666d14b0f658e256e6029ad9c054ff3497",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

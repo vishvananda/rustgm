@@ -2988,7 +2988,7 @@ impl Body<'_, '_> {
                 Some(Shape::Reference(..)) => self.checker.graph.has_source_sysroot(),
                 _ => false,
             };
-        let context = if contextual_operand {
+        let context = if contextual_operand || callback.is_some() {
             template.map(|template| (callee, template))
         } else {
             self.aggregate_callable_context

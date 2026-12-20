@@ -941,7 +941,7 @@ impl Body<'_, '_> {
                 ),
             )?
         };
-        self.relate_exported_closure_output(source, public, signature.output_hint)?;
+        let public = self.relate_exported_closure_output(source, public, signature.output_hint)?;
         self.record_closure_signature_owner(
             id,
             public,
