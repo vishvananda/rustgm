@@ -2330,9 +2330,9 @@ impl Body<'_, '_> {
             child.open_components = std::mem::take(&mut env.unmapped);
         }
         Ok(Some(CaptureInputs {
+            signature,
             id,
             fields,
-            signature,
         }))
     }
 
