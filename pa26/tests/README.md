@@ -131,6 +131,8 @@ case removes the wrapper's derive.
 in a predicate. Its `-wrong` case removes the `Copy` supertrait while
 keeping the same concrete format.
 
+`hosted-borrowed-object-result.json` obtains a reference through
+`Borrow`, selects `AsRef` by its result and calls an object method.
 `hosted-boxed-output.json` selects two `From` implementations with
 different marker sets, then calls the stored object's method.
 `hosted-mapped-field.json` converts a record and checks the first

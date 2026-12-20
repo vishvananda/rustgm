@@ -11,6 +11,7 @@
     "pa26/tests/hosted-borrowed-argument.json",
     "pa26/tests/hosted-borrowed-negation-short.json",
     "pa26/tests/hosted-borrowed-negation.json",
+    "pa26/tests/hosted-borrowed-object-result.json",
     "pa26/tests/hosted-borrowed-table-wrong.json",
     "pa26/tests/hosted-borrowed-table.json",
     "pa26/tests/hosted-borrowed-try.json",

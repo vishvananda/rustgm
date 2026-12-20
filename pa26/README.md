@@ -372,6 +372,11 @@ passes the format's byte order by value in an iterator predicate.
 Use the associated type's supertrait bounds to decide whether each
 call can copy the captured value.
 
+A [`Borrow` implementation](tests/spec/hosted-borrowed-object-result/main.rs)
+can select between `AsRef` implementations by its return type.
+Use the expected reference to determine the object and keep
+the lifetime of the receiver borrow.
+
 A [conversion to a boxed object](tests/spec/hosted-boxed-output/main.rs)
 can first produce `Box<dyn Describe + Send + Sync>` and then drop
 the markers to return `Box<dyn Describe>`. Check each `From`
