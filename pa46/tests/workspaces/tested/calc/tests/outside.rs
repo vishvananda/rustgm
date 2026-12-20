@@ -1,6 +1,6 @@
 #[test]
 fn from_outside() {
-    assert_eq!(calc::double(5), 10);
+    assert_eq!(calc::double(calc::sample()), 10);
 }
 
 #[test]

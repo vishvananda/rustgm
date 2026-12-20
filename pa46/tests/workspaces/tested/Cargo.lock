@@ -11,4 +11,5 @@ name = "calc"
 version = "0.1.0"
 dependencies = [
  "answer_derive",
+ "calc",
 ]

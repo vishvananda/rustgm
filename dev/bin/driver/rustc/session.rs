@@ -187,9 +187,16 @@ impl Plan<'_> {
         for (index, recipe) in recipes.iter().enumerate() {
             let key = &keys[index];
             let mut externs = Vec::new();
+            let mut seen = HashSet::default();
             for dependency in &recipe.externs {
                 let alias = &dependency.alias;
-                let imported = self.closure.resolve(&dependency.path)?;
+                let (position, imported) = self.closure.resolve(&dependency.path)?;
+                // Cargo may pass the package library again as a dev-dependency.
+                // Keep different aliases and let conflicting providers reach
+                // the usual duplicate-name check.
+                if !seen.insert((alias, position)) {
+                    continue;
+                }
                 if let Some(host) = &imported.host {
                     add(
                         &mut generated,

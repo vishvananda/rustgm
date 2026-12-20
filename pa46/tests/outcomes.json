@@ -1332,6 +1332,8 @@
           "args": [
             "greet_user.rs",
             "--extern",
+            "greet=libgreet.rlib",
+            "--extern",
             "greet=libgreet.rlib"
           ],
           "status": 0
@@ -1341,6 +1343,33 @@
         "program": "greet_user",
         "status": 0
       }
+    },
+    {
+      "name": "extern-conflict",
+      "files": [
+        "greet.rs",
+        "greet_user.rs"
+      ],
+      "steps": [
+        {
+          "args": ["--crate-type=lib", "--edition=2021", "greet.rs"],
+          "status": 0
+        },
+        {
+          "args": ["--crate-type=lib", "--crate-name=other", "--edition=2021", "greet.rs"],
+          "status": 0
+        },
+        {
+          "args": [
+            "greet_user.rs",
+            "--extern",
+            "greet=libgreet.rlib",
+            "--extern",
+            "greet=libother.rlib"
+          ],
+          "status": 1
+        }
+      ]
     },
     {
       "name": "cdylib-and-rlib",

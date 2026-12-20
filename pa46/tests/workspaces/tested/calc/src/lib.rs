@@ -2,6 +2,11 @@ pub fn double(x: u32) -> u32 {
     x * 2
 }
 
+#[cfg(feature = "test-support")]
+pub fn sample() -> u32 {
+    5
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

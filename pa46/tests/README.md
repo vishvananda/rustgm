@@ -41,7 +41,9 @@ failing case keeps its folders for diagnosis.
   status 1 and an error that names the option.
 - `direct/` (**direct**): command lines a person types, covering:
   - `rustgm main.rs`, `-o` and `--out-dir`
-  - a library used through `--extern`
+  - a library used through repeated identical `--extern` arguments
+    (`extern-library`) and a conflicting pair of providers under the
+    same alias (`extern-conflict`)
   - `compiled-std` uses a sysroot with installed artifacts and no library
     sources. Build ordinary programs with both panic strategies and run a
     test harness over the original `test` crate.
@@ -146,7 +148,9 @@ failing case keeps its folders for diagnosis.
     check to unwind. The library's tests use a derive macro from a
     development dependency. Discover both the inline tests and the one
     in [generated.rs](workspaces/tested/calc/src/generated.rs). The
-    library must report two passes and one ignored test.
+    library must report two passes and one ignored test. The integration
+    test calls a helper enabled by the package's own development
+    dependency. Cargo supplies the same library twice under one alias.
     What the test programs print must equal rustc's, without
     timings. The rustc build must report the declared counts for each test
     program.

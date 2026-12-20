@@ -277,8 +277,8 @@ pub(super) struct Closure {
     units: HashMap<PathBuf, Position>,
 }
 
-#[derive(Clone, Copy)]
-enum Position {
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum Position {
     Library(usize),
     Macro(usize),
 }
@@ -301,10 +301,10 @@ impl Closure {
         }
     }
 
-    pub(super) fn resolve(&self, path: &Path) -> Result<&Recipe, Error> {
+    pub(super) fn resolve(&self, path: &Path) -> Result<(Position, &Recipe), Error> {
         self.paths
             .get(path)
-            .map(|&position| self.at(position))
+            .map(|&position| (position, self.at(position)))
             .ok_or_else(|| Error::usage(format!("{} is not in the session", path.display())))
     }
 

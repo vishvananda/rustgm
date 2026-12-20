@@ -57,6 +57,10 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    with distinct local symbols. Use the library's object for its existing
    functions and statics. Two branches of a diamond may instantiate the same
    template, but they must link the shared provider just once.
+   A package can [depend on itself for tests](tests/workspaces/tested/calc/Cargo.toml)
+   to enable a feature. Cargo can then supply the same library under the
+   same alias twice. Accept repeated bindings to the same provider, keep
+   distinct aliases, and reject a use of an alias naming two providers.
    Preserve the cleanup of a [temporary box](tests/direct/compiled/boxed_receiver.rs)
    in a generic closure. Its type may first appear behind a pointer
    in a field. When a client instantiates the closure, copying the
