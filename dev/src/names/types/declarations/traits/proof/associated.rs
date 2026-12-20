@@ -16,7 +16,7 @@ type CallableOutputInputs<'a> = (
 );
 
 enum ProjectionDeduction<'a> {
-    Equality,
+    Premise(Option<&'a mut bool>),
     Parameter,
     Preview,
     BeforeCallableMatch(&'a mut Vec<DeferredProjection>),
@@ -231,7 +231,7 @@ impl TraitProof {
         terms: &mut Terms,
         assumptions: &Assumptions,
         required: Application,
-        (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),
+        (owner, lifetimes, arguments, complete): (DefId, &[Region], &[Argument], &mut bool),
     ) -> Result<(Goal, Option<bool>)> {
         let mut projections = Vec::new();
         let goal = instantiate_with_projections(
@@ -243,13 +243,18 @@ impl TraitProof {
             (lifetimes, arguments),
             (None, Some(&mut projections)),
         )?;
+        // In <I::Item as Pair>::Left: Read<E>, the adapter may
+        // already expose a pair of open types. Let the outer premise
+        // infer their parameters. A preview still owes a full proof
+        // after those inputs settle.
+        let deduction = ProjectionDeduction::Premise((projections.len() > 1).then_some(complete));
         let status = self.complete_deduction_projections(
             checker,
             source,
             terms,
             assumptions,
             &mut projections,
-            ProjectionDeduction::Equality,
+            deduction,
         )?;
         Ok((goal, status))
     }
@@ -1003,7 +1008,9 @@ impl TraitProof {
                 }
                 if matches!(
                     deduction,
-                    ProjectionDeduction::Parameter | ProjectionDeduction::Preview
+                    ProjectionDeduction::Parameter
+                        | ProjectionDeduction::Preview
+                        | ProjectionDeduction::Premise(Some(_))
                 ) && checker.for_lowir
                     && !checker.inspect_traits
                     && projections::LocalProjections::preview_projection_shapes(
@@ -1018,6 +1025,9 @@ impl TraitProof {
                         }],
                     )?
                 {
+                    if let ProjectionDeduction::Premise(Some(complete)) = &mut deduction {
+                        **complete = false;
+                    }
                     continue;
                 }
                 return Ok(Some(false));
@@ -1055,7 +1065,7 @@ impl TraitProof {
                 None
             } else if !matches!(
                 deduction,
-                ProjectionDeduction::Equality
+                ProjectionDeduction::Premise(_)
                     | ProjectionDeduction::Parameter
                     | ProjectionDeduction::Preview
             ) {

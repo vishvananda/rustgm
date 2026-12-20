@@ -274,6 +274,11 @@ LowIR instances.
   of a later closure input `&T` before a field access. Check its field
   type and reject any borrow that escapes the owner
   ([deferred callbacks](tests/spec/deferred-callbacks/)).
+  A [callback returning a pair](tests/spec/projected-pair-inputs/)
+  can leave both constructors' type arguments open. If a consumer
+  requires both elements of the projected pair to implement
+  `Read<E>`, use its inferred `E` for both constructors. Check
+  every bound after inference, including on a written argument.
   With `I: Values<Item = (K, T)>`, a callback on `T` can read its fields
   as soon as the source determines that component. The type of a numeric
   key can remain open until later in the call

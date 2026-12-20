@@ -90,7 +90,7 @@ impl TraitProof {
                         terms,
                         assumptions,
                         required,
-                        (owner, lifetimes, arguments),
+                        (owner, lifetimes, arguments, &mut complete),
                     )?;
                     match status {
                         Some(true) => required,
