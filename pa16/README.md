@@ -44,6 +44,12 @@ reached through a reference it held. In the loop
 binds `next` again, so its `**next` does not conflict with the previous visit's
 reborrow of the old `**next`.
 
+A [loop pattern](tests/spec/loans/row-loans/view.rs) can bind a new
+mutable reference on each visit and pass it through another call.
+Track the value used by the reborrow, including through a temporary
+or a two-phase borrow. A [second call](tests/spec/loans/row-loans/again-reject.rs)
+using the same value conflicts if the first result is still live.
+
 A cursor can also advance through a mutable reference returned inside
 an enum by a method. Follow the reaching writes from each match arm to
 the call that supplied its reference. A new result can replace the old

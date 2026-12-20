@@ -439,6 +439,10 @@ propagate a parser's borrowed result or an `Option` into a closure.
 with source call traits, string dereferencing, slice coercion and
 lifetime checks on borrowed results.
 
+`hosted-row-loans-*.json` collects mutable references across rows
+and recursive enum variants. The rejections mutate a borrowed row
+or borrow it a second time.
+
 `hosted-joined-choice-*.json` follows mutable references selected
 from a vector or its child through pattern tests. The executable
 checks both branches and the rejection mutates a borrowed vector.

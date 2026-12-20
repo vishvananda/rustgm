@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-row-loans/double-reject.rs",
+  "source_sha256": "6ed525a6346810de04242620587e2c94f65a756d1d08a916a80b768f81eab789",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0499]",
+    "rustgm": "access conflicts with a live reference loan"
+  }
+}

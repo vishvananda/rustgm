@@ -431,6 +431,37 @@ impl Provenance {
         Ok(None)
     }
 
+    // A reborrow or activation can use a reference through a temporary.
+    // Find the original borrow through the local on this straight line.
+    // A loan issued in the meantime can still conflict with this use.
+    pub(super) fn reborrow_read(
+        &self,
+        points: &Points,
+        places: &Places,
+        (candidate, activating): (Candidate, Option<u32>),
+        (access, generation): (Location, Location),
+        budget: &mut Budget,
+    ) -> Check<Option<Location>> {
+        use std::cmp::Ordering;
+        let root = places[candidate.path].root;
+        for parent in activating.into_iter().chain(self.ancestors(candidate)) {
+            budget.charge(1)?;
+            let loan = &places.loans[parent as usize];
+            if !places.through_root(loan.path, root) {
+                continue;
+            }
+            let read = self.generation(loan).ok_or("missing loan generation")?;
+            let order = |left, right| points.straight_line_order(left, right);
+            if order(read, access).is_some_and(Ordering::is_le)
+                && !(order(read, generation).is_some_and(Ordering::is_le)
+                    && order(generation, access) == Some(Ordering::Less))
+            {
+                return Ok(Some(read));
+            }
+        }
+        Ok(None)
+    }
+
     // The first selection encountered on the way back from the access.
     fn outermost_definition(
         &self,

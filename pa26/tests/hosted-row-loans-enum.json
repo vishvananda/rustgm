@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-row-loans/enum.rs",
+  "source_sha256": "a52cfbea264744b81aa81b39a7bc3967ab1a6cef38a0f0590cb13d8363422e4e",
+  "stdout": ""
+}

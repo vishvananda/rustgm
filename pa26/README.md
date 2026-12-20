@@ -369,6 +369,12 @@ match an optional static name against a name borrowed from a
 fallback closure returns a static name. Reject a use that would
 require the borrowed name to outlive its owner.
 
+When [collecting mutable references](tests/spec/hosted-row-loans/plain.rs)
+from a vector in each row, the vector can be borrowed as a slice.
+An iterator yields a fresh row on each visit. Collecting from
+[the same row twice](tests/spec/hosted-row-loans/double-reject.rs)
+while both sets of references remain live must fail.
+
 A [slice pattern](tests/spec/hosted-joined-choice/full.rs) can inspect
 a vector selected by a branch, either the original vector or a child
 borrowed through one of its elements. Keep that choice through the

@@ -8,6 +8,14 @@ use super::{Budget, Check, LocalId};
 
 const MAX_PAIRS: usize = 65_536;
 
+// A fresh value can rule out an individual origin of a loan even
+// when the loan itself is still live.
+#[derive(Clone, Copy)]
+pub(super) enum Renewal {
+    Call(Location),
+    Local(LocalId),
+}
+
 #[derive(Default)]
 pub(super) struct Coexistence {
     pairs: HashMap<(u32, u32), bool>,
@@ -78,7 +86,7 @@ impl Coexistence {
         drops: &DropFacts,
         provenance: &Provenance,
         (candidate, access): (Candidate, Location),
-        (generation, renewal): (Location, Option<Location>),
+        (generation, renewal): (Location, Option<Renewal>),
         loan: (u32, u32),
         budget: &mut Budget,
     ) -> Check<bool> {
@@ -116,6 +124,12 @@ impl Coexistence {
             {
                 return Ok(false);
             }
+            // No loan was issued since this local's reaching write.
+            // A conflicting origin through the same local could only
+            // have borrowed the reference it held before that write.
+            if matches!(renewal, Some(Renewal::Local(local)) if condition.local == local) {
+                return Ok(true);
+            }
             if !self.reaches(
                 points,
                 regions,
@@ -133,7 +147,7 @@ impl Coexistence {
         // returned field. Trace the unique path back to its call. When
         // the loan cannot have been issued since then, the conflicting
         // origin belonged to an earlier evaluation of the call.
-        if let Some(renewal) = renewal {
+        if let Some(Renewal::Call(renewal)) = renewal {
             for _ in 0..points.reached.len() {
                 budget.charge(1)?;
                 let issued = end.block == generation.block && generation.point < end.point;

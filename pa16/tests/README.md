@@ -9,8 +9,12 @@ records their source. No upstream reference text is copied.
 storage, guards and persistent provenance. `thin-native/`, `wide-native/`,
 `pattern-native/` and `persistent-native/` run declared executable outcomes through
 rustc and CPPGM. `former-boundaries/` preserves the earlier executable boundary
-inputs under their owning proof stage. The 436 cases include 150 native
+inputs under their owning proof stage. The 449 cases include 159 native
 executions. The other cases check loan reports and diagnostics.
+
+[Loop reborrows](spec/loans/row-loans/) keep references from earlier
+calls alive while a pattern binds a new mutable reference. Using that
+binding twice still conflicts when the first borrow is live.
 
 [Selected borrows](spec/loans/selected-borrows/) follow a reborrow of
 a pointer chosen on one of two branches. A second branch, call or loop

@@ -6043,6 +6043,224 @@
         "status": 1
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/loans/row-loans/activation.rs",
+      "source_sha256": "700863905e62343463f29477a2fee187e8ac534b8dc3c2a86c28145c1e11760c",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/row-loans/again-branch-reject.rs",
+      "source_sha256": "0ff3f5c91918cdec5a8a6518a4dd3f22e31184634a47f6ff420e7f539b8ea909",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/loans/row-loans/again-reject.rs",
+      "source_sha256": "92a76d040b9f10dfec04f2029722f40d7e44ebe132cc8428d54bd791c761daa2",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/loans/row-loans/alias.rs",
+      "source_sha256": "263a5933573bb06e6b1aeb242c71dd7cdae80e42674d044aa5088db0271efd02",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/row-loans/before-reject.rs",
+      "source_sha256": "f5d18e06a81e5dd90c10045f71fc793eb081705f18d6de8f09890152eaa1019e",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/loans/row-loans/borrow.rs",
+      "source_sha256": "4aa0ab2593ae26b7e08fd2a747027963d31e65fae36106e5c0655c1954878993",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/row-loans/break.rs",
+      "source_sha256": "c3fc2401f0940b10a25f900e8fced093e2b1d485424d58ddce0ca133db00783e",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/row-loans/explicit.rs",
+      "source_sha256": "52bccd3e6478f7093ed0abd48aaef8415e5a7314448d4bf289ebb004233c90f2",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/row-loans/slice.rs",
+      "source_sha256": "d6f6c058d6362ca6bfce2e84ab67f21a19632cc2e4a8f505c7b741a38b9f8aec",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/row-loans/temp.rs",
+      "source_sha256": "5377044bf8473a124328375369abab5fd3b121d359f3634c32e7248aafa39764",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/row-loans/view.rs",
+      "source_sha256": "9e64bf626f50276f3d5280d256f94b5743f32be0474d62c7fbd5412720522df2",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/row-loans/while.rs",
+      "source_sha256": "f5c4ac6e6dac6f86350df63af1ce550ae683b21be5455c0e32f58c2504e87199",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/row-loans/write-reject.rs",
+      "source_sha256": "dbc7d2c086bde1cec7f4c701d4d3734691c53efadc1b1c434622b03254dde432",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
     }
   ],
   "additional_modes": [

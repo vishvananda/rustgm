@@ -1,7 +1,7 @@
 use crate::fasthash::{HashMap, HashSet};
 use std::collections::VecDeque;
 
-use super::coexistence::Coexistence;
+use super::coexistence::{Coexistence, Renewal};
 use super::drop_origins::DropFacts;
 use super::places::{Kind, Places, Root, Step};
 use super::points::Points;
@@ -1205,14 +1205,30 @@ impl Transfer<'_, '_> {
                         // referent, and rustc kills such loans when the
                         // local is overwritten, so reading the local itself
                         // does not conflict with them either.
-                        if origin.is_some()
-                            && read == Some(candidate.path)
-                            && self.places.through_root(other, root)
-                            && let Root::Local(local) = root
+                        let local_origin = match root {
+                            Root::Local(local)
+                                if origin.is_some() && self.places.through_root(other, root) =>
+                            {
+                                Some(local)
+                            }
+                            _ => None,
+                        };
+                        if let Some(local) = local_origin
+                            && let Some(at) = (if read == Some(candidate.path) {
+                                Some(location)
+                            } else {
+                                self.provenance.reborrow_read(
+                                    self.points,
+                                    self.places,
+                                    (candidate, activating),
+                                    (location, other_at),
+                                    self.budget,
+                                )?
+                            })
                             && self.coexistence.redefined_since(
                                 self.points,
                                 self.provenance,
-                                (local, location),
+                                (local, at),
                                 other_at,
                                 self.budget,
                             )?
@@ -1240,13 +1256,12 @@ impl Transfer<'_, '_> {
                         {
                             continue;
                         }
-                        let renewal = origin.and_then(|source| {
-                            self.provenance.opaque_call(
-                                self.cx,
-                                self.places,
-                                candidate.path,
-                                source.path,
-                            )
+                        let renewal = local_origin.map(Renewal::Local).or_else(|| {
+                            origin.and_then(|source| {
+                                self.provenance
+                                    .opaque_call(self.cx, self.places, candidate.path, source.path)
+                                    .map(Renewal::Call)
+                            })
                         });
                         if self.coexistence.excluded_on_path(
                             self.points,

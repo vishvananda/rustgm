@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-row-loans/vec.rs",
+  "source_sha256": "be0d5328270da89e81b8aa1b4bb0d0ff927e998881cb66b5ec404ae2c9c62b81",
+  "stdout": ""
+}

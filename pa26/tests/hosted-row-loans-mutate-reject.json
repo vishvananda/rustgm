@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-row-loans/mutate-reject.rs",
+  "source_sha256": "904a642b7e9b51e6d168207720b22c242a60006860f7965c37b66f1548a9304a",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0499]",
+    "rustgm": "access conflicts with a live reference loan"
+  }
+}
