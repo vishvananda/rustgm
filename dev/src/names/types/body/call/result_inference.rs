@@ -877,7 +877,7 @@ impl Body<'_, '_> {
                 self.shape(result).1,
                 Some(Shape::Reference(..) | Shape::Aggregate(..))
             );
-        if !infer_const && !infer_type {
+        if !infer_const && !infer_type && binders == 0 {
             return Ok(());
         }
         let Some(CallableHint {
@@ -907,6 +907,9 @@ impl Body<'_, '_> {
         let mut consts = Vec::new();
         let mut inferred = Vec::new();
         if relation.is_ok() {
+            // The predicate passed to find can constrain a literal nested
+            // inside the item tuple even if the predicate returns bool.
+            inferred.extend(terms.numeric_solutions(&checkpoint));
             let count = terms
                 .item_arguments(types, template.item, template.arguments)
                 .len();

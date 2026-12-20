@@ -153,6 +153,11 @@ can use a precomputed mask by value on each call. Determine whether the
 mask is `Copy` from the associated type's declared bounds and inherited
 traits, including when its type was inferred at a trait constructor call.
 
+In [`iter().find(predicate)`](tests/spec/hosted-tuple-predicate/main.rs),
+a forwarded predicate can constrain a numeric literal inside a tuple.
+Use its declared input before defaulting integers or floats. The call
+still has to prove the full predicate, including both reference lifetimes.
+
 When checking an iterator adapter, keep `I: Iterator<Item = Self::Item>`
 available if the implementation names its own item as `T`. The two spellings
 describe the same requirement when the receiver implements

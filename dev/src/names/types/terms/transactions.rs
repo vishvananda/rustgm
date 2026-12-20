@@ -99,6 +99,32 @@ impl Terms {
         }
     }
 
+    /// Read primitive solutions for numeric variables that predate the
+    /// preview. They cannot name its temporary terms or bound regions.
+    pub(in crate::names::types) fn numeric_solutions(
+        &self,
+        checkpoint: &Checkpoint,
+    ) -> impl Iterator<Item = (Term, super::TypeId)> {
+        self.journal.indexed().changes[checkpoint.changes..]
+            .iter()
+            .filter_map(move |change| {
+                let Undo::Type(
+                    term,
+                    Entry::Variable {
+                        class: super::Class::Integer | super::Class::Float,
+                        ..
+                    },
+                ) = *change
+                else {
+                    return None;
+                };
+                if !checkpoint.predates(term) {
+                    return None;
+                }
+                Some((term, self.find_root(term).concrete()?))
+            })
+    }
+
     pub(in crate::names::types) fn preserves_bindings(&self, checkpoint: &Checkpoint) -> bool {
         self.journal.indexed().changes[checkpoint.changes..]
             .iter()

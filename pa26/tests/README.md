@@ -136,6 +136,10 @@ borrowed result to be static.
 groups of samples. Its `-noncopy` case removes the inherited `Copy`
 guarantee and keeps the same concrete mask.
 
+`hosted-tuple-predicate.json` forwards a predicate on a double reference
+to a tuple. The integer and float fields take their types from that
+predicate. Its `-wrong` case gives the integer a conflicting explicit type.
+
 `hosted-borrowed-table.json` compares names in a `find` predicate
 with a generic bound on the data source. Its `-wrong` case tries to
 keep a borrow of a local directory for `'static`.

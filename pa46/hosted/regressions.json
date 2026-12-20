@@ -115,6 +115,8 @@
     "pa26/tests/hosted-stored-result-error.json",
     "pa26/tests/hosted-stored-result.json",
     "pa26/tests/hosted-tuple-outputs.json",
+    "pa26/tests/hosted-tuple-predicate-wrong.json",
+    "pa26/tests/hosted-tuple-predicate.json",
     "pa26/tests/hosted-unary-expected-operand.json",
     "pa27/tests/hosted-raw-slice-length-index.json",
     "pa27/tests/hosted-raw-slice-length-long.json",
