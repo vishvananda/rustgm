@@ -1,5 +1,6 @@
 use super::{
-    Body, DefId, Missing, Predicate, Result, Shape, Site, Terms, TypeId, declarations, store,
+    Body, Capability, DefId, Missing, Predicate, Result, Shape, Site, Terms, TypeId, declarations,
+    store,
 };
 use crate::fasthash::HashSet;
 use declarations::traits::{Application, Goal, Outcome, UNSATISFIED};
@@ -120,6 +121,18 @@ impl Body<'_, '_> {
             .graph
             .role(crate::names::source_bindings::Role::Copy)
         else {
+            // Without a source sysroot, Copy is a capability. Its
+            // inherited proofs still belong to this closure's body.
+            if let Some(types) = self
+                .scratch
+                .copy_captures
+                .get()
+                .filter(|set| !set.is_empty())
+            {
+                let mut copies: Vec<_> = types.iter().copied().collect();
+                copies.sort_unstable_by_key(|ty| ty.index());
+                self.publish_body_copies(copies);
+            }
             return Ok(());
         };
         let mut seen = HashSet::default();
@@ -277,12 +290,7 @@ impl Body<'_, '_> {
             }
         }
         if !proved.is_empty() {
-            self.checker
-                .typed
-                .contracts
-                .body_copies
-                .get_or_insert_with(Box::default)
-                .insert(self.regions.root, proved.into_boxed_slice());
+            self.publish_body_copies(proved);
         }
         if !conditional.is_empty() {
             self.checker
@@ -295,10 +303,62 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    fn publish_body_copies(&mut self, types: Vec<TypeId>) {
+        self.checker
+            .typed
+            .contracts
+            .body_copies
+            .get_or_insert_with(Box::default)
+            .insert(self.regions.root, types.into_boxed_slice());
+    }
+
+    pub(super) fn captured_value_is_copy(&mut self, site: Site, ty: TypeId) -> Result<bool> {
+        if self.checker.copy_property_for_use(ty)? {
+            return Ok(true);
+        }
+        if self.trait_owner.is_none() || !self.checker.for_lowir {
+            return Ok(false);
+        }
+        let copy = self
+            .checker
+            .graph
+            .role(crate::names::source_bindings::Role::Copy);
+        match self.checker.typed.types.get(ty) {
+            Shape::Aggregate(..) => {
+                return match copy {
+                    Some(definition) => self.copied_nominal_capture(site, definition, ty),
+                    None => Ok(false),
+                };
+            }
+            Shape::Parameter(..) | Shape::Projection(..) => {}
+            _ => return Ok(false),
+        }
+        // A supertrait can require Copy for a type parameter or an
+        // associated type. Reading such a capture leaves it available
+        // for the next invocation.
+        self.prepare_trait_assumptions()?;
+        let assumptions = &self.scratch.trait_work.assumptions;
+        if let Some(definition) = copy {
+            return Ok(assumptions.contains(Application {
+                definition,
+                subject: ty,
+                lifetimes: store::List::EMPTY,
+                arguments: store::List::EMPTY,
+            }));
+        }
+        let copied = assumptions.implied.iter().any(|&(_, predicate)| {
+            matches!(predicate, Predicate::Capability(subject, Capability::Copy, _) if subject == ty)
+        });
+        if copied {
+            self.scratch.copy_captures.ensure().insert(ty);
+        }
+        Ok(copied)
+    }
+
     // Global Copy bits exclude applications containing associated types.
     // A move closure can still read such a field by value if its body's
     // premises suffice without additional lifetime requirements.
-    pub(super) fn copied_nominal_capture(
+    fn copied_nominal_capture(
         &mut self,
         site: Site,
         definition: DefId,

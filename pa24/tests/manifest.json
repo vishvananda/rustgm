@@ -19601,6 +19601,93 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/copied-inputs/repeated.rs",
+      "source_sha256": "b953e90c4a3e641a2d7893a45e6583b29696816cc8e52b267cf4ac249ee244af",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/copied-inputs/repeated-direct.rs",
+      "source_sha256": "70e66cb097cd7e44a4a26d0817856b5651dfc15a8e2098454ab1edfd90e967df",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/copied-inputs/repeated-parameter.rs",
+      "source_sha256": "b235eb83b1d04419667dd0ebc7eca43bcb6de208d4b8d891aa2f087029466bf4",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/copied-inputs/repeated-no-copy.rs",
+      "source_sha256": "15c1fa7c84ace9855d0e160f7111a5347479c0c7922b86977636af18358a2efd",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/copied-inputs/repeated-clone.rs",
+      "source_sha256": "7562190e966d8236121709ad269b8805f6c5d657d2d6fe118fcc8619daff6ae9",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

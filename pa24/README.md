@@ -51,6 +51,10 @@ LowIR instances.
   hierarchy, complete argument tuples and Output, generic bounds, method
   selection and shared/mutable/consuming receiver adapters. A shared receiver
   does not authorize mutation or consumption of its referent.
+  A [captured input](tests/spec/copied-inputs/) can be passed by
+  value on every invocation when its type has a `Copy` bound.
+  This also works when a supertrait of the parameter or associated
+  type requires `Copy`. A `Clone` bound alone does not allow copying.
   A closure written where an `FnOnce` bound is expected, or one whose body
   moves a capture out, is consumed by its call, so it may return an exclusive
   loan it holds, such as `&mut *cursor` for a uniquely borrowed `cursor`.

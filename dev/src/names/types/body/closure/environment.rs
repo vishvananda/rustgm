@@ -1582,38 +1582,6 @@ impl Body<'_, '_> {
             .copied()
     }
 
-    fn captured_value_is_copy(&mut self, site: Site, ty: TypeId) -> Result<bool> {
-        if self.checker.copy_property_for_use(ty)? {
-            return Ok(true);
-        }
-        // A supertrait can require Copy for a type parameter or an
-        // associated type. Reading such a capture leaves it available
-        // for the next invocation.
-        if self.trait_owner.is_some()
-            && self.checker.for_lowir
-            && let shape @ (Shape::Parameter(..) | Shape::Projection(..) | Shape::Aggregate(..)) =
-                self.checker.typed.types.get(ty)
-            && let Some(definition) = self
-                .checker
-                .graph
-                .role(crate::names::source_bindings::Role::Copy)
-        {
-            if matches!(shape, Shape::Aggregate(..)) {
-                return self.copied_nominal_capture(site, definition, ty);
-            }
-            self.prepare_trait_assumptions()?;
-            return Ok(self.scratch.trait_work.assumptions.contains(
-                declarations::traits::Application {
-                    definition,
-                    subject: ty,
-                    lifetimes: List::EMPTY,
-                    arguments: List::EMPTY,
-                },
-            ));
-        }
-        Ok(false)
-    }
-
     fn capture_copy_status(&mut self, site: Site, ty: Term) -> Result<Option<bool>> {
         let (ty, shape) = self.shape(ty);
         if let Some(ty) = ty.concrete() {
