@@ -618,9 +618,11 @@ impl TypeCheckpoint {
         regions: List,
         arguments: List,
     ) -> bool {
+        // Type IDs are zero-based. List handles are one-based, with
+        // zero reserved for the always available empty list.
         self.retains_type(subject)
-            && (regions.0 as usize) < self.regions
-            && (arguments.0 as usize) < self.arguments
+            && (regions.0 as usize) <= self.regions
+            && (arguments.0 as usize) <= self.arguments
     }
 
     pub(super) fn retains_type(&self, ty: TypeId) -> bool {

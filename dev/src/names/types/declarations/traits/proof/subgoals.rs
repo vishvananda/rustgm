@@ -11,6 +11,9 @@ pub(super) struct ClosedSubgoals {
     scope: Option<Scope>,
     revision: usize,
     proven: HashSet<(Application, bool, Option<WitnessMode>)>,
+    // Conditional on the enclosing auto-trait proof succeeding. Discard
+    // on backtracking, even if the stable type checkpoint has not moved.
+    provisional: HashSet<Application>,
     type_walk: ClosedTypeWalk,
     static_types: HashSet<TypeId>,
     region_requirements: HashSet<Predicate>,
@@ -127,6 +130,7 @@ impl ClosedSubgoals {
     fn reset_proofs(&mut self, revision: usize) {
         self.revision = revision;
         self.proven.clear();
+        self.provisional.clear();
         self.region_requirements.clear();
         if let Some(selections) = &mut self.selections {
             selections.clear();
@@ -527,6 +531,12 @@ impl TraitProof {
         )
     }
 
+    pub(super) fn discard_provisional_auto_traits(&mut self) {
+        if let Some(memo) = &mut self.closed_subgoals {
+            memo.provisional.clear();
+        }
+    }
+
     pub(super) fn check_premise(
         &mut self,
         checker: &mut Checker<'_>,
@@ -587,6 +597,11 @@ impl TraitProof {
                     self.next_witness.map(|_| self.witness_mode),
                 )
             });
+        let auto_chain = self.inductive_depth == 0
+            && self.opaque_depth == 0
+            && self.next_witness.is_none()
+            && !goal.assumption_only
+            && self.constant_request.is_none();
         let revision = checker.type_publication_revision();
         if let Some(key) = cache_key {
             let memo = self
@@ -600,25 +615,21 @@ impl TraitProof {
             if memo.proven.contains(&key) {
                 return Ok(Some(true));
             }
+            if auto_chain && memo.provisional.contains(&key.0) {
+                // Parent goals also inherit this dependency on a cycle.
+                self.cycle_hits += 1;
+                return Ok(Some(true));
+            }
         }
         let requirements = self.requirements.len();
-        let effects = (
-            self.equalities.len(),
-            self.next_witness,
-            self.witness_mode,
-            self.cycle_hits,
-        );
+        let cycles = self.cycle_hits;
+        let effects = (self.equalities.len(), self.next_witness, self.witness_mode);
         let outcome = self.select_key(checker, source, terms, assumptions, goal, key)?;
         if let Some(key) = cache_key
             && matches!(outcome, Outcome::Proven(_))
             && revision == checker.type_publication_revision()
-            && effects
-                == (
-                    self.equalities.len(),
-                    self.next_witness,
-                    self.witness_mode,
-                    self.cycle_hits,
-                )
+            && (cycles == self.cycle_hits || auto_chain && checker.is_auto_trait(goal.definition))
+            && effects == (self.equalities.len(), self.next_witness, self.witness_mode)
         {
             let memo = self
                 .closed_subgoals
@@ -633,7 +644,11 @@ impl TraitProof {
                     )
             {
                 self.requirements.truncate(requirements);
-                if memo.proven.len() < 4096 {
+                if cycles != self.cycle_hits {
+                    if memo.provisional.len() < SELECTION_LIMIT {
+                        memo.provisional.insert(key.0);
+                    }
+                } else if memo.proven.len() < SELECTION_LIMIT {
                     memo.proven.insert(key);
                 }
             }

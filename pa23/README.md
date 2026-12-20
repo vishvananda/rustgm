@@ -74,6 +74,9 @@ existing LowIR backend contract.
   declaration rules still apply. Negative impls are outside the PA23 profile.
   Every thread can read a static that is not `mut`, so its type must be
   `Sync`, as in the [shared statics](tests/spec/markers/shared-statics/static-sync-object.rs).
+  For [recursive fields](tests/spec/markers/shared-statics/recursive/),
+  a cycle of `Send` and `Sync` obligations can close provisionally. Check
+  every other field, including those visited after the cycle closes.
 - Auto-trait demands on return-position `impl Trait` may require a completed
   defining body. Retain the pending proof, finish that body once, and close its
   hidden lifetimes using the actual CFG and borrow proof. Keep private hidden

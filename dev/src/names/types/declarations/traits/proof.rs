@@ -2033,6 +2033,9 @@ impl TraitProof {
         }
         let retain_effects = matches!(result, Ok(Outcome::Proven(_))) && commit;
         if !retain_effects {
+            if self.cycle_hits != 0 {
+                self.discard_provisional_auto_traits();
+            }
             self.requirements.truncate(requirements);
             self.equalities.truncate(equalities);
             if commit

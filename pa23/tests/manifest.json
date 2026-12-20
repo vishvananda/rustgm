@@ -7029,6 +7029,55 @@
       "features": [
         "pa23.members"
       ]
+    },
+    {
+      "path": "tests/spec/markers/shared-statics/recursive/ring.rs",
+      "source_sha256": "c8e34f1a33e8ae8f0c61f061a80a473308139e25b5b892a9eb56a03618334c12",
+      "exit_status": 0,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      },
+      "input": "file"
+    },
+    {
+      "path": "tests/spec/markers/shared-statics/recursive/raw-after.rs",
+      "source_sha256": "7acb9f62ad41e22ecec2d6b7d56f72bcaf783c6d2d576dea0af90b72a3042598",
+      "exit_status": 1,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
+    },
+    {
+      "path": "tests/spec/markers/shared-statics/recursive/raw-before.rs",
+      "source_sha256": "89ab81f0e5d64c06c2b5d7fe2f6c9285e99b21b25ea56d3a95b7f66702e5994f",
+      "exit_status": 1,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
     }
   ]
 }
