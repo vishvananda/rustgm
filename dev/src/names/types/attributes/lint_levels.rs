@@ -36,8 +36,9 @@ impl Levels {
             levels.set(LintKind::ALL[index], Level::Warn);
             index += 1;
         }
-        // The course exposes dead-code diagnostics on explicit request.
+        // Check dead and unreachable code on explicit request.
         levels.set(LintKind::DeadCode, Level::Allow);
+        levels.set(LintKind::UnreachableCode, Level::Allow);
         levels.set(UnreachablePub, Level::Allow);
         levels.set(MissingDocs, Level::Allow);
         levels.set(MissingDebugImplementations, Level::Allow);

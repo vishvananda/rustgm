@@ -53,6 +53,14 @@ expectation attached to the item that declared it. In the
 `--cfg reachable` makes both functions live and leaves the crate's
 expectation unfulfilled.
 
+For an explicit `unreachable_code` request, check the first active
+statement or tail expression after control has left a block. Keep its
+attributes in scope, including those introduced by a macro. A
+[labelled break](tests/spec/hosted-unreachable/tail.rs) skips the tail
+of its block, while the caller can still use the value of the block.
+When configuration removes the break, the tail is reachable and the
+expectation goes unfulfilled.
+
 ## Tool surface
 
 Use the compiler's edition option and the crate graph's per-crate

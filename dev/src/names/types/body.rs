@@ -1028,32 +1028,6 @@ impl<'a, 'g> Body<'a, 'g> {
         Ok(())
     }
 
-    fn body_storage_formed(&self, ty: TypeId) -> bool {
-        let typed = &self.checker.typed;
-        typed.types.well_formed(ty)
-            || (self.checker.for_lowir
-                && typed.types.has_parameters(ty)
-                && self.scoped_storage_formation([(ty, false)]))
-    }
-
-    fn scoped_storage_formation(&self, roots: impl IntoIterator<Item = (TypeId, bool)>) -> bool {
-        self.checker
-            .typed
-            .storage_formation(roots, |ty| self.assumes_sized(ty))
-    }
-
-    fn assumes_sized(&self, needed: TypeId) -> bool {
-        self.scratch
-            .trait_work
-            .assumptions
-            .implied
-            .iter()
-            .any(|(_, premise)| {
-                matches!(premise, Predicate::Capability(ty, capability, _)
-                if *ty == needed && capability.implies(Capability::Sized))
-            })
-    }
-
     fn finish_adjustments(&mut self) -> Result<()> {
         let mut outer_index = 0;
         for index in 0..self.scratch.adjustments.len() {
@@ -1870,10 +1844,18 @@ impl<'a, 'g> Body<'a, 'g> {
     ) -> Result<Value> {
         let arena = &self.checker.graph.modules.file(site.file).arena;
         let mut diverges = false;
+        let mut linted = false;
         for node in arena.children(statements) {
             let statement = site.child(node);
             if !self.checker.active(statement) {
                 continue;
+            }
+            if diverges
+                && !linted
+                && let Some(attributes) = &mut self.checker.attributes
+            {
+                attributes.unreachable_code(self.checker.graph, statement, false)?;
+                linted = true;
             }
             let value = self.expression(statement, None, reachable && !diverges)?;
             diverges |= value.diverges;
@@ -1885,6 +1867,13 @@ impl<'a, 'g> Body<'a, 'g> {
                 !matches!(self.checker.syntax(self.transparent(site)),
                 Syntax::Expansion(list, None) if list.is_empty())
             });
+        if diverges
+            && !linted
+            && let Some(tail) = tail
+            && let Some(attributes) = &mut self.checker.attributes
+        {
+            attributes.unreachable_code(self.checker.graph, tail, true)?;
+        }
         let tail_value = match tail {
             Some(tail) => self.expression(tail, hint, reachable && !diverges)?,
             None if diverges => Value::never(),

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-unreachable/statement.rs",
+  "source_sha256": "21220ccf67d47dab186956b3c1efaee7ed4b871577cd23a79f26c637c3559967",
+  "cfg": [
+    "reachable"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "this lint expectation is unfulfilled",
+    "rustgm": "this lint expectation is unfulfilled"
+  }
+}

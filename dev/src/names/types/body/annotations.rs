@@ -1,7 +1,7 @@
 use super::{
-    Body, Checker, DefId, HashMap, Kind, Namespace, Predicate, Region, RegionFact, RegionOrigin,
-    Result, Shape, Site, Span, Syntax, Target, Term, TypeId, TypedCrate, UnaryOp, declarations,
-    generics, site_key, store,
+    Body, Capability, Checker, DefId, HashMap, Kind, Namespace, Predicate, Region, RegionFact,
+    RegionOrigin, Result, Shape, Site, Span, Syntax, Target, Term, TypeId, TypedCrate, UnaryOp,
+    declarations, generics, site_key, store,
 };
 use crate::fasthash::HashSet;
 use crate::names::types::FactResult;
@@ -17,6 +17,35 @@ enum EarlyAnnotation {
 }
 
 impl Body<'_, '_> {
+    pub(super) fn body_storage_formed(&self, ty: TypeId) -> bool {
+        let typed = &self.checker.typed;
+        typed.types.well_formed(ty)
+            || (self.checker.for_lowir
+                && typed.types.has_parameters(ty)
+                && self.scoped_storage_formation([(ty, false)]))
+    }
+
+    pub(super) fn scoped_storage_formation(
+        &self,
+        roots: impl IntoIterator<Item = (TypeId, bool)>,
+    ) -> bool {
+        self.checker
+            .typed
+            .storage_formation(roots, |ty| self.assumes_sized(ty))
+    }
+
+    pub(super) fn assumes_sized(&self, needed: TypeId) -> bool {
+        self.scratch
+            .trait_work
+            .assumptions
+            .implied
+            .iter()
+            .any(|(_, premise)| {
+                matches!(premise, Predicate::Capability(ty, capability, _)
+                if *ty == needed && capability.implies(Capability::Sized))
+            })
+    }
+
     pub(super) fn finish_annotations(&mut self) -> Result<()> {
         let mut next_root = 0;
         let mut next_qualifier = 0;

@@ -57,10 +57,11 @@ pub enum LintKind {
     AnonymousParameters,
     DangerousImplicitAutorefs,
     DeadCode,
+    UnreachableCode,
 }
 
 impl LintKind {
-    const ALL: [Self; 31] = [
+    const ALL: [Self; 32] = [
         Self::UnusedAttributes,
         Self::UnusedMustUse,
         Self::MisplacedDiagnostic,
@@ -92,6 +93,7 @@ impl LintKind {
         Self::AnonymousParameters,
         Self::DangerousImplicitAutorefs,
         Self::DeadCode,
+        Self::UnreachableCode,
     ];
 
     /// Name used by the lint attributes and the diagnostic stream.
@@ -128,6 +130,7 @@ impl LintKind {
             Self::DuplicateMacroAttributes => "duplicate_macro_attributes",
             Self::AnonymousParameters => "anonymous_parameters",
             Self::DeadCode => "dead_code",
+            Self::UnreachableCode => "unreachable_code",
             Self::DangerousImplicitAutorefs => "dangerous_implicit_autorefs",
         }
     }
@@ -154,11 +157,15 @@ impl LintKind {
                                 | Self::IneffectiveUnstableTraitImpl
                                 | Self::DangerousImplicitAutorefs
                                 | Self::DeadCode
+                                | Self::UnreachableCode
                         )
                 }
                 "unused" => matches!(
                     self,
-                    Self::UnusedAttributes | Self::UnusedMustUse | Self::DeadCode
+                    Self::UnusedAttributes
+                        | Self::UnusedMustUse
+                        | Self::DeadCode
+                        | Self::UnreachableCode
                 ),
                 "unknown_or_malformed_diagnostic_attributes" => matches!(
                     self,
@@ -1132,6 +1139,23 @@ impl Attributes {
             self.marked.insert(ty, found);
         }
         self.marked[&ty]
+    }
+
+    pub(super) fn unreachable_code(&mut self, graph: &Graph, site: Site, tail: bool) -> Result<()> {
+        let at = graph.modules.file(site.file).span(site.node).start;
+        let levels = self.levels_at(graph, site.file, at);
+        self.lint(
+            graph,
+            site.file,
+            at,
+            LintKind::UnreachableCode,
+            levels,
+            if tail {
+                "unreachable expression"
+            } else {
+                "unreachable statement"
+            },
+        )
     }
 
     pub(super) fn unreachable_pattern(&mut self, graph: &Graph, site: Site) -> Result<()> {

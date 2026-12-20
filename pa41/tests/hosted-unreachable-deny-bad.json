@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-unreachable/deny.rs",
+  "source_sha256": "a7f8a3beb338ac56525ac35c5c8440688c93a4462c45d6e885312d58b72f87dd",
+  "cfg": [
+    "reject"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "unreachable statement",
+    "rustgm": "unreachable statement"
+  }
+}
