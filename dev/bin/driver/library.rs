@@ -15,7 +15,7 @@ const MAGIC: &[u8] = b"rustgm-library/1\n";
 
 #[derive(Clone, Default)]
 pub(super) struct Libraries {
-    pub(super) imports: HashMap<String, PathBuf>,
+    pub(super) imports: HashMap<String, Image>,
     pub(super) installed_objects: Vec<PathBuf>,
     pub(super) export: Export,
     pub(super) lowir: bool,
@@ -38,9 +38,27 @@ pub(super) struct Publication {
 }
 
 impl Publication {
+    pub(super) fn generation(&self, recipe: &str) -> u64 {
+        // Cargo pipelines metadata to another library before that library
+        // ever sees the archive. Both files must identify the same output,
+        // even when the crate and -C metadata did not change on rebuild.
+        crate::fasthash::Build.hash_one((
+            recipe,
+            &self.header,
+            self.metadata.hosted_fingerprint(),
+            &self.object,
+        ))
+    }
+
     /// Publish the metadata file and the archive independently. A Cargo
     /// check never needs to read or generate native code.
-    pub(super) fn write(&self, path: &Path, recipe: &str, link: bool) -> io::Result<()> {
+    pub(super) fn write(
+        &self,
+        path: &Path,
+        recipe: &str,
+        generation: u64,
+        link: bool,
+    ) -> io::Result<()> {
         let mut partial = path.as_os_str().to_owned();
         partial.push(".rustgm-partial");
         let mut out = BufWriter::new(File::create(&partial)?);
@@ -49,15 +67,6 @@ impl Publication {
             u32::try_from(size)
                 .map_err(|_| io::Error::other("hosted library exceeds the format limit"))
         };
-        // Cargo pipelines metadata to another library before that library
-        // ever sees the archive. Both files must identify the same output,
-        // even when the crate and -C metadata did not change on rebuild.
-        let generation = crate::fasthash::Build.hash_one((
-            recipe,
-            &self.header,
-            self.metadata.hosted_fingerprint(),
-            &self.object,
-        ));
         out.write_all(MAGIC)?;
         out.write_all(&generation.to_le_bytes())?;
         for size in [recipe.len(), self.header.len(), object.len()] {
@@ -114,9 +123,28 @@ impl Directory {
     }
 }
 
+/// A reference to a compiled unit. Recheck the generation on open in
+/// case Cargo replaced the file between dependency discovery and use.
+#[derive(Clone)]
+pub(super) struct Image {
+    path: PathBuf,
+    pub(super) generation: Option<u64>,
+    link: bool,
+}
+
+impl Image {
+    pub(super) fn installed(path: PathBuf) -> Self {
+        Self {
+            path,
+            generation: None,
+            link: false,
+        }
+    }
+}
+
 /// Procedural macro hosts have just a recipe. Rust libraries carry their
 /// recipe in the directory, so dependency traversal need not read the image.
-pub(super) fn recipe(path: &Path, link: bool) -> io::Result<(String, Option<PathBuf>)> {
+pub(super) fn recipe(path: &Path, link: bool) -> io::Result<(String, Option<Image>)> {
     let mut file = File::open(path)?;
     let mut magic = [0; MAGIC.len()];
     file.read_exact(&mut magic)?;
@@ -139,7 +167,14 @@ pub(super) fn recipe(path: &Path, link: bool) -> io::Result<(String, Option<Path
             ));
         }
     }
-    Ok((text, Some(image)))
+    Ok((
+        text,
+        Some(Image {
+            path: image,
+            generation: Some(directory.generation),
+            link,
+        }),
+    ))
 }
 
 pub(super) struct Input {
@@ -167,27 +202,37 @@ impl Object {
 }
 
 impl Input {
-    pub(super) fn open(path: &Path) -> Result<Self, Failure> {
-        Self::read(path)
+    pub(super) fn open(image: &Image) -> Result<Self, Failure> {
+        let path = &image.path;
+        Self::read(image)
             .map_err(|error| Failure::Metadata(format!("cannot load {}: {error}", path.display())))
     }
 
-    fn read(path: &Path) -> io::Result<Self> {
-        let mut file = File::open(path)?;
+    fn read(image: &Image) -> io::Result<Self> {
+        let mut file = File::open(&image.path)?;
         let directory = Directory::read(&mut file)?;
+        if image
+            .generation
+            .is_some_and(|expected| expected != directory.generation)
+        {
+            return Err(io::Error::other("library changed during compilation"));
+        }
+        if image.link && directory.object == 0 {
+            return Err(io::Error::other("missing library object"));
+        }
         file.seek(SeekFrom::Current(i64::from(directory.recipe)))?;
         let mut header = Vec::new();
         (&mut file)
             .take(directory.header.into())
             .read_to_end(&mut header)?;
-        let object = if directory.object == 0 {
-            None
-        } else {
+        let object = if image.link {
             Some(Object {
                 file: file.try_clone()?,
                 start: directory.object_start(),
                 length: directory.object,
             })
+        } else {
+            None
         };
         let metadata = MetadataFile::from_offset(file, directory.metadata_start())?;
         Ok(Self {

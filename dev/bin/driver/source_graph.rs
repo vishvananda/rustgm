@@ -632,7 +632,7 @@ impl Invocation {
         // including erased calls that pass a NonNull in place of a reference.
         // Publish that choice with core so guests use the same calling convention.
         options.layout.pointer_abi = true;
-        // All participants in this graph are compiled together, including
+        // Hosted producers and consumers share this layout, including
         // core. Keep the standalone LowIR provider ABI unchanged.
         options.layout.compact = true;
         let mut allocator = names::AllocatorSelection::default();
@@ -644,8 +644,8 @@ impl Invocation {
         let libraries = &self.source_graph.libraries;
         let collect_links = self.metadata.native_links.is_some();
         let mut build = |unit: SourceUnit<'_>| {
-            if let Some(path) = libraries.imports.get(unit.key) {
-                let input = LibraryInput::open(path)?;
+            if let Some(image) = libraries.imports.get(unit.key) {
+                let input = LibraryInput::open(image)?;
                 let (allocation, native) = artifacts
                     .import(
                         unit.key,
@@ -724,7 +724,7 @@ impl Invocation {
                     };
                     if let Export::Sysroot(root) = &libraries.export {
                         output
-                            .write(&root.join(format!("{}.rmeta", unit.key)), "", false)
+                            .write(&root.join(format!("{}.rmeta", unit.key)), "", 0, false)
                             .map_err(|error| Failure::Write("sysroot library", error))?;
                         metadata = output.metadata;
                     } else {

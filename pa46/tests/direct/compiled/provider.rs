@@ -1,3 +1,6 @@
+#[global_allocator]
+static ALLOC: std::alloc::System = std::alloc::System;
+
 fn add_one(value: u32) -> u32 {
     value + 1
 }

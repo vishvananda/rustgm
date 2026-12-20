@@ -50,7 +50,12 @@ failing case keeps its folders for diagnosis.
     different instance through a re-export and runs as a program and a test.
   - `compiled-archive-mismatch` replaces the provider archive after its
     dependent used the original metadata. The native link must reject the
-    mismatched builds.
+    mismatched builds. `compiled-stale-dependent` replaces **both** the
+    metadata and the archive with a new build. They match each other,
+    but the caller still requires the previous build.
+  - `compiled-allocators` imports a library that selects the global
+    allocator. Reject a second selection in the consumer. The diamond
+    uses a single selection shared by both branches.
   - `compiled-visibility` removes a metadata-only provider. A public generic
     function remains callable and a direct call to its private helper fails.
   - a `cdylib` and `rlib` built together, with one client using the shared

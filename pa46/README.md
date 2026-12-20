@@ -61,7 +61,9 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    its dep-info. A change to a library must reach its dependents. A change
    confined to the program must leave its dependencies reusable.
    `cargo check` can use metadata alone. A native link needs the corresponding
-   objects. Reject incompatible or incomplete artifacts with a diagnostic.
+   objects. Check that the provider is the build its dependents used,
+   even when a later build reused the same crate name and output paths.
+   Reject incompatible or incomplete artifacts with a diagnostic.
 
 Try `make test-pa46 PA46_ARGS='--case compiled-std --case compiled-diamond --case compiled-visibility'`.
 These cases remove the sources before building the consumers. The

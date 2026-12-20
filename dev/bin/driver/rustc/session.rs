@@ -179,7 +179,6 @@ impl Plan<'_> {
             .closure
             .libraries
             .iter()
-            .map(|(_, recipe)| recipe)
             .chain([self.unit.recipe])
             .collect();
         let keys = keys(&reserved, &recipes);
@@ -188,8 +187,10 @@ impl Plan<'_> {
         for (index, recipe) in recipes.iter().enumerate() {
             let key = &keys[index];
             let mut externs = Vec::new();
-            for (alias, path) in &recipe.externs {
-                if let Some(host) = self.closure.macro_host(path)? {
+            for dependency in &recipe.externs {
+                let alias = &dependency.alias;
+                let imported = self.closure.resolve(&dependency.path)?;
+                if let Some(host) = &imported.host {
                     add(
                         &mut generated,
                         "--source-guest-proc-macro-extern",
@@ -202,16 +203,11 @@ impl Plan<'_> {
                     );
                     continue;
                 }
-                let identity = recipe::identity(path)?;
-                let position = self
-                    .closure
-                    .libraries
-                    .iter()
-                    .position(|(seen, _)| *seen == identity)
-                    .ok_or_else(|| {
-                        Error::usage(format!("{} is not in the session", path.display()))
-                    })?;
-                externs.push((alias.clone(), keys[position].clone()));
+                let target = imported
+                    .key
+                    .as_ref()
+                    .ok_or_else(|| Error::usage("missing imported crate identity"))?;
+                externs.push((alias.clone(), target.clone()));
             }
             guest_arguments(key, recipe, &externs, here.as_deref(), &mut generated)?;
         }
@@ -234,7 +230,7 @@ impl Plan<'_> {
             )
             .map_err(Error::Compile)?;
         arguments.source_graph.libraries = self.hosted.libraries;
-        for (index, (_, dependency)) in self.closure.libraries.iter().enumerate() {
+        for (index, dependency) in self.closure.libraries.iter().enumerate() {
             if let Some(image) = &dependency.image {
                 arguments
                     .source_graph

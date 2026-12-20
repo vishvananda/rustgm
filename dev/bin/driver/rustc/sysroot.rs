@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::codegen::Panic;
 use super::{Error, TARGET, link};
-use crate::driver::library::{Export, Libraries};
+use crate::driver::library::{Export, Image, Libraries};
 use crate::driver::{Arguments, Invocation, SourceFiles};
 
 #[derive(Clone)]
@@ -20,6 +20,16 @@ const TEST: &str = "hosted-unwind-test";
 
 pub(super) struct Sysroot {
     root: PathBuf,
+}
+
+fn crate_keys(options: &[OsString]) -> impl Iterator<Item = &str> {
+    let guests = options.windows(2).filter_map(|pair| {
+        if pair[0] != "--source-guest" {
+            return None;
+        }
+        pair[1].to_str()?.split_once('@').map(|(key, _)| key)
+    });
+    std::iter::once("core").chain(guests)
 }
 
 impl Sysroot {
@@ -83,6 +93,20 @@ impl Sysroot {
             libraries: Libraries::default(),
         };
         self.install(&mut hosted.libraries, name)?;
+        let mut count = 0;
+        for key in crate_keys(&hosted.arguments) {
+            if !hosted.libraries.imports.contains_key(key) {
+                return Err(Error::usage(format!(
+                    "missing installed crate {key}; run `make toolchain`"
+                )));
+            }
+            count += 1;
+        }
+        if count != hosted.libraries.imports.len() {
+            return Err(Error::usage(
+                "unexpected installed crate; run `make toolchain`",
+            ));
+        }
         Ok(hosted)
     }
 
@@ -115,9 +139,10 @@ impl Sysroot {
             if crate::names::LibraryIdentity::new(key, "source").is_none() {
                 return Err(Error::usage("invalid hosted crate name"));
             }
-            libraries
-                .imports
-                .insert(key.into(), root.join(format!("{key}.rmeta")));
+            let image = Image::installed(root.join(format!("{key}.rmeta")));
+            if libraries.imports.insert(key.into(), image).is_some() {
+                return Err(Error::usage("duplicate hosted crate"));
+            }
         }
         libraries.installed_objects.push(root.join("library.o"));
         Ok(())
@@ -134,13 +159,7 @@ impl Sysroot {
             self.install(libraries, UNWIND)?;
         }
         let mut manifest = String::new();
-        let guests = options.windows(2).filter_map(|pair| {
-            if pair[0] != "--source-guest" {
-                return None;
-            }
-            pair[1].to_str()?.split_once('@').map(|(key, _)| key)
-        });
-        for key in std::iter::once("core").chain(guests) {
+        for key in crate_keys(&options) {
             if !libraries.imports.contains_key(key) {
                 manifest.push_str(key);
                 manifest.push('\n');

@@ -313,33 +313,35 @@ pub(super) fn program(
     } else {
         None
     };
-    let mut members = Vec::new();
-    for (index, object) in built.objects.iter_mut().enumerate() {
-        let path = with_suffix(&object_path, &format!(".{index}.o"));
-        object
-            .copy_to(&path)
-            .map_err(|error| Error::io("reading dependency object", &error))?;
-        members.push(path);
-    }
-    command
-        .arg(&object_path)
-        .args(&members)
-        .args(&invocation.source_graph.libraries.installed_objects)
-        .args(image.natives.arguments())
-        .arg("-lm")
-        .args(link_arguments(image.settings))
-        .arg(OsStr::new("-o"))
-        .arg(&partial);
-    let linked = run(command, "linking");
+    let members: Vec<_> = (0..built.objects.len())
+        .map(|index| with_suffix(&object_path, &format!(".{index}.o")))
+        .collect();
+    let linked = (|| {
+        for (path, object) in members.iter().zip(&mut built.objects) {
+            object
+                .copy_to(path)
+                .map_err(|error| Error::io("reading dependency object", &error))?;
+        }
+        command
+            .arg(&object_path)
+            .args(&members)
+            .args(&invocation.source_graph.libraries.installed_objects)
+            .args(image.natives.arguments())
+            .arg("-lm")
+            .args(link_arguments(image.settings))
+            .arg(OsStr::new("-o"))
+            .arg(&partial);
+        run(command, "linking")
+    })();
     for member in members {
         let _ = std::fs::remove_file(member);
     }
     if let Some(path) = script {
         let _ = std::fs::remove_file(path);
     }
+    let _ = std::fs::remove_file(&object_path);
     linked?;
     std::fs::rename(&partial, image.output)
         .map_err(|error| Error::io(format_args!("writing {}", image.output.display()), &error))?;
-    let _ = std::fs::remove_file(&object_path);
     Ok(built)
 }

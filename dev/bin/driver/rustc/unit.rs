@@ -15,7 +15,7 @@ use super::diagnostic::{Emitter, json_string};
 use super::link::{self, Image, Natives};
 use super::macro_host;
 use super::query;
-use super::recipe::{Closure, Recipe, RecipeKind};
+use super::recipe::{Closure, Dependency, Recipe, RecipeKind};
 use super::session::{Plan, STDIN, Stdin, Unit};
 use super::sysroot::Sysroot;
 use crate::driver::source_graph::{Built, LintCap, Lints, Profile};
@@ -195,7 +195,7 @@ fn read_environment(reads: Option<&Reads>) -> Vec<(String, String)> {
 /// library's from the closest dependency to the farthest.
 fn natives(command: &Command, closure: &Closure) -> Natives {
     let mut natives = Natives::default();
-    let recipes = closure.libraries.iter().rev().map(|(_, recipe)| recipe);
+    let recipes = closure.libraries.iter().rev();
     for search in command
         .search
         .iter()
@@ -242,10 +242,11 @@ fn describe(command: &Command, kind: Kind, root: PathBuf) -> Result<Recipe, Erro
         .iter()
         .filter_map(|(alias, path)| {
             let path = path.as_ref()?;
-            Some((
-                alias.clone(),
-                std::path::absolute(path).unwrap_or_else(|_| path.clone()),
-            ))
+            Some(Dependency {
+                alias: alias.clone(),
+                path: std::path::absolute(path).unwrap_or_else(|_| path.clone()),
+                generation: None,
+            })
         })
         .collect();
     let cfgs = command
@@ -383,7 +384,7 @@ pub(super) fn compile(
     }
     let (root, stdin) = root(command)?;
     let mut recipe = describe(command, kind, root)?;
-    let closure = Closure::new(&recipe.externs, linked && kind != Kind::Library)?;
+    let closure = Closure::new(&mut recipe.externs, linked && kind != Kind::Library)?;
     // The crate's own cfg table must parse before the session starts.
     query::configuration(command)?;
     let sysroot = Sysroot::find(command.sysroot.as_deref())?;
@@ -511,6 +512,10 @@ fn write_outputs(
     built: &Built,
 ) -> Result<(), Error> {
     let text = recipe.render()?;
+    let published = built
+        .library
+        .as_ref()
+        .map(|library| (library, library.generation(&text)));
     for (index, (emit, destination)) in outputs.iter().enumerate() {
         match (emit, destination) {
             // Expansion wrote the dep-info and the linker wrote the image.
@@ -524,9 +529,9 @@ fn write_outputs(
                 if shadowed {
                     continue;
                 }
-                if let Some(library) = &built.library {
+                if let Some((library, generation)) = published {
                     library
-                        .write(path, &text, *emit == EmitKind::Link)
+                        .write(path, &text, generation, *emit == EmitKind::Link)
                         .map_err(|error| {
                             Error::io(format_args!("writing {}", path.display()), &error)
                         })?;

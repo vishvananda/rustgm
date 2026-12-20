@@ -1895,6 +1895,98 @@
           "status": 1
         }
       ]
+    },
+    {
+      "name": "compiled-stale-dependent",
+      "files": [
+        "compiled/provider.rs",
+        "compiled/left.rs",
+        "compiled/other.rs",
+        "compiled/stale.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/provider.rs",
+            "--crate-type=lib",
+            "--emit=metadata,link",
+            "-Cmetadata=bottom"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/left.rs",
+            "--crate-type=lib",
+            "--extern",
+            "provider=libprovider.rmeta"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/provider.rs"
+          ]
+        },
+        {
+          "remove": [
+            "compiled/left.rs"
+          ],
+          "args": [
+            "--edition=2024",
+            "compiled/other.rs",
+            "--crate-name=provider",
+            "--crate-type=lib",
+            "--emit=metadata,link",
+            "-Cmetadata=bottom"
+          ],
+          "status": 0
+        },
+        {
+          "remove": [
+            "compiled/other.rs"
+          ],
+          "args": [
+            "--edition=2024",
+            "compiled/stale.rs",
+            "-Ldependency=.",
+            "--extern",
+            "a=libleft.rlib"
+          ],
+          "status": 1
+        }
+      ]
+    },
+    {
+      "name": "compiled-allocators",
+      "files": [
+        "compiled/provider.rs",
+        "compiled/duplicate.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/provider.rs",
+            "--crate-type=lib",
+            "--emit=metadata,link",
+            "-Cmetadata=bottom"
+          ],
+          "status": 0
+        },
+        {
+          "remove": [
+            "compiled/provider.rs"
+          ],
+          "args": [
+            "--edition=2024",
+            "compiled/duplicate.rs",
+            "--extern",
+            "provider=libprovider.rlib"
+          ],
+          "status": 1
+        }
+      ]
     }
   ],
   "diagnostics": [

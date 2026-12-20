@@ -5,9 +5,11 @@
 use std::path::{Path, PathBuf};
 
 use super::Error;
+use crate::driver::library::Image;
 use crate::edition::Edition;
+use crate::fasthash::{HashMap, HashSet};
 
-const FORMAT: &str = "rustgm-recipe/2";
+const FORMAT: &str = "rustgm-recipe/3";
 
 /// A procedural-macro crate's built host: the interface the expander reads
 /// and the executable that serves it.
@@ -24,10 +26,18 @@ pub(super) enum RecipeKind {
     ProcMacro,
 }
 
+/// Record the provider seen when checking this edge. Even a fresh,
+/// internally consistent rlib/rmeta pair may have replaced that build.
+pub(super) struct Dependency {
+    pub(super) alias: String,
+    pub(super) path: PathBuf,
+    pub(super) generation: Option<u64>,
+}
+
 pub(super) struct Recipe {
     // A compiled library keeps the same identity in every dependent's graph.
     pub(super) key: Option<String>,
-    pub(super) image: Option<PathBuf>,
+    pub(super) image: Option<Image>,
     pub(super) kind: RecipeKind,
     pub(super) crate_name: String,
     // The crate name and `-C extra-filename`: Cargo's unit identity.
@@ -47,7 +57,7 @@ pub(super) struct Recipe {
     // order. A later session sees exactly these.
     pub(super) environment: Vec<(String, String)>,
     // `--extern ALIAS=PATH`, each path a dependency's recipe.
-    pub(super) externs: Vec<(String, PathBuf)>,
+    pub(super) externs: Vec<Dependency>,
     // `-L` and `-l` as written, for the program that links the crate.
     pub(super) search: Vec<String>,
     pub(super) libraries: Vec<String>,
@@ -126,8 +136,13 @@ impl Recipe {
         for (name, value) in &self.environment {
             add("env", &format!("{name}={value}"));
         }
-        for (alias, path) in &self.externs {
-            add("extern", &format!("{alias}={}", utf8(path)?));
+        for dependency in &self.externs {
+            let name = &dependency.alias;
+            let path = utf8(&dependency.path)?;
+            let generation = dependency
+                .generation
+                .map_or_else(String::new, |id| format!("{id:016x}"));
+            add("extern", &format!("{name}@{generation}={path}"));
         }
         for search in &self.search {
             add("link-search", search);
@@ -211,7 +226,17 @@ impl Recipe {
                 }
                 "extern" => {
                     let (alias, path) = value.split_once('=').ok_or_else(|| invalid(line))?;
-                    recipe.externs.push((alias.into(), path.into()));
+                    let (alias, id) = alias.split_once('@').ok_or_else(|| invalid(line))?;
+                    let generation = if id.is_empty() {
+                        None
+                    } else {
+                        Some(u64::from_str_radix(id, 16).map_err(|_| invalid(line))?)
+                    };
+                    recipe.externs.push(Dependency {
+                        alias: alias.into(),
+                        path: path.into(),
+                        generation,
+                    });
                 }
                 "link-search" => recipe.search.push(value),
                 "link-lib" => recipe.libraries.push(value),
@@ -226,8 +251,8 @@ impl Recipe {
         {
             return Err(invalid("a crate name, unit and root are required"));
         }
-        if recipe.image.is_some() && recipe.key.is_none() {
-            return Err(invalid("missing compiled unit identity"));
+        if recipe.kind == RecipeKind::Library && (recipe.image.is_none() || recipe.key.is_none()) {
+            return Err(invalid("missing compiled library; rebuild the dependency"));
         }
         recipe.host = match (interface, executable) {
             (Some(interface), Some(executable)) => Some(MacroHost {
@@ -241,78 +266,111 @@ impl Recipe {
     }
 }
 
-/// The recipes a crate's externs reach: the libraries a session compiles
-/// again, each after its dependencies and once, and the macro crates whose
-/// hosts expand their users. A macro crate's own dependencies belong to its
-/// host, so the walk stops there. Both are keyed by [`identity`].
+/// Resolve each path once. A second path can denote the same unit, e.g.
+/// Cargo sends an archive to one branch and metadata to another. Check
+/// both directories before sharing a single entry in topological order.
 #[derive(Default)]
 pub(super) struct Closure {
-    pub(super) libraries: Vec<(PathBuf, Recipe)>,
-    pub(super) macros: Vec<(PathBuf, Recipe)>,
+    pub(super) libraries: Vec<Recipe>,
+    macros: Vec<Recipe>,
+    paths: HashMap<PathBuf, Position>,
+    units: HashMap<PathBuf, Position>,
+}
+
+#[derive(Clone, Copy)]
+enum Position {
+    Library(usize),
+    Macro(usize),
 }
 
 impl Closure {
-    pub(super) fn new(externs: &[(String, PathBuf)], link: bool) -> Result<Self, Error> {
+    pub(super) fn new(externs: &mut [Dependency], link: bool) -> Result<Self, Error> {
         let mut closure = Self::default();
-        for (_, path) in externs {
-            closure.visit(path, &mut Vec::new(), link)?;
+        let mut active = HashSet::default();
+        for dependency in externs {
+            let position = closure.visit(&dependency.path, &mut active, link)?;
+            dependency.generation = closure.at(position).generation();
         }
         Ok(closure)
     }
 
-    fn visit(&mut self, path: &Path, active: &mut Vec<PathBuf>, link: bool) -> Result<(), Error> {
+    fn at(&self, position: Position) -> &Recipe {
+        match position {
+            Position::Library(index) => &self.libraries[index],
+            Position::Macro(index) => &self.macros[index],
+        }
+    }
+
+    pub(super) fn resolve(&self, path: &Path) -> Result<&Recipe, Error> {
+        self.paths
+            .get(path)
+            .map(|&position| self.at(position))
+            .ok_or_else(|| Error::usage(format!("{} is not in the session", path.display())))
+    }
+
+    fn visit(
+        &mut self,
+        path: &Path,
+        active: &mut HashSet<PathBuf>,
+        link: bool,
+    ) -> Result<Position, Error> {
+        if let Some(&position) = self.paths.get(path) {
+            return Ok(position);
+        }
         let canonical = canonical(path)?;
         let identity = unit_identity(&canonical);
-        if self
-            .libraries
-            .iter()
-            .chain(&self.macros)
-            .any(|(seen, _)| *seen == identity)
-        {
-            return Ok(());
-        }
-        if active.contains(&identity) {
-            return Err(Error::usage(format!(
-                "the library recipes at {} depend on each other",
-                path.display()
-            )));
-        }
         let recipe = Recipe::load(&canonical, link)?;
-        if recipe.kind == RecipeKind::ProcMacro {
+        let position = if let Some(&position) = self.units.get(&identity) {
+            if self.at(position).generation() != recipe.generation() {
+                return Err(mismatch(path));
+            }
+            position
+        } else if recipe.kind == RecipeKind::ProcMacro {
+            // A macro's dependencies are already linked into its host.
             if recipe.host.is_none() {
                 return Err(Error::usage(format!(
                     "{} is a procedural-macro crate's metadata, not its built host",
                     path.display()
                 )));
             }
-            self.macros.push((identity, recipe));
-            return Ok(());
-        }
-        active.push(identity.clone());
-        for (_, dependency) in &recipe.externs {
-            self.visit(dependency, active, link)?;
-        }
-        active.pop();
-        self.libraries.push((identity, recipe));
-        Ok(())
-    }
-
-    /// The macro crate at `path`, if it is one of this closure's.
-    pub(super) fn macro_host(&self, path: &Path) -> Result<Option<&MacroHost>, Error> {
-        let identity = identity(path)?;
-        Ok(self
-            .macros
-            .iter()
-            .find(|(seen, _)| *seen == identity)
-            .and_then(|(_, recipe)| recipe.host.as_ref()))
+            let position = Position::Macro(self.macros.len());
+            self.macros.push(recipe);
+            position
+        } else {
+            if !active.insert(identity.clone()) {
+                return Err(Error::usage(format!(
+                    "the library recipes at {} depend on each other",
+                    path.display()
+                )));
+            }
+            for dependency in &recipe.externs {
+                let position = self.visit(&dependency.path, active, link)?;
+                if self.at(position).generation() != dependency.generation {
+                    return Err(mismatch(&dependency.path));
+                }
+            }
+            active.remove(&identity);
+            let position = Position::Library(self.libraries.len());
+            self.libraries.push(recipe);
+            position
+        };
+        self.units.insert(identity, position);
+        self.paths.insert(path.to_owned(), position);
+        Ok(position)
     }
 }
 
-/// The unit a library file belongs to: its canonical path without `.rlib`
-/// or `.rmeta`. Cargo hands one dependent a unit's metadata and another its
-/// archive, and both hold the same recipe, so a diamond reaches one crate.
-pub(super) fn identity(path: &Path) -> Result<PathBuf, Error> {
-    canonical(path).map(|canonical| unit_identity(&canonical))
+impl Recipe {
+    fn generation(&self) -> Option<u64> {
+        self.image.as_ref()?.generation
+    }
+}
+
+fn mismatch(path: &Path) -> Error {
+    Error::usage(format!(
+        "{} belongs to a different build; rebuild dependents",
+        path.display()
+    ))
 }
 
 fn unit_identity(canonical: &Path) -> PathBuf {
@@ -333,7 +391,7 @@ pub(super) fn canonical(path: &Path) -> Result<PathBuf, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Edition, Recipe, RecipeKind, escape, unescape};
+    use super::{Dependency, Edition, Recipe, RecipeKind, escape, unescape};
 
     #[test]
     fn recipes_keep_multiline_values_on_one_line() -> Result<(), String> {
@@ -351,13 +409,18 @@ mod tests {
             overflow_checks: true,
             cfgs: vec!["feature=\"extra\"".into()],
             environment: vec![("CARGO_PKG_DESCRIPTION".into(), "two\nlines \\ here".into())],
-            externs: vec![("renamed".into(), "/work/target/libbeta-1.rmeta".into())],
+            externs: vec![Dependency {
+                alias: "renamed".into(),
+                path: "/work/target/libbeta-1.rmeta".into(),
+                generation: Some(42),
+            }],
             search: vec!["native=/opt/lib".into()],
             libraries: vec!["static=z".into()],
             host: None,
         };
         let text = recipe.render().map_err(|error| error.message())?;
         assert_eq!(text.lines().count(), 15);
+        assert!(text.contains("extern renamed@000000000000002a=/work/target/libbeta-1.rmeta\n"));
         assert!(text.contains("env CARGO_PKG_DESCRIPTION=two\\nlines \\\\ here\n"));
         assert_eq!(unescape(&escape("a\\b\nc\r")).as_deref(), Some("a\\b\nc\r"));
         assert_eq!(unescape("bad\\x"), None);
