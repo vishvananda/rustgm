@@ -146,13 +146,18 @@ impl TraitProof {
         let checkpoint = terms.checkpoint();
         let result = (|| {
             let types = &mut checker.typed.types;
-            if checker.for_lowir
-                && matches!(
+            if checker.for_lowir && !inputs_only {
+                if matches!(
                     terms.shape(types, terms.find_root(callback)),
-                    Some(Shape::Item(..) | Shape::Function { .. })
-                )
-            {
-                Self::infer_item_referents(types, terms, signature, expected)?;
+                    Some(Shape::Closure(..))
+                ) {
+                    // A nested closure can supply I in for<'a> FnMut(&'a mut I).
+                    // Rebase the known referent into the caller of this bound,
+                    // just as for a generic function item on the other side.
+                    Self::infer_item_referents(types, terms, expected, signature)?;
+                } else {
+                    Self::infer_item_referents(types, terms, signature, expected)?;
+                }
                 if Self::infer_outer_item_result(types, terms, signature, expected)? {
                     return Ok(());
                 }
@@ -261,9 +266,41 @@ impl TraitProof {
         else {
             return Ok(false);
         };
-        if binders != 0
-            && required == binders
-            && terms.variable_class(terms.find_root(output)).is_some()
+        if binders == 0 || binders != required {
+            return Ok(false);
+        }
+        let result = terms.find_root(result);
+        let output = terms.find_root(output);
+        // A partially inferred Result<T, E> can already determine T
+        // while E remains open. T has to leave the same binder as a
+        // complete output would.
+        if let (Some(Shape::Aggregate(a, _, _, left)), Some(Shape::Aggregate(b, _, _, right))) =
+            (terms.shape(types, result), terms.shape(types, output))
+            && a == b
+            && output.concrete().is_none()
+        {
+            let args = terms.item_arguments(types, result, left);
+            let slots = terms.item_arguments(types, output, right);
+            let mut solutions = Vec::new();
+            for (&actual, &expected) in args.iter().zip(slots) {
+                if let (Argument::Type(item), Argument::Type(slot)) = (actual, expected)
+                    && terms.variable_class(terms.find_root(slot)).is_some()
+                    && let Some(ty) = terms.find_root(item).concrete()
+                    && types.has_regions(ty)
+                {
+                    solutions.push((slot, ty));
+                }
+            }
+            for (slot, ty) in solutions {
+                if let Some([caller]) =
+                    rebase_callable_types(types, &mut Substituter::default(), [ty], 1)
+                    && caller != ty
+                {
+                    terms.relate(types, slot, caller.into(), Relation::TraitEqual, true)?;
+                }
+            }
+        }
+        if terms.variable_class(output).is_some()
             && let Some(ty) = terms.finish_known(types, result)?
             && types.has_regions(ty)
             && let Some([caller]) =

@@ -398,6 +398,11 @@ LowIR instances.
   can live as long as its source. Returning it as
   [static](tests/spec/returned-signatures/open-escape-reject.rs) needs
   a static source.
+  A [nested callback](tests/spec/nested-parser-inputs/closure.rs)
+  can determine the referent of an outer `&mut _` parameter. The data
+  may [outlive the call](tests/spec/nested-parser-inputs/output.rs).
+  A callback requiring [static data](tests/spec/nested-parser-inputs/three-escape-reject.rs)
+  still cannot be called on an arbitrary input.
   A [factory](tests/spec/parser-factories/map.rs) can return a parser
   whose callback takes a reference into the input. Infer the lifetime
   from the eventual input even when the callback is [another closure](tests/spec/parser-factories/closure.rs).

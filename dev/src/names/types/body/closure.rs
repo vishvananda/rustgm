@@ -1082,11 +1082,7 @@ impl Body<'_, '_> {
         }
         // A fully determined signature can be published with compact
         // facts. Only a child that still needs caller inference is parked.
-        let known = self
-            .scratch
-            .terms
-            .finish_known(&mut self.checker.typed.types, signature.term)
-            .map_err(|failure| self.checker.error(source, failure.message()))?;
+        let mut known = self.known_type(source, signature.term)?;
         let mut inferred_places = self
             .scratch
             .capture_uses
@@ -1104,6 +1100,11 @@ impl Body<'_, '_> {
             // that depends on the closure's arguments or result.
             self.prepare_trait_assumptions()?;
             self.advance_callable_traits()?;
+            // A dispatch can settle the last referent of an inferred
+            // input. Bind its lifetimes using the completed proof.
+            if pending_traits {
+                known = self.known_type(source, signature.term)?;
+            }
             inferred_places = self
                 .scratch
                 .capture_uses

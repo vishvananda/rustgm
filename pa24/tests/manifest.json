@@ -29002,6 +29002,188 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/nested-parser-inputs/alias.rs",
+      "source_sha256": "02c49b0cc48a619d1e0cd780c033acfba5bb3f2936c74e3ab7825eb7a921e6a3",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/nested-parser-inputs/closure.rs",
+      "source_sha256": "2d601c35037da04fea505d4ee13c77a48ef977c5bf450e4673f7a0bc5523b829",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/nested-parser-inputs/output.rs",
+      "source_sha256": "e97be6e49560257eaf9a8fb00c031a53f5f66156a02b02f8d0bf38cddd2a6ce8",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/nested-parser-inputs/qualified.rs",
+      "source_sha256": "1ff20658fb21b057875b3f3650b1ec4a7fc116facd0765a8a48a1975dcfaed55",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/nested-parser-inputs/static-reject.rs",
+      "source_sha256": "7c35c177843f7045d202281776a55059bda37918caacad899f3d243d76432575",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/nested-parser-inputs/three-escape-reject.rs",
+      "source_sha256": "c7cfc7a2ea528f00a7bbe1aa6011f2fe500616a44dad443aa6e98250a737b8b8",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/nested-parser-inputs/three-item.rs",
+      "source_sha256": "7e875add282ed29dc310d9361d5e862f13b48e57de6ce297ee1f389c7858f116",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/nested-parser-inputs/three-match.rs",
+      "source_sha256": "e389da862894ba613fb0d1aa7b084763ca51bfd713024bd0127fb18450abf92f",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/nested-parser-inputs/three.rs",
+      "source_sha256": "30765cf6c74c97785f6e47abd74c0b1c6fb9ce88833af2305d4ecad5d1b825fb",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/nested-parser-inputs/two.rs",
+      "source_sha256": "451b7a64732078a3e27a798d75a5b29b04d2f8abeced35de47bf9171900e4ae8",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

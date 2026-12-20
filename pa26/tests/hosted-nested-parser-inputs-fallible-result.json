@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-nested-parser-inputs/fallible-result.rs",
+  "source_sha256": "af973818d2ea895ef7e3499b666a411d91de4d5249145e2e2cef5024c955fd03",
+  "stdout": ""
+}

@@ -1913,7 +1913,7 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    fn known_type(&mut self, source: Site, term: Term) -> Result<Option<TypeId>> {
+    pub(super) fn known_type(&mut self, source: Site, term: Term) -> Result<Option<TypeId>> {
         self.scratch
             .terms
             .finish_known(&mut self.checker.typed.types, term)

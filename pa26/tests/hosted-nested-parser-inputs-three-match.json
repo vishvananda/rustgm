@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-nested-parser-inputs/three-match.rs",
+  "source_sha256": "e389da862894ba613fb0d1aa7b084763ca51bfd713024bd0127fb18450abf92f",
+  "stdout": ""
+}
