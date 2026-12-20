@@ -2270,49 +2270,6 @@ impl LocalProjections {
         checker.typed.types.intern(application.projection(member))
     }
 
-    fn instantiate_result(
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
-        (source, nesting): (Site, u32),
-        selected: &SelectedImpl,
-        template: TypeId,
-        assumptions: Option<&Assumptions>,
-    ) -> Result<Term> {
-        let applied = &selected.applied;
-        let owner = selected.owner;
-        let result = substitute_type(
-            checker,
-            source,
-            terms,
-            template,
-            Some(owner),
-            &applied.lifetimes,
-            &applied.arguments,
-        )?;
-        if let Some(ty) = result.concrete()
-            && checker.typed.types.contains_projection(ty)
-        {
-            let mut roots = [ty];
-            if let Some(assumptions) = assumptions {
-                assumptions.normalize_equations(checker, source, &mut roots, nesting)?;
-            }
-            if let Some(result) = checker.closed_projection_result(roots[0]) {
-                return Ok(result.into());
-            }
-            // A local parent can select a result containing an independent
-            // closed projection. Prove and fold it before passing the shape
-            // to body coercions or to the storage consumer.
-            checker.normalize_closed_result_graph(
-                source,
-                &mut roots,
-                None,
-                MISSING_VALIDATED_IMPLEMENTATION,
-            )?;
-            return Ok(roots[0].into());
-        }
-        Ok(result)
-    }
-
     fn normalize_local_result(
         &mut self,
         checker: &mut Checker<'_>,

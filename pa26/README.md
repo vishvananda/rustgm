@@ -182,6 +182,11 @@ in one branch leaves the other branch free to select a different
 iterator implementation. The result's `Item` binding can determine
 the type of `None.into_iter()` in that branch.
 
+A [callback wrapped in `AssertUnwindSafe`](tests/spec/hosted-wrapped-callback/main.rs)
+can borrow a local and return a pair of collections. Infer the pair
+through `catch_unwind` before resolving a method on either collection.
+A mismatched element type in the expected pair must still fail.
+
 A callback can take a [borrowed view](tests/spec/hosted-borrowed-item-view/main.rs)
 whose default type argument is an associated item. The elided lifetime
 in this `FnOnce` bound belongs to the callback input. Check its

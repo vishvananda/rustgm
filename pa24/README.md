@@ -148,6 +148,11 @@ LowIR instances.
   Without an expected type, `if` branches, `match` arms and array elements that
   are distinct noncapturing closures, or such closures with function items or
   pointers, join at a function pointer. A capturing closure does not join.
+- A [wrapper](tests/spec/wrapped-output/) can implement a trait with
+  `type Output = R` when its callback implements `FnOnce() -> R`.
+  Infer the result before using its fields or methods, including when
+  the callback borrows a local variable. Check that a returned reference
+  lives long enough for its use.
 - Support borrowed callable objects, nested reference receivers, associated
   and projected callable inputs, quantified lifetimes and returned closures.
   Keep public late-bound slots, enclosing capture lifetimes and local proof

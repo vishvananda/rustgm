@@ -1,8 +1,8 @@
 use super::super::super::proof::{has_previewable_result, substitute_condition_type};
 use super::{
     Argument, Assumptions, Checker, DefId, DeferredProjection, Failure, Goal, HeaderMatch,
-    LocalProjections, ProjectionHeader, Relation, Result, SelectedImpl, Shape, Site, Term, Terms,
-    TraitProof, TypeId, Types,
+    LocalProjections, Predicate, ProjectionHeader, Relation, Result, SelectedImpl, Shape, Site,
+    Term, Terms, TraitProof, TypeId, Types,
 };
 use crate::names::types::terms::Class;
 use std::num::NonZeroU32;
@@ -82,6 +82,128 @@ impl LocalProjections {
         }
         bound.map_err(|failure| checker.error(source, failure.message()))?;
         preview.map(|_| ())
+    }
+
+    pub(super) fn instantiate_result(
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        (source, nesting): (Site, u32),
+        selected: &SelectedImpl,
+        template: TypeId,
+        assumptions: Option<&Assumptions>,
+    ) -> Result<Term> {
+        let applied = &selected.applied;
+        let owner = selected.owner;
+        let result = super::substitute_type(
+            checker,
+            source,
+            terms,
+            template,
+            Some(owner),
+            &applied.lifetimes,
+            &applied.arguments,
+        )?;
+        if let Some(ty) = result.concrete()
+            && checker.typed.types.contains_projection(ty)
+        {
+            let mut roots = [ty];
+            if let Some(assumptions) = assumptions {
+                assumptions.normalize_equations(checker, source, &mut roots, nesting)?;
+            }
+            if let Some(result) = checker.closed_projection_result(roots[0]) {
+                return Ok(result.into());
+            }
+            // A local parent can select a result containing an independent
+            // closed projection. Prove and fold it before passing the shape
+            // to body coercions or to the storage consumer.
+            checker.normalize_closed_result_graph(
+                source,
+                &mut roots,
+                None,
+                super::MISSING_VALIDATED_IMPLEMENTATION,
+            )?;
+            return Ok(roots[0].into());
+        }
+        // A wrapper's output can name an impl parameter determined
+        // solely by a nullary callback. With inputs, their projections
+        // may also constrain the output lifetime. Leave those applications
+        // to the full proof in the caller's scope.
+        if checker.for_lowir
+            && matches!(checker.typed.types.get(template), Shape::Parameter(..))
+            && terms.variable_class(terms.find_root(result)) == Some(Class::Any)
+            && let Some(assumptions) = assumptions
+            && Self::nullary_callback_output(checker, terms, selected, template)
+        {
+            Self::preview_inferred_result(
+                checker,
+                terms,
+                assumptions,
+                (source, nesting),
+                (owner, &selected.applied),
+                (result, true),
+            )?;
+        }
+        Ok(result)
+    }
+
+    // Only preview the dependency F: FnOnce() -> R when that one
+    // premise determines the result. Another closure on the wrapper
+    // must not trigger early deduction through unrelated premises.
+    fn nullary_callback_output(
+        checker: &Checker<'_>,
+        terms: &Terms,
+        selected: &SelectedImpl,
+        template: TypeId,
+    ) -> bool {
+        let owner = selected.owner;
+        let types = &checker.typed.types;
+        let Some(&[index]) = checker
+            .typed
+            .traits
+            .inferred_impl_parameters
+            .as_ref()
+            .and_then(|plans| plans.get(&owner))
+            .map(AsRef::as_ref)
+        else {
+            return false;
+        };
+        // Hosted Fn bounds are stored as an equality for FnOnce::Output.
+        // The direct profile retains the function signature on the trait.
+        let subject = match checker.owner_predicates(owner)[index as usize].1 {
+            Predicate::Trait(callback)
+                if checker.graph.call_trait(callback.definition).is_some() =>
+            {
+                callback.subject
+            }
+            Predicate::ProjectionEq(left, right) if right == template => {
+                use crate::names::source_bindings::Role;
+                let Shape::Projection(member, subject, ..) = types.get(left) else {
+                    return false;
+                };
+                if checker.graph.role(Role::FnOnceOutput) != Some(member) {
+                    return false;
+                }
+                subject
+            }
+            _ => return false,
+        };
+        let Shape::Parameter(formal, _) = types.get(subject) else {
+            return false;
+        };
+        let Some(Argument::Type(ty)) =
+            checker
+                .generics
+                .argument(owner, &selected.applied.arguments, formal)
+        else {
+            return false;
+        };
+        let Some(Shape::Closure(_, signature, ..)) = terms.shape(types, terms.find_root(ty)) else {
+            return false;
+        };
+        let signature = terms.find_root(signature);
+        matches!(terms.shape(types, signature),
+            Some(Shape::Function { binders: 0, parameters, .. })
+            if terms.list_len(types, signature, parameters) == 0)
     }
 
     // A caller can use the result's structure while its element types are

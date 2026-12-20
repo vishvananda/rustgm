@@ -227,6 +227,10 @@ returns a state borrowing the input beside an owned string. Their
 between a `skip` adapter over a trait object and an empty iterator
 over `None`. The `-wrong` case gives `None` a different element type.
 
+`hosted-wrapped-callback.json` extracts two vectors from the result
+of `catch_unwind`. The `-wrong` case annotates one vector with an
+incompatible element type.
+
 `hosted-borrowed-item-view.json` updates a local slot through the
 callback's view. The `-wrong` case annotates the callback with a
 different slot type.
