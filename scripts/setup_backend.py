@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the exact locked CPPGM release package for native qualification."""
+"""Install the locked LowIR tools and C API from the urustc release package."""
 import argparse
 import hashlib
 import json
@@ -12,7 +12,7 @@ import urllib.request
 import backend
 
 ROOT = Path(__file__).resolve().parents[1]
-MAX_ARCHIVE = 32 * 1024 ** 2
+MAX_ARCHIVE = 64 * 1024 ** 2
 MAX_TOOL = 128 * 1024 ** 2
 
 
@@ -53,14 +53,17 @@ def install(root, bundle):
         seen = set()
         with tarfile.open(bundle) as archive:
             for member in archive:
-                # The release package holds more than the locked files. Every
-                # entry must still be a plain file inside the release directory.
+                # The urustc archive explicitly lists the release directory
+                # and its children. Never extract directory or link metadata.
                 parts = PurePosixPath(member.name).parts
-                if (parts[:1] != (prefix,) or len(parts) < 2 or ".." in parts
-                        or member.name in seen or not member.isfile()
-                        or not 0 <= member.size <= MAX_TOOL):
+                if (parts[:1] != (prefix,) or ".." in parts or member.name in seen
+                        or member.name != "/".join(parts)):
                     raise ValueError("unexpected backend archive entry")
                 seen.add(member.name)
+                if member.isdir() and member.size == 0 and member.name not in members:
+                    continue
+                if len(parts) < 2 or not member.isfile() or not 0 <= member.size <= MAX_TOOL:
+                    raise ValueError("unexpected backend archive entry")
                 if member.name not in members:
                     continue
                 name, expected = members[member.name]

@@ -32,14 +32,14 @@ make -C pa1 test RUSTGM_TEST_APP="$(pwd)/obj/reference/rustgm"
 ```
 
 `reference.lock.json` ties the executable to the exported source revision and
-CPPGM backend lock. The installer verifies the archive and executable hashes.
+LowIR backend lock. The installer verifies the archive and executable hashes.
 
 ## How executable LowIR cases are graded
 
 Run `make setup-backend` before testing executable cases. For a successful
 `--emit-lowir` case with `native.kind` set to `execute` (the default for
 a native case), the grader validates and compiles your LowIR with the pinned
-CPPGM backend at `-O0`. It links your provider crates and any declared host
+LowIR backend at `-O0`. It links your provider crates and any declared host
 driver or C/C++ providers. Your program must produce the manifest's exact
 `native.stdout` (empty by default), empty stderr and the declared normal or
 panic termination. A backend failure, link failure or timeout fails the case.
@@ -170,9 +170,9 @@ step before interpreting the test count.
 Every exported assignment folder (PA1–PA45) has a `README.md`, a grading suite
 manifest, and a runnable `make -C paN test` target.
 
-## CPPGM backend
+## LowIR backend
 
-**Use CPPGM's in-process LowIR library for native code generation.** Lower
+**Use urustc's in-process LowIR library for native code generation.** Lower
 into a typed program, build the module through the library API and send its
 ELF object to the host linker. You do not need to write a temporary LowIR file
 or launch a parser for each native build. Keep `--emit-lowir` for the
@@ -187,7 +187,8 @@ make backend-example
 module through the public interface, validates it in memory, compiles it and
 writes an ELF object. The library takes LowIR, not Rust source. Your compiler
 still owns Rust parsing, semantics and lowering. The example needs Linux
-x86-64 and C/C++ build tools.
+x86-64 and a C compiler. Link the pinned `liburc_c_api.a` with
+`-pthread -ldl -lm`. The ABI 5 entry points keep the `cppgm_lowir_` prefix.
 
 Use `python3 scripts/backend.py obj/program.lowir -o obj/program` to try a text
 example or use the compatibility path. [PA37](pa37/README.md) accepts that
@@ -196,4 +197,4 @@ build does not need to emit LowIR text at all.
 
 `scripts/setup_backend.py --bundle PATH` installs from a downloaded bundle.
 Either installation path verifies the bundle and the individual tool, library
-and header hashes. The lock records the CPPGM release and library ABI.
+and header hashes. The lock records the urustc release and library ABI.

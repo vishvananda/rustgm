@@ -532,8 +532,8 @@ def parse_bridge_directives(stdout):
                     raise ValueError(f"malformed backend-bridge rustc-env: {line}")
                 envs[key] = value
             break
-    if not search or not any(lib["name"] == "cppgm_lowir" and lib["kind"] == "static" for lib in libraries):
-        raise ValueError(f"backend-bridge build.rs omitted cppgm_lowir linkage: search={search}, libs={libraries}")
+    if not search or not any(lib["name"] == "urc_c_api" and lib["kind"] == "static" for lib in libraries):
+        raise ValueError(f"backend-bridge build.rs omitted urc_c_api linkage: search={search}, libs={libraries}")
     return search, libraries, envs
 
 
@@ -622,7 +622,7 @@ def do_bridge(root, work_dir, compiler, linker, *, optimization=GRADED_OPTIMIZAT
         print(f"F3 bridge: compiling {bin_name} with {compiler}...", flush=True)
         t_receipt = whole.build(graph_path, sources, compiler, graph["stage0_sha256"],
                                 bin_dir / "target", timeout)
-        print(f"F3 bridge: linking {bin_name} through CPPGM -O{optimization} + libcppgm_lowir.a...", flush=True)
+        print(f"F3 bridge: linking {bin_name} through CPPGM -O{optimization} + liburc_c_api.a...", flush=True)
         l_receipt = link_stage.link(
             bin_dir / "target", None, bin_dir / "native",
             linker, graph["tools"]["linker"], timeout=timeout, optimization=optimization,

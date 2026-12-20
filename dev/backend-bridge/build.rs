@@ -1,4 +1,4 @@
-//! Link the pinned CPPGM `LowIR` library, found only through the verified pin.
+//! Link the pinned urustc `LowIR` library, found only through the verified pin.
 //!
 //! `scripts/backend.py --library-config` checks every pinned library file and
 //! header against the hashes of `backend.lock.json` before it names the
@@ -53,11 +53,11 @@ fn link() -> Result<(), String> {
             "the lock reviews interface version {abi}; this bridge states version {ABI_VERSION}"
         ));
     }
-    println!("cargo::rerun-if-changed={folder}/libcppgm_lowir.a");
+    println!("cargo::rerun-if-changed={folder}/liburc_c_api.a");
     println!("cargo::rustc-link-search=native={folder}");
-    println!("cargo::rustc-link-lib=static=cppgm_lowir");
-    // The library is C++ inside: its runtime and threads link after it.
-    for library in ["stdc++", "pthread", "m"] {
+    println!("cargo::rustc-link-lib=static=urc_c_api");
+    // Link the native dependencies of the urustc static library.
+    for library in ["dl", "pthread", "m"] {
         println!("cargo::rustc-link-lib=dylib={library}");
     }
     println!("cargo::rustc-env=RUSTGM_BRIDGE_RELEASE={release}");

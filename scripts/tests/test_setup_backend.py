@@ -14,9 +14,9 @@ from setup_backend import install, locked_members
 
 ROOT = Path(__file__).resolve().parents[2]
 
-PREFIX = "cppgm-v9.9.9-linux-x86_64"
+PREFIX = "urustc-v9.9.9-linux-x86_64"
 TOOLS = ("lowir", "lowir2native", "cppgm")
-LIBRARY = ("libcppgm_lowir.a", "libcppgm_lowir.so", "lowir_interface.h", "lowir_records.h")
+LIBRARY = ("liburc_c_api.a", "liburc_c_api.so", "lowir_interface.h", "lowir_records.h")
 
 
 def sha256(data):
@@ -51,6 +51,9 @@ class BackendDistribution(unittest.TestCase):
         with tarfile.open(path, "w:gz") as archive:
             for name, data in members.items():
                 member = tarfile.TarInfo(name)
+                if isinstance(data, tarfile.TarInfo):
+                    archive.addfile(data)
+                    continue
                 member.size = len(data)
                 archive.addfile(member, io.BytesIO(data))
         (self.root / "backend.lock.json").write_text(json.dumps(self.lock))
@@ -60,7 +63,12 @@ class BackendDistribution(unittest.TestCase):
         return path
 
     def test_installs_verified_private_copies_and_complete_configuration(self):
-        path = self.bundle(self.members(self.payloads))
+        members = {}
+        for path in (PREFIX, f"{PREFIX}/bin", f"{PREFIX}/lib", f"{PREFIX}/include"):
+            directory = tarfile.TarInfo(path)
+            directory.type = tarfile.DIRTYPE
+            members[path] = directory
+        path = self.bundle({**members, **self.members(self.payloads)})
         install(self.root, path)
         configured = json.loads((self.root / "backend.local.json").read_text())
         self.assertEqual(set(configured), {"tools", "library"})
@@ -93,7 +101,7 @@ class BackendDistribution(unittest.TestCase):
         path.write_bytes(b"corrupt")
         with self.assertRaisesRegex(ValueError, "locked archive"):
             install(self.root, path)
-        for absent in ("lowir", "libcppgm_lowir.so"):
+        for absent in ("lowir", "liburc_c_api.so"):
             kept = {name: data for name, data in self.payloads.items() if name != absent}
             with self.assertRaisesRegex(ValueError, "missing a locked file"):
                 install(self.root, self.bundle(self.members(kept)))
@@ -110,12 +118,24 @@ class BackendDistribution(unittest.TestCase):
                 install(self.root, self.bundle(members, prefix=prefix))
         self.assertFalse((self.root / "backend.local.json").exists())
 
+    def test_only_release_directories_and_regular_files_are_accepted(self):
+        for name, kind in (("other-release", tarfile.DIRTYPE),
+                           (f"{PREFIX}/bin/../escape", tarfile.DIRTYPE),
+                           (f"{PREFIX}/bin/lowir", tarfile.DIRTYPE),
+                           (f"{PREFIX}/lib/alias", tarfile.SYMTYPE),
+                           (f"{PREFIX}/bin/alias", tarfile.LNKTYPE)):
+            entry = tarfile.TarInfo(name)
+            entry.type = kind
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "unexpected backend archive entry"):
+                install(self.root, self.bundle({**self.members(self.payloads), name: entry}))
+        self.assertFalse((self.root / "backend.local.json").exists())
+
     def test_the_library_profile_must_belong_to_the_locked_release(self):
         version = backend.LIBRARY_ABI_VERSION
         for change in ({"commit": "another-commit"}, {"abi_version": version - 1}, {"abi_version": version + 1},
                        {"abi_version": str(version)}, {"target": "aarch64-linux"},
                        {"sha256": {"lowir_interface.h": "0" * 64}},
-                       {"sha256": {"libcppgm_lowir.a": "0" * 64, "lowir_interface.h": "0" * 64,
+                       {"sha256": {"liburc_c_api.a": "0" * 64, "lowir_interface.h": "0" * 64,
                                    "../lowir_records.h": "0" * 64}}):
             lock = json.loads(json.dumps(self.lock))
             lock["optional"]["library"].update(change)
@@ -123,7 +143,7 @@ class BackendDistribution(unittest.TestCase):
                 backend.library_profile(lock)
         self.assertEqual(backend.library_profile(self.lock)["abi_version"], version)
         self.assertEqual(backend.library_member("lowir_interface.h"), "include/lowir_interface.h")
-        self.assertEqual(backend.library_member("libcppgm_lowir.so"), "lib/libcppgm_lowir.so")
+        self.assertEqual(backend.library_member("liburc_c_api.so"), "lib/liburc_c_api.so")
 
     def test_the_library_reports_the_locked_release(self):
         self.assertEqual(backend.library_release({"release": "v0.9.1"}), "0.9.1")
@@ -138,7 +158,7 @@ class BackendDistribution(unittest.TestCase):
         distribution = json.loads((ROOT / "backend.distribution.json").read_text())
         self.assertEqual(distribution["backend_lock_sha256"], sha256((ROOT / "backend.lock.json").read_bytes()))
         release, prefix = lock["release"], distribution["prefix"]
-        self.assertEqual(prefix, f"cppgm-{release}-linux-x86_64")
+        self.assertEqual(prefix, f"urustc-{release}-linux-x86_64")
         self.assertEqual(distribution["url"], f"{lock['repository']}/releases/download/{release}/{prefix}.tar.gz")
         # One commit for the tools and the library, at the reviewed interface version.
         self.assertEqual({lock["commit"]}, {lock["optional"][name]["commit"] for name in ("object", "library")})

@@ -1,6 +1,5 @@
 PYTHON ?= python3
 CARGO ?= cargo
-CXX ?= c++
 export CARGO_TARGET_DIR := $(CURDIR)/obj/student
 
 .PHONY: all setup-backend setup-reference setup-rust-src backend-example test-upstream inception test-host-tools test-pa39
@@ -36,8 +35,8 @@ backend-example:
 	mkdir -p obj/lowir-example; \
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Werror -I"$$folder" \
 		-c examples/lowir-library/return42.c -o obj/lowir-example/producer.o; \
-	$(CXX) $(LDFLAGS) obj/lowir-example/producer.o "$$folder/libcppgm_lowir.a" \
-		-pthread -o obj/lowir-example/producer; \
+	$(CC) $(LDFLAGS) obj/lowir-example/producer.o "$$folder/liburc_c_api.a" \
+		-pthread -ldl -lm -o obj/lowir-example/producer; \
 	obj/lowir-example/producer obj/lowir-example/return42.o; \
 	$(CC) $(LDFLAGS) obj/lowir-example/return42.o -o obj/lowir-example/return42; \
 	status=0; obj/lowir-example/return42 || status=$$?; \

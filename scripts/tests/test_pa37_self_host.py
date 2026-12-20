@@ -144,14 +144,14 @@ class Pa37SelfHost(unittest.TestCase):
     def test_parse_bridge_directives_and_full_ladder_plan(self):
         stdout = (
             "cargo::rustc-link-search=native=/opt/cppgm/lib\n"
-            "cargo::rustc-link-lib=static=cppgm_lowir\n"
-            "cargo::rustc-link-lib=dylib=stdc++\n"
-            "cargo::rustc-env=RUSTGM_BRIDGE_RELEASE=v0.13.5\n"
+            "cargo::rustc-link-lib=static=urc_c_api\n"
+            "cargo::rustc-link-lib=dylib=dl\n"
+            "cargo::rustc-env=RUSTGM_BRIDGE_RELEASE=v0.14.8\n"
         )
         search, libs, envs = pa37_self_host.parse_bridge_directives(stdout)
         self.assertEqual(search, ["/opt/cppgm/lib"])
-        self.assertEqual(libs, [{"kind": "static", "name": "cppgm_lowir"}, {"kind": "dylib", "name": "stdc++"}])
-        self.assertEqual(envs, {"RUSTGM_BRIDGE_RELEASE": "v0.13.5"})
+        self.assertEqual(libs, [{"kind": "static", "name": "urc_c_api"}, {"kind": "dylib", "name": "dl"}])
+        self.assertEqual(envs, {"RUSTGM_BRIDGE_RELEASE": "v0.14.8"})
         with self.assertRaises(ValueError):
             pa37_self_host.parse_bridge_directives("cargo::error=missing abi\n")
 

@@ -156,7 +156,7 @@ def library_profile(lock):
     hashes = profile.get("sha256", {})
     if (profile.get("target") != "x86_64-linux" or profile.get("commit") != lock.get("commit") or
             profile.get("abi_version") != LIBRARY_ABI_VERSION or
-            not {"libcppgm_lowir.a", "lowir_interface.h"} <= set(hashes) or
+            not {"liburc_c_api.a", "lowir_interface.h"} <= set(hashes) or
             any(Path(name).name != name or not name.endswith((".a", ".so", ".h")) for name in hashes)):
         raise ValueError("reviewed LowIR library capability is unavailable")
     return profile
@@ -178,7 +178,7 @@ def library_member(name):
 def pin_library(source, profile, *, root=None):
     """Keep the verified library and its headers in one immutable folder."""
     hashes = profile["sha256"]
-    pin = (ROOT if root is None else root) / "obj" / "backend" / "pins" / hashes["libcppgm_lowir.a"]
+    pin = (ROOT if root is None else root) / "obj" / "backend" / "pins" / hashes["liburc_c_api.a"]
     pin.mkdir(parents=True, exist_ok=True)
     for name, expected in hashes.items():
         target = pin / name
@@ -484,8 +484,7 @@ def test_library():
     strict = ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror"]
     invoke([*strict, "-I", str(library), "-c", str(ROOT / "tests" / "backend" / "library.c"),
             "-o", str(client)])
-    # The library is C++ inside: its C client links with the C++ driver.
-    invoke(["c++", str(client), str(library / "libcppgm_lowir.a"), "-pthread", "-o", str(producer)])
+    invoke(["cc", str(client), str(library / "liburc_c_api.a"), "-pthread", "-ldl", "-lm", "-o", str(producer)])
     # Fixed code is what the object bridge's own command makes; the host C
     # driver links position-independent code by default.
     for form, flags in (("fixed", []), ("pic", ["-fPIC"])):

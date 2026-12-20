@@ -152,9 +152,9 @@ For PA19 through PA21, the semantic views are `--emit-semantics`,
 `--emit-trait-semantics` and `--emit-generic-semantics`. The maintainer-only
 `--count-*` measurements are tested separately by `make test-reductions`.
 
-## CPPGM backend
+## LowIR backend
 
-Prefer CPPGM's in-process LowIR library for native code generation. Build the
+Prefer urustc's in-process LowIR library for native code generation. Build the
 checked program through the library API and hand the resulting ELF object to
 the host linker. Keep `--emit-lowir` as the course/debug view. The commands
 below exercise the reference compiler's text compatibility path as well as the
@@ -173,14 +173,13 @@ The lock records the release commit and the hash of each tool, of the LowIR
 library and of its headers. The installer downloads the package, or takes an
 already downloaded one with `--bundle PATH`, checks it and every locked file,
 and keeps private read-only copies under `obj/backend/pins/`. The local
-configuration is ignored by Git; it contains machine paths. The bridge checks
-binary hashes before use, writes only under this repository, and never
-rebuilds or edits CPPGM. A local build of the same commit has different
-bytes: using one needs an explicit reviewed lock update and backend
-validation, not a silent repin. The
-[backend lock](backend.lock.json) pins CPPGM v0.13.5 and its LowIR library
-ABI 5. The [v0.9.3 checkpoint](docs/backend-current-checkpoint.md) records the
-previous pin and its measurements.
+configuration contains machine paths and stays outside Git.
+
+The [backend lock](backend.lock.json) pins [urustc v0.14.8](https://github.com/urustc/urustc/releases/tag/v0.14.8).
+Its `liburc_c_api` exports the same `cppgm_lowir_` entry points at ABI 5.
+Use `liburc_c_api.a` for static linking or `liburc_c_api.so` for dynamic
+loading. The release also supplies `lowir`, `lowir2native` and `cppgm`.
+A locally rebuilt package needs its own reviewed hashes and backend checks.
 
 ## Student export
 

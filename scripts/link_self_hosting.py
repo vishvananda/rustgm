@@ -89,7 +89,7 @@ def stage_inputs(folder, target, selected):
 
 
 def extra_static_pins(libraries, search):
-    """Pin any explicit static archives resolved from `search` (e.g. libcppgm_lowir.a)."""
+    """Pin any explicit static archives resolved from `search` (e.g. liburc_c_api.a)."""
     pins = {}
     search_dirs = [Path(directory).resolve(strict=True) for directory in search]
     for library in libraries:

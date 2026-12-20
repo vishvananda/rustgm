@@ -20,7 +20,7 @@ committed, so it exists only in this checkout.
      RustGM under real Cargo.
   2. Release PA46, in which `rustgm` itself accepts rustc's command line.
   3. Push the result to `main`.
-- **Backend.** CPPGM v0.13.5, ABI 5, is pinned in `backend.lock.json`. The pin
+- **Backend.** The lock pins urustc v0.14.8 and its LowIR library at ABI 5. It
   moves only when the user asks.
 
 ## What to do next

@@ -1,5 +1,5 @@
 # The in-process LowIR backend bridge. A separate package, so that the default
-# `rustgm` build, fastcheck and CI never need the pinned C++ library: build it
+# `rustgm` build, fastcheck and CI never need the pinned LowIR library: build it
 # with `--manifest-path dev/backend-bridge/Cargo.toml` only where the backend
 # is installed (`python3 scripts/setup_backend.py`).
 [package]
