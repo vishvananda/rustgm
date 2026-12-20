@@ -18,6 +18,7 @@
     "pa26/tests/hosted-copied-filter.json",
     "pa26/tests/hosted-deferred-parser-residual.json",
     "pa26/tests/hosted-deferred-parser.json",
+    "pa26/tests/hosted-family-accumulator.json",
     "pa26/tests/hosted-forwarded-sequence.json",
     "pa26/tests/hosted-forwarded-try-wrong.json",
     "pa26/tests/hosted-forwarded-try.json",

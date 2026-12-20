@@ -150,6 +150,11 @@ receiver before selecting an implementation for its associated type.
 A caller bound on `Self` applies when the receiver becomes `Self`,
 even when a more concrete implementation also matches.
 
+A [generic accumulator](tests/spec/hosted-family-accumulator/main.rs)
+can pass `Vec::new` to one method and a closure to another. When both
+methods use the same associated family, retain the vector type so that
+`acc.push(item)` can infer its element type.
+
 A closure can capture an `Option` whose element type depends on the
 callback implementation that the compiler selects. Use the closure's
 known signature to infer the implementation arguments. Keep the bound

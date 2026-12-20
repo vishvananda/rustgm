@@ -174,6 +174,7 @@ impl LocalProjections {
         };
         if demand.template.is_some() && demand.nesting <= 1 && !demand.family.arguments.is_empty() {
             let index = work.waiting.len();
+            terms.observe_family(result, index);
             work.input_slots
                 .entry(demand.site)
                 .or_insert(index..index)
@@ -370,17 +371,100 @@ impl LocalProjections {
             return Ok(());
         };
         for key in [callee, site] {
-            if let Some(indices) = work.input_slots.get(&key) {
-                for index in indices.clone() {
-                    if let Some(Some(request)) = work.waiting.get(index)
-                        && request.demand.site == key
-                    {
-                        Self::infer_open_family_arguments(checker, terms, request)?;
-                    }
+            let Some(indices) = work.input_slots.get(&key) else {
+                continue;
+            };
+            for index in indices.clone() {
+                let Some(Some(request)) = work.waiting.get(index) else {
+                    continue;
+                };
+                if request.demand.site != key {
+                    continue;
+                }
+                let result = terms.find_root(request.result);
+                if result.concrete().is_some() {
+                    Self::infer_open_family_arguments(checker, terms, request)?;
+                } else if let Some(other) = terms.family_producer(result)
+                    && other < index
+                    && let Some(Some(previous)) = work.waiting.get(other)
+                    && terms.find_root(previous.result) == result
+                    && terms.variable_class(result) == Some(Class::Any)
+                {
+                    Self::infer_shared_family_inputs(
+                        checker,
+                        terms,
+                        &request.demand,
+                        &previous.demand,
+                    )?;
                 }
             }
         }
         Ok(())
+    }
+
+    // The output of an earlier call can itself be pending. If the same
+    // abstract parent supplied both applications, carry a partially known
+    // argument (e.g. Vec<_>) into the callback. Keep both proof requests.
+    fn infer_shared_family_inputs(
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        current: &Demand,
+        previous: &Demand,
+    ) -> Result<()> {
+        if current.site == previous.site
+            || current.member != previous.member
+            || current.nesting != previous.nesting
+            || current.family.regions != previous.family.regions
+        {
+            return Ok(());
+        }
+        let Some(parent) = current
+            .goal
+            .resolve(&mut checker.typed.types, terms)
+            .map_err(|failure| checker.error(current.site, failure.message()))?
+        else {
+            return Ok(());
+        };
+        if !checker.typed.types.has_parameters(parent.subject)
+            || !matches!(
+                checker.typed.types.get(parent.subject),
+                Shape::Parameter(..) | Shape::Projection(..)
+            )
+            || previous
+                .goal
+                .resolve(&mut checker.typed.types, terms)
+                .map_err(|failure| checker.error(previous.site, failure.message()))?
+                != Some(parent)
+        {
+            return Ok(());
+        }
+        if current.scope != previous.scope {
+            // Distinct call signatures can bind unrelated lifetimes in
+            // the same slots. Only transfer inputs closed over both.
+            let types = &checker.typed.types;
+            if current.family.regions != List::EMPTY
+                || parent.lifetimes != List::EMPTY
+                || types.has_regions(parent.subject)
+                || parent.arguments != List::EMPTY
+            {
+                return Ok(());
+            }
+            for &argument in current
+                .family
+                .arguments
+                .iter()
+                .chain(&previous.family.arguments)
+            {
+                if let Argument::Type(ty) = argument
+                    && terms
+                        .has_free_bound_regions(types, ty)
+                        .map_err(|failure| checker.error(current.site, failure.message()))?
+                {
+                    return Ok(());
+                }
+            }
+        }
+        Self::relate_family_inputs(checker, terms, current, &previous.family.arguments)
     }
 
     // A caller may supply an argument whose type is the very same open
@@ -428,12 +512,17 @@ impl LocalProjections {
         {
             return Ok(());
         }
-        for (&formal, &provided) in demand
-            .family
-            .arguments
-            .iter()
-            .zip(types.arguments.get(arguments))
-        {
+        Self::relate_family_inputs(checker, terms, demand, types.arguments.get(arguments))
+    }
+
+    fn relate_family_inputs(
+        checker: &Checker<'_>,
+        terms: &mut Terms,
+        demand: &Demand,
+        actual: &[Argument],
+    ) -> Result<()> {
+        let types = &checker.typed.types;
+        for (&formal, &provided) in demand.family.arguments.iter().zip(actual) {
             if let (Argument::Type(formal), Argument::Type(provided)) = (formal, provided)
                 && terms.find_root(formal).concrete().is_none()
             {

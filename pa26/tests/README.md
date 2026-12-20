@@ -24,6 +24,8 @@ is spelled as the item of a generic collection.
 type through a method that forwards both a sequence and a callback.
 `hosted-borrowed-negation*.json` checks the associated output of a freshly
 borrowed generic field and rejects a bound requiring a longer borrow.
+`hosted-family-accumulator.json` checks a vector built by a generic
+function item and extended by a closure through the same associated family.
 `hosted-callback-inputs.json` selects callbacks accepting no arguments,
 a generic value or a reference. The first two infer a shared slot's
 element type through the call.

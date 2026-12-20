@@ -11,6 +11,10 @@ pub(in crate::names::types) enum Dependency {
 pub(super) struct Observers {
     waiting: HashMap<Dependency, Vec<u32>>,
     ready: Vec<u32>,
+    // An unresolved associated family result can feed a later call
+    // before its arguments are known. Keep the earliest request for
+    // each open result, following the same committed links as goals.
+    family_results: HashMap<Term, usize>,
     parent: Option<Box<Observers>>,
 }
 
@@ -18,7 +22,9 @@ impl Observers {
     pub(super) fn type_changed(&mut self, term: Term, previous: Entry, next: Entry) {
         let dependency = Dependency::Type(term.0);
         match (previous, next) {
-            (Entry::Variable { .. } | Entry::Object(_), Entry::Link(_)) => self.changed(dependency),
+            (Entry::Variable { .. } | Entry::Object(_), Entry::Link(target)) => {
+                self.linked(dependency, Some((term, target)));
+            }
             (Entry::Variable { class: before, .. }, Entry::Variable { class: after, .. })
                 if before != after =>
             {
@@ -37,8 +43,20 @@ impl Observers {
     }
 
     pub(super) fn changed(&mut self, dependency: Dependency) {
+        self.linked(dependency, None);
+    }
+
+    fn linked(&mut self, dependency: Dependency, link: Option<(Term, Term)>) {
         let mut scope = Some(self);
         while let Some(writable) = scope {
+            if !writable.family_results.is_empty()
+                && let Some((term, target)) = link
+                && let Some(slot) = writable.family_results.remove(&term)
+                && target.concrete().is_none()
+            {
+                let first = writable.family_results.entry(target).or_insert(slot);
+                *first = (*first).min(slot);
+            }
             if let Some(watchers) = writable.waiting.remove(&dependency) {
                 writable.ready.extend(watchers);
             }
@@ -61,6 +79,17 @@ impl Terms {
         self.observers = self.observers.take().and_then(|watches| watches.parent);
     }
 
+    pub(in crate::names::types) fn observe_family(&mut self, result: Term, slot: usize) {
+        self.observers
+            .get_or_insert_with(Box::default)
+            .family_results
+            .insert(result, slot);
+    }
+
+    pub(in crate::names::types) fn family_producer(&self, root: Term) -> Option<usize> {
+        self.observers.as_ref()?.family_results.get(&root).copied()
+    }
+
     pub(in crate::names::types) fn observe(&mut self, dependency: Dependency, id: u32) {
         self.observers
             .get_or_insert_with(Box::default)
@@ -81,6 +110,7 @@ impl Terms {
         if let Some(watches) = &mut self.observers
             && watches.parent.is_some()
         {
+            watches.family_results.clear();
             watches.waiting.clear();
             watches.ready.clear();
         } else {

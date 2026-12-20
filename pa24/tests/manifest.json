@@ -18154,6 +18154,78 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/family-callable-inputs/accumulator/assignment.rs",
+      "source_sha256": "144d9d637214208e40e0e4764809c32f2d09989f4507de10223fabded89be282",
+      "exit_status": 0,
+      "features": [
+        "pa21.families",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/family-callable-inputs/accumulator/generator.rs",
+      "source_sha256": "30a14ed238db4a9bfd96646c173440525e08905f6bc9dc34f9b479311de00907",
+      "exit_status": 0,
+      "features": [
+        "pa21.families",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/family-callable-inputs/accumulator/wrong-item.rs",
+      "source_sha256": "aab6e309b6a2aa035c21e1a944bb3df8b1fa051cc2650b57f4433f61264fd86d",
+      "exit_status": 1,
+      "features": [
+        "pa21.families",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
+    },
+    {
+      "path": "tests/spec/family-callable-inputs/accumulator/erased.rs",
+      "source_sha256": "f14e0b38017517c2342d839fcf5af6abc8a11b2ac48fc87893540e40b9c2b615",
+      "exit_status": 1,
+      "features": [
+        "pa21.families",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
     }
   ]
 }

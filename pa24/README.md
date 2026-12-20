@@ -93,6 +93,11 @@ LowIR instances.
   [combining two values](tests/spec/family-callable-inputs/combine.rs).
   The expected family result can also determine a missing type inside
   the [closure result](tests/spec/family-callable-inputs/nested-output.rs).
+  An earlier call can return a type with an unknown argument, such as
+  `M::Value<Buffer<_>>`. When the next call takes that same abstract
+  family, the closure can use the [buffer's methods](tests/spec/family-callable-inputs/accumulator/assignment.rs)
+  to determine the missing element type. Keep both family applications
+  subject to their original bounds.
   An opaque result that captures a callback can still expose its
   declared associated item type. Use that type to choose between
   implementations taking owned or borrowed items, even when the
