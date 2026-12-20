@@ -136,6 +136,8 @@ keeping the same concrete format.
 
 `hosted-borrowed-object-result.json` obtains a reference through
 `Borrow`, selects `AsRef` by its result and calls an object method.
+`hosted-boxed-text.json` converts a borrowed string into a boxed
+object by way of an owned string and checks its text.
 `hosted-boxed-output.json` selects two `From` implementations with
 different marker sets, then calls the stored object's method.
 `hosted-mapped-field.json` converts a record and checks the first

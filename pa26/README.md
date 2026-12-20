@@ -383,6 +383,11 @@ can select between `AsRef` implementations by its return type.
 Use the expected reference to determine the object and keep
 the lifetime of the receiver borrow.
 
+A [conversion from `&str`](tests/spec/hosted-boxed-text/main.rs)
+can build an owned `String` and call `From::from` again. The
+second call can produce a `Box` with a `'static` object. Shorten
+the object's lifetime when returning that value to the caller.
+
 A [conversion to a boxed object](tests/spec/hosted-boxed-output/main.rs)
 can first produce `Box<dyn Describe + Send + Sync>` and then drop
 the markers to return `Box<dyn Describe>`. Check each `From`

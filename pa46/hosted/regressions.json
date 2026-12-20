@@ -19,6 +19,8 @@
     "pa26/tests/hosted-borrowed-words.json",
     "pa26/tests/hosted-borrowed-zip.json",
     "pa26/tests/hosted-boxed-output.json",
+    "pa26/tests/hosted-boxed-text-self.json",
+    "pa26/tests/hosted-boxed-text.json",
     "pa26/tests/hosted-callable-pair-wrong-error.json",
     "pa26/tests/hosted-callable-pair.json",
     "pa26/tests/hosted-callback-inputs.json",
