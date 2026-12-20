@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-callable-lookup/item.rs",
+  "source_sha256": "0c5ec18dc69e2200b03933d252368c3292ab2518933c73ee56339049ca685a5b",
+  "stdout": ""
+}

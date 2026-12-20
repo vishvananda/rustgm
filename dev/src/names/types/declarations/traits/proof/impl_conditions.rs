@@ -359,7 +359,16 @@ impl TraitProof {
             &[],
             arguments,
         )?;
-        Ok(terms.find_root(required.subject).concrete().is_some()
+        // Method lookup can also try &Container<_> before the
+        // container's own mutable method. Its unknown element cannot
+        // make the container callable. Probe the forwarding impl on
+        // this shape in the same transaction as a concrete reference.
+        let subject = terms.find_root(required.subject);
+        let types = &checker.typed.types;
+        let forwarding = checker.graph.source_call_trait(definition)
+            && matches!(terms.shape(types, subject), Some(Shape::Reference(_, _, inner))
+                if matches!(terms.shape(types, terms.find_root(inner)), Some(Shape::Aggregate(..))));
+        Ok((subject.concrete().is_some() || forwarding)
             && self
                 .check_premise(checker, source, terms, assumptions, &required)?
                 .is_none())

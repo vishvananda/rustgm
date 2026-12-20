@@ -18,8 +18,11 @@ impl LocalProjections {
         end: usize,
     ) -> Option<usize> {
         self.requests[..end].iter().rposition(|request| {
-            matches!(request.selected, Some(super::Selected::Implemented(_)))
-                && terms.find_root(request.result) == owner
+            terms.find_root(request.result) == owner
+                && (matches!(request.selected, Some(super::Selected::Implemented(_)))
+                    || request.selected.is_none()
+                        && request.nesting == 0
+                        && terms.find_root(request.goal.subject).concrete().is_some())
         })
     }
 

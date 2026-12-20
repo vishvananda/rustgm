@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-parser-projections/other-item-reject.rs",
+  "source_sha256": "8d79b857b6be195d7a6bd515236b0f0d4b492f8869202a1eafac096998d52440",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0271]",
+    "rustgm": "no applicable method for this receiver"
+  }
+}

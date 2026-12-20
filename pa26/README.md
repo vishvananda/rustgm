@@ -509,6 +509,12 @@ distinct. Empty slices and zero-sized elements retain their logical length.
 See the
 [half-open range example](tests/spec/iteration/integer-ranges/range-exclusive.rs).
 
+For [an option with an inferred element](tests/spec/hosted-callable-lookup/inferred.rs),
+consider a blanket trait's `take(self)` only when the receiver can implement
+its callable bound. This also applies to the shared reference considered
+before the mutable borrow for `Option::take`. A [closure](tests/spec/hosted-callable-lookup/closure.rs)
+can still use the blanket method.
+
 An iterator method can share a name with a method from a blanket impl
 for `F: FnMut(&mut I) -> Result<O, E>`. Unknown trait inputs alone cannot
 make an ordinary collection iterator callable. Keep an impl in the set of
@@ -816,6 +822,12 @@ the array pattern determines the target of `try_into()`. The fallback
 passed to `unwrap_or_else` can panic. Its argument still owns the vector
 of borrowed elements on failure. The successful conversion preserves
 those borrows and [cannot make them static](tests/spec/hosted-array-recovery-escape/main.rs).
+
+A [method on a parser result](tests/spec/hosted-parser-projections/rest.rs)
+needs the associated type of the input stream before method lookup.
+A [function used as a callback](tests/spec/hosted-parser-projections/clone.rs)
+can also need this type before the compiler can infer its own output.
+Check the output against the requested collection element.
 
 When a [parser returns a pair](tests/spec/hosted-projected-pairs/map.rs),
 the callback can use the parsed record before the next call determines

@@ -407,6 +407,13 @@ compare `<u8>::MIN` on a value with `&<u8>::MIN` on a reference.
 conversion result. The fallback receives the original vector, which can
 contain shared or mutable references. The controls try to extend a
 reference to static storage or write the wrong element type.
+`hosted-callable-lookup-*.json` checks eligibility for a blanket method
+on a function, a closure and an enum with an inferred element. The
+`Copy` and `Clone` cases have a competing method that really does apply.
+
+`hosted-parser-projections-*.json` checks a projected result used for
+slice methods and the element type of a collection built through a callback.
+
 `hosted-projected-pairs-*.json` checks parser results with a projected
 field, including both tuple orders and a borrowed slice.
 

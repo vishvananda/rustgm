@@ -2292,9 +2292,7 @@ impl Body<'_, '_> {
         constructor: Option<Term>,
         misses: Option<&mut ProbeMisses>,
     ) -> Result<Option<(MethodSelection, SelectedReceiver)>> {
-        if self.shape(actual).1.is_none() && self.checker.has_trait_predicates() {
-            self.advance_callable_traits()?;
-        }
+        self.advance_receiver_projections(site, actual)?;
         let root = self.scratch.terms.root(actual);
         let default = match self.scratch.terms.variable_class(root) {
             Some(Class::Integer) => Primitive::Integer(IntType::I32),

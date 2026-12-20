@@ -1343,7 +1343,14 @@ impl Body<'_, '_> {
         };
         self.prepare_trait_assumptions()?;
         let mut stalled = None;
-        let mut pause = self.checker.for_lowir && !self.scratch.pending_closures.is_empty();
+        let mut pause = self.checker.for_lowir
+            && (!self.scratch.pending_closures.is_empty()
+                || self
+                    .scratch
+                    .trait_work
+                    .parked_obligations()
+                    .next()
+                    .is_some());
         let mut earlier = None;
         let completed = loop {
             let closures = &self.scratch.pending_closures;
@@ -1363,6 +1370,9 @@ impl Body<'_, '_> {
             }
             earlier = proofs.ok();
             self.advance_child_calls()?;
+            // A projection can determine the input of a parked function,
+            // whose result in turn supplies another projection's subject.
+            self.advance_callable_traits()?;
             pause = false;
         };
         let mut completed = completed.map_err(|error| {
@@ -1529,6 +1539,19 @@ impl Body<'_, '_> {
             return Ok(());
         };
         self.settle_selected_projections(site, projections, preview_selected)
+    }
+
+    pub(super) fn advance_receiver_projections(&mut self, site: Site, actual: Term) -> Result<()> {
+        if self.shape(actual).1.is_none() && self.checker.has_trait_predicates() {
+            self.advance_callable_traits()?;
+            if self.checker.for_lowir && self.shape(actual).1.is_none() {
+                // An adapter may only now have fixed the input of a
+                // function returning an associated type. Lookup needs
+                // the receiver before building the autoderef chain.
+                self.settle_field_projections(site, actual)?;
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn settle_field_projections(&mut self, site: Site, owner: Term) -> Result<()> {

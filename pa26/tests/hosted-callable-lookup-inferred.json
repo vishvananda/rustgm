@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-callable-lookup/inferred.rs",
+  "source_sha256": "44ad1613332d3e545fe9962dc504e89635523362932c44b842b4c4c5de1b72a4",
+  "stdout": ""
+}

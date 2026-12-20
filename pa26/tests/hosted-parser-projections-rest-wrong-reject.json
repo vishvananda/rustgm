@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-parser-projections/rest-wrong-reject.rs",
+  "source_sha256": "dbd4b2bd1bed8cf610e2799de0e665bd8006b7b3786ce18ba87e846e957eea3e",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0599]",
+    "rustgm": "no applicable method for this receiver"
+  }
+}
