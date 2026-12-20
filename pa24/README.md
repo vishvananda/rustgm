@@ -83,6 +83,10 @@ LowIR instances.
   inserted borrow remains valid even if it comes from an inferred
   argument or a method result. Reading the slot after the closure
   returns is valid only while the borrowed value is still alive.
+  If an [inferred parameter](tests/spec/captured-slot/projected-inferred.rs)
+  selects an associated type, the first call can determine the slot's
+  element type. Preserve the lifetime of the selected value when the
+  closure finishes checking.
   In a [nested method call](tests/spec/inferred-captures/nested-pick.rs)
   a captured receiver and an inferred parameter can supply the inner
   borrow together. Keep its outlives requirement on the final result.

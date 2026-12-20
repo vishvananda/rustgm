@@ -21575,6 +21575,40 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/captured-slot/projected-inferred.rs",
+      "source_sha256": "59fc5c3ff1226820b2e66ca88f63e198c6a962915ed7fce53fbda6af0a32ab77",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/captured-slot/projected-inferred-escape.rs",
+      "source_sha256": "d810286683d6dabd14b21c0185a05989f2724a31f8c49364fc7aae700e95dfb2",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
     }
   ]
 }

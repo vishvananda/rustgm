@@ -1099,6 +1099,9 @@ impl Body<'_, '_> {
             trait_inputs,
         )?;
         self.record_quantified_call_inputs(site, source, operand, arity);
+        if let Some(Shape::Closure(id, ..)) = operand {
+            self.infer_captured_projections(site, id)?;
+        }
         if let Some(dispatch) = dispatch {
             self.settle_operand_dispatch(dispatch, result)?;
             self.apply_call_result_context(site, source, callable, result, hint, constructor)?;

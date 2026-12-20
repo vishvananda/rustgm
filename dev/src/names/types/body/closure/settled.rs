@@ -32,6 +32,89 @@ pub(super) struct Creator {
 }
 
 impl Body<'_, '_> {
+    // The first call can fix the Self type of an associated result written
+    // into a captured container. Name that result in the creator's frame,
+    // leaving the child to prove the store into the translated storage.
+    pub(in crate::names::types::body) fn infer_captured_projections(
+        &mut self,
+        site: Site,
+        id: ClosureId,
+    ) -> Result<()> {
+        let Some(&index) = self
+            .scratch
+            .pending_environments
+            .as_deref()
+            .and_then(|pending| pending.projected.as_deref())
+            .and_then(|projected| projected.get(&id))
+        else {
+            return Ok(());
+        };
+        let State::Deferred(child) = &self.scratch.pending_closures[index].state else {
+            return Ok(());
+        };
+        let Some(capture) = child.creator.as_deref().and_then(|c| c.captured.as_ref()) else {
+            return Ok(());
+        };
+        let Some(work) = child
+            .scratch
+            .full()
+            .and_then(|s| s.local_projections.pending.as_deref())
+        else {
+            return Ok(());
+        };
+        let mut results = Vec::new();
+        let terms = &mut self.scratch.terms;
+        for &component in &child.open_components[capture.signature..] {
+            let Some((member, goal)) = work.captured_projection(terms, component) else {
+                continue;
+            };
+            let Some(application) = goal
+                .resolve(&mut self.checker.typed.types, terms)
+                .map_err(|failure| self.checker.error(site, failure.message()))?
+            else {
+                continue;
+            };
+            let types = &self.checker.typed.types;
+            if types.has_regions(application.subject)
+                || types.has_parameters(application.subject)
+                || types.contains_projection(application.subject)
+            {
+                continue;
+            }
+            results.push((component, member, application));
+        }
+        for (component, member, application) in results {
+            let mut lifetimes = self
+                .checker
+                .typed
+                .types
+                .region_lists
+                .get(application.lifetimes)
+                .to_vec();
+            // Numeric inference ids belong to the child. Only equality
+            // among repeated lifetime arguments transfers to the creator.
+            let mut replacements = HashMap::default();
+            for region in &mut lifetimes {
+                if !matches!(region, Region::Static | Region::Erased) {
+                    *region = *replacements
+                        .entry(*region)
+                        .or_insert_with(|| self.region_var(site, super::RegionOrigin::Inference));
+                }
+            }
+            let types = &mut self.checker.typed.types;
+            let lifetimes = types.region_lists.intern(&lifetimes);
+            let projection = types.intern(Shape::Projection(
+                member,
+                application.subject,
+                lifetimes,
+                application.arguments,
+            ));
+            let result = self.normalize_required_type(site, projection)?;
+            self.unify(component, result.into(), site)?;
+        }
+        Ok(())
+    }
+
     /// Remember the creator of a closure parked with open holes.
     pub(super) fn record_creator(
         &mut self,
@@ -126,7 +209,11 @@ impl Body<'_, '_> {
         let mut slots = Vec::new();
         let mut added = 0;
         let mut found = Vec::new();
-        for &component in components {
+        for (position, &component) in components.iter().enumerate() {
+            let captured = creator
+                .captured
+                .as_ref()
+                .is_some_and(|c| position >= c.signature);
             let Some(ty) = self
                 .scratch
                 .terms
@@ -146,7 +233,7 @@ impl Body<'_, '_> {
                     Region::Static | Region::Erased => continue,
                     Region::Pending(id) if is_shared_input(id) => continue,
                     Region::Bound { depth, index }
-                        if depth == u32::from(creator.captured.is_none()) && index < lexical =>
+                        if depth == u32::from(!captured) && index < lexical =>
                     {
                         index
                     }
@@ -155,7 +242,7 @@ impl Body<'_, '_> {
                     {
                         index
                     }
-                    Region::Bound { depth: 0, .. } if creator.captured.is_none() => {
+                    Region::Bound { depth: 0, .. } if !captured => {
                         return Ok(None);
                     }
                     Region::Pending(_) | Region::Bound { depth: 0, .. } => {
@@ -185,7 +272,7 @@ impl Body<'_, '_> {
                 foreign = true;
             }
             if foreign {
-                found.push((component, ty));
+                found.push((component, ty, captured));
             }
         }
         if found.is_empty() {
@@ -198,20 +285,14 @@ impl Body<'_, '_> {
             binders,
             added,
         };
-        let translate = |region, nesting| match region {
-            Region::Bound { depth, index }
-                if creator.captured.is_none() && depth == nesting + 1 =>
-            {
-                Region::Bound {
-                    depth: nesting,
-                    index,
-                }
-            }
-            Region::Bound { depth, index } if creator.captured.is_some() && depth == nesting => {
-                pending
-                    .get(&Region::Bound { depth: 0, index })
-                    .map_or(region, |&index| Region::Bound { depth, index })
-            }
+        let translate = |region, nesting, captured: bool| match region {
+            Region::Bound { depth, index } if !captured && depth == nesting + 1 => Region::Bound {
+                depth: nesting,
+                index,
+            },
+            Region::Bound { depth, index } if captured && depth == nesting => pending
+                .get(&Region::Bound { depth: 0, index })
+                .map_or(region, |&index| Region::Bound { depth, index }),
             Region::Pending(_) => pending.get(&region).map_or(region, |&index| Region::Bound {
                 depth: nesting,
                 index,
@@ -219,15 +300,20 @@ impl Body<'_, '_> {
             _ => region,
         };
         if let Some(capture) = &creator.captured {
-            self.import_capture_proofs(capture, &translate)?;
+            self.import_capture_proofs(capture, &|r, n| translate(r, n, true))?;
         }
-        self.scratch.substitutions.reset();
-        for (component, ty) in found {
+        let mut storage = None;
+        for (component, ty, captured) in found {
+            if storage != Some(captured) {
+                // A type may occur under both binders.
+                self.scratch.substitutions.reset();
+                storage = Some(captured);
+            }
             let translated = self.scratch.substitutions.rewrite(
                 &mut self.checker.typed.types,
                 ty,
                 0,
-                &translate,
+                &|r, n| translate(r, n, captured),
             );
             settled.types.insert(component, translated);
             settled

@@ -177,6 +177,8 @@ impl<T> Field<T> {
 }
 
 pub(super) struct CaptureInputs {
+    /// Number of ordinary signature holes before the storage holes.
+    pub(super) signature: usize,
     id: ClosureId,
     fields: Vec<usize>,
 }
@@ -191,6 +193,8 @@ struct PendingEnvironment {
 
 #[derive(Default)]
 pub(in crate::names::types::body) struct PendingEnvironments {
+    // Only closures whose first call can expose a stored projection.
+    pub(super) projected: Option<Box<HashMap<ClosureId, usize>>>,
     formed: Vec<PendingEnvironment>,
     late: Vec<(usize, Vec<LateField>)>,
     resumables: Vec<(Site, DefId, Environment<Term>)>,
@@ -2213,6 +2217,7 @@ impl Body<'_, '_> {
             return Ok(());
         };
         debug_assert!(environments.late.is_empty());
+        environments.projected = None;
         for pending in environments.formed.drain(..) {
             self.checker
                 .typed
@@ -2247,18 +2252,15 @@ impl Body<'_, '_> {
         let super::State::Deferred(child) = state else {
             return Ok(None);
         };
-        let Some(env) = self
-            .scratch
-            .pending_environments
-            .as_mut()
-            .and_then(|pending| pending.formed.last_mut())
-        else {
+        let Some(pending) = self.scratch.pending_environments.as_mut() else {
+            return Ok(None);
+        };
+        let Some(env) = pending.formed.last_mut() else {
             return Ok(None);
         };
         if env.id != id
             || env.unmapped.is_empty()
             || env.creator.is_some()
-            || !child.open_components.is_empty()
             || !child.owned_inputs.is_empty()
             || !child.body_holes.is_empty()
             || env
@@ -2267,6 +2269,31 @@ impl Body<'_, '_> {
                 .any(|&term| self.scratch.terms.variable_class(term) != Some(Class::Any))
         {
             return Ok(None);
+        }
+        // An ordinary signature hole and a storage hole belong to
+        // different binders. Keep both only when the input of a pending
+        // projection can settle the stored type at the first invocation.
+        let signature = child.open_components.len();
+        if signature != 0 {
+            let Some(work) = child
+                .scratch
+                .full()
+                .and_then(|s| s.local_projections.pending.as_deref())
+            else {
+                return Ok(None);
+            };
+            let terms = &self.scratch.terms;
+            if !env.unmapped.iter().all(|&term| {
+                work.captured_projection(terms, term)
+                    .is_some_and(|(_, goal)| {
+                        child
+                            .open_components
+                            .iter()
+                            .any(|&input| terms.find_root(input) == terms.find_root(goal.subject))
+                    })
+            }) {
+                return Ok(None);
+            }
         }
         let mut fields = Vec::new();
         for (index, field) in env.environment.fields.iter().enumerate() {
@@ -2293,8 +2320,20 @@ impl Body<'_, '_> {
             }
             fields.push(index);
         }
-        child.open_components = std::mem::take(&mut env.unmapped);
-        Ok(Some(CaptureInputs { id, fields }))
+        if signature != 0 {
+            pending
+                .projected
+                .get_or_insert_with(Box::default)
+                .insert(id, self.scratch.pending_closures.len());
+            child.open_components.append(&mut env.unmapped);
+        } else {
+            child.open_components = std::mem::take(&mut env.unmapped);
+        }
+        Ok(Some(CaptureInputs {
+            id,
+            fields,
+            signature,
+        }))
     }
 
     pub(super) fn import_capture_proofs(

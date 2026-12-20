@@ -1,6 +1,6 @@
 use super::{
-    Assumptions, BodyProjections, Checker, DefId, Failure, Goal, List, LocalProjections, Predicate,
-    ProjectionHeader, Relation, Request, Result, Shape, Site, Term, Terms, TypeId,
+    Assumptions, BodyProjections, Checker, Class, DefId, Failure, Goal, List, LocalProjections,
+    Predicate, ProjectionHeader, Relation, Request, Result, Shape, Site, Term, Terms, TypeId,
 };
 use crate::names::types::declarations::generics::substitute::Substitute;
 
@@ -47,6 +47,26 @@ impl BodyProjections {
 }
 
 impl LocalProjections {
+    pub(in crate::names::types) fn captured_projection(
+        &self,
+        terms: &Terms,
+        result: Term,
+    ) -> Option<(DefId, &Goal)> {
+        let root = terms.find_root(result);
+        if terms.variable_class(root) != Some(Class::Any) {
+            return None;
+        }
+        // The receiver's parameter can already be the representative
+        // after unification. Use roots to find the corresponding result.
+        let request = self.requests.iter().find(|request| {
+            request.selected.is_none()
+                && request.nesting == 0
+                && request.goal.arguments.is_empty()
+                && terms.find_root(request.result) == root
+        })?;
+        Some((request.declaration, &request.goal))
+    }
+
     // An open receiver can have a blanket implementation and a direct
     // public associated equality. Keep the result available for operand
     // inference before selecting either parent.
