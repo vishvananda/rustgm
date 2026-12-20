@@ -129,6 +129,11 @@ impl LocalProjections {
             return Ok(None);
         };
         let types = &checker.typed.types;
+        // A concrete output such as a byte can type a callback before
+        // the producer's error argument and the parent proof settle.
+        if matches!(types.get(output), Shape::Primitive(_)) {
+            return Ok(Some(output.into()));
+        }
         if !matches!(
             types.get(output),
             Shape::Aggregate(..) | Shape::Tuple(..) | Shape::Parameter(..)
