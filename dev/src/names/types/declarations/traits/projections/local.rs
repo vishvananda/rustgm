@@ -2760,18 +2760,7 @@ impl LocalProjections {
             defaulted = true;
             self.default_family_inputs(checker, terms)?;
             for request in &pending {
-                for argument in std::iter::once(Argument::Type(request.goal.subject))
-                    .chain(request.goal.arguments.iter().copied())
-                {
-                    if let Argument::Type(term) = argument {
-                        match terms.finish(&mut checker.typed.types, term) {
-                            Ok(_) | Err(Failure::Unresolved) => {}
-                            Err(failure) => {
-                                return Err(checker.error(request.site, failure.message()));
-                            }
-                        }
-                    }
-                }
+                Self::default_goal_inputs(checker, terms, request.site, &request.goal, &[])?;
             }
         }
         self.resolve_unbound_impls = false;

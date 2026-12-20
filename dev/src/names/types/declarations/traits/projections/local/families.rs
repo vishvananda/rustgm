@@ -280,16 +280,32 @@ impl LocalProjections {
             return Ok(());
         };
         for Pending { demand, .. } in work.waiting.iter().flatten() {
-            for argument in std::iter::once(Argument::Type(demand.goal.subject))
-                .chain(demand.goal.arguments.iter().copied())
-                .chain(demand.family.arguments.iter().copied())
+            Self::default_goal_inputs(
+                checker,
+                terms,
+                demand.site,
+                &demand.goal,
+                &demand.family.arguments,
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn default_goal_inputs(
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        site: Site,
+        goal: &Goal,
+        family: &[Argument],
+    ) -> Result<()> {
+        for argument in std::iter::once(Argument::Type(goal.subject))
+            .chain(goal.arguments.iter().chain(family).copied())
+        {
+            if let Argument::Type(term) = argument
+                && let Err(failure) = terms.finish(&mut checker.typed.types, term)
+                && failure != Failure::Unresolved
             {
-                if let Argument::Type(term) = argument {
-                    match terms.finish(&mut checker.typed.types, term) {
-                        Ok(_) | Err(Failure::Unresolved) => {}
-                        Err(failure) => return Err(checker.error(demand.site, failure.message())),
-                    }
-                }
+                return Err(checker.error(site, failure.message()));
             }
         }
         Ok(())
