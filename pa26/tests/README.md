@@ -67,6 +67,10 @@ last selected arms and checks the error case. It also parses through
 96 recursive calls and validates bytes written at different depths
 while the frames return.
 
+`hosted-match-label.json` chooses a label inside a nested callback.
+It checks a captured default, a present or missing local name, and
+an unmatched key. The `-escape` case claims a static borrow.
+
 `hosted-match-fallback.json` joins a static name with an optional
 borrow via `as_deref` and `or_else`. The `escape` configuration tries
 to keep the borrowed name for the static lifetime.

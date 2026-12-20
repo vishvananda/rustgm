@@ -2342,14 +2342,8 @@ impl<'a, 'g> Body<'a, 'g> {
         {
             self.coerce(left, right, then, site)?;
             right
-        } else if self.checker.for_lowir
-            && left != right
-            && let Some(Shape::Aggregate(def, index, store::List::EMPTY, args)) = lshape
-            && let Some(Shape::Aggregate(owner, _, store::List::EMPTY, other)) = rshape
-            && def == owner
-            && hint.is_none_or(|hint| self.shape(hint).1.is_none())
-            && let Some(common) =
-                self.fresh_reference_arguments(site, left, (def, index, args), Some((right, other)))
+        } else if let Some(common) =
+            self.fresh_nominal_join(site, (left, lshape), (right, rshape), hint)
         {
             self.coerce(left, common, then, site)?;
             self.coerce(right, common, otherwise, site)?;

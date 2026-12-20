@@ -8772,6 +8772,59 @@
       "features": [
         "pa18.constructors"
       ]
+    },
+    {
+      "path": "tests/spec/arguments/branch-lifetimes/short-match.rs",
+      "source_sha256": "87d654bc997408fca744db7bb441a3c4777bc969a45f82221aed1158ae7e24db",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa18.arguments"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/arguments/branch-lifetimes/short-if.rs",
+      "source_sha256": "31b68d47ea84d0844f0e07368fc423dab5d974b4e69232bdeb72fb99969495d6",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa18.arguments"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/arguments/branch-lifetimes/short-escape.rs",
+      "source_sha256": "6ce36a7e171636c2d2be176c4f4bc94c1df8650da2fa66ee58ca57136c4f9a50",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa18.arguments"
+      ]
     }
   ]
 }

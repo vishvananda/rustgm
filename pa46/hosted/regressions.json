@@ -244,6 +244,8 @@
     "pa26/tests/hosted-match-deref.json",
     "pa26/tests/hosted-match-fallback-escape.json",
     "pa26/tests/hosted-match-fallback.json",
+    "pa26/tests/hosted-match-label-escape.json",
+    "pa26/tests/hosted-match-label.json",
     "pa26/tests/hosted-matched-argument-escape.json",
     "pa26/tests/hosted-matched-argument.json",
     "pa26/tests/hosted-nested-map-chain.json",

@@ -12,7 +12,7 @@ mod unsize;
 pub(super) use unsize::UnsizingValue;
 
 impl Body<'_, '_> {
-    // A later match arm may shorten a static borrow. Retain the first
+    // A later match arm may shorten a borrow. Retain the first
     // arm as an operand until the other arms have supplied their types.
     pub(super) fn nominal_arm_can_shorten(&self, term: Term, shape: Shape<Term>) -> bool {
         use declarations::generics::Argument;
@@ -25,13 +25,44 @@ impl Body<'_, '_> {
         };
         let types = &crate_data.types;
         let terms = &self.scratch.terms;
+        let can_shorten = |region| {
+            region == Region::Static
+                || regions == store::List::EMPTY && matches!(region, Region::Bound { depth: 0, .. })
+        };
         types.region_lists.get(regions).iter().enumerate().any(|(i, &region)| {
             region == Region::Static && nominal.covariant_lifetime(i)
         }) || terms.item_arguments(types, term, args).iter().enumerate().any(|(i, &arg)| {
             matches!(arg, Argument::Type(arg) if matches!(
-                terms.shape(types, terms.find_root(arg)), Some(Shape::Reference(_, Region::Static, _))
+                terms.shape(types, terms.find_root(arg)), Some(Shape::Reference(_, region, _)) if can_shorten(region)
             )) && nominal.covariant_argument(i)
         })
+    }
+
+    // A captured reference can name a lifetime from the enclosing
+    // body. Another branch may borrow a local for less time. Give their
+    // covariant arguments a common lifetime and check both against it.
+    pub(super) fn fresh_nominal_join(
+        &mut self,
+        site: Site,
+        (left, first): (Term, Option<Shape<Term>>),
+        (right, second): (Term, Option<Shape<Term>>),
+        hint: Option<Term>,
+    ) -> Option<Term> {
+        let (
+            Some(Shape::Aggregate(def, index, store::List::EMPTY, args)),
+            Some(Shape::Aggregate(owner, _, store::List::EMPTY, other)),
+        ) = (first, second)
+        else {
+            return None;
+        };
+        if !self.checker.for_lowir
+            || left == right
+            || def != owner
+            || hint.is_some_and(|hint| self.shape(hint).1.is_some())
+        {
+            return None;
+        }
+        self.fresh_reference_arguments(site, left, (def, index, args), Some((right, other)))
     }
 
     /// Join into an existing nominal type when its only differences from the

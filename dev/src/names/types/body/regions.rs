@@ -1491,6 +1491,7 @@ impl Body<'_, '_> {
     ) -> Option<Term> {
         if !self.checker.for_lowir
             || !self.checker.graph.has_source_sysroot()
+                && (peer.is_none() || !self.checker.flow.regions)
             || arguments == store::List::EMPTY
         {
             return None;

@@ -156,7 +156,9 @@ an `if` or `match` expression,
 one constructor can leave a type argument open while supplying a static
 reference for another argument. Infer the missing type from the other
 branches. A covariant argument can use the other branch's shorter borrow
-in either branch order. That borrow must still live long enough for
+in either branch order. If one arm borrows an input and another
+borrows a local, infer a lifetime both can satisfy for the result.
+That borrow must still live long enough for
 each use of the result.
 
 Extend the built-in Drop implementation rules to type/const parameters. An impl

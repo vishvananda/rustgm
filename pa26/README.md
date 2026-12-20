@@ -331,6 +331,11 @@ Each call must keep its own live values while sharing space between
 mutually exclusive branches. A copy needs both its input and its
 output to remain live.
 
+In a [nested label lookup](tests/spec/hosted-match-label/main.rs),
+one match arm uses a captured default and another borrows a local
+`String`. The result can keep the reference long enough to copy the
+label. Reject an attempt to give both references the static lifetime.
+
 A [name lookup](tests/spec/hosted-match-fallback/main.rs) can
 match an optional static name against a name borrowed from a
 `String`. Let the result use the shorter borrow, even when a

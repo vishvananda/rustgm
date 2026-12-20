@@ -173,6 +173,10 @@ impl Body<'_, '_> {
                     && self.nominal_branch_accepts_static((left, lshape), (right, rshape))
                 {
                     result = Some(right);
+                } else if let Some(common) =
+                    self.fresh_nominal_join(site, (left, lshape), (right, rshape), None)
+                {
+                    result = Some(common);
                 } else if !fresh_tuple
                     && left != right
                     && self.joins_tuple_storage(left, lshape)
