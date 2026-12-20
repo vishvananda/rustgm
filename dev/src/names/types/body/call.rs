@@ -3013,9 +3013,17 @@ impl Body<'_, '_> {
             && template.is_some_and(|template| {
                 self.checker
                     .typed
-                    .traits
-                    .method_traits
-                    .contains_key(&template.owner)
+                    .types
+                    .lists
+                    .get(template.parameters)
+                    .len()
+                    > 1
+                    && self
+                        .checker
+                        .typed
+                        .traits
+                        .method_traits
+                        .contains_key(&template.owner)
             })
         {
             // A by-value Self inferred from a shared borrow can be a
