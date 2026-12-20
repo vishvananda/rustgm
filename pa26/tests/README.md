@@ -381,6 +381,10 @@ The `escape` case attempts to keep a fallback element too long.
 fragment and a borrowed option through an explicit argument. Controls
 use a missing name or an incompatible option type. The scalar controls
 compare `<u8>::MIN` on a value with `&<u8>::MIN` on a reference.
+`hosted-iterator-fields-*.json` checks collection followed by insertion,
+chaining local and static strings, and looping over opaque iterators
+whose item type depends on an unsuffixed literal. The controls change an
+input field, a result field or the required lifetime.
 `hosted-slice-default-*.json` chooses an empty slice or a borrow from
 a record or map. Compare a closure with a function item and an explicit
 type argument. Controls change the element type or lengthen a borrow.

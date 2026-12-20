@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-iterator-fields-cursor-output/main.rs",
+  "source_sha256": "fb808f75371685bdb62c6c946b21e2b382345b1a7df44785dc115d761df9cd73",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0308",
+    "rustgm": "incompatible types"
+  }
+}

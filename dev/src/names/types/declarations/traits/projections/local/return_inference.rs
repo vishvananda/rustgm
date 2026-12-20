@@ -272,6 +272,35 @@ impl LocalProjections {
         Ok(false)
     }
 
+    // A blanket implementation can supply an associated type before
+    // all captures of its opaque receiver are known. Its conditions can
+    // use the receiver's public bounds only once those captures settle.
+    pub(super) fn wait_for_opaque_parent(
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        assumptions: &mut Assumptions,
+        request: &Request,
+    ) -> Result<bool> {
+        let subject = request.goal.subject;
+        if subject.concrete().is_some()
+            || !matches!(&request.selected, Some(super::Selected::Implemented(selected)) if !selected.caller_proves)
+            || !matches!(
+                terms.shape(&checker.typed.types, terms.find_root(subject)),
+                Some(Shape::Opaque(..))
+            )
+        {
+            return Ok(false);
+        }
+        let Some(ty) = terms
+            .finish_known(&mut checker.typed.types, subject)
+            .map_err(|failure| checker.error(request.site, failure.message()))?
+        else {
+            return Ok(true);
+        };
+        assumptions.extend_opaque_contract(checker, request.site, ty)?;
+        Ok(false)
+    }
+
     pub(super) fn prepare_opaque_projection(
         checker: &mut Checker<'_>,
         terms: &mut Terms,

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-iterator-fields-cursor-input/main.rs",
+  "source_sha256": "0dfe17161c0fc80ef6c9086e024363499982e9b251feb489787c4e7990c319da",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0271",
+    "rustgm": "associated type requires an unambiguous validated implementation"
+  }
+}

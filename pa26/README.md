@@ -771,6 +771,19 @@ can expand to `Ok(<Ordering>::Less)`. Resolve each unit variant through
 its library type or an alias. In a [borrowed option](tests/spec/hosted-qualified-variant-borrow/main.rs),
 the argument of `<Option<u8>>::None` still has to match the scrutinee.
 
+A [collected tuple](tests/spec/hosted-iterator-fields-collect/main.rs)
+can contain both an inferred integer and a slice. Preserve the slice
+type when a later `push` supplies an empty array reference. When
+[`chain` takes a constant array](tests/spec/hosted-iterator-fields-chain/main.rs),
+a local borrow can determine how long both iterators' items live.
+
+A [`for` loop](tests/spec/hosted-iterator-fields-cursor/main.rs) over
+`impl Iterator<Item = T>` can use the blanket `IntoIterator`
+implementation even if `T` depends on an unsuffixed number. Use the
+iterator's public contract once the captured arguments settle. An
+[item containing a borrowed slice](tests/spec/hosted-iterator-fields-cursor-rows/main.rs)
+must preserve the borrow of its source.
+
 In `map_or(&[], Vec::as_slice)`, the [empty default](tests/spec/hosted-slice-default-item/main.rs)
 coerces to the slice type of the result. A [closure](tests/spec/hosted-slice-default-closure/main.rs)
 can also supply the slice after another callback selects a record.

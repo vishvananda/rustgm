@@ -2697,6 +2697,12 @@ impl LocalProjections {
                     &mut request,
                     regions,
                 )?;
+                if checker.for_lowir
+                    && Self::wait_for_opaque_parent(checker, terms, assumptions, &request)?
+                {
+                    retry.push(request);
+                    continue;
+                }
                 if let Some(mut proof) = self.complete(
                     checker,
                     terms,
