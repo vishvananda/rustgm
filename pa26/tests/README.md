@@ -58,6 +58,9 @@ of a trait-object lifetime through a `RefCell` tail.
 `hosted-callback-inputs.json` selects callbacks accepting no arguments,
 a generic value or a reference. The first two infer a shared slot's
 element type through the call.
+`hosted-cursor-visitor.json` calls a borrowed visitor with a mix of
+bound and enclosing lifetimes. The `short_input` and `wrong_output`
+configurations break the captured lifetime and the result separately.
 `hosted-stored-result.json` infers the error conversion of a named
 closure when it is passed by mutable reference. The `wrong_error`
 configuration fixes the error to an incompatible byte.

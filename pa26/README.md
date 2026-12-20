@@ -289,6 +289,12 @@ types when checking [a fallible call inside a closure](tests/spec/hosted-forward
 The reference still has to meet the full callable bound, including any
 explicit error type.
 
+A [visitor stored by reference](tests/spec/hosted-cursor-visitor/main.rs)
+can accept a mix of per-call borrows and a value borrowed for the
+enclosing lifetime. When checking a method's `FnMut` bound, use the
+same lifetime equalities to check its `FnOnce::Output`. Keep the
+obligation that the value outlives the visitor's required lifetime.
+
 A [stored closure](tests/spec/hosted-stored-result/main.rs) can acquire
 its error type from a later parameter of type
 `&mut impl FnMut() -> Result<u32, String>`. Use that output to check
