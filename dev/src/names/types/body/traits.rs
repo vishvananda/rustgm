@@ -2253,6 +2253,9 @@ impl Body<'_, '_> {
                 retried_partial = !progress;
                 continue;
             }
+            if partial && self.checker.for_lowir && self.infer_opaque_call_arguments(&pending)? {
+                continue;
+            }
             if defaulted {
                 if self.checker.for_lowir
                     && self

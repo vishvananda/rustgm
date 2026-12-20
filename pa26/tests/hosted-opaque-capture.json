@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-opaque-capture/main.rs",
+  "source_sha256": "e50a8d16f630b7a6e10d0a1b4d99b4ae7ff2b80ef1ad5d55ea66c0d4816d3efd",
+  "stdout": "42\n"
+}

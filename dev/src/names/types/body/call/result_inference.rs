@@ -1168,6 +1168,155 @@ impl Body<'_, '_> {
             .map(Some)
     }
 
+    // A closure can return an opaque value with a still-unknown capture.
+    // Its parent goal supplies trait inputs, but the call's associated
+    // equality can be the only constraint on another capture. Revisit
+    // only those sites once the regular trait worklist stops advancing.
+    pub(in crate::names::types::body) fn infer_opaque_call_arguments(
+        &mut self,
+        pending: &[super::super::traits::Obligation],
+    ) -> Result<bool> {
+        if self.checker.typed.opaque_returns.is_none() {
+            return Ok(false);
+        }
+        let terms = &self.scratch.terms;
+        let mut sites = crate::fasthash::HashSet::default();
+        for (site, goal) in pending {
+            let root = terms.find_root(goal.subject);
+            if root.concrete().is_none()
+                && matches!(
+                    terms.shape(&self.checker.typed.types, root),
+                    Some(Shape::Opaque(..))
+                )
+            {
+                sites.insert(*site);
+            }
+        }
+        if sites.is_empty() {
+            return Ok(false);
+        }
+        let mut progress = false;
+        for index in 0..self.scratch.generic_items.len() {
+            let (site, item) = self.scratch.generic_items[index];
+            if !sites.contains(&site) {
+                continue;
+            }
+            let (item, Some(Shape::Item(def, _, arguments, _))) = self.shape(item) else {
+                continue;
+            };
+            let predicates = self.scratch.generic_predicates.get(&(site, def));
+            let declared = self.checker.owner_predicates(def);
+            let equations: Vec<_> = predicates
+                .iter()
+                .flat_map(|predicates| predicates.iter().copied())
+                .chain(
+                    declared
+                        .iter()
+                        .filter(|_| predicates.is_none())
+                        .map(|&(_, p)| p),
+                )
+                .filter_map(|predicate| match predicate {
+                    Predicate::ProjectionEq(left, right) => Some((left, right)),
+                    _ => None,
+                })
+                .collect();
+            let terms = &mut self.scratch.terms;
+            let types = &mut self.checker.typed.types;
+            let mut actuals = terms.item_arguments(types, item, arguments).to_vec();
+            finish_known_arguments((terms, types), self.checker.graph, site, &mut actuals)?;
+            for equation in equations {
+                progress |= self.infer_opaque_capture(site, def, &actuals, equation)?;
+            }
+        }
+        Ok(progress)
+    }
+
+    // Only an explicit equality on the public opaque result can supply
+    // the parameter. The call still proves the entire trait and equation.
+    fn infer_opaque_capture(
+        &mut self,
+        source: Site,
+        def: DefId,
+        actuals: &[Argument],
+        (left, right): (TypeId, TypeId),
+    ) -> Result<bool> {
+        let types = &self.checker.typed.types;
+        let Shape::Projection(member, subject, store::List::EMPTY, inputs) = types.get(left) else {
+            return Ok(false);
+        };
+        let Shape::Parameter(formal, _) = types.get(subject) else {
+            return Ok(false);
+        };
+        let Some(Argument::Type(operand)) = self.function_argument(def, actuals, formal) else {
+            return Ok(false);
+        };
+        let terms = &self.scratch.terms;
+        let root = terms.find_root(operand);
+        let Some(Shape::Opaque(id, _, store::List::EMPTY, captures)) = terms.shape(types, root)
+        else {
+            return Ok(false);
+        };
+        let declaration = self.checker.typed.opaque_by_id(id);
+        if declaration.parent.is_some()
+            || types.arguments.family_arguments(inputs) != (store::List::EMPTY, store::List::EMPTY)
+        {
+            return Ok(false);
+        }
+        let mut bounds = declaration.bounds.iter().filter_map(|&(_, clause)| {
+            let Predicate::ProjectionEq(projection, output) = clause else {return None};
+            matches!(types.get(projection), Shape::Projection(candidate, owner, store::List::EMPTY, _)
+                if candidate == member && owner == declaration.application)
+                .then_some(output)
+        });
+        let Some(output) = bounds.next() else {
+            return Ok(false);
+        };
+        let Shape::Parameter(parameter, _) = types.get(output) else {
+            return Ok(false);
+        };
+        let captures = terms.item_arguments(types, root, captures);
+        let Some(Argument::Type(capture)) = self
+            .checker
+            .generics
+            .argument(id.owner, captures, parameter)
+        else {
+            return Ok(false);
+        };
+        if bounds.next().is_some()
+            || terms.variable_class(terms.find_root(capture)) != Some(Class::Any)
+        {
+            return Ok(false);
+        }
+        let generics = &self.checker.generics;
+        let method = self.checker.typed.traits.method_traits.get(&def).copied();
+        let implementation = self.checker.inherent.methods.get(&def).copied();
+        let Some(ty) = Substitute::new(
+            &mut self.checker.typed.types,
+            &mut self.scratch.terms,
+            self.checker.graph,
+            source,
+            |p| function_argument(generics, method, implementation, def, actuals, p),
+        )
+        .apply_reusing(right, &mut self.scratch.call_substitution)?
+        .concrete() else {
+            return Ok(false);
+        };
+        let mut result = [ty];
+        self.scratch.trait_work.assumptions.normalize_equations(
+            self.checker,
+            source,
+            &mut result,
+            0,
+        )?;
+        let [ty] = result;
+        let types = &self.checker.typed.types;
+        if types.has_regions(ty) || types.contains_projection(ty) {
+            return Ok(false);
+        }
+        self.relate(capture, ty.into(), Relation::Equal, source)?;
+        Ok(true)
+    }
+
     /// The callee's associated equalities infer its open type arguments.
     /// An equality whose subject another equality determines, as `G` in
     /// `P: Elem<Item = G>, G: Elem<Item = Opt<N>>`, applies once that

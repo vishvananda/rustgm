@@ -161,6 +161,10 @@ can pass `Vec::new` to one method and a closure to another. When both
 methods use the same associated family, retain the vector type so that
 `acc.push(item)` can infer its element type.
 
+A [parser chain](tests/spec/hosted-opaque-capture/main.rs) can produce its
+next parser inside a callback. Its marker field can use an error type
+determined by the chain's associated equality.
+
 A closure can capture an `Option` whose element type depends on the
 callback implementation that the compiler selects. Use the closure's
 known signature to infer the implementation arguments. Keep the bound

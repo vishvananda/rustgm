@@ -124,6 +124,12 @@ shape, check its premises before deciding which result to use
 A constant result leaves the argument undetermined. Check the selected
 implementation's bounds after inferring the argument.
 
+At a call site, use an explicit associated equality on an opaque result
+to infer a captured argument. In the [tag example](tests/spec/opaque/capture-equations/cases/lowir/tag.rs),
+the consumer requires `View<u8, Tag = u16>` and the producer declares
+`impl View<I, Tag = T>`. These bounds determine `I` and `T`. Omitting
+`Tag = T` or returning a constant tag leaves `T` undetermined.
+
 A later method argument can infer the generic argument of the function
 that produced the opaque receiver. Use the public trait bound to connect
 those inputs, even across an [adapter call](tests/spec/opaque/receiver-inputs/chained.rs).
