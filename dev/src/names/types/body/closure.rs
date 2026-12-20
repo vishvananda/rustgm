@@ -1401,16 +1401,86 @@ impl Body<'_, '_> {
         None
     }
 
-    // A fold can share its accumulator's type with the callback result.
-    // Resolve numeric tuple fields before looking up methods in the body.
-    // Other fields can carry child lifetimes and need the usual export.
-    fn constrain_numeric_result_fields(
+    fn contextual_result_lifetimes(
+        &mut self,
+        source: Site,
+        output: Term,
+        expected: Term,
+        first: NonZeroU32,
+    ) -> Result<Term> {
+        if first == self.regions.next {
+            return Ok(output);
+        }
+        // Preview only the slots written as elided result lifetimes.
+        // Keep the outer call's type variables independent of this body.
+        let terms = &mut self.scratch.terms;
+        let checkpoint = terms.checkpoint();
+        let related = terms.relate(
+            &self.checker.typed.types,
+            output,
+            expected,
+            Relation::Equal,
+            true,
+        );
+        let mut replacements = HashMap::default();
+        if related.is_ok() {
+            for &(actual, bound) in &terms.region_pairs {
+                if let Region::Pending(slot) = actual
+                    && (first..self.regions.next).contains(&slot)
+                    && matches!(bound, Region::Bound { depth: 0, .. })
+                {
+                    replacements.insert(actual, bound);
+                }
+            }
+        }
+        terms.resolve_checkpoint(checkpoint, false);
+        if let Err(failure @ terms::Failure::Budget) = related {
+            return Err(self.checker.error(source, failure.message()));
+        }
+        if replacements.is_empty() {
+            return Ok(output);
+        }
+        for (&actual, &bound) in &replacements {
+            self.checker.typed.regions.push(RegionFact::equality(
+                self.regions.root,
+                source,
+                actual,
+                bound,
+            ));
+        }
+        self.scratch.substitutions.reset();
+        Ok(self.rewrite_deferred_regions(output, &replacements, &mut HashMap::default()))
+    }
+
+    fn constrain_written_result_fields(
         &mut self,
         expected: Term,
         output: Term,
         source: Site,
     ) -> Result<()> {
         let (expected, shape) = self.shape(expected);
+        if output.concrete().is_none() {
+            // A written result such as Result<_, E> still borrows through
+            // the contextual result. Its bound slots have already been
+            // imported into the closure's scope. Use those slots for the
+            // omitted type before checking the body against the signature.
+            let mut bindings = Vec::new();
+            if self.scratch.terms.expected_result_bindings(
+                &self.checker.typed.types,
+                (output, expected),
+                &mut bindings,
+            ) {
+                for (hole, ty) in bindings {
+                    let types = &self.checker.typed.types;
+                    if types.has_regions(ty) && !types.contains_projection(ty) {
+                        self.unify(hole, ty.into(), source)?;
+                    }
+                }
+            }
+        }
+        // A fold can share its accumulator's type with the callback result.
+        // Resolve numeric tuple fields before looking up methods in the body.
+        // Other fields can carry child lifetimes and need the usual export.
         if expected.concrete().is_some() {
             return Ok(());
         }
@@ -1597,9 +1667,11 @@ impl Body<'_, '_> {
             .closure_output(context.is_some());
         let result_start = self.regions.next;
         let (output, output_hint, requested) = if let Some(result) = result {
-            let output = self.annotation(result)?;
+            let mut output = self.annotation(result)?;
             if let Some((.., expected)) = context {
-                self.constrain_numeric_result_fields(expected, output, result)?;
+                self.constrain_written_result_fields(expected, output, result)?;
+                output =
+                    self.contextual_result_lifetimes(result, output, expected, result_start)?;
             }
             (output, None, Vec::new())
         } else {

@@ -14,6 +14,12 @@ LowIR instances.
 
 - Give each closure expression a distinct anonymous identity. Infer its inputs
   and result from annotations, calls and contextual callable requirements.
+  A callback promised for every input lifetime may write a
+  [partial result](tests/spec/closures-with-borrowed-results/loader.rs)
+  such as `Result<_, E>` or `Result<View<'_>, E>`. Use the promised
+  result to fill those holes before checking the body. When two
+  inputs have independent lifetimes, only the input named by the
+  result can supply an arbitrary borrow.
   In an [immediate call](tests/spec/immediate-object/inferred.rs), the
   argument can fill in an omitted type inside a closure's written parameter
   before a method is selected through one of its fields. Preserve the

@@ -20838,6 +20838,210 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/closures-with-borrowed-results/loader.rs",
+      "source_sha256": "3fdceba11beca8c956c71efd68c59bd0fd8d145edbf456aa30bf22d881a9bb82",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/closures-with-borrowed-results/plain.rs",
+      "source_sha256": "22ab321517099c0a593a63c02b23efc28074908ffd95e920563e6ec976860244",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/closures-with-borrowed-results/written.rs",
+      "source_sha256": "f611569a6cb9274d7943030e3aaa22ea5f56acae8e24813abf085841a56e0e38",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/closures-with-borrowed-results/generic.rs",
+      "source_sha256": "f160a2fcb927254bdf3a80c398a92fe5486f624968e439820d6177117a772422",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/closures-with-borrowed-results/inferred.rs",
+      "source_sha256": "eeb4e2431da4f953a3bde97925a6f2c5547087fd88b385117b0f56b948c14a8f",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/closures-with-borrowed-results/first.rs",
+      "source_sha256": "10e52e71629be7f53e0cc925722d263b5a117a600b46bf550222dd80dc4b503a",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/closures-with-borrowed-results/capture.rs",
+      "source_sha256": "ba3c325c35dfeab7353b4a1edda7189a7195438e9d3e60b97f3c63154b4bc7e0",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/closures-with-borrowed-results/escape.rs",
+      "source_sha256": "17515f1984b44bcf13cc95199bb530a6b17fd2c65b9305f5e7037c91621f7180",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/closures-with-borrowed-results/static.rs",
+      "source_sha256": "f854aa64b40486ca9f76e40fe3637ed7399ace28ac11adc7bd8963ee675002f9",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/closures-with-borrowed-results/wrong.rs",
+      "source_sha256": "d3ecb3c80431f3d95187b33b92b3f3f8facae5be7647e75700cacfe94dd3ab2a",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/closures-with-borrowed-results/both.rs",
+      "source_sha256": "98d84bf82b8ed607181db4020b1561ac2f8f685de21f2260b6429a453391492b",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/closures-with-borrowed-results/second.rs",
+      "source_sha256": "433abd3b9fea5a72a76a89dbb9457daa971294f8a2c0a7705e14b189b04fe94b",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }
