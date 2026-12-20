@@ -169,6 +169,11 @@ borrow if the closure must satisfy `'static`
 ([static](tests/spec/hosted-captured-storage/main.rs),
 [local](tests/spec/hosted-captured-storage-short/main.rs)).
 
+A [filter predicate](tests/spec/hosted-copied-filter/main.rs) can call a
+method that takes a captured value by value on each iteration when
+the captured type inherits `Copy` from a supertrait. The closure can
+then satisfy the `FnMut` requirement of `filter`.
+
 Support user-defined iterators, the declared shared and mutable slice and
 array cases, and half-open integer ranges. Shared slice iterator cloning
 copies cursor state independently of the elements. Every numeric type is

@@ -30,6 +30,8 @@ element type through the call.
 `hosted-forwarded-try.json` passes a borrowed generic callback by value,
 checks both paths of `?` and then reuses the callback. Its paired rejection
 requires an incompatible error type in the callee's signature.
+`hosted-copied-filter.json` calls a by-value method on a captured
+generic graph that inherits `Copy`.
 `hosted-callable-pair.json` executes both results of a parser pair whose
 second component is a generic function item. `hosted-callable-pair-wrong-error.json`
 requires rejection when the second component returns a different error type.
