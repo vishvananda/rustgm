@@ -265,7 +265,7 @@ pub(super) struct BodyScratch {
     operations: Vec<(Site, PendingOp)>,
     deref_steps: Vec<DerefStep<Term>>,
     raw_dereferences: Option<Box<crate::fasthash::HashSet<Site>>>,
-    inferred_pointer_casts: OnDemand<Vec<u32>>,
+    inferred_casts: OnDemand<Vec<u32>>,
     for_calls: Vec<ForCalls<Term>>,
     await_plans: Vec<AwaitPlan<Term>>,
     infix: Vec<Infix>,
@@ -675,7 +675,7 @@ impl<'a, 'g> Body<'a, 'g> {
 
     fn finish(&mut self) -> Result<()> {
         self.finish_inline_closure_outputs()?;
-        self.finish_inferred_pointer_casts()?;
+        self.finish_inferred_casts()?;
         self.scratch.reference_breaks.clear();
         self.finish_parent_opaque_calls();
         self.finish_family_trait_invocations();

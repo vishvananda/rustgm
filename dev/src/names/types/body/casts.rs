@@ -102,12 +102,12 @@ impl Body<'_, '_> {
             };
             if matches!(operation, PendingOp::Cast(..))
                 && self.checker.for_lowir
-                && (to.is_none() && matches!(from, Some(Shape::Item(..)))
+                && (to.is_none() && matches!(from, Some(Shape::Item(..) | Shape::Aggregate(..)))
                     || matches!(to, Some(Shape::Pointer(_, pointee))
                             if self.scratch.terms.variable_class(self.scratch.terms.find_root(pointee)).is_some()))
             {
                 let index = u32::try_from(self.scratch.operations.len())?;
-                self.scratch.inferred_pointer_casts.ensure().push(index);
+                self.scratch.inferred_casts.ensure().push(index);
             }
             self.scratch.operations.push((site, operation));
         }
@@ -149,7 +149,7 @@ impl Body<'_, '_> {
         )))
     }
 
-    pub(super) fn finish_inferred_pointer_casts(&mut self) -> Result<()> {
+    pub(super) fn finish_inferred_casts(&mut self) -> Result<()> {
         // Surrounding uses have had a chance to choose a cast target.
         // Apply the same fallback to a deferred closure's open output
         // before its caller proves bounds on that pointer.
@@ -160,7 +160,7 @@ impl Body<'_, '_> {
                 self.unify(to, from.into(), site)?;
             }
         }
-        let Some(mut casts) = self.scratch.inferred_pointer_casts.take() else {
+        let Some(mut casts) = self.scratch.inferred_casts.take() else {
             return Ok(());
         };
         for index in casts.drain(..) {
@@ -169,6 +169,31 @@ impl Body<'_, '_> {
                 unreachable!();
             };
             let target_shape = self.shape(target).1;
+            // A later use of a local can supply the destination of a cast
+            // written as `as _`. Apply the same coercion as a written target
+            // at the original operand, including its metadata adjustment.
+            if matches!(target_shape, Some(Shape::Aggregate(..)))
+                && let (root, Some(Shape::Aggregate(..))) = self.shape(source)
+                && let Syntax::Cast(operand, _) = self.checker.syntax(site)
+            {
+                // Numeric literals fall back before checking this cast,
+                // but an open generic such as Default::default() can still
+                // take its type from the unsizing obligation.
+                let actual = match self
+                    .scratch
+                    .terms
+                    .finish(&mut self.checker.typed.types, root)
+                {
+                    Ok(ty) => ty.into(),
+                    Err(super::terms::Failure::Unresolved) => root,
+                    Err(failure) => return Err(self.checker.error(site, failure.message())),
+                };
+                if self.coerce_unsized_value((site.child(operand), site), actual, target)? {
+                    self.scratch.operations[index as usize].1 =
+                        PendingOp::Known(Operation::Cast(Cast::Identity, actual, target));
+                }
+                continue;
+            }
             if let Some(Shape::Function { unsafe_, .. }) = target_shape
                 && let (root, Some(from @ Shape::Item(def, signature, ..))) = self.shape(source)
                 && let Syntax::Cast(operand, _) = self.checker.syntax(site)
@@ -205,7 +230,7 @@ impl Body<'_, '_> {
                 }
             }
         }
-        self.scratch.inferred_pointer_casts.restore(casts);
+        self.scratch.inferred_casts.restore(casts);
         Ok(())
     }
 

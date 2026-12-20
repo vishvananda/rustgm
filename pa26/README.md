@@ -355,6 +355,12 @@ may return references to table entries while the table is borrowed.
 Copying the entries into a vector is valid. Returning the references
 as `'static` would let them outlive the table.
 
+An [`as _` cast](tests/spec/hosted-deferred-box-cast/main.rs) can obtain its
+target from a later use of the local, even inside `Some`. Apply the
+unsizing coercion at the original cast. A boxed array can become a boxed
+slice, and a boxed or shared value can become a trait object only if
+its concrete type implements the trait.
+
 When [erasing a boxed value](tests/spec/hosted-box-markers/main.rs)
 to `Box<dyn Any + Send + Sync>`, prove both markers for the concrete
 type. Repeated fields of one type share the same obligations, even

@@ -168,7 +168,7 @@ impl Pending {
             return None;
         };
         let scratch = child.scratch.full()?;
-        let casts = scratch.inferred_pointer_casts.get()?;
+        let casts = scratch.inferred_casts.get()?;
         let shape = |term| terms.shape(types, terms.find_root(term));
         let Shape::Pointer(_, result) = shape(child.output)? else {
             return None;

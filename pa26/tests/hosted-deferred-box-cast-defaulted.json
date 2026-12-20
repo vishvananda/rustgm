@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-deferred-box-cast/main.rs",
+  "source_sha256": "48225deea6cbfe9f3f404a9b9f2cab5abae53eb1ac2edf823f08ab70ea522e91",
+  "cfg": [
+    "defaulted"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0605]",
+    "rustgm": "invalid scalar cast"
+  }
+}

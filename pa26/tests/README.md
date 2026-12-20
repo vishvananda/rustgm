@@ -1,5 +1,11 @@
 # PA26 fixture development
 
+An [`as _` cast](spec/hosted-deferred-box-cast/main.rs) can obtain its
+target from a later use of the local, even inside `Some`. Apply the
+unsizing coercion at the original cast. A boxed array can become a boxed
+slice, and a boxed or shared value can become a trait object only if
+its concrete type implements the trait.
+
 A [tuple pattern](spec/hosted-tuple-arity/main.rs) can select an
 implementation by its arity. When a call returns `Option<P>` with
 `P: Pair<Item = Self::Item>`, the pattern `(a, b)` can determine that
