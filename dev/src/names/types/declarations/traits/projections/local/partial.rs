@@ -384,15 +384,26 @@ impl LocalProjections {
                 Err(_) => return Ok(false),
             }
             if let (Some(assumptions), Some((owner, matched))) = (assumptions, selected) {
-                // The equation can fix an impl parameter used by a premise,
-                // including an open callable output in a forwarded result.
+                // When the member forwards U::Item and a premise
+                // determines U, keep the inferred receiver so the next
+                // projection can use it before numeric fallback.
+                let target = match &projections[previous..] {
+                    [child]
+                        if child.result == part
+                            && terms.variable_class(terms.find_root(child.subject))
+                                == Some(Class::Any) =>
+                    {
+                        child.subject
+                    }
+                    _ => part,
+                };
                 Self::preview_inferred_result(
                     checker,
                     terms,
                     assumptions,
                     (source, 0),
                     (owner, &matched),
-                    (part, true),
+                    (target, true),
                 )?;
             }
         }

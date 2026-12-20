@@ -103,6 +103,12 @@ for Wrap<P>` is the caller's open `T` of `P = (T,)`, which an
 `IntoSource<Item = Big>` bound then fixes, and a bound the premise's own
 type cannot meet rejects (`tests/spec/projections/member-inference/`).
 
+A [forwarded item](tests/spec/projections/forwarded-items/) can also pass
+through a receiver that an equality determines. For example, if
+`I::Item: IntoValues<Iter = U>` fixes `U`, use that receiver to resolve
+`U::Item` before defaulting a literal. A call requiring `Item = u16`
+can then infer a nested integer's type. Reject an explicit `u32` there.
+
 Use the same rule when the caller supplies a tuple with an open element.
 For example, `impl<O, A: Alignment, S> Invariants for (O, A, S)` may define
 `type Align = A`. If a method requires `I: Invariants<Align = Aligned>`
