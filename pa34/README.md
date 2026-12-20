@@ -1,6 +1,6 @@
 # RustGM Programming Assignment 34 — Editions and crate builds
 
-Run the grading suite with `make -C pa34 test` (68 edition and mixed-crate
+Run the grading suite with `make -C pa34 test` (76 edition and mixed-crate
 cases covering Rust 2018/2021/2024 semantics and host-graph closure, plus the
 host `build.rs` generated-source, `rustc-cfg`/`rustc-env`, mixed-edition, and
 replay check in `pa34/tests/build-driver/`).
@@ -25,13 +25,18 @@ artifact and dependency identities.
   `rust_2021_incompatible_or_patterns` to pre-2021 macro definitions whose
   inferred `pat` fragment can be followed by `|`. An explicit `pat_param`
   preserves the single-alternative behavior across editions.
-- In Rust 2021, a return-position `impl Trait` captures every type
-  parameter but only the lifetimes that its bounds name or elide. An
-  elided lifetime in the bounds, such as `Item = &u8` after `&self` or a
+- In Rust 2021, the `impl Trait` result of a free function or an
+  inherent method captures every type parameter but only the
+  lifetimes that its bounds name or elide. An elided lifetime in
+  the bounds, such as `Item = &u8` after `&self` or a
   path like `Wrapper` that omits its lifetime, is the output elision
   lifetime and is captured. A function pointer or `Fn(..)` in the bounds
   owns the lifetimes elided inside it. A lifetime that only the hidden
   type uses is rejected.
+- A trait method and its implementation capture every in-scope
+  lifetime by default in both editions. A [view](tests/grading/opaque-editions/trait-hidden-2021.rs)
+  can borrow the receiver even when its result bounds omit that lifetime.
+  The view must still expire before the receiver goes out of scope.
 - Build host tools and target crates as separate graph units. Use an
   explicitly pinned host toolchain for build-time tools. Compile every
   target Rust dependency with RustGM. From PA38 on,

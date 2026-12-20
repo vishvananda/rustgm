@@ -1276,6 +1276,160 @@
    }
   },
   {
+   "path": "tests/grading/opaque-editions/trait-hidden-2021.rs",
+   "source_sha256": "b022b8e0ed4903d616521a28197638506c474ad367c765ae7bcb9c4bd04d6785",
+   "edition": "2021",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/trait-hidden-2024.rs",
+   "source_sha256": "b022b8e0ed4903d616521a28197638506c474ad367c765ae7bcb9c4bd04d6785",
+   "edition": "2024",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/trait-forward-2021.rs",
+   "source_sha256": "0b4a813e6bbec63c305cb7e5cc164b1d7d7e36146845a3fadf9654888b5dd088",
+   "edition": "2021",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/trait-forward-2024.rs",
+   "source_sha256": "0b4a813e6bbec63c305cb7e5cc164b1d7d7e36146845a3fadf9654888b5dd088",
+   "edition": "2024",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/trait-argument-2021.rs",
+   "source_sha256": "1bd1a2227cdea8f9bdc1cab3b0210607c57864798eec07d7d02086aec9efc286",
+   "edition": "2021",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/trait-argument-2024.rs",
+   "source_sha256": "1bd1a2227cdea8f9bdc1cab3b0210607c57864798eec07d7d02086aec9efc286",
+   "edition": "2024",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/trait-escape-2021.rs",
+   "source_sha256": "d717705e9617c8f201b46edff6f4f9a75df2eacaea3ac45980b1f08fff454dc6",
+   "edition": "2021",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/trait-escape-2024.rs",
+   "source_sha256": "d717705e9617c8f201b46edff6f4f9a75df2eacaea3ac45980b1f08fff454dc6",
+   "edition": "2024",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1
+   }
+  },
+  {
    "path": "tests/host-graph-closure/diamond-features/app.rs",
    "source_sha256": "c0174379cb8b9dfe33d066fd674e7dfbb80a680b90440107277bf46bf2036efa",
    "edition": "2024",

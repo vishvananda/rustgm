@@ -927,6 +927,9 @@ impl Annotation<'_, '_> {
             slot.index = Some(frame.next);
             frame.next += 1;
         }
+        // Before 2024 only free functions and inherent methods restrict
+        // capture to lifetimes used in the bounds. A trait method and
+        // its implementation both capture all in-scope lifetimes by default.
         let implicit = bounds
             .filter(|_| {
                 capture.is_none()
@@ -938,6 +941,17 @@ impl Annotation<'_, '_> {
                         .graph
                         .edition_at(site.file, self.checker.span(site).start)
                         < crate::edition::Edition::E2024
+                    && parent.is_none_or(|parent| {
+                        self.checker.graph.def(parent).site.is_some_and(|source| {
+                            matches!(
+                                self.checker.item(source).kind,
+                                ItemKind::Impl {
+                                    trait_path: None,
+                                    ..
+                                }
+                            )
+                        })
+                    })
             })
             .map(|bounds| Self::legacy_opaque_regions(self.checker, frame, site, bounds));
         let (captured, region_map) =
