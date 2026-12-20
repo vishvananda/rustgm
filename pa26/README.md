@@ -139,6 +139,14 @@ initializer. Keep the [borrowed array](tests/spec/hosted-initializer-length/main
 alive for the resulting static. A named constant computed by a library
 call such as `"abcd".len()` can also determine the length of an array
 field while its enclosing type is being checked.
+
+An [array length](tests/spec/hosted-length-table/main.rs) can depend
+on entries copied from a constant table while checking a type declaration.
+Check the entry's `Copy` implementation at the read. A [derived generic
+wrapper](tests/spec/hosted-length-wrapper/main.rs) can require a second
+`Copy` proof for its field. A `Clone` implementation alone cannot justify
+copying through an index, through a shared borrow, or from a static.
+
 `option_env!` gets its result
 from the compilation's source provider and constructs the canonical
 `Option<&'static str>`. A missing value selects `None`. Disabled or unused

@@ -264,8 +264,17 @@ impl Evaluation<'_, '_> {
         true
     }
 
-    pub(super) fn check_read(&self, access: Access, ty: TypeId, source: Site) -> Result<()> {
+    pub(super) fn check_read(&mut self, access: Access, ty: TypeId, source: Site) -> Result<()> {
         if access == Access::Owned || self.checker.typed.types.is_copy(ty) {
+            return Ok(());
+        }
+        // A type-level length can read another initializer before
+        // Copy proofs are published. Prove the concrete read once in
+        // this evaluation, without assuming a generic impl applies.
+        if self.checker.source_copy_next.is_none()
+            && !self.checker.typed.types.has_parameters(ty)
+            && self.prove_const_copy(None, source, ty)?
+        {
             return Ok(());
         }
         let message = match access {

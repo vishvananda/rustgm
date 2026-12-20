@@ -486,6 +486,12 @@ dereference the receiver mutably.
 `hosted-match-deref.json` checks a string default and a three-arm
 mutable reference match. The `wrong_target` case requires rejection of
 a wrapper with an incompatible dereference target.
+
+The `hosted-length-*` cases build array types from constants that
+read an enum table, a generic wrapper, a shared borrow or a static.
+Each `no_copy` variant removes one required implementation and checks
+that the read fails.
+
 `hosted-inherited-copy.json` and its `owned` variant compare a pointer and
 a box inherited from a borrowed record through struct update syntax.
 

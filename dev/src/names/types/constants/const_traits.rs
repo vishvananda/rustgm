@@ -49,10 +49,19 @@ impl Evaluation<'_, '_> {
         if !self.checker.typed.types.has_parameters(ty) {
             return Ok(false);
         }
-        let (Some(owner), Some(definition)) = (
-            self.const_call_scope(key),
-            self.checker.graph.role(Role::Copy),
-        ) else {
+        let Some(owner) = self.const_call_scope(key) else {
+            return Ok(false);
+        };
+        self.prove_const_copy(Some(owner), site, ty)
+    }
+
+    pub(super) fn prove_const_copy(
+        &mut self,
+        owner: Option<DefId>,
+        site: Site,
+        ty: TypeId,
+    ) -> Result<bool> {
+        let Some(definition) = self.checker.graph.role(Role::Copy) else {
             return Ok(false);
         };
         let (query::Access::Complete(checker) | query::Access::Query(checker)) = &mut self.checker
@@ -65,11 +74,13 @@ impl Evaluation<'_, '_> {
             .trait_calls
             .get_or_insert_with(Box::default);
         let copy = calls.copy.get_or_insert_with(Box::default);
-        if copy.owner != Some(owner) {
+        if copy.owner != owner {
             copy.assumptions.clear();
             copy.checked.clear();
-            copy.assumptions.extend(checker, owner, site)?;
-            copy.owner = Some(owner);
+            if let Some(owner) = owner {
+                copy.assumptions.extend(checker, owner, site)?;
+            }
+            copy.owner = owner;
         }
         if let Some(&known) = copy.checked.get(&ty) {
             return Ok(known);

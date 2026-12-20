@@ -1831,12 +1831,8 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                     if matches!(
                         init.kind,
                         InitializerKind::Static | InitializerKind::StaticMut
-                    ) && !typed.types.is_copy(init.ty)
-                    {
-                        return Err(self.checker.error(
-                            init.value,
-                            "cannot move a non-Copy constant value out of static storage",
-                        ));
+                    ) {
+                        self.check_read(places::Access::Static, init.ty, init.value)?;
                     }
                     self.tasks.push(Task::Need(Key::Initializer(initializer)));
                 }

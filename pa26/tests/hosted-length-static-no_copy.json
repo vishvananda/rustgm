@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-length-static/main.rs",
+  "source_sha256": "2c91d6d640bd1d6a91c6b9c481be3f6234262dfc7ca64f3e736aa462be4703e3",
+  "cfg": [
+    "no_copy"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0507]",
+    "rustgm": "cannot move a non-Copy constant value out of static storage"
+  }
+}

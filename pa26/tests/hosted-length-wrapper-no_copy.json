@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-length-wrapper/main.rs",
+  "source_sha256": "40d1bebc2ea7720e394f17dbbc14659084e7a6feaf434621a4e111bd893f266e",
+  "cfg": [
+    "no_copy"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0508]",
+    "rustgm": "cannot move a non-Copy value through an array index"
+  }
+}
