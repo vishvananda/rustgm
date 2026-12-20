@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-fallible-groups/main.rs",
+  "source_sha256": "16b759ec707b586c8bd3d20b7ffc19783af89d142ddc5a09e67860272d5a3c14",
+  "stdout": ""
+}

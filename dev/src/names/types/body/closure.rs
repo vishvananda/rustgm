@@ -1119,24 +1119,17 @@ impl Body<'_, '_> {
             .capture_uses
             .as_ref()
             .is_some_and(|uses| uses.has_inferred_places(&self.scratch.terms));
-        let pending_result = known.is_none()
-            && self
-                .scratch
-                .terms
-                .find_root(signature.output)
-                .concrete()
-                .is_none()
+        let pending_method = known.is_none()
             && !self.scratch.method_calls.is_empty()
             && self.has_open_callable_traits();
-        if (inferred_places || pending_result)
+        if (inferred_places || pending_method)
             && self.checker.for_lowir
             && !self.checker.inspect_traits
             && self.checker.graph.has_source_sysroot()
         {
-            // A pending method can already fix a component of the
-            // result, or the type of a captured value. Carry that
-            // information into the enclosing body before it selects a
-            // callable impl, without defaulting the child.
+            // A bound on a method inside a closure can constrain its
+            // inputs even when its output is known. Pass those constraints
+            // to the caller before it defaults any shared numeric terms.
             self.prepare_trait_assumptions()?;
             self.advance_callable_traits()?;
             inferred_places = self
@@ -1379,11 +1372,19 @@ impl Body<'_, '_> {
             let output = self.scratch.terms.find_root(child.output);
             if output.concrete().is_some()
                 || !child.body_holes.is_empty()
-                || child.creator.is_some()
                 || !matches!(
                     self.scratch.terms.shape(&self.checker.typed.types, output),
                     Some(Shape::Aggregate(..))
                 )
+            {
+                continue;
+            }
+            if child.creator.is_some()
+                && self
+                    .scratch
+                    .terms
+                    .needs_region_translation(&self.checker.typed.types, &child.open_components)
+                    .map_err(|failure| self.checker.error(pending.source, failure.message()))?
             {
                 continue;
             }

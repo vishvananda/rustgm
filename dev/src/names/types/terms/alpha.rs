@@ -144,7 +144,7 @@ impl Terms {
         value: Term,
         outer: u32,
     ) -> Result<bool, Failure> {
-        self.has_bound_regions(types, value, Some(outer))
+        self.contains_free_region(types, &[value], Some(outer), false)
     }
 
     pub(in crate::names::types) fn has_free_bound_regions(
@@ -152,16 +152,27 @@ impl Terms {
         types: &Types,
         value: Term,
     ) -> Result<bool, Failure> {
-        self.has_bound_regions(types, value, None)
+        self.contains_free_region(types, &[value], None, false)
     }
 
-    fn has_bound_regions(
+    /// Pending regions also need translation when the terms move from a
+    /// caller's inference context into a closure's own lifetime frame.
+    pub(in crate::names::types) fn needs_region_translation(
         &mut self,
         types: &Types,
-        value: Term,
-        outer: Option<u32>,
+        components: &[Term],
     ) -> Result<bool, Failure> {
-        let mut work = vec![(value, 0)];
+        self.contains_free_region(types, components, None, true)
+    }
+
+    fn contains_free_region(
+        &mut self,
+        types: &Types,
+        components: &[Term],
+        outer: Option<u32>,
+        include_pending: bool,
+    ) -> Result<bool, Failure> {
+        let mut work: Vec<_> = components.iter().map(|&term| (term, 0)).collect();
         let mut seen = HashSet::default();
         while let Some((term, inner)) = work.pop() {
             self.spend()?;
@@ -171,9 +182,12 @@ impl Terms {
             {
                 continue;
             }
-            let captures = |region, inner| {
-                matches!(region, Region::Bound { depth, .. }
-                if depth >= inner && outer.is_none_or(|outer| depth - inner < outer))
+            let captures = |region, inner| match region {
+                Region::Pending(_) => include_pending,
+                Region::Bound { depth, .. } if depth >= inner => {
+                    outer.is_none_or(|outer| depth - inner < outer)
+                }
+                _ => false,
             };
             if let Some(object) = self.object_term(types, term) {
                 if captures(object.region, inner) {

@@ -18,6 +18,8 @@ reference receipt of its own; the released units own every sidecar.
 priority of an exact implementation and incompatible element types.
 `hosted-operator-hooks.json` also checks a `String` key borrowed from
 an iterator, a tuple sort and an inferred integer inside `find_map`.
+`hosted-range-filter.json` infers the integer in an unbounded range through
+a nested filter. The `wrong_index` variant fixes the wrong integer type.
 `hosted-projected-zip.json` collects a mapped zip whose callback input
 is spelled as the item of a generic collection.
 `hosted-forwarded-sequence.json` preserves the caller's associated
@@ -53,6 +55,12 @@ value selected by the caller.
 `hosted-pair-conversions.json` collects pairs of shared strings from
 an opaque `IntoIterator` via `map`. Each key and value has a conversion
 target inferred from the collection.
+`hosted-fallible-groups.json` converts a borrowed group through a captured
+lookup. An extra `From` implementation prevents the outer `?` from choosing
+the error type by itself.
+`hosted-collected-error.json` infers an error type parameter through
+`collect` and exercises success and failure. The `wrong_error` variant
+requires a conversion the caller cannot provide.
 `hosted-match-deref.json` checks a string default and a three-arm
 mutable reference match. The `wrong_target` case requires rejection of
 a wrapper with an incompatible dereference target.

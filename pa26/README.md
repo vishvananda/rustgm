@@ -95,6 +95,12 @@ an unsuffixed integer that rules out an otherwise possible comparison
 with a user type. Resolve that obligation before numeric fallback
 ([hosted operator examples](tests/spec/hosted-operator-hooks/main.rs)).
 
+A filter predicate returns `bool`, but the operations inside it can
+still constrain its inputs. When you [zip a range with a slice](tests/spec/hosted-range-filter/main.rs),
+a lookup in a map with `u32` keys can determine the type of `0..`.
+Resolve the lookup's bound before applying the integer default. An
+explicit `i32` range must still fail.
+
 Provide the canonical `Option`, `Result`, and `ManuallyDrop` identities for the
 graded declarations and expressions. Their constructors and fields obey
 ordinary visibility and type rules. `ManuallyDrop<T>` preserves the
@@ -237,6 +243,17 @@ can expose `IntoIterator::Item` while keeping `IntoIter` private.
 Type-check the client using the declared bounds. When selecting
 executable methods, resolve the iterator's representation from the
 hidden implementation, including when an adapter stores that iterator.
+
+When [collecting groups](tests/spec/hosted-fallible-groups/main.rs),
+the outer collection fixes the inner result's container type. Use the
+inner iterator's items to infer its error type even if the caller can
+convert several kinds of errors. Keep the lifetimes of borrowed inputs
+in their own scopes.
+
+A [fallible iterator](tests/spec/hosted-collected-error/main.rs) can
+give its callback an error type through `collect`. When that happens,
+retry the callback's pending `?` conversions with the new type.
+An explicitly different error type still needs a conversion.
 
 In a [match on a borrowed option](tests/spec/hosted-match-deref/main.rs),
 `Some(name) => name` can produce `&Arc<str>` while `None => "none"` gives
