@@ -43,6 +43,9 @@ determine the type of a `PhantomData` field in the next parser.
 `hosted-temporary-filter.json` checks destruction of an iterator
 returned by an opaque method on a temporary view.
 
+`hosted-collected-fields-*.json` checks a mapping closure that moves a
+vector out of each row. The rejection reads the moved field again.
+
 `hosted-reader-inference-*.json` covers pointer signatures, reader
 factories, borrowed outputs and accumulator methods with the source
 definitions of the call traits.

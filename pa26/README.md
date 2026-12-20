@@ -520,6 +520,11 @@ name its item as `F::Output` where a bound gives the same result as `R`.
 Use that equality when collecting [pairs](tests/spec/hosted-producer-consumer/index-output.rs)
 into a vector. Check the element type and lifetime of each projected item.
 
+A [mapping closure](tests/spec/hosted-collected-fields/move.rs)
+can move one field into a captured vector and return a different field
+for collection. Keep checking which fields are still initialized after
+the move, even when the iterator has already determined the input type.
+
 A [fold over strings](tests/spec/hosted-reader-inference/simple.rs)
 uses the output of `String::new` to select methods on the accumulator.
 Use the source call traits to check function pointers and the items

@@ -1254,9 +1254,8 @@ impl Body<'_, '_> {
             // Export both holes even when the factory has no inputs.
             let projected_result = self.checker.for_lowir
                 && matches!(self.shape(signature).1,
-                    Some(Shape::Function { parameters, result, .. })
-                    if self.scratch.terms.list_len(&self.checker.typed.types, signature, parameters) == 0
-                    && matches!(self.shape(result).1, Some(Shape::Aggregate(..))))
+                    Some(Shape::Function { parameters: List::EMPTY, result, .. })
+                    if matches!(self.shape(result).1, Some(Shape::Aggregate(..))))
                 && deferred
                     .scratch
                     .full()

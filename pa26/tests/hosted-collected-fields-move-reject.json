@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-collected-fields/move-reject.rs",
+  "source_sha256": "2e2c449fd949ce6c150259e424ee70b34622bce9c522f453c7f4636e4e8ad85e",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0382]",
+    "rustgm": "borrowed place may be uninitialized or moved"
+  }
+}

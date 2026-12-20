@@ -117,6 +117,8 @@
     "pa26/tests/hosted-chunk-mask.json",
     "pa26/tests/hosted-collected-error-wrong.json",
     "pa26/tests/hosted-collected-error.json",
+    "pa26/tests/hosted-collected-fields-move-reject.json",
+    "pa26/tests/hosted-collected-fields-move.json",
     "pa26/tests/hosted-collected-fields.json",
     "pa26/tests/hosted-collected-member.json",
     "pa26/tests/hosted-collected-mismatch.json",
