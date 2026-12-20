@@ -234,6 +234,7 @@ enum Task {
 
 #[derive(Default)]
 struct Scratch {
+    template_copies: Option<Box<HashMap<DefId, HashSet<TypeId>>>>,
     tasks: Vec<Task>,
     incoming: Vec<bool>,
     generator_loop_exits: Vec<(BlockId, BlockId)>,

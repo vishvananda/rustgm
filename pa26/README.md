@@ -670,6 +670,13 @@ both individual values and nested groups. Use the item type expected
 by each `collect` to infer the callback's result. Check the callback's
 `?` conversions with the inferred error type.
 
+A [borrowed cursor](tests/spec/hosted-conditional-cursor-projected/main.rs)
+can carry an associated error type in `PhantomData`. A manual `Copy`
+implementation may require only that the source outlive the view.
+Check this bound before treating a second read as valid, even when
+the concrete error type is `String`. Compare a [derived implementation](tests/spec/hosted-conditional-cursor-derived/main.rs)
+and an implementation that [also requires the reverse lifetime bound](tests/spec/hosted-conditional-cursor-reverse/main.rs).
+
 A [table lookup](tests/spec/hosted-captured-pool/main.rs) passes a
 captured pool by value on each predicate call. Use the source bound
 at the pool's declared lifetime to check its derived `Copy` implementation.

@@ -8,6 +8,7 @@ use super::{
     Result, Rvalue, Scratch, Shape, Site, TypeId, TypedCrate, Types, destruction,
 };
 use crate::names::types::constants::{PromotionOwner, TypedValue};
+use crate::names::types::instances::Instance;
 use crate::names::types::regions::capture::{CaptureProof, Pending};
 use crate::names::types::regions::substitute::{Substituter, shift};
 use crate::names::types::regions::{Capability, CapabilityCause, Contracts, Predicate, Proof};
@@ -15,6 +16,25 @@ use crate::names::types::site_key;
 use crate::names::types::{Region, layout::Alignments};
 
 mod capture;
+
+impl Model {
+    pub(super) fn apply_scoped_copies(
+        &mut self,
+        body_values: Range<usize>,
+        copies: super::HashSet<TypeId>,
+    ) {
+        if !copies.is_empty() {
+            for value in &mut self.values[body_values] {
+                if let Rvalue::Read(_, kind @ ReadKind::Move) = &mut value.kind
+                    && copies.contains(&value.ty)
+                {
+                    *kind = ReadKind::Copy;
+                }
+            }
+        }
+        self.scoped_copies = copies;
+    }
+}
 
 fn opaque_capture_template(
     types: &mut Types,
@@ -309,7 +329,7 @@ impl TypedCrate {
         }
         let selected = proof.choose_opaque_captures(graph, self, &pending, &mut work.captures)?;
         proof.check_body(self, graph, function, facts)?;
-        self.prove_capabilities(graph, model, proof)?;
+        self.prove_capabilities(graph, model, proof, None)?;
         let mut ownership = Checks::new(graph, self, None);
         ownership.enable_borrow_checks();
         ownership.enable_destructor_checks();
@@ -420,7 +440,7 @@ impl TypedCrate {
                         self.prove_function_regions(
                             graph,
                             &mut model,
-                            closure,
+                            (closure, None),
                             &inputs,
                             &mut proof,
                             &mut alignments,
@@ -625,7 +645,7 @@ impl TypedCrate {
                     } else {
                         proof.check(graph, body)?;
                     }
-                    self.prove_capabilities(graph, model, proof)?;
+                    self.prove_capabilities(graph, model, proof, None)?;
                     ownership.body(model, &model.bodies[0], &mut orders)?;
                     if model.bodies[0].has(Body::DESTRUCTION) {
                         let cleanup = cleanup.get_or_insert_with(Box::<SourceCleanup>::default);
@@ -766,7 +786,7 @@ impl TypedCrate {
         &self,
         graph: &Graph,
         model: &mut Model,
-        function: &super::super::super::Function,
+        (function, instance): (&super::super::super::Function, Option<&Instance>),
         inputs: &ContractInputs,
         proof: &mut Proof,
         alignments: &mut Alignments,
@@ -777,7 +797,7 @@ impl TypedCrate {
                 self.place_contracts(graph, model, proof, Some(alignments))?;
             }
             proof.check_body(self, graph, function, facts)?;
-            self.prove_capabilities(graph, model, proof)?;
+            self.prove_capabilities(graph, model, proof, instance)?;
         }
         Ok(())
     }
@@ -787,9 +807,10 @@ impl TypedCrate {
         graph: &Graph,
         model: &mut Model,
         proof: &mut Proof,
+        instance: Option<&Instance>,
     ) -> Result<()> {
         let body = model.current_body()?;
-        proof.retain_conditional_copies(self, graph, body.source)?;
+        proof.retain_conditional_copies(self, graph, body.source, instance)?;
         let body_values = body.values.indices();
         let values = &model.values[body_values.clone()];
         let moves = values.iter().filter_map(|value| {
@@ -814,16 +835,7 @@ impl TypedCrate {
             body.source,
             moves.chain(drop_candidates.into_iter().flatten()),
         )?;
-        if !copies.is_empty() {
-            for value in &mut model.values[body_values] {
-                if let Rvalue::Read(_, kind @ ReadKind::Move) = &mut value.kind
-                    && copies.contains(&value.ty)
-                {
-                    *kind = ReadKind::Copy;
-                }
-            }
-        }
-        model.scoped_copies = copies;
+        model.apply_scoped_copies(body_values, copies);
         Ok(())
     }
 

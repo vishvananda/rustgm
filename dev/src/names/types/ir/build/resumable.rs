@@ -1121,7 +1121,7 @@ impl GeneratorLoans {
         }
         typed.place_contracts(graph, model, &mut self.proof, Some(&mut self.alignments))?;
         self.proof.check(graph, body.source)?;
-        typed.prove_capabilities(graph, model, &mut self.proof)
+        typed.prove_capabilities(graph, model, &mut self.proof, None)
     }
 
     fn region_window(

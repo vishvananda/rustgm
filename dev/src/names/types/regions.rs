@@ -1768,6 +1768,7 @@ impl Proof {
         typed: &TypedCrate,
         graph: &Graph,
         body: Site,
+        instance: Option<&super::instances::Instance>,
     ) -> Result<()> {
         let Some(candidates) = typed
             .contracts
@@ -1797,8 +1798,11 @@ impl Proof {
         result?;
         for (candidate, range) in candidates.iter().zip(ranges) {
             if implied[range].iter().all(|&holds| holds) {
+                // The predicates use the template's lifetime slots. The
+                // value read by a concrete body uses its selected type.
+                let ty = instance.map_or(candidate.ty, |instance| instance.ty(candidate.ty));
                 self.capabilities.record(
-                    candidate.ty,
+                    ty,
                     Capability::Copy,
                     body,
                     true,

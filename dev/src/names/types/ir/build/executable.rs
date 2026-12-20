@@ -33,6 +33,31 @@ struct NativeInstanceInputs<'a> {
     storage_limit: usize,
 }
 
+impl Scratch {
+    // Instances assembled after their templates can reuse the checked
+    // read permissions, including Copy impls with lifetime conditions.
+    fn retain_template_copies(
+        &mut self,
+        typed: &TypedCrate,
+        function: &super::super::super::Function,
+        template: bool,
+        model: &mut Model,
+    ) {
+        if template
+            && !model.scoped_copies.is_empty()
+            && typed
+                .contracts
+                .conditional_copies
+                .as_ref()
+                .is_some_and(|copies| copies.contains_key(&function.body))
+        {
+            self.template_copies
+                .get_or_insert_with(Box::default)
+                .insert(function.def, std::mem::take(&mut model.scoped_copies));
+        }
+    }
+}
+
 impl TypedCrate {
     pub(in crate::names::types) fn executable_bodies(
         mut self,
@@ -192,6 +217,7 @@ impl TypedCrate {
             }
             proof_order.clear();
             if !keep {
+                scratch.retain_template_copies(&self, function, template, target);
                 target.clear();
             }
         }
@@ -298,7 +324,7 @@ impl TypedCrate {
                 self.place_contracts(graph, model, proof, Some(alignments))?;
             }
             proof.check_initializer(self, graph, init.value)?;
-            self.prove_capabilities(graph, model, proof)?;
+            self.prove_capabilities(graph, model, proof, None)?;
             checks.body(model, &model.bodies[0], order)?;
             if model.bodies[0].has(Body::DESTRUCTION) {
                 let cleanup = initializer_cleanup.get_or_insert_with(Box::<SourceCleanup>::default);
@@ -548,12 +574,19 @@ impl TypedCrate {
             let order =
                 target.append_captured(cfg, self.body_facts[function.facts as usize].scalars)?;
             if publishing && target.reference_operation.is_some() {
-                self.prove_function_regions(graph, target, function, inputs, proof, alignments)?;
+                self.prove_function_regions(
+                    graph,
+                    target,
+                    (function, None),
+                    inputs,
+                    proof,
+                    alignments,
+                )?;
             }
             return Ok(Some(order));
         }
         self.build_function(graph, target, scratch, function)?;
-        self.prove_function_regions(graph, target, function, inputs, proof, alignments)?;
+        self.prove_function_regions(graph, target, (function, None), inputs, proof, alignments)?;
         Ok(None)
     }
 
@@ -568,7 +601,7 @@ impl TypedCrate {
         model.native_calls = true;
         let start = model.template_start()?;
         self.build_function(graph, model, scratch, function)?;
-        self.prove_function_regions(graph, model, function, inputs, proof, alignments)?;
+        self.prove_function_regions(graph, model, (function, None), inputs, proof, alignments)?;
         self.capture_metadata(graph, function.def, model, (start, proof), metadata);
         model.clear();
         Ok(())
@@ -596,7 +629,7 @@ impl TypedCrate {
                 .ok_or(crate::names::Missing("async function"))?
                 .0,
         )?;
-        self.prove_function_regions(graph, model, function, inputs, proof, alignments)?;
+        self.prove_function_regions(graph, model, (function, None), inputs, proof, alignments)?;
         checks.body(model, model.current_body()?, order)?;
         loans.body(graph, self, model, proof, None)?;
         checks.check_guard_aliases()?;
@@ -946,6 +979,14 @@ impl TypedCrate {
     ) -> Result<usize> {
         let index = model.bodies.len();
         self.build_instance_body(graph, model, scratch, instance, dependencies)?;
+        if let Some(copies) = scratch
+            .template_copies
+            .as_ref()
+            .and_then(|copies| copies.get(&instance.def))
+        {
+            let mapped = copies.iter().map(|&ty| instance.ty(ty)).collect();
+            model.apply_scoped_copies(model.bodies[index].values.indices(), mapped);
+        }
         model.bodies[index].def = instance.symbol;
         if self.imported_bodies.contains_key(&instance.def) && !model.plan_destruction {
             checks.real_order(model, &model.bodies[index], proof_order);

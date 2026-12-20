@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-conditional-cursor-derived/main.rs",
+  "source_sha256": "96035821cc76499c13d0c8d412d46cf89fc33d86e05776603c08564612ddd6c5",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0382",
+    "rustgm": "local may be uninitialized or moved at this read"
+  }
+}

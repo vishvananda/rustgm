@@ -20,7 +20,21 @@ struct Package {
     notes: Option<String>,
 }
 
+#[derive(Deserialize, Debug, PartialEq)]
+#[serde(untagged)]
+enum Revision {
+    Number(u32),
+    Label(String),
+}
+
 fn main() {
+    let revisions: Vec<Revision> = serde_json::from_str(r#"[7,"stable"]"#).unwrap();
+    assert_eq!(
+        revisions,
+        [Revision::Number(7), Revision::Label("stable".into())]
+    );
+    assert!(serde_json::from_str::<Revision>("false").is_err());
+
     let packages = vec![
         Package {
             name: "serde_derive".into(),

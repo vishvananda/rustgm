@@ -206,7 +206,9 @@ are saved, so it only runs again after its inputs change. See
   a failing test fails `cargo test`. In both cases Cargo exits with status
   101.
 - **Real graphs.** A vendored crates.io graph (serde, serde_derive, syn and
-  serde_json) with build scripts and derive macros.
+  serde_json) with build scripts and derive macros. The [application](tests/workspaces/serde/app/src/main.rs)
+  decodes an untagged revision from a number or a label. It must
+  also reject a boolean that matches neither variant.
 
 ## Reproduce a crate regression
 

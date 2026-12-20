@@ -162,12 +162,18 @@ impl CleanupDemand {
         let crate_data = &checker.typed;
         if !replayed
             && let Some(function) = &function
-            && (instance.is_none() || model.reference_operation.is_some())
+            && (instance.is_none()
+                || model.reference_operation.is_some()
+                || crate_data
+                    .contracts
+                    .conditional_copies
+                    .as_ref()
+                    .is_some_and(|copies| copies.contains_key(&function.body)))
         {
             crate_data.prove_function_regions(
                 graph,
                 model,
-                function,
+                (function, instance),
                 prepared
                     .contracts
                     .as_ref()

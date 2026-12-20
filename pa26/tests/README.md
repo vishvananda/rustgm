@@ -312,6 +312,11 @@ the two results' borrows of a local directory for `'static`.
 `hosted-shared-reader.json` borrows one closure in several iterators.
 Its `-wrong` case returns an error without the required conversion.
 
+`hosted-conditional-cursor-*.json` checks two reads of a borrowed cursor
+with a marker for a generic or associated error type. Compare an
+explicit lifetime bound with an implied bound, then add an extra
+`Copy` or outlives requirement that the caller cannot establish.
+
 `hosted-captured-pool.json` visits two entries using the same captured
 pool. Its `-wrong` case restricts copying to sources with an extra trait.
 
