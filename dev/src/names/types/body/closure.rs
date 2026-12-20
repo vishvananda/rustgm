@@ -1119,15 +1119,24 @@ impl Body<'_, '_> {
             .capture_uses
             .as_ref()
             .is_some_and(|uses| uses.has_inferred_places(&self.scratch.terms));
-        if inferred_places
+        let pending_result = known.is_none()
+            && self
+                .scratch
+                .terms
+                .find_root(signature.output)
+                .concrete()
+                .is_none()
+            && !self.scratch.method_calls.is_empty()
+            && self.has_open_callable_traits();
+        if (inferred_places || pending_result)
             && self.checker.for_lowir
             && !self.checker.inspect_traits
             && self.checker.graph.has_source_sysroot()
         {
-            // The enclosing body can default a captured value while the
-            // child is parked. Give already-checkable call bounds a
-            // chance to constrain those shared terms without defaulting
-            // the parts of the child that still need caller inference.
+            // A pending method can already fix a component of the
+            // result, or the type of a captured value. Carry that
+            // information into the enclosing body before it selects a
+            // callable impl, without defaulting the child.
             self.prepare_trait_assumptions()?;
             self.advance_callable_traits()?;
             inferred_places = self

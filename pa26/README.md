@@ -184,6 +184,12 @@ a `FnMut(&mut I) -> Result<O, E>` bound. Match the signature with the
 impl's inputs, keeping the reference lifetime bound. Check the full bound
 when the types are known.
 
+In the [nested parser](tests/spec/hosted-deferred-parser/main.rs), a
+method call inside a closure fixes one component of the result before
+the closure input is known. Resolve the available method bounds before
+choosing the enclosing parser implementation. Keep the remaining
+arguments open for the caller.
+
 In a [match on a borrowed option](tests/spec/hosted-match-deref/main.rs),
 `Some(name) => name` can produce `&Arc<str>` while `None => "none"` gives
 `&str`. Choose a common target and coerce each arm to it. For a mutable
