@@ -1,0 +1,98 @@
+global @rg.data.0 : obj<4x4> [storage=readonly] = {
+  u32 6
+}
+global @rg.data.1 : obj<4x4> [storage=readonly] = {
+  u32 6
+}
+global @rg.data.2 : obj<4x4> [storage=readonly] = {
+  u32 6
+}
+global @rg.data.3 : obj<4x4> [storage=readonly] = {
+  u32 9
+}
+function @rg.20() -> void {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : ptr
+  slot $s3 : ptr
+  block ^b0:
+    %t0 = addr @rg.data.0
+    store ptr %t0, $s0
+    %t1 = load ptr $s0
+    %t2 = addr @rg.data.1
+    store ptr %t2, $s1
+    %t3 = load ptr $s1
+    %t4 = call i1 @rg.19(%t1, %t3)
+    %t5 = copy u8 %t4
+    %t6 = cmp eq u8 %t5, 0
+    branch %t6, ^b1, ^b2
+  block ^b2:
+    %t7 = binary udiv u8 1, %t5
+    %t8 = addr @rg.data.2
+    store ptr %t8, $s2
+    %t9 = load ptr $s2
+    %t10 = addr @rg.data.3
+    store ptr %t10, $s3
+    %t11 = load ptr $s3
+    %t12 = call i1 @rg.19(%t9, %t11)
+    %t13 = unary not i1 %t12
+    %t14 = copy u8 %t13
+    %t15 = cmp eq u8 %t14, 0
+    branch %t15, ^b1, ^b3
+  block ^b3:
+    %t16 = binary udiv u8 1, %t14
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.19(%p0 : ptr, %p1 : ptr) -> i1 {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : u32
+  slot $s3 : obj<4x4>
+  slot $s4 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = load ptr $s0
+    %t1 = call u32 @rg.18.i3(%t0)
+    store u32 %t1, $s2
+    %t2 = addr $s2
+    %t3 = load ptr $s1
+    %t4 = call u32 @rg.18.i3(%t3)
+    store u32 %t4, $s3
+    %t5 = addr $s3
+    store ptr %t5, $s4
+    %t6 = load ptr $s4
+    %t7 = call i1 @rg.17(%t2, %t6)
+    return i1 %t7
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.18.i3(%p0 : ptr) -> u32 {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = load u32 %t0
+    return u32 %t1
+}
+function @rg.17(%p0 : ptr, %p1 : ptr) -> i1 {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = load ptr $s0
+    %t1 = load u32 %t0
+    %t2 = load ptr $s1
+    %t3 = load u32 %t2
+    %t4 = cmp eq u32 %t1, %t3
+    %t5 = convert trunc i1 i64 %t4
+    return i1 %t5
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.20()
+    return i64 0
+}

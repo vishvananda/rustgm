@@ -144,6 +144,7 @@ enum OpaqueResults<'a> {
     Members(&'a [(u32, Term)]),
     Applications(&'a [(TypeId, Term)]),
     Definition(&'a mut OpaqueDefinition<'a>),
+    Dispatch(store::OpaqueId),
 }
 
 #[cfg(test)]
@@ -160,7 +161,7 @@ impl OpaqueResults<'_> {
         match self {
             Self::Members(results) => results.is_empty(),
             Self::Applications(results) => results.is_empty(),
-            Self::Definition(_) => false,
+            Self::Definition(_) | Self::Dispatch(_) => false,
         }
     }
 
@@ -168,9 +169,12 @@ impl OpaqueResults<'_> {
         &mut self,
         application: TypeId,
         id: store::OpaqueId,
+        types: &Types,
         terms: &mut Terms,
     ) -> Option<Term> {
         match self {
+            Self::Dispatch(owner) if *owner == id => types.revealed(application).map(Into::into),
+            Self::Dispatch(_) => None,
             Self::Definition(definition) => {
                 if definition
                     .aliases
@@ -184,7 +188,7 @@ impl OpaqueResults<'_> {
                             .or_insert_with(|| terms.variable(Class::Any)),
                     )
                 } else {
-                    Self::Members(definition.members).replacement(application, id, terms)
+                    Self::Members(definition.members).replacement(application, id, types, terms)
                 }
             }
             Self::Members(results) => results
@@ -517,6 +521,14 @@ impl<'a, A: Fn(DefId) -> Option<Argument>> Substitute<'a, A> {
         self
     }
 
+    pub(in crate::names::types) fn with_dispatch_receiver(
+        mut self,
+        receiver: store::OpaqueId,
+    ) -> Self {
+        self.walk.opaque_results = OpaqueResults::Dispatch(receiver);
+        self
+    }
+
     pub(in crate::names::types) fn defining_opaque_aliases(
         mut self,
         definition: &'a mut OpaqueDefinition<'a>,
@@ -665,7 +677,9 @@ impl Walk<'_> {
     fn schedule(&mut self, lookup: &Lookup<'_>, ty: TypeId, depth: u32) -> Result<()> {
         if !self.opaque_results.is_empty()
             && let Shape::Opaque(id, ..) = self.types.get(ty)
-            && let Some(result) = self.opaque_results.replacement(ty, id, self.terms)
+            && let Some(result) = self
+                .opaque_results
+                .replacement(ty, id, self.types, self.terms)
         {
             self.scratch.substituted.insert((ty, depth), result);
             return Ok(());

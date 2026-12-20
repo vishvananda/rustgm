@@ -220,6 +220,7 @@
     "pa26/tests/hosted-opaque-borrow.json",
     "pa26/tests/hosted-opaque-capture.json",
     "pa26/tests/hosted-opaque-choice.json",
+    "pa26/tests/hosted-opaque-comparison.json",
     "pa26/tests/hosted-opaque-invocation.json",
     "pa26/tests/hosted-opaque-operand.json",
     "pa26/tests/hosted-opaque-receiver.json",

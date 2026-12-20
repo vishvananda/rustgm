@@ -77,6 +77,10 @@ usable after the temporary drops
 ([`hosted-operator-hooks`](tests/spec/hosted-operator-hooks/main.rs)).
 A comparison with string literals
 lets both local borrows end before the next mutation.
+When comparing [two opaque keys](tests/spec/hosted-opaque-comparison/main.rs)
+returned by one function, each key can capture its own input borrow.
+Select the hidden implementation of `PartialEq` for both `==` and `!=`
+while keeping the public result opaque to the caller.
 Honor selected overrides and prove default bodies under their own
 assumptions. Keep floating NaN behavior and the canonical comparison
 `Ordering` distinct from atomic ordering. Reference and sequence

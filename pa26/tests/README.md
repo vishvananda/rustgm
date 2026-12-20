@@ -16,6 +16,9 @@ reference receipt of its own; the released units own every sidecar.
 
 `spec/borrowed-keys/` checks direct slice keys, array-to-slice coercion,
 priority of an exact implementation and incompatible element types.
+`hosted-opaque-comparison.json` checks equality and inequality of
+opaque keys from separate borrows, including a tuple that stores
+a borrowed generic input.
 `hosted-operator-hooks.json` also checks a `String` key borrowed from
 an iterator, a tuple sort and an inferred integer inside `find_map`.
 `hosted-range-filter.json` infers the integer in an unbounded range through

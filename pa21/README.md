@@ -174,6 +174,12 @@ identity. When proving the definition and selecting a concrete method,
 replace both occurrences of the result with its hidden type. Apply
 the same rule inside tuple arguments and respect an explicit `Rhs`.
 
+Two calls to [the same producer](tests/spec/opaque/default-self/borrowed-direct.rs)
+can capture different input lifetimes. Preserve each call's own borrows
+when selecting the concrete method. This applies when the operand lies
+inside a tuple and when a generic argument carries a borrow. A difference
+in the producer or its input element type still matters.
+
 A [nested iterator-like result](tests/spec/opaque/nested-pairs/) can
 hide a chain of pairs. The public item bound still checks the lifetimes
 of both inputs at each step. An unrelated shorter input cannot supply

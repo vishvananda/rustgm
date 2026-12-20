@@ -1824,15 +1824,33 @@ impl Selection {
         goal.subject = storage.into();
         // A trait such as PartialEq defaults its second operand to
         // Self. Dispatch must use the same representation for both.
-        if storage != subject && matches!(checker.typed.types.get(subject), Shape::Opaque(..)) {
+        if storage != subject
+            && let Shape::Opaque(owner, ..) = checker.typed.types.get(subject)
+        {
             for argument in &mut goal.arguments {
-                *argument = checker.opaque_bound_argument(
-                    site,
+                let Argument::Type(value) = *argument else {
+                    continue;
+                };
+                let ty = value.resolved_type()?;
+                if ty == subject {
+                    *argument = storage.into();
+                    continue;
+                }
+                // The same producer can capture different regions on each call,
+                // including inside generic arguments. Use each application's
+                // own checked hidden type, even inside a compound operand.
+                self.opaque_storage
+                    .complete(checker, &mut self.terms, &mut self.trait_proof)?;
+                let operand = Substitute::new(
+                    &mut checker.typed.types,
                     &mut self.terms,
-                    *argument,
-                    subject,
-                    storage,
-                )?;
+                    checker.graph,
+                    site,
+                    |_| None,
+                )
+                .with_dispatch_receiver(owner)
+                .apply(ty)?;
+                *argument = Argument::Type(operand);
             }
         }
         // A default method keeps its caller's generic arguments. Select
