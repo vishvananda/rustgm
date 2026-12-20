@@ -118,6 +118,11 @@ existing LowIR backend contract.
   A [blanket implementation](tests/spec/markers/nested-obligations/ring.rs)
   can require both markers. Share results across its recursive marker
   obligations, keeping them within that implementation's proof.
+  Two [fields of a record](tests/spec/markers/sibling-fields/) can
+  require the same proof through different wrappers, even if each
+  implementation has only one bound. Reuse that proof within the
+  current search. Discard conditional results that depend on a
+  failed candidate and check the rest of the record for raw pointers.
   A [cycle through another ordinary trait](tests/spec/markers/nested-obligations/inductive.rs)
   cannot use a provisional marker result to prove itself.
   When [several methods](tests/spec/markers/nested-obligations/table.rs)

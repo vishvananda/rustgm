@@ -244,6 +244,12 @@ a reference for a fresh lifetime on each call. Use its declared
 an inferred integer type. Check the completed signature, mutable access
 to the callback and the type of every argument.
 
+When [erasing a boxed value](tests/spec/hosted-box-markers/main.rs)
+to `Box<dyn Any + Send + Sync>`, prove both markers for the concrete
+type. Repeated fields of one type share the same obligations, even
+when a coercion triggers the search. A raw pointer in a nested field
+still prevents the conversion.
+
 Keep stack use bounded when many branches construct the same large
 result. The [record example](tests/spec/hosted-branch-records/main.rs)
 returns a tagged 32 KiB array on a thread with a 2 MiB stack. Reusing

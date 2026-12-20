@@ -8218,6 +8218,108 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/markers/sibling-fields/fork.rs",
+      "source_sha256": "1015db4b69d70c6d4452ef0a305a86a86e86e7e65a517c04cf7ac373f35abf21",
+      "exit_status": 0,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/markers/sibling-fields/fork-raw.rs",
+      "source_sha256": "c9cdf9856c78272a0122686c224f64e558b2b5ea44906dd243db59ade309726f",
+      "exit_status": 1,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
+    },
+    {
+      "path": "tests/spec/markers/sibling-fields/ring.rs",
+      "source_sha256": "077b7279b92688d9ec6ba43350020ce9061a1f71e1616e9998d97cf0b14ab534",
+      "exit_status": 0,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/markers/sibling-fields/ring-raw.rs",
+      "source_sha256": "807009f327964407c779af84dc7b7b0b25c9de15ac4c582082d095eb768b2d31",
+      "exit_status": 1,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
+    },
+    {
+      "path": "tests/spec/markers/sibling-fields/proposal.rs",
+      "source_sha256": "8e09d96b130336a6a59db9318023b6ce44c86ca4dbc56f016ecaa91ea13544bb",
+      "exit_status": 0,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/markers/sibling-fields/proposal-raw.rs",
+      "source_sha256": "dc757674cf62daf562199b94034403bc1c8dd6ec78bf3b8310a7af92a7e19344",
+      "exit_status": 1,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
     }
   ]
 }

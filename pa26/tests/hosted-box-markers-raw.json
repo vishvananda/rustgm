@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-box-markers-raw/main.rs",
+  "source_sha256": "686b1a582e89927a68a14e0b0f575ee36ee562059979afce3f7a1c36b9eb2a8c",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0277",
+    "rustgm": "invalid scalar cast"
+  }
+}

@@ -2005,6 +2005,7 @@ impl TraitProof {
             }
             Candidate::Assumption(_) | Candidate::ResultAssumption(..) => false,
         };
+        let mark = self.provisional_mark();
         let result = self.match_candidate(
             checker,
             source,
@@ -2034,7 +2035,8 @@ impl TraitProof {
         let retain_effects = matches!(result, Ok(Outcome::Proven(_))) && commit;
         if !retain_effects {
             if self.cycle_hits != 0 {
-                self.discard_provisional_auto_traits();
+                let unchanged = revision == checker.type_publication_revision();
+                self.discard_provisional_auto_traits(if unchanged { mark } else { 0 });
             }
             self.requirements.truncate(requirements);
             self.equalities.truncate(equalities);

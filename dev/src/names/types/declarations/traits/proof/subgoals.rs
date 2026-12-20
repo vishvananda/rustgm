@@ -14,6 +14,9 @@ pub(super) struct ClosedSubgoals {
     // Conditional on the enclosing auto-trait proof succeeding. Discard
     // on backtracking, even if the stable type checkpoint has not moved.
     provisional: HashSet<(Application, bool, Option<WitnessMode>)>,
+    // Undo only entries first established inside a rejected probe. A
+    // sibling can still rely on the enclosing chain's earlier work.
+    inserted: Vec<(Application, bool, Option<WitnessMode>)>,
     type_walk: ClosedTypeWalk,
     static_types: HashSet<TypeId>,
     region_requirements: HashSet<Predicate>,
@@ -132,6 +135,7 @@ impl ClosedSubgoals {
         self.revision = revision;
         self.proven.clear();
         self.provisional.clear();
+        self.inserted.clear();
         self.region_requirements.clear();
         if let Some(selections) = &mut self.selections {
             selections.clear();
@@ -274,6 +278,21 @@ impl TraitProof {
             }
         }
         Ok(outcome)
+    }
+
+    // An ordinary trait between two auto-trait proofs breaks the cycle
+    // chain. Give the inner proof a separate cache for its own siblings.
+    pub(super) fn suspend_outer_subgoals(&mut self) -> Option<Box<ClosedSubgoals>> {
+        if self
+            .closed_subgoals
+            .as_ref()
+            .and_then(|memo| memo.scope.as_ref())
+            .is_some_and(|scope| scope.inductive_depth != self.inductive_depth)
+        {
+            self.closed_subgoals.take()
+        } else {
+            None
+        }
     }
 
     pub(super) fn begin_candidate_subgoals(
@@ -533,9 +552,18 @@ impl TraitProof {
         )
     }
 
-    pub(super) fn discard_provisional_auto_traits(&mut self) {
+    pub(super) fn provisional_mark(&self) -> usize {
+        self.closed_subgoals
+            .as_ref()
+            .map_or(0, |memo| memo.inserted.len())
+    }
+
+    pub(super) fn discard_provisional_auto_traits(&mut self, mark: usize) {
         if let Some(memo) = &mut self.closed_subgoals {
-            memo.provisional.clear();
+            let first = mark.min(memo.inserted.len());
+            for key in memo.inserted.drain(first..) {
+                memo.provisional.remove(&key);
+            }
         }
     }
 
@@ -653,8 +681,8 @@ impl TraitProof {
             {
                 self.requirements.truncate(requirements);
                 if cycles != self.cycle_hits {
-                    if memo.provisional.len() < SELECTION_LIMIT {
-                        memo.provisional.insert(key);
+                    if memo.provisional.len() < SELECTION_LIMIT && memo.provisional.insert(key) {
+                        memo.inserted.push(key);
                     }
                 } else if memo.proven.len() < SELECTION_LIMIT {
                     memo.proven.insert(key);

@@ -1,8 +1,8 @@
 # PA23 fixtures
 
-The manifest owns 517 course-authored LowIR fixtures. Of these, 330 accept and 187 reject.
+The manifest owns 523 course-authored LowIR fixtures. Of these, 333 accept and 190 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 145 native execution controls and 185 explicit
+oracles. Accepted inputs include 148 native execution controls and 185 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
@@ -11,7 +11,7 @@ claiming to execute those bodies.
 | annotations | 59 | Dyn compatibility, associated bindings, quantified principals and default binding time |
 | conversions | 64 | Concrete implementations, equalities and object coercion proof |
 | members | 61 | Intrinsic object evidence, method selection and scoped requirements |
-| markers | 161 | Structural and explicit builtin markers, object marker sets and proof cycles |
+| markers | 167 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
 | dispatch | 47 | Virtual/default/inherited calls, ABI, conditional method slots and reification |
 | lifetimes | 48 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
@@ -120,3 +120,8 @@ value whose field is the projection `<R<'a> as It>::Item` to an object. The
 vtable's concrete type has erased lifetimes, so its projected fields are
 normalized again before its drop glue is catalogued; both execute with both
 compilers.
+
+[Sibling fields](spec/markers/sibling-fields/) use two wrappers at
+each of twenty levels. A finite chain, a cycle and a supertrait
+requirement each have a companion in which a raw pointer defeats
+`Send`. A work limit failure cannot satisfy these rejections.

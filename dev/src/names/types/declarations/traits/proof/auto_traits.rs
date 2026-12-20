@@ -181,6 +181,18 @@ impl TraitProof {
             self.witness_mode,
         );
         let opaque_depth = self.opaque_depth;
+        // Fields can fork the proof even when every explicit impl
+        // (for a container, for instance) has just one premise.
+        let aggregate = matches!(
+            checker.typed.types.get(root.subject),
+            Shape::Aggregate(..) | Shape::Tuple(..)
+        );
+        let saved = if aggregate {
+            self.suspend_outer_subgoals()
+        } else {
+            None
+        };
+        let owns_scope = aggregate && self.begin_subgoals(checker, source, assumptions, false);
         let result = self.auto_trait_fields(
             checker,
             source,
@@ -189,6 +201,11 @@ impl TraitProof {
             (root_trait, root.subject),
         );
         self.opaque_depth = opaque_depth;
+        if saved.is_some() {
+            self.closed_subgoals = saved;
+        } else if owns_scope {
+            self.end_subgoals(checker)?;
+        }
         if !matches!(result, Ok(Outcome::Proven(_))) {
             self.requirements.truncate(effects.0);
             self.equalities.truncate(effects.1);

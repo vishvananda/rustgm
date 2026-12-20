@@ -34,6 +34,10 @@ determine the type of a `PhantomData` field in the next parser.
 borrowed strings. The negative configurations require mutable access,
 a string argument and a callback that accepts any input lifetime.
 
+`hosted-box-markers.json` erases a twenty-level value and checks
+its concrete identity. `hosted-box-markers-raw.json` changes the leaf
+to a raw pointer, which fails the required marker bounds.
+
 `hosted-branch-records.json` chooses among 24 arms on a thread with
 a 2 MiB stack. It checks the tag and payload at the first, middle and
 last selected arms and checks the error case.

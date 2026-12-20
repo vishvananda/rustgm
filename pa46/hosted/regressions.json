@@ -36,6 +36,8 @@
     "pa26/tests/hosted-borrowed-words-wrong.json",
     "pa26/tests/hosted-borrowed-words.json",
     "pa26/tests/hosted-borrowed-zip.json",
+    "pa26/tests/hosted-box-markers-raw.json",
+    "pa26/tests/hosted-box-markers.json",
     "pa26/tests/hosted-boxed-output.json",
     "pa26/tests/hosted-boxed-text-self.json",
     "pa26/tests/hosted-boxed-text.json",
