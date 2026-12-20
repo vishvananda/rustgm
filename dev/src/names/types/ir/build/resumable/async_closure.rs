@@ -12,6 +12,13 @@ pub(super) fn capture_projection_count(
     if let Some((_, projections)) = typed.imported_async_closure_frame(frame) {
         return Ok(projections);
     }
+    if let Some(def) = typed.frame_owner(frame)
+        && let Some(env) = typed.resumable_environment(def)
+    {
+        return Ok(u32::try_from(
+            env.fields.iter().filter(|field| !field.owned).count(),
+        )?);
+    }
     typed
         .async_closure_owner(frame)
         .and_then(|closure| typed.environment(closure))

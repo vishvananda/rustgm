@@ -361,6 +361,8 @@ impl Storage {
             named
         } else if typed.async_closure_owner(frame).is_some() {
             Shape::Future(id, List::EMPTY, arguments)
+        } else if let Some(block) = typed.types.erased_block(frame) {
+            typed.types.get(block)
         } else {
             return frame;
         };

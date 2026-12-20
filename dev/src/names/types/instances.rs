@@ -2352,7 +2352,7 @@ impl Instance {
 }
 
 /// Keeps `'static` and the lifetimes bound inside a type; erases the rest.
-fn erase_free_region(region: Region, depth: u32) -> Region {
+pub(super) fn erase_free_region(region: Region, depth: u32) -> Region {
     match region {
         Region::Bound { depth: binder, .. } if binder < depth => region,
         Region::Static => region,

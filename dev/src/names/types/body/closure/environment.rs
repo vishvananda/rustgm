@@ -11,6 +11,7 @@ use crate::on_demand::OnDemand;
 use crate::source::output_index;
 use std::collections::hash_map::Entry;
 
+mod async_capture;
 mod pattern;
 
 type UpdateSlots = Vec<(u32, u32)>;
@@ -145,6 +146,16 @@ pub(in crate::names::types) enum CaptureAccess {
     Ordinary,
     Unique,
     Transfer,
+}
+
+impl Access {
+    fn capture_access(self, owned: bool) -> CaptureAccess {
+        match self {
+            Self::Transfer => CaptureAccess::Transfer,
+            Self::Unique if !owned => CaptureAccess::Unique,
+            _ => CaptureAccess::Ordinary,
+        }
+    }
 }
 
 pub(in crate::names::types) struct Field<T = TypeId> {
@@ -650,7 +661,7 @@ impl Body<'_, '_> {
         ty: Term,
     ) -> Result<()> {
         if let Some(moving) = self.resumable_capture(def) {
-            self.require_resumable_move(site, moving)?;
+            self.check_resumable_capture(site, moving)?;
             let uses = self.capture_uses();
             let path = uses.root(def, ty)?;
             uses.views.insert(site, View { path, exact: true });
@@ -1933,13 +1944,7 @@ impl Body<'_, '_> {
                 path,
                 storage,
                 owned,
-                access: if access == Access::Transfer {
-                    CaptureAccess::Transfer
-                } else if !owned && mutable && access == Access::Unique {
-                    CaptureAccess::Unique
-                } else {
-                    CaptureAccess::Ordinary
-                },
+                access: access.capture_access(owned),
                 dereferenced: selected.dereferenced,
                 proof_ty: ty,
                 proof_region: shared_region,
@@ -2005,75 +2010,6 @@ impl Body<'_, '_> {
             work.formed.push(pending);
         }
         Ok(env)
-    }
-
-    pub(in crate::names::types::body) fn form_resumable_environment(
-        &mut self,
-        source: Site,
-        def: DefId,
-        mut uses: Uses,
-    ) -> Result<()> {
-        self.settle_capture_accesses(&mut uses)?;
-        for (_, (view, read, order)) in std::mem::take(&mut uses.place_reads) {
-            let path = uses.paths[view.path as usize];
-            let access = if path.dereferenced || matches!(read, ReadType::Reference(false)) {
-                Access::Read
-            } else {
-                Access::Consume
-            };
-            uses.require(path.capture, access, Some(order));
-        }
-        let edition = self
-            .checker
-            .graph
-            .edition_at(source.file, self.checker.span(source).start);
-        let selected = uses.select(edition < crate::edition::Edition::E2021)?;
-        if selected.is_empty() {
-            return Ok(());
-        }
-        let mut fields = Vec::with_capacity(selected.len());
-        let mut paths = Vec::new();
-        let mut slots = vec![None; uses.paths.len()];
-        for (index, _) in selected {
-            let selected = uses.paths[index as usize];
-            let (root_ty, path) = uses.append_path(index, &mut paths, Ok)?;
-            let storage = selected.ty;
-            let field = Field {
-                root: selected.root,
-                root_ty,
-                path,
-                storage,
-                owned: true,
-                access: CaptureAccess::Ordinary,
-                dereferenced: selected.dereferenced,
-                proof_ty: storage,
-                proof_region: None,
-            };
-            let slot = u32::try_from(fields.len())?;
-            self.forward_capture(
-                source,
-                slot,
-                &field,
-                &paths[field.path.start as usize..field.path.end as usize],
-                self.regions.next,
-            )?;
-            slots[index as usize] = Some(slot);
-            fields.push(field);
-        }
-        if self.checker.requests.bodies && !self.checker.listing.types {
-            let environment = self.route_capture_environment(
-                source,
-                uses,
-                (CallTrait::Once, fields, paths),
-                slots,
-            )?;
-            self.scratch
-                .pending_environments
-                .get_or_insert_with(Box::default)
-                .resumables
-                .push((source, def, environment));
-        }
-        Ok(())
     }
 
     fn route_capture_environment(
@@ -2635,7 +2571,7 @@ impl Body<'_, '_> {
         first_capture_borrow: NonZeroU32,
     ) -> Result<()> {
         match self.resumable_capture(field.root) {
-            Some(moving) => self.require_resumable_move(source, moving)?,
+            Some(moving) => self.check_resumable_capture(source, moving)?,
             None if self.closure_lexical.is_none()
                 || self.scratch.locals.contains_key(&field.root) =>
             {

@@ -300,7 +300,8 @@ impl Builder<'_> {
         for index in first..end {
             let ty = self.model.locals[index].ty;
             let local = LocalId::new(index - first);
-            self.capture_frame_field(source, ty, Place::Local(local), 0)?;
+            let value = self.read(source, ty, Place::Local(local));
+            self.capture_frame_field(ty, value, 0)?;
         }
         self.make_aggregate(source, hidden, None, 0)?;
         self.scratch.fields.clear();

@@ -1308,7 +1308,10 @@ impl Proof {
                 descend(environment, storage, pair.variance);
                 descend(signature, target, pair.variance);
             }
-            (Shape::Opaque(left, _, lr, la), Shape::Opaque(right, _, rr, ra)) if left == right => {
+            (Shape::Opaque(left, _, lr, la), Shape::Opaque(right, _, rr, ra))
+            | (Shape::Future(left, lr, la), Shape::Future(right, rr, ra))
+                if left == right =>
+            {
                 self.compare_invariant_inputs(
                     types,
                     pair,

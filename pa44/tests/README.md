@@ -7,6 +7,16 @@ consumer exercise transported resumption and cancellation.
 
 Required families: cancel at each state; drop order; self references; async closures/traits.
 
+The `hosted-block-*` cases poll shared and exclusive captures, cancel a
+pending update and drive two futures that observe the same cell. Separate
+negative cases check overlapping mutable access, a write during a shared
+borrow, escaping a local, a second move and transferring a non-`Send` future.
+
+The `guard` pair suspends with a destructor that borrows a caller local.
+Cancelling the future runs that destructor before the caller can write the
+local again. The `result` pair returns a reference from `poll` and checks that
+the caller still respects the borrow when reading the reference.
+
 Follow the [owning brief](../README.md) and
 [library bootstrap plan](../../docs/library-bootstrap-roadmap.md).
 Declare independent outcomes before creating text references. Register every

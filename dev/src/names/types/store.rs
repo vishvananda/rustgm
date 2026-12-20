@@ -568,6 +568,7 @@ pub(super) struct Types {
     projections: OnDemand<Projections>,
     present: TypeFamilies,
     pub(super) opaque_storage: Option<Box<HashMap<TypeId, TypeId>>>,
+    pub(super) borrowed_blocks: Option<Box<HashMap<(OpaqueId, List), TypeId>>>,
     pub(super) frame_storage: Option<Box<HashMap<TypeId, TypeId>>>,
     pub(super) async_drop_bodies: Option<Box<HashMap<TypeId, super::instances::AsyncDropBody>>>,
     pub(super) async_drop_components:
@@ -662,6 +663,7 @@ impl Default for Types {
             present: TypeFamilies::default(),
             opaque_storage: None,
             frame_storage: None,
+            borrowed_blocks: None,
             async_drop_bodies: None,
             async_drop_components: None,
             properties: Vec::new(),
@@ -866,12 +868,45 @@ impl Types {
         ty != UNIT && ty != NEVER && !matches!(self.get(ty), Shape::Item(..))
     }
 
+    pub(super) fn captured_block(&self, id: TypeId) -> Option<TypeId> {
+        let blocks = self.borrowed_blocks.as_ref()?;
+        let Shape::Future(owner, _, arguments) = self.get(id) else {
+            return None;
+        };
+        blocks.get(&(owner, arguments)).copied()
+    }
+
+    pub(super) fn erased_block(&mut self, id: TypeId) -> Option<TypeId> {
+        self.borrowed_blocks.as_ref()?;
+        let Shape::Future(owner, _, arguments) = self.get(id) else {
+            return None;
+        };
+        if let Some(block) = self.captured_block(id) {
+            return Some(block);
+        }
+        let arguments = self.erase_block_arguments(arguments);
+        self.borrowed_blocks
+            .as_ref()?
+            .get(&(owner, arguments))
+            .copied()
+    }
+
+    pub(super) fn erase_block_arguments(&mut self, arguments: List) -> List {
+        super::regions::substitute::Substituter::default().arguments(
+            self,
+            arguments,
+            0,
+            &super::instances::erase_free_region,
+        )
+    }
+
     pub(super) fn frame_storage(&self, id: TypeId) -> Option<TypeId> {
         let frames = self.frame_storage.as_ref()?;
         frames
             .get(&id)
             .copied()
             .or_else(|| frames.get(&self.revealed(id)?).copied())
+            .or_else(|| frames.get(&self.captured_block(id)?).copied())
     }
 
     pub(super) fn find_shape(&self, shape: Shape<TypeId>) -> Option<TypeId> {

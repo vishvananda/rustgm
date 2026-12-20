@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-block-moved/main.rs",
+  "source_sha256": "e4ee81dcc63e926ba3c1bd2bb6351ad41ee1a4744a20f3632dbe6e4173d85026",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0382",
+    "rustgm": "local may be uninitialized or moved at this read"
+  }
+}

@@ -1,6 +1,6 @@
 use super::{
     AggregateOp, Body, BorrowKind, Builder, Instruction, LocalRole, NodeId, PatternId, Place,
-    ProjectionKind, Rvalue, Shape, Task, TypeId,
+    ProjectionKind, Rvalue, Shape, Task, TypeId, ValueId,
 };
 use crate::names::types::ClosureId;
 use crate::names::types::body::closure::{AdjustmentPath, CaptureProjection, Environment};
@@ -101,20 +101,24 @@ impl<'a> Builder<'a> {
                     selection,
                 },
             );
-            let address = if field.owned {
-                (place, ty)
-            } else {
-                let Shape::Reference(_, _, referent) = self.typed.types.get(ty) else {
-                    unreachable!()
-                };
-                (self.project(source, place, ty), referent)
-            };
-            self.scratch.capture_places.push(address);
+            self.bind_capture(source, place, ty, field.owned);
         }
         // These projections read only the hidden receiver and its stored
         // pointers. Their addresses dominate every source use.
         self.capture_projection_end = self.model.projections.len() - self.body.projections.first();
         Ok(1)
+    }
+
+    pub(super) fn bind_capture(&mut self, source: NodeId, place: Place, ty: TypeId, owned: bool) {
+        let address = if owned {
+            (place, ty)
+        } else {
+            let Shape::Reference(_, _, referent) = self.typed.types.get(ty) else {
+                unreachable!()
+            };
+            (self.project(source, place, ty), referent)
+        };
+        self.scratch.capture_places.push(address);
     }
 
     pub(super) fn captured_place(&self, source: NodeId) -> Option<Place> {
@@ -228,7 +232,7 @@ impl<'a> Builder<'a> {
         Some((place, ty, suffix))
     }
 
-    pub(super) fn capture_input(
+    fn capture_input(
         &mut self,
         source: NodeId,
         environment: &Environment,
@@ -264,6 +268,32 @@ impl<'a> Builder<'a> {
         Ok((place, self.specialize(field.storage)))
     }
 
+    pub(super) fn capture_value(
+        &mut self,
+        source: NodeId,
+        env: &Environment,
+        index: usize,
+    ) -> BuildResult<(ValueId, TypeId)> {
+        let field = &env.fields[index];
+        let (place, storage) = self.capture_input(source, env, index)?;
+        let capture = if field.owned {
+            self.read(source, storage, place)
+        } else {
+            let Shape::Reference(mutable, _, _) = self.typed.types.get(storage) else {
+                unreachable!()
+            };
+            let borrow = if field.unique() {
+                BorrowKind::UniqueCapture
+            } else if mutable && field.dereferenced {
+                BorrowKind::MutableCapture
+            } else {
+                BorrowKind::new(mutable)
+            };
+            self.eval(source, storage, Rvalue::Borrow(place, borrow))
+        };
+        Ok((capture, storage))
+    }
+
     pub(super) fn form_closure(&mut self, source: NodeId) -> BuildResult<()> {
         self.closure_mentions(source)?;
         self.captured_mentions(source)?;
@@ -276,23 +306,8 @@ impl<'a> Builder<'a> {
             return Ok(());
         };
         let first = self.scratch.fields.len();
-        for (index, field) in env.fields.iter().enumerate() {
-            let (place, storage) = self.capture_input(source, env, index)?;
-            let capture = if field.owned {
-                self.read(source, storage, place)
-            } else {
-                let Shape::Reference(mutable, _, _) = self.typed.types.get(storage) else {
-                    unreachable!()
-                };
-                let borrow = if field.unique() {
-                    BorrowKind::UniqueCapture
-                } else if mutable && field.dereferenced {
-                    BorrowKind::MutableCapture
-                } else {
-                    BorrowKind::new(mutable)
-                };
-                self.eval(source, storage, Rvalue::Borrow(place, borrow))
-            };
+        for index in 0..env.fields.len() {
+            let (capture, _) = self.capture_value(source, env, index)?;
             self.scratch.fields.push((output_index(index)?, capture));
         }
         self.make_aggregate(source, ty, None, first)?;

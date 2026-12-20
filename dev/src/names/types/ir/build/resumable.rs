@@ -821,7 +821,7 @@ impl FramePlanner {
                 && materialized(storage)
         }));
         fields.extend(saved.iter().map(|&storage| storage.ty(model, body)));
-        if let Shape::Future(id, ..) = typed.types.get(ty)
+        if let Shape::Future(id, regions, _) = typed.types.get(ty)
             && typed.async_function(id.owner).is_none()
             && typed.async_closure_owner(ty).is_none()
             && saved[..first_pinned]
@@ -835,7 +835,9 @@ impl FramePlanner {
                         return false;
                     }
                     let walk = capture_regions.get_or_insert_with(|| Box::new(Walk::loan_use()));
-                    !walk.summary(typed, ty).free.is_empty() || walk.exhausted
+                    let carried = typed.types.region_lists.get(regions);
+                    walk.any_free_region(typed, ty, |region| !carried.contains(&region))
+                        || walk.exhausted
                 })
         {
             return Err(graph.type_diagnostic(
@@ -914,6 +916,18 @@ impl FramePlanner {
             && model.projections[body.projections.indices()]
                 .iter()
                 .any(|projection| matches!(projection.kind, ProjectionKind::Index { .. }));
+        if let Shape::Future(id, regions, arguments) = typed.types.get(ty)
+            && regions != List::EMPTY
+            && typed.async_function(id.owner).is_none()
+            && typed.async_closure_owner(ty).is_none()
+        {
+            // Caller reborrows may change the capture regions, but the
+            // checked block still provides the same resume body and layout.
+            let erased = typed.types.erase_block_arguments(arguments);
+            let blocks = typed.types.borrowed_blocks.get_or_insert_with(Box::default);
+            blocks.insert((id, arguments), ty);
+            blocks.insert((id, erased), ty);
+        }
         typed
             .generator_bodies
             .get_or_insert_with(Box::default)
@@ -1176,8 +1190,9 @@ impl Builder<'_> {
                     .kind,
                 Syntax::Binding { mutable: true, .. }
             );
-            self.scratch.capture_places.push((Place::Local(local), ty));
+            self.bind_capture(self.body.source.node, Place::Local(local), ty, field.owned);
         }
+        self.capture_projection_end = self.model.projections.len() - self.body.projections.first();
         Ok(())
     }
 
@@ -1204,8 +1219,8 @@ impl Builder<'_> {
         self.captured_mentions(source)?;
         if let Some(env) = self.typed.resumable_environment(def) {
             for index in 0..env.fields.len() {
-                let (place, ty) = self.capture_input(source, env, index)?;
-                self.capture_frame_field(source, ty, place, first)?;
+                let (value, ty) = self.capture_value(source, env, index)?;
+                self.capture_frame_field(ty, value, first)?;
             }
         }
         self.make_aggregate(source, ty, None, first)?;
@@ -1213,14 +1228,7 @@ impl Builder<'_> {
         Ok(())
     }
 
-    fn capture_frame_field(
-        &mut self,
-        source: NodeId,
-        ty: TypeId,
-        place: Place,
-        first: usize,
-    ) -> BuildResult<()> {
-        let value = self.read(source, ty, place);
+    fn capture_frame_field(&mut self, ty: TypeId, value: ValueId, first: usize) -> BuildResult<()> {
         if self.typed.types.has_frame_field(ty) {
             let field = output_index(self.scratch.fields.len() - first)? + 1;
             self.scratch.fields.push((field, value));

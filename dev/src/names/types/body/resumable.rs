@@ -204,7 +204,7 @@ impl Body<'_, '_> {
     ) -> Result<Value> {
         let def = self.checker.bindings[&site];
         let output = self.scratch.terms.variable(Class::Any);
-        self.resumable_block(
+        let captures = self.resumable_block(
             site,
             children,
             Suspension::AsyncBlock { def, moving },
@@ -223,12 +223,10 @@ impl Body<'_, '_> {
             owner: def,
             index: 0,
         };
-        let frame = self.scratch.terms.future(
-            &mut self.checker.typed.types,
-            identity,
-            store::List::EMPTY,
-            arguments,
-        );
+        let frame =
+            self.scratch
+                .terms
+                .future(&mut self.checker.typed.types, identity, captures, arguments);
         if self.checker.requests.bodies && !self.checker.listing.types {
             self.scratch
                 .operations
@@ -254,7 +252,7 @@ impl Body<'_, '_> {
         (statements, tail): (Children, Option<NodeId>),
         suspension: Suspension,
         result: Term,
-    ) -> Result<()> {
+    ) -> Result<store::List> {
         self.check_resumable_body(site, suspension, result, |body| {
             let value = body.block(site, statements, tail, Some(result), true, None)?;
             // The enclosing expression has the frame type.
@@ -282,7 +280,7 @@ impl Body<'_, '_> {
         suspension: Suspension,
         result: Term,
         check: impl FnOnce(&mut Self) -> Result<()>,
-    ) -> Result<()> {
+    ) -> Result<store::List> {
         let (def, _) = suspension
             .block_capture()
             .ok_or(Missing("suspension block capture"))?;
@@ -311,10 +309,10 @@ impl Body<'_, '_> {
         {
             self.scratch.terms.bottom(result);
         }
-        if let Some(captures) = captures {
-            self.form_resumable_environment(site, def, *captures)?;
+        match captures {
+            Some(uses) => self.form_resumable_environment(site, def, *uses),
+            None => Ok(store::List::EMPTY),
         }
-        Ok(())
     }
 
     pub(super) fn resumable_capture(&self, def: DefId) -> Option<bool> {
@@ -338,15 +336,11 @@ impl Body<'_, '_> {
         true
     }
 
-    pub(super) fn require_resumable_move(&self, site: Site, moving: bool) -> Result<()> {
-        if !moving {
+    pub(super) fn check_resumable_capture(&self, site: Site, moving: bool) -> Result<()> {
+        if !moving && !matches!(self.suspension, Suspension::AsyncBlock { .. }) {
             return Err(self.checker.error(
                 site,
-                if matches!(self.suspension, Suspension::AsyncBlock { .. }) {
-                    "async capture requires a checked frame environment"
-                } else {
-                    "generator capture requires a checked frame environment"
-                },
+                "generator capture requires a checked frame environment",
             ));
         }
         Ok(())

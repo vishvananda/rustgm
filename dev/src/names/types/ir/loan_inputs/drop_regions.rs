@@ -50,7 +50,16 @@ impl DropRegions {
                 self.pending.pop();
                 continue;
             }
-            let custom = typed.custom_drop(owner).is_some();
+            // A block's resume storage uses the declaration's region
+            // slots. Its caller only knows the lifetimes carried by the
+            // future. Reading the storage here would interpret unrelated
+            // slots with the same numbers in the caller's proof.
+            let remapped_block = matches!(typed.types.get(owner), Shape::Future(..))
+                && typed
+                    .types
+                    .captured_block(owner)
+                    .is_some_and(|frame| frame != owner);
+            let custom = remapped_block || typed.custom_drop(owner).is_some();
             if !custom
                 && let Some(field) = dependency(&typed.types, &typed.aggregates, owner, *cursor)
             {

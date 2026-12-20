@@ -19,6 +19,13 @@ methods. An async closure's body result is not its call's returned future.
 For a lending call, retain the receiver borrow until the returned future is
 finished or dropped. A consuming call owns its captured environment instead.
 
+An [async block](tests/spec/hosted-block-poll/main.rs) can borrow a local
+through several polls, mutate one field while the caller uses a sibling,
+or take ownership of a value that it consumes. Choose the capture for each
+place and carry every borrowed lifetime in the future. Reject conflicting
+access while the future can still use a borrow. Dropping a pending future
+releases the borrow and leaves the caller's value in its last written state.
+
 ## Cancellation and destruction
 
 Use the actual source `AsyncDrop` declarations and checked Pin receiver.

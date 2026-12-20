@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-block-escape/main.rs",
+  "source_sha256": "1d17fc3b37a33992d1f7f00448d320e2136f7037237affdb71fef281560cbb6f",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0373",
+    "rustgm": "hidden lifetime has no unique permitted choice"
+  }
+}
