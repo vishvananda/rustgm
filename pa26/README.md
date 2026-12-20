@@ -524,6 +524,12 @@ surrounding result can determine the array length and the reference
 lifetime after the closure is formed. Keep the borrow tied to the
 group that owns the elements. A different length returns an error.
 
+When [chaining iterators](tests/spec/hosted-chain-flatten/main.rs),
+use the first iterator's `u16` item type for unsuffixed integers in
+`flag.then_some([0, 1]).into_iter().flatten()`. The same inference
+works in a `for` loop and a [sum](tests/spec/hosted-chain-sum/main.rs).
+An explicit `u32` still conflicts.
+
 A [flattened iterator](tests/spec/hosted-flat-map-item/main.rs) can yield
 a tuple of a copied rule and a borrowed item. Infer the whole tuple from
 `IntoIterator<Item = T>` before checking a callback that destructures `T`.

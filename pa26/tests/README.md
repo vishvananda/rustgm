@@ -235,6 +235,10 @@ record field. Its `-wrong` case supplies an incompatible signed range.
 `and_then` to an array reference of the requested length. The `-escape`
 case attempts to return that reference for `'static`.
 
+`hosted-chain-flatten.json`, `hosted-chain-set.json` and
+`hosted-chain-sum.json` infer a flattened array's element type from the
+first iterator in a chain. `hosted-chain-mismatch.json` rejects a
+different explicit element type.
 `hosted-flat-map-item.json` and `hosted-flat-map-move.json` pass tuples
 from nested iterators to a callback. The rejection cases check tuple
 fields, element types and the lifetime of the iterated slice.
