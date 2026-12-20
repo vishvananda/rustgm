@@ -32,6 +32,11 @@ across the crate boundary requires `#[macro_export]`. A captured `path`
 can supply the [attribute name](tests/spec/expansion/forwarded-attribute-path.rs)
 or the [macro path](tests/spec/resolution/crate-macro-paths.rs) of an
 item or statement invocation.
+At the start of a statement, a captured path can supply the constructor
+of a [record or enum value](tests/spec/expansion/record-paths/). For
+example, a generated function body can end in `$ctor { value: 42 }`.
+A captured expression is complete even when it contains a path. A path
+in an initializer, argument or match arm also ends the fragment there.
 A path that includes trait arguments can supply a
 [qualified call](tests/spec/expansion/trait-path-qualified.rs) such as
 `<Source as $bound>::read(item, 42)` or a

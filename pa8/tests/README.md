@@ -1,11 +1,16 @@
 # PA8 fixtures
 
-The manifest declares 162 complete-program cases and every auxiliary source or
+The manifest declares 179 complete-program cases and every auxiliary source or
 resource. `expansion/` covers generated syntax and worklist completion;
 `hygiene/` covers definition/call-site identity; `resolution/` covers macro scopes,
 exports and imports; `builtins/` covers typed and eager builtin values;
 `include/` covers cached source insertion, directory ownership and byte resources.
 Every case owns a committed `.ref`, `.ref.stderr` and `.ref.exit_status`.
+
+[Record constructors](spec/expansion/record-paths/) cover paths with a
+module qualifier or a generic argument, a variant and a forwarded path.
+The rejection cases move the same tokens out of statement position or
+capture the constructor as an expression.
 
 All cases have pinned-rustc acceptance checks. The trailing-expression include
 case uses default lints: rustc otherwise suppresses its incomplete-include error

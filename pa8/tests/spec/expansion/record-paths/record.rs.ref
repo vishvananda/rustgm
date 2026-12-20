@@ -1,0 +1,222 @@
+expanded-crate 1
+macro 0 name=2 module=0 context=0 introduction=0 source=0:3 rules=1 local-inner=false
+invocation 0 context=1 parent=0 macro=0 source=0:5 original=161:179 generated=318:362 rule=0 parser-calls=2
+file 0
+active [0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42]
+node 0 25 28 name "u32"
+node 1 18 28 field-definition "value" private 0
+node 2 0 31 item 0
+item 0 "Cell" private [] [] struct Record [1]
+node 3 32 160 item 1
+item 1 "build" private [] [] macro-rules 0
+node 4 161 166 name "build"
+node 5 318 361 expansion [42] tail=-
+node 6 161 180 item 2
+item 2 - private [] [] macro-invocation 5
+node 7 189 190 binding false false "n" -
+node 8 192 195 name "u32"
+node 9 189 195 parameter 7 8
+node 10 200 203 name "u32"
+node 11 210 211 literal 0
+value 0 integer 210 211 infer 1
+node 12 214 215 name "n"
+node 13 210 215 binary / 11 12
+node 14 204 217 block Plain [] 13
+node 15 181 217 item 3
+item 3 "fail" private [] [] function false false false false - [9] 10 14
+node 16 238 242 name "Cell"
+node 17 245 250 binding false false "value" -
+node 18 245 250 pattern-field "value" 17
+node 19 238 252 struct-pattern 16 [18] false
+node 20 255 259 name "make"
+node 21 255 261 call 20 []
+node 22 234 262 let 19 - 21 -
+node 23 270 275 name "value"
+node 24 279 281 literal 1
+value 1 integer 279 281 infer 42
+node 25 270 281 binary != 23 24
+node 26 296 297 wildcard
+node 27 300 304 name "fail"
+node 28 305 306 literal 2
+value 2 integer 305 306 infer 0
+node 29 300 307 call 27 [28]
+node 30 292 308 let 26 - 29 -
+node 31 282 314 block Plain [30] -
+node 32 267 314 if 25 31 -
+node 33 228 316 block Plain [22] 32
+node 34 218 316 item 4
+item 4 "main" private [] [] function false false false false - [] - 33
+node 35 0 316 crate [2,3,6,15,34]
+node 36 333 337 name "Cell"
+node 37 340 344 name "Cell"
+node 38 355 357 literal 3
+value 3 integer 355 357 infer 42
+node 39 347 357 field-init "value" 38
+node 40 340 359 struct 37 [39] -
+node 41 338 361 block Plain [] 40
+node 42 318 361 item 5
+item 5 "make" private [] [] function false false false false - [] 36 41
+node 43 318 361 expansion [42] tail=-
+capture 0 51 160 27 "{\n    ($ty:ty, $ctor:path) => {\n        fn make() -> $ty {\n            $ctor { value: 42 }\n        }\n    };\n}"
+capture 1 167 179 4 "(Cell, Cell)"
+root 35
+eof 362
+origin 318:320 source=0:91:93 context=1
+origin 321:325 source=0:94:98 context=1
+origin 326:327 source=0:98:99 context=1
+origin 328:329 source=0:99:100 context=1
+origin 330:332 source=0:101:103 context=1
+origin 333:337 source=0:168:172 context=inherit
+origin 338:339 source=0:108:109 context=1
+origin 340:344 source=0:174:178 context=inherit
+origin 345:346 source=0:128:129 context=1
+origin 347:352 source=0:130:135 context=1
+origin 353:354 source=0:135:136 context=1
+origin 355:357 source=0:137:139 context=1
+origin 358:359 source=0:140:141 context=1
+origin 360:361 source=0:150:151 context=1
+end-file 0
+name 0 "crate"
+name 1 "u32"
+name 2 "build"
+name 3 "n"
+name 4 "Cell"
+name 5 "value"
+name 6 "make"
+name 7 "fail"
+name 8 "cfg"
+name 9 "line"
+name 10 "column"
+name 11 "file"
+name 12 "module_path"
+name 13 "stringify"
+name 14 "concat"
+name 15 "compile_error"
+name 16 "env"
+name 17 "include_str"
+name 18 "include_bytes"
+name 19 "include"
+name 20 "ty"
+name 21 "ctor"
+name 22 "fn"
+name 23 "main"
+name 24 "bool"
+name 25 "char"
+name 26 "str"
+name 27 "i8"
+name 28 "i16"
+name 29 "i32"
+name 30 "i64"
+name 31 "i128"
+name 32 "isize"
+name 33 "u8"
+name 34 "u16"
+name 35 "u64"
+name 36 "u128"
+name 37 "usize"
+name 38 "f32"
+name 39 "f64"
+name 40 "f16"
+name 41 "f128"
+name 42 "Drop"
+name 43 "ops"
+name 44 "core"
+name 45 "std"
+name 46 "cmp"
+name 47 "PartialEq"
+name 48 "Self"
+name 49 "Rhs"
+name 50 "eq"
+name 51 "ne"
+module 0 name=0 file=0 scope=0 parent=root
+scope 0 module=0 barrier=true parent=root
+scope 1 module=0 barrier=true parent=0
+scope 2 module=0 barrier=true parent=0
+scope 3 module=0 barrier=false parent=2
+scope 4 module=0 barrier=true parent=0
+scope 5 module=0 barrier=false parent=4
+scope 6 module=0 barrier=false parent=5
+scope 7 module=0 barrier=false parent=6
+scope 8 module=0 barrier=true parent=0
+scope 9 module=0 barrier=false parent=8
+scope 10 module=0 barrier=true parent=root
+scope 11 module=0 barrier=true parent=root
+scope 12 module=0 barrier=true parent=root
+scope 13 module=0 barrier=true parent=root
+scope 14 module=0 barrier=true parent=root
+scope 15 module=0 barrier=true parent=root
+def 0 type module name=0 scope=0 access=public members=0
+def 1 macro builtin-macro name=8 scope=0 access=public
+def 2 macro builtin-macro name=9 scope=0 access=public
+def 3 macro builtin-macro name=10 scope=0 access=public
+def 4 macro builtin-macro name=11 scope=0 access=public
+def 5 macro builtin-macro name=12 scope=0 access=public
+def 6 macro builtin-macro name=13 scope=0 access=public
+def 7 macro builtin-macro name=14 scope=0 access=public
+def 8 macro builtin-macro name=15 scope=0 access=public
+def 9 macro builtin-macro name=16 scope=0 access=public
+def 10 macro builtin-macro name=17 scope=0 access=public
+def 11 macro builtin-macro name=18 scope=0 access=public
+def 12 macro builtin-macro name=19 scope=0 access=public
+def 13 type struct name=4 scope=0 access=module:0 source=0:2 members=1
+def 14 macro macro name=2 scope=0 access=module:0 source=0:3
+def 15 value function name=7 scope=0 access=module:0 source=0:15
+def 16 value function name=23 scope=0 access=module:0 source=0:34
+def 17 value function name=6 scope=0 access=module:0 source=0:42
+def 18 type primitive name=24 scope=0 access=public
+def 19 type primitive name=25 scope=0 access=public
+def 20 type primitive name=26 scope=0 access=public
+def 21 type primitive name=27 scope=0 access=public
+def 22 type primitive name=28 scope=0 access=public
+def 23 type primitive name=29 scope=0 access=public
+def 24 type primitive name=30 scope=0 access=public
+def 25 type primitive name=31 scope=0 access=public
+def 26 type primitive name=32 scope=0 access=public
+def 27 type primitive name=33 scope=0 access=public
+def 28 type primitive name=34 scope=0 access=public
+def 29 type primitive name=1 scope=0 access=public
+def 30 type primitive name=35 scope=0 access=public
+def 31 type primitive name=36 scope=0 access=public
+def 32 type primitive name=37 scope=0 access=public
+def 33 type primitive name=38 scope=0 access=public
+def 34 type primitive name=39 scope=0 access=public
+def 35 type primitive name=40 scope=0 access=public
+def 36 type primitive name=41 scope=0 access=public
+def 37 value parameter name=3 scope=2 access=module:0 source=0:7
+def 38 value local name=5 scope=5 access=module:0 source=0:17
+def 39 type builtin-trait name=42 scope=12 access=public
+def 40 type module name=43 scope=11 access=public members=12
+def 41 type module name=44 scope=10 access=public members=11
+def 42 type module name=45 scope=10 access=public members=11
+def 43 type module name=46 scope=11 access=public members=13
+def 44 type builtin-trait name=47 scope=13 access=public members=14
+def 45 type generic name=48 scope=15 access=public
+def 46 type generic name=49 scope=15 access=public
+def 47 value function name=50 scope=14 access=public
+def 48 value function name=51 scope=14 access=public
+binding scope=0 type name=4 def=13 Direct ambiguous=false access=module:0
+binding scope=0 value name=7 def=15 Direct ambiguous=false access=module:0
+binding scope=0 value name=23 def=16 Direct ambiguous=false access=module:0
+binding scope=0 value name=6 def=17 Direct ambiguous=false access=module:0
+binding scope=10 type name=44 def=41 Direct ambiguous=false access=public
+binding scope=10 type name=45 def=42 Direct ambiguous=false access=public
+binding scope=11 type name=43 def=40 Direct ambiguous=false access=public
+binding scope=11 type name=46 def=43 Direct ambiguous=false access=public
+binding scope=12 type name=42 def=39 Direct ambiguous=false access=public
+binding scope=13 type name=47 def=44 Direct ambiguous=false access=public
+binding scope=14 value name=50 def=47 Direct ambiguous=false access=public
+binding scope=14 value name=51 def=48 Direct ambiguous=false access=public
+binding scope=15 type name=48 def=45 Direct ambiguous=false access=public
+binding scope=15 type name=49 def=46 Direct ambiguous=false access=public
+ref 0:0 scope=1 type def=29
+ref 0:36 scope=8 type def=13
+ref 0:37 scope=9 type def=13
+ref 0:8 scope=2 type def=29
+ref 0:10 scope=2 type def=29
+ref 0:12 scope=3 value def=37
+ref 0:20 scope=5 value def=17
+ref 0:16 scope=5 type def=13
+ref 0:23 scope=6 value def=38
+ref 0:27 scope=7 value def=15
+eof files=1 modules=1 definitions=49 references=10
+end-expanded-crate files 1 modules 1 macros 1 invocations 1 captures 2 definitions 49 references 10

@@ -1,0 +1,2 @@
+ERROR: file 0: 128: expected semicolon or end of block
+  in macro build at file 0: 161; defined at file 0: 32

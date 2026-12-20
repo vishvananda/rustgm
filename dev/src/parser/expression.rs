@@ -6,7 +6,7 @@ use crate::syntax::{
 };
 use crate::token_tree::Style;
 
-use super::{MacroEvent, MacroSite, Parser, Result};
+use super::{FragmentKind, MacroEvent, MacroSite, Parser, Result};
 
 #[derive(Clone, Copy)]
 pub(super) enum Context {
@@ -291,17 +291,23 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
     }
 
     fn atom(&mut self, context: Context, lexed: Lexed, spelling: &str) -> Result<NodeId> {
-        if CLASSIFIED
-            && lexed.token.kind == Kind::OpaqueFragment
-            && super::FragmentKind::opaque_kind(lexed.suffix_start) == super::FragmentKind::Path
-            && self.next_text()? == "!"
-        {
-            let path = self.simple_path()?;
-            self.take()?;
-            return self.macro_invocation(path, MacroSite::Expression);
-        }
-        if let Some(node) = self.install_opaque(super::FragmentKind::Expr)? {
-            return Ok(node);
+        if let Some(kind) = self.opaque_kind()? {
+            if kind == FragmentKind::Path {
+                if self.next_text()? == "!" {
+                    let path = self.simple_path()?;
+                    self.take()?;
+                    return self.macro_invocation(path, MacroSite::Expression);
+                }
+                // Only at the start of a statement can the parser continue a
+                // forwarded path as a record constructor. In expression
+                // position the captured fragment is already complete.
+                if matches!(context, Context::Statement) && self.next_text()? == "{" {
+                    let path = self.install_opaque_kind(FragmentKind::Expr, kind)?;
+                    self.take()?;
+                    return self.struct_expression(path);
+                }
+            }
+            return self.install_opaque_kind(FragmentKind::Expr, kind);
         }
         if let Some(node) = self.literal_at(lexed)? {
             return Ok(node);

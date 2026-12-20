@@ -1,0 +1,2 @@
+ERROR: file 0: 172: expected comma after match arm
+  in macro build at file 0: 220; defined at file 0: 42

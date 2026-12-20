@@ -1,0 +1,2 @@
+ERROR: file 0: 89: unexpected token after macro expansion
+  in macro build at file 0: 136; defined at file 0: 32
