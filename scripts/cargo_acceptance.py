@@ -22,13 +22,19 @@ compiled or found fresh. Results are measurements of programs outside the
 repository, not fixtures. For a quick replay of one crate graph without
 Cargo, use scripts/cargo_probe.py.
 
+Use --compare-rustc for release acceptance. After a successful build and
+test run, run the same test command with pinned rustc in a separate target
+folder. Compare counts per executable so an empty harness cannot pass in
+place of a populated one. An empty harness on both sides is valid.
+
 Layout under obj/cargo-acceptance/NAME/:
   target/              Cargo's target folder, kept as Cargo's cache
   build.log, test.log  Cargo's combined output for each run
   summary.json         the per-unit summary of the last run
+  oracle.log           pinned Cargo test log with --compare-rustc
 
 Usage:
-  scripts/cargo_acceptance.py [--rustgm PATH] [--jobs N] NAME=PATH...
+  scripts/cargo_acceptance.py [--rustgm PATH] [--jobs N] [--compare-rustc] NAME=PATH...
   scripts/cargo_acceptance.py PATH...        (the folder name names it)
 `make toolchain` lays out the sysroot RustGM finds beside itself.
 """
@@ -274,6 +280,31 @@ def test_totals(run):
             sum(test['result'] is None for test in run['tests']))
 
 
+def test_inventory(run):
+    """Cargo names library harnesses alike, so retain the executable stem too."""
+    def entry(test):
+        name = Path(test['executable']).name
+        stem = re.sub(r'-[0-9a-f]{16}$', '', name)
+        result = test['result']
+        return (stem, test['name'], result['outcome'], result['passed'],
+                result['failed'], result['ignored'])
+
+    return sorted(entry(test) for test in run['tests'] if test['result'])
+
+
+def same_tests(candidate, oracle):
+    return (all(run['status'] == 0 and all(test['result'] for test in run['tests'])
+                for run in (candidate, oracle))
+            and test_inventory(candidate) == test_inventory(oracle))
+
+
+def passed(summary):
+    runs = summary['runs']
+    return (not summary['changed_project']
+            and all(run['status'] == 0 for run in runs.values())
+            and ('oracle' not in runs or same_tests(runs['test'], runs['oracle'])))
+
+
 def report(summary):
     print(f'{summary["project"]}  {summary["path"]}')
     for label, run in summary['runs'].items():
@@ -293,6 +324,9 @@ def report(summary):
                   f'{result["failed"]} failed, {result["ignored"]} ignored  {test["name"]}')
             for name in test['failing']:
                 print(f'                  failing: {name}')
+    runs = summary['runs']
+    if 'oracle' in runs and not same_tests(runs['test'], runs['oracle']):
+        print('  ERROR: test executables or counts differ from pinned Rust')
     if summary['changed_project']:
         print('  ERROR: the project folder changed during the run')
     print()
@@ -318,18 +352,21 @@ def table(summaries):
         print('  '.join(cell.ljust(width) for cell, width in zip(row, widths)) + '  ' + row[-1])
 
 
-def accept(name, project, rustgm, jobs, timeout):
+def accept(name, project, rustgm, jobs, timeout, compare_rustc=False):
     folder = OUTPUT / name
     folder.mkdir(parents=True, exist_ok=True)
     environment = cargo_environment(rustgm, folder / 'target')
     before = git_state(project)
     job_arguments = ['-j', str(jobs)] if jobs else []
+    test_command = ['test', '--lib', '--bins', '--tests', '--no-fail-fast', *job_arguments]
     runs = {
         'build': run_cargo(project, ['build', '--keep-going', *job_arguments], environment,
                            folder / 'build.log', timeout),
-        'test': run_cargo(project, ['test', '--lib', '--bins', '--tests', '--no-fail-fast',
-                                    *job_arguments], environment, folder / 'test.log', timeout),
+        'test': run_cargo(project, test_command, environment, folder / 'test.log', timeout),
     }
+    if compare_rustc and all(run.status == 0 for run in runs.values()):
+        oracle = cargo_environment(PINNED / 'rustc', folder / 'oracle-target')
+        runs['oracle'] = run_cargo(project, test_command, oracle, folder / 'oracle.log', timeout)
     changed = before is not None and git_state(project) != before
     summary = summarize(name, project, runs, changed)
     (folder / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
@@ -362,6 +399,8 @@ def main():
                         help="Cargo's job count (default 2; 0 leaves Cargo's default)")
     parser.add_argument('--timeout', type=int, default=4 * 3600,
                         help='seconds allowed for each Cargo command')
+    parser.add_argument('--compare-rustc', action='store_true',
+                        help='check test counts per executable against pinned rustc')
     arguments = parser.parse_args()
     rustgm = arguments.rustgm.resolve()
     if not rustgm.is_file():
@@ -369,14 +408,13 @@ def main():
     names = [name for name, _ in arguments.projects]
     if len(set(names)) != len(names):
         parser.error('project names must be distinct')
-    summaries = [accept(name, project, rustgm, arguments.jobs, arguments.timeout)
+    summaries = [accept(name, project, rustgm, arguments.jobs, arguments.timeout,
+                        arguments.compare_rustc)
                  for name, project in arguments.projects]
     table(summaries)
-    passed = [not summary['changed_project']
-              and all(run['status'] == 0 for run in summary['runs'].values())
-              for summary in summaries]
-    print(f'{sum(passed)}/{len(passed)} projects built and passed their tests')
-    return 0 if all(passed) else 1
+    results = [passed(summary) for summary in summaries]
+    print(f'{sum(results)}/{len(results)} projects built and passed their tests')
+    return 0 if all(results) else 1
 
 
 if __name__ == '__main__':
