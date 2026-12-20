@@ -134,6 +134,10 @@ When several returns see the same initialized fields of a local, they can
 share a cleanup plan. Each return still runs its own cleanup. After another
 field moves, only the fields that remain initialized may drop there
 ([shared cleanups](tests/spec/field-moves/shared-cleanups/)).
+A body with many conditional drops and another with many distinct partial
+drops must also fit when checked in sequence. Reuse buffers where possible
+and reclaim unused capacity when those bodies peak in different tables
+([successive bodies](tests/spec/field-moves/shared-cleanups/successive-bodies.rs)).
 
 ## Run the tests
 

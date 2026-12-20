@@ -237,11 +237,36 @@ impl Selected {
             .ok_or("destruction emission budget exhausted")
     }
 
-    pub(in crate::names::types::ir) fn storage(&self) -> usize {
+    fn action_storage(&self) -> usize {
         self.operations.capacity() * size_of::<DropOp>()
             + self.partials.capacity() * size_of::<PartialDrop>()
             + self.steps.capacity() * size_of::<Step>()
-            + self.flags.capacity() * 16
+    }
+
+    pub(in crate::names::types::ir) fn storage(&self) -> usize {
+        self.action_storage() + self.flags.capacity() * 16
+    }
+
+    #[cold]
+    fn reclaim_for_rewrite(
+        &mut self,
+        statements: &mut Vec<Statement>,
+    ) -> std::result::Result<(), &'static str> {
+        // The rewrite scratch and unused bodies' action tables can retain
+        // unrelated peaks. Under pressure, reclaim only sparse allocations
+        // so geometric growth cannot cause a resize at every block.
+        fn reclaim<T>(buffer: &mut Vec<T>) {
+            if buffer.len() <= buffer.capacity() / 2 {
+                buffer.shrink_to_fit();
+            }
+        }
+
+        reclaim(statements);
+        reclaim(&mut self.operations);
+        reclaim(&mut self.partials);
+        reclaim(&mut self.steps);
+        let bytes = self.action_storage() + statements.capacity() * size_of::<Statement>();
+        (bytes <= STORAGE).then_some(()).ok_or(BUDGET)
     }
 }
 
@@ -1009,9 +1034,7 @@ impl Planner {
             layouts,
             recipes,
             copies: &model.scoped_copies,
-            operations: &mut model.destruction.operations,
-            partials: &mut model.destruction.partials,
-            steps: &mut model.destruction.steps,
+            selected: &mut model.destruction,
         };
         // All reachable, non-emitting proof blocks still need their original
         // statements. Only the real CFG receives selected runtime cleanup.
@@ -1070,14 +1093,14 @@ impl Planner {
             }
             let end = table_index(self.rewritten.len() + original as usize)?;
             self.blocks.push((id, start, end));
-            if self.rewritten.len() + self.blocks.len() > POINTS
-                || self.rewritten.capacity() * size_of::<Statement>()
-                    + emitter.operations.capacity() * size_of::<DropOp>()
-                    + emitter.partials.capacity() * size_of::<PartialDrop>()
-                    + emitter.steps.capacity() * size_of::<Step>()
-                    > STORAGE
-            {
+            if self.rewritten.len() + self.blocks.len() > POINTS {
                 return Err(BUDGET);
+            }
+            if emitter.selected.action_storage()
+                + self.rewritten.capacity() * size_of::<Statement>()
+                > STORAGE
+            {
+                emitter.selected.reclaim_for_rewrite(&mut self.rewritten)?;
             }
         }
         for &(block, start, end) in &self.blocks {
@@ -1354,9 +1377,7 @@ pub(super) struct Emitter<'a> {
     pub(super) layouts: &'a Layouts,
     pub(super) recipes: &'a mut Recipes,
     copies: &'a crate::fasthash::HashSet<TypeId>,
-    operations: &'a mut Vec<DropOp>,
-    pub(super) partials: &'a mut Vec<PartialDrop>,
-    pub(super) steps: &'a mut Vec<Step>,
+    pub(super) selected: &'a mut Selected,
 }
 
 impl Emitter<'_> {
@@ -1376,8 +1397,8 @@ impl Emitter<'_> {
             return Ok(());
         }
         let recipe = self.recipes.select(self.typed, self.layouts, ty)?;
-        let index = table_index(self.operations.len())?;
-        self.operations.push(DropOp {
+        let index = table_index(self.selected.operations.len())?;
+        self.selected.operations.push(DropOp {
             place,
             ty,
             recipe,

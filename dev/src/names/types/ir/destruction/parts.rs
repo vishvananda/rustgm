@@ -677,14 +677,14 @@ impl Parts {
             && current[slots.clone()] == self.selected[slots.clone()]
         {
             *work = work.checked_sub(slots.len()).ok_or(BUDGET)?;
-            emitter.partials[id as usize].uses += 1;
+            emitter.selected.partials[id as usize].uses += 1;
             statements.push(Statement {
                 source,
                 kind: Instruction::DestroyParts(id),
             });
             return Ok(());
         }
-        let first = emitter.partials.len();
+        let first = emitter.selected.partials.len();
         self.emit(
             emitter,
             current,
@@ -698,7 +698,7 @@ impl Parts {
             statements,
             work,
         )?;
-        if first != emitter.partials.len() {
+        if first != emitter.selected.partials.len() {
             self.selected[slots.clone()].copy_from_slice(&current[slots]);
             if let Some(split) = self.roots.get_mut(&local) {
                 split.last_drop = Some(table_index(first)?);
@@ -774,10 +774,10 @@ impl Parts {
         {
             return Ok(());
         }
-        let start = table_index(emitter.steps.len())?;
+        let start = table_index(emitter.selected.steps.len())?;
         let mut index = pieces.start;
         self.steps(
-            emitter.steps,
+            &mut emitter.selected.steps,
             &mut |ty, shell| {
                 if shell {
                     emitter
@@ -794,15 +794,15 @@ impl Parts {
             within,
             false,
         )?;
-        if emitter.steps.len() != start as usize {
-            let id = table_index(emitter.partials.len())?;
-            emitter.partials.push(PartialDrop {
+        if emitter.selected.steps.len() != start as usize {
+            let id = table_index(emitter.selected.partials.len())?;
+            emitter.selected.partials.push(PartialDrop {
                 uses: 1,
                 place: Place::Local(local),
                 access,
                 ty,
                 start,
-                end: table_index(emitter.steps.len())?,
+                end: table_index(emitter.selected.steps.len())?,
             });
             statements.push(Statement {
                 source,

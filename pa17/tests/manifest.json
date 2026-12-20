@@ -3137,6 +3137,24 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/field-moves/shared-cleanups/successive-bodies.rs",
+      "source_sha256": "febabde8a832b06ab947dfc0deb27fef718bde902282e62c8e5118b0b125c1bd",
+      "exit_status": 0,
+      "features": [
+        "pa17.field-moves"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }
