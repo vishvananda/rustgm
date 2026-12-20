@@ -1249,16 +1249,12 @@ impl Body<'_, '_> {
         site: Site,
         receiver: methods::SelectedReceiver,
     ) -> Option<(Term, Site)> {
-        if receiver.borrow.is_none()
-            || receiver.dereferences != 0
-            || !self.checker.for_lowir
-            || !self.checker.graph.has_source_sysroot()
-        {
+        if receiver.borrow.is_none() || receiver.dereferences != 0 || !self.checker.for_lowir {
             return None;
         }
-        // A move closure owns the container, but the element type
-        // still belongs to its creator. A first insertion can fill
-        // an initially unknown lifetime in that type.
+        // A captured container's element type belongs to the creator
+        // whether the closure borrows the container or takes ownership.
+        // A first insertion can fill a missing lifetime in that type.
         let uses = self.scratch.capture_uses.as_ref()?;
         let (Syntax::MethodCall(base, ..) | Syntax::GenericMethodCall(base, ..)) =
             self.checker.syntax(site)
@@ -1321,6 +1317,14 @@ impl Body<'_, '_> {
             matches!(region, Region::Bound { depth: 0, .. })
                 || matches!(region, Region::Pending(id) if id < next)
         });
+        // Bound inputs already have names in the standalone environment.
+        // A temporary borrow or a callee result can instead carry a local
+        // inference variable. Give it a name in the storage owner's frame.
+        if !self.checker.graph.has_source_sysroot()
+            && !regions.iter().any(|reg| matches!(reg, Region::Pending(_)))
+        {
+            return Ok(());
+        }
         self.infer_captured_storage_type(
             owner,
             site,
@@ -2230,7 +2234,7 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    // A shared read of a local can precede the use that supplies a
+    // A borrow of a local can precede the call that supplies a
     // generic field's type. The closure cannot have chosen the missing
     // regions if those holes are still variables at formation. Import
     // their final values on resumption under the same proof as an open
@@ -2277,7 +2281,7 @@ impl Body<'_, '_> {
                 || !self.scratch.locals.contains_key(&field.root)
                 || !matches!(
                     self.scratch.terms.shape(types, field.storage),
-                    Some(Shape::Reference(false, ..))
+                    Some(Shape::Reference(..))
                 )
                 || self
                     .scratch

@@ -74,6 +74,11 @@ LowIR instances.
   environment until the call consumes that environment. If a
   returned record shares a lifetime between a captured reference
   and a parameter, choose a lifetime that both can supply.
+  A closure can [fill a captured slot](tests/spec/captured-slot/)
+  before its element type has been inferred. Track how long the
+  inserted borrow remains valid even if it comes from an inferred
+  argument or a method result. Reading the slot after the closure
+  returns is valid only while the borrowed value is still alive.
   In a [nested method call](tests/spec/inferred-captures/nested-pick.rs)
   a captured receiver and an inferred parameter can supply the inner
   borrow together. Keep its outlives requirement on the final result.

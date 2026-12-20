@@ -1,0 +1,176 @@
+function @rg.20() -> void {
+  slot $s0 : obj<2x1>
+  slot $s1 : obj<24x8>
+  slot $s2 : obj<16x8>
+  slot $s3 : obj<24x8>
+  slot $s4 : obj<8x8>
+  slot $s5 : u8
+  slot $s6 : obj<16x8>
+  slot $s7 : u8
+  slot $s8 : obj<2x1>
+  slot $s9 : ptr
+  slot $s10 : obj<16x8>
+  slot $s11 : obj<24x8>
+  slot $s12 : obj<8x8>
+  slot $s13 : obj<16x8>
+  slot $s14 : obj<24x8>
+  slot $s15 : obj<16x8>
+  block ^b0:
+    store u8 3, $s8
+    %t0 = addr $s8
+    %t1 = index u8 %t0, 1
+    store u8 7, %t1
+    %t2 = addr $s8
+    %t3 = addr $s0
+    copyobj 2x1 %t2, %t3
+    %t4 = addr $s0
+    store ptr %t4, $s9
+    %t5 = load ptr $s9
+    store ptr %t5, $s10
+    %t6 = addr $s10
+    %t7 = index u8 %t6, 8
+    store i64 2, %t7
+    %t8 = addr $s10
+    %t9 = addr $s2
+    copyobj 16x8 %t8, %t9
+    store i64 0, $s11
+    %t10 = addr $s11
+    %t11 = addr $s3
+    copyobj 24x8 %t10, %t11
+    %t12 = addr $s3
+    store ptr %t12, $s12
+    %t13 = addr $s12
+    %t14 = addr $s4
+    copyobj 8x8 %t13, %t14
+    %t15 = addr $s4
+    %t16 = addr $s2
+    %t17 = addr $s13
+    copyobj 16x8 %t16, %t17
+    %t18 = addr $s13
+    call void @rg.closure.0(%t15, %t18)
+    %t19 = addr $s3
+    %t20 = addr $s14
+    copyobj 24x8 %t19, %t20
+    %t21 = addr $s14
+    %t22 = addr $s1
+    copyobj 24x8 %t21, %t22
+    %t23 = load i64 $s1
+    %t24 = cmp eq i64 %t23, 1
+    branch %t24, ^b4, ^b3
+  block ^b3:
+    jump ^b5
+  block ^b5:
+    %t25 = load i64 $s1
+    %t26 = cmp eq i64 %t25, 0
+    branch %t26, ^b8, ^b7
+  block ^b7:
+    jump ^b9
+  block ^b9:
+    unreachable
+  block ^b8:
+    jump ^b6
+  block ^b6:
+    store u8 0, $s5
+    jump ^b1
+  block ^b4:
+    %t27 = addr $s1
+    %t28 = index u8 %t27, 8
+    jump ^b2
+  block ^b2:
+    %t29 = addr $s1
+    %t30 = index u8 %t29, 8
+    %t31 = addr $s15
+    copyobj 16x8 %t30, %t31
+    %t32 = addr $s15
+    %t33 = addr $s6
+    copyobj 16x8 %t32, %t33
+    %t34 = load ptr $s6
+    %t35 = addr $s6
+    %t36 = index u8 %t35, 8
+    %t37 = load i64 %t36
+    %t38 = cmp uge i64 1, %t37
+    branch %t38, ^b10, ^b11
+  block ^b11:
+    %t39 = binary mul i64 1, 1
+    %t40 = index u8 %t34, %t39
+    %t41 = load u8 %t40
+    store u8 %t41, $s5
+    jump ^b1
+  block ^b1:
+    %t42 = load u8 $s5
+    store u8 %t42, $s7
+    %t43 = load u8 $s7
+    %t44 = cmp eq u8 %t43, 7
+    %t45 = convert trunc i1 i64 %t44
+    %t46 = convert zext u32 i1 %t45
+    %t47 = cmp eq u32 %t46, 0
+    branch %t47, ^b10, ^b12
+  block ^b12:
+    %t48 = binary udiv u32 1, %t46
+    return void
+  block ^b10:
+    call void @abort()
+    unreachable
+}
+function @rg.closure.0(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 16x8 %p1, %t0
+    %t1 = load ptr $s0
+    %t2 = load ptr %t1
+    %t3 = addr $s1
+    %t4 = addr $s2
+    copyobj 16x8 %t3, %t4
+    %t5 = addr $s2
+    call void @rg.19.i2(%t2, %t5)
+    return void
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.19.i2(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  slot $s3 : obj<24x8>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 16x8 %p1, %t0
+    %t1 = addr $s1
+    %t2 = addr $s2
+    copyobj 16x8 %t1, %t2
+    %t3 = addr $s3
+    %t4 = addr $s2
+    call void @rg.17.i3(%t3, %t4)
+    %t5 = load ptr $s0
+    %t6 = addr $s3
+    copyobj 24x8 %t6, %t5
+    return void
+}
+function @rg.17.i3(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<24x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x8 %t1, %t2
+    store i64 1, $s2
+    %t3 = addr $s2
+    %t4 = index u8 %t3, 8
+    %t5 = addr $s1
+    copyobj 16x8 %t5, %t4
+    %t6 = addr $s2
+    copyobj 24x8 %t6, %p0
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.20()
+    return i64 0
+}
