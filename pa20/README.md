@@ -152,6 +152,11 @@ In [a forwarding implementation](tests/spec/projections/shared-self/),
 `Self` when both arguments must have the same type. An associated
 output spelled with static arguments can normalize to an owned value.
 Reject a return that would let the reference to `local` escape.
+For [two shared inputs](tests/spec/selection/shared-referents/compare.rs)
+of type `&Self`, the caller can also supply two `&&u8` values whose
+inner lifetimes differ. Infer a common borrow for the call. A returned
+reference still needs both inputs to live for its declared lifetime.
+An exclusive `&mut Self` keeps its referent invariant.
 
 A [record literal](tests/spec/projections/record-literals/) can name
 its struct through a supertrait's `Self::Record` or a parameter's

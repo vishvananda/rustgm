@@ -1,8 +1,8 @@
 # PA20 fixture ownership
 
-The manifest registers 1,840 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 738 accepted and
-463 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,844 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 740 accepted and
+465 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter
@@ -16,6 +16,10 @@ innermost wrapper even though its caller supplies a concrete type.
 The `selection/reference-members/` cases pass a projected method parameter
 into a generic constructor. The selected slice preserves the receiver's
 lifetime and referent type.
+
+The `selection/shared-referents/` cases infer the common lifetime of two
+nested shared borrows. They check an owned comparison, a borrowed result,
+an escaping return and an invariant mutable receiver.
 
 Fixture families:
 

@@ -1,9 +1,10 @@
 use super::{
-    ArgumentBorrows, ArgumentCoercion, Body, Children, ClosureArgument, Missing, NonZeroU32,
-    Primitive, ReborrowTarget, RegionCoercion, Relation, Result, Shape, Site, Term, Value,
-    declarations, store, terms,
+    ArgumentBorrows, ArgumentCoercion, Body, CallTemplate, Children, ClosureArgument, Missing,
+    NonZeroU32, Primitive, ReborrowTarget, Region, RegionCoercion, Relation, Result, Shape, Site,
+    Term, Value, declarations, store, terms,
 };
 use crate::names::types::FactResult;
+use crate::names::types::body::regions::InputRegions;
 use crate::source::output_index;
 
 impl Body<'_, '_> {
@@ -74,6 +75,39 @@ impl Body<'_, '_> {
             )),
             _ => Ok(()),
         }
+    }
+
+    pub(super) fn prepare_shared_trait_input(
+        &mut self,
+        site: Site,
+        template: CallTemplate,
+        actual: Term,
+        expected: Term,
+    ) -> Result<()> {
+        // Later operands may shorten a shared Self taken either by value
+        // or through &Self. Leave the inner lifetime open for the call.
+        // The reference coercion still proves the complete argument.
+        let (actual, expected) = match self.shape(expected).1 {
+            None => (actual, expected),
+            Some(Shape::Reference(false, _, target)) if self.shape(target).1.is_none() => {
+                let Some(Shape::Reference(false, _, input)) = self.shape(actual).1 else {
+                    return Ok(());
+                };
+                (input, target)
+            }
+            _ => return Ok(()),
+        };
+        let typed = &self.checker.typed;
+        if typed.types.lists.get(template.parameters).len() > 1
+            && typed.traits.method_traits.contains_key(&template.owner)
+            && matches!(
+                self.shape(actual).1,
+                Some(Shape::Reference(false, Region::Bound { .. }, _))
+            )
+        {
+            self.prepare_region_holes(actual, expected, site, InputRegions::TraitArgument)?;
+        }
+        Ok(())
     }
 
     pub(super) fn settle_reference_argument(&mut self, expected: Term, actual: Term) -> Result<()> {

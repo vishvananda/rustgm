@@ -3016,36 +3016,10 @@ impl Body<'_, '_> {
         if index == 0
             && !inputs.receiver_dispatch
             && self.checker.for_lowir
-            && self.shape(expected).1.is_none()
-            && matches!(
-                self.shape(value.term).1,
-                Some(Shape::Reference(false, Region::Bound { .. }, _))
-            )
-            && template.is_some_and(|template| {
-                self.checker
-                    .typed
-                    .types
-                    .lists
-                    .get(template.parameters)
-                    .len()
-                    > 1
-                    && self
-                        .checker
-                        .typed
-                        .traits
-                        .method_traits
-                        .contains_key(&template.owner)
-            })
+            && let Some(template) = template
+            && expected.concrete().is_none()
         {
-            // A by-value Self inferred from a shared borrow can be a
-            // shorter borrow. A later operand can fix that lifetime, as
-            // in Trait::combine(self, &local) with two equal inputs.
-            self.prepare_region_holes(
-                value.term,
-                expected,
-                site,
-                super::regions::InputRegions::TraitArgument,
-            )?;
+            self.prepare_shared_trait_input(site, template, value.term, expected)?;
         }
         self.settle_reference_argument(expected, value.term)?;
         if trait_input {
