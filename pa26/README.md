@@ -782,6 +782,12 @@ can expand to `Ok(<Ordering>::Less)`. Resolve each unit variant through
 its library type or an alias. In a [borrowed option](tests/spec/hosted-qualified-variant-borrow/main.rs),
 the argument of `<Option<u8>>::None` still has to match the scrutinee.
 
+In a [single-element conversion](tests/spec/hosted-array-recovery-borrow/main.rs),
+the array pattern determines the target of `try_into()`. The fallback
+passed to `unwrap_or_else` can panic. Its argument still owns the vector
+of borrowed elements on failure. The successful conversion preserves
+those borrows and [cannot make them static](tests/spec/hosted-array-recovery-escape/main.rs).
+
 A [collected tuple](tests/spec/hosted-iterator-fields-collect/main.rs)
 can contain both an inferred integer and a slice. Preserve the slice
 type when a later `push` supplies an empty array reference. When

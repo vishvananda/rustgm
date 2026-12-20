@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-array-recovery-wrong/main.rs",
+  "source_sha256": "e2a2a09db17352f1bfa05445df0b70df8e1a3c0e5838554391f0ab9a442273ed",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0308",
+    "rustgm": "incompatible types"
+  }
+}

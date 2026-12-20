@@ -1237,12 +1237,18 @@ impl Body<'_, '_> {
                 (parameter_end, captures.public_end() - scope.imported()),
                 &mut deferred.owned_inputs,
             );
-            // An opaque result can keep inference variables shared with
-            // the caller, even in a closure with no lexical parameters.
-            // Its later arguments must cross the closure binder too.
-            let opaque_result = self.checker.for_lowir
-                && matches!(self.shape(signature).1, Some(Shape::Function{result,..})
-                    if matches!(self.shape(result).1,Some(Shape::Opaque(..))));
+            // The caller can settle an opaque result's arguments or a
+            // fallback's open result after checking this closure. Both
+            // may acquire borrows even without lexical parameters.
+            let deferred_result = self.checker.for_lowir
+                && match self.shape(signature).1 {
+                    Some(Shape::Function { result, .. }) => match self.shape(result).1 {
+                        Some(Shape::Opaque(..)) => true,
+                        None => hint.is_some(),
+                        _ => false,
+                    },
+                    _ => false,
+                };
             // A factory can return an adapter containing a function
             // item whose projected result depends on the caller's input.
             // Export both holes even when the factory has no inputs.
@@ -1256,7 +1262,7 @@ impl Body<'_, '_> {
                     .full()
                     .and_then(|scratch| scratch.local_projections.pending.as_deref())
                     .is_some_and(|work| work.request_count() != 0);
-            if shared || !inputs.is_empty() || opaque_result || projected_result {
+            if shared || !inputs.is_empty() || deferred_result || projected_result {
                 let (ty, mut open) =
                     scope.export_deferred(self, source, signature, (captures, &inputs))?;
                 if projected_result

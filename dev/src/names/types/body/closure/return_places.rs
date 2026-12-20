@@ -627,6 +627,20 @@ impl Body<'_, '_> {
             })
     }
 
+    // A diverging fallback has no borrowed place that could supply
+    // its contextual result. Keep the call's lifetime choice for a
+    // result slot, subject to the usual outlives proof in the caller.
+    fn caller_result_region(
+        &self,
+        inferred: &HashMap<Region, Site>,
+        target: Region,
+        witness: Site,
+    ) -> bool {
+        self.checker.for_lowir
+            && inferred.get(&target) == Some(&witness)
+            && matches!(self.checker.syntax(witness), Syntax::Closure { .. })
+    }
+
     fn export_borrowed_output(
         &mut self,
         output: Term,
@@ -868,13 +882,14 @@ impl Body<'_, '_> {
             } else {
                 &[]
             };
+            let caller_bound = contextual && self.caller_result_region(inferred, target, witness);
             let (bound, requested) = result_bound(
                 captures,
                 &incoming,
                 (target, witness),
                 (request, reference_bound),
                 from_static,
-                source_context && shared.is_none(),
+                (source_context || caller_bound) && shared.is_none(),
             );
             incoming.clear();
             contextual_coercion |= requested;

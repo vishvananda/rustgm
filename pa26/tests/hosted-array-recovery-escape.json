@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-array-recovery-escape/main.rs",
+  "source_sha256": "a483c6b95c8d5e7d7280627b890fc239ec856c88b7724445752e3b128b50a0f4",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0597",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}

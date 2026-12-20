@@ -387,6 +387,10 @@ The `escape` case attempts to keep a fallback element too long.
 fragment and a borrowed option through an explicit argument. Controls
 use a missing name or an incompatible option type. The scalar controls
 compare `<u8>::MIN` on a value with `&<u8>::MIN` on a reference.
+`hosted-array-recovery-*.json` uses an array pattern to determine a
+conversion result. The fallback receives the original vector, which can
+contain shared or mutable references. The controls try to extend a
+reference to static storage or write the wrong element type.
 `hosted-iterator-fields-*.json` checks collection followed by insertion,
 chaining local and static strings, and looping over opaque iterators
 whose item type depends on an unsuffixed literal. The controls change an

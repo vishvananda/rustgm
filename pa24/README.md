@@ -438,6 +438,13 @@ LowIR instances.
   the caller can infer its pointee from a cast inside the closure.
   An [expected element pointer](tests/spec/closure-pointer-results/element.rs)
   still takes precedence for a reference to an array.
+  A [conversion](tests/spec/conversion-fallback/borrow.rs) can use the
+  array pattern in a `let` binding to select an implementation. This
+  fixes both the success type and the error passed to a fallback.
+  If the fallback never returns, it still has the chosen result type
+  and receives the original borrowed error. A
+  [static result](tests/spec/conversion-fallback/escape.rs) cannot
+  borrow a local variable.
   When only the creator's later inference settles a closure's result, check
   the closure body with that result in the body's own lifetime frame. The
   creator proves what the body requires between the creator's lifetimes
