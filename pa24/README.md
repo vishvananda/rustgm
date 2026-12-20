@@ -127,6 +127,11 @@ LowIR instances.
   infer the shared error type across the operands and give each map
   closure its own tuple of outputs. Keep the same result when an operand
   has [explicit type arguments](tests/spec/opaque-callback-results/fixed.rs).
+  A [mapping method](tests/spec/mapped-opaque-receiver/blanket.rs)
+  can change a parser's output while preserving its error type. Infer
+  the receiver's error argument from the enclosing result through the
+  mapping implementation's `Error = E` bound. Check the callback
+  against the receiver's original output and the mapped result.
   A closure can take a function pointer with an elided object
   lifetime. In `|f: fn(&dyn Query, &Ask) -> u32| ...`, the pointer
   binds two lifetimes. The `dyn Query` object inherits its reference's

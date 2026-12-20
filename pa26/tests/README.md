@@ -42,6 +42,8 @@ output, including a blanket implementation for `FnMut`.
 nested tuple parsers and mapped outputs.
 `hosted-forwarded-equations.json` checks a forwarded opaque numeric
 parser whose public output determines the arithmetic type.
+`hosted-mapped-opaque-receiver.json` checks that a parser can change
+its output type while forwarding its error type.
 `hosted-callback-inputs.json` selects callbacks accepting no arguments,
 a generic value or a reference. The first two infer a shared slot's
 element type through the call.

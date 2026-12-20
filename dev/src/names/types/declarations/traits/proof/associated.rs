@@ -736,10 +736,11 @@ impl TraitProof {
                 Err(Failure::Unresolved) => return Ok(Conditions::Pending),
                 Err(_) => return Ok(Conditions::Rejected(None)),
             }
-            // A preview can link an open associated result to its
-            // caller without settling it. Keep matching the other
-            // equations, which can determine that shared argument.
-            pending |= open;
+            // A caller may already have supplied the right side, as in
+            // P: Parser<I, Error = E> with E fixed by the return type.
+            // Retain that deduction. If both sides are still open, keep
+            // matching later equations against their shared argument.
+            pending |= open && !has_previewable_result(&checker.typed.types, terms, left);
         }
         Ok(if pending {
             Conditions::Pending

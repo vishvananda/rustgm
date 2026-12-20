@@ -49,6 +49,7 @@
     "pa26/tests/hosted-mapped-callback.json",
     "pa26/tests/hosted-mapped-field-wrong.json",
     "pa26/tests/hosted-mapped-field.json",
+    "pa26/tests/hosted-mapped-opaque-receiver.json",
     "pa26/tests/hosted-match-deref-wrong.json",
     "pa26/tests/hosted-match-deref.json",
     "pa26/tests/hosted-opaque-capture.json",

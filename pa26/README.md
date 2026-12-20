@@ -182,6 +182,9 @@ A [numeric parser](tests/spec/hosted-forwarded-equations/main.rs)
 can infer its integer type from the enclosing function's public
 `Output` equality. Check that the integer satisfies the producer's
 shift, addition and conversion bounds.
+A [mapping callback](tests/spec/hosted-mapped-opaque-receiver/main.rs)
+can convert a byte to a signed integer and preserve the parser's error
+type through the mapping implementation.
 
 A closure can capture an `Option` whose element type depends on the
 callback implementation that the compiler selects. Use the closure's
