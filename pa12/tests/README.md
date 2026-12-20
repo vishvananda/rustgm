@@ -1,9 +1,14 @@
 # PA12 fixture ownership
 
-The manifest declares 108 cases before reference generation: 41 clean native
-programs, ten native bounds panics, 12 layout vectors and 45 source rejections
-or explicit later-stage boundaries. Every input is discovered; no fixture uses
-implicit stdout, status or runtime expectations.
+The manifest declares 142 cases before reference generation. It covers
+55 clean native programs, ten native bounds panics, 18 layout vectors
+and 59 source rejections or explicit later-stage boundaries. Each
+fixture declares its expected output, status and runtime behavior.
+
+The [macro alignment](spec/layout/macro-alignment/) cases check layout
+and field offsets when macros forward `repr` arguments through literal,
+expression, and attribute captures. Invalid token shapes, suffixes,
+packing, and out-of-range values still fail at the representation check.
 
 `aggregates`, `arrays`, `enums`, `representation`, `bounds`, `packages`, `reject`
 and `boundary` exercise `--emit-lowir`. `layout` explicitly selects the declared

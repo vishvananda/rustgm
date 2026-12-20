@@ -1,0 +1,2 @@
+ERROR: file 0: 55: alignment must be a power of two no greater than 2^29
+  in macro block at file 0: 171; defined at file 0: 0

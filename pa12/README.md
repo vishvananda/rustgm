@@ -59,6 +59,13 @@ field order. Align each field's offset, add its size, and pad the total
 to the maximum alignment. Preserve empty types and zero-sized fields as
 explicit semantic facts. Use the course's layout choices for the text output.
 
+In [representation arguments](tests/spec/layout/macro-alignment/),
+a macro may forward the integer in `align(N)` or `packed(N)` as a
+literal or expression fragment. Inspect its tokens and require a single
+unsuffixed integer. For example, `align(16)` remains valid through a
+second macro, while `align(4 * 4)` fails even though its value would
+be an allowed alignment.
+
 Honor `repr(C)`, `repr(Rust)`, `repr(transparent)`, `repr(packed)`/`packed(N)`,
 `repr(align(N))` and integer enum representations. Validate applicable owners,
 conflicts, power-of-two limits, transparent fields and packed types containing

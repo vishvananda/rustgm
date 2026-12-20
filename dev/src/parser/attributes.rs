@@ -108,14 +108,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                             if CLASSIFIED
                                 && let Some(token) = token
                                 && token.token.kind == Kind::OpaqueFragment
-                                && (FragmentKind::opaque_kind(token.suffix_start)
-                                    == FragmentKind::Meta
-                                    || attribute.at_path
-                                        && FragmentKind::opaque_kind(token.suffix_start)
-                                            == FragmentKind::Path
-                                    || attribute.inside.is_some()
-                                        && FragmentKind::opaque_kind(token.suffix_start)
-                                            == FragmentKind::Literal)
+                                && attribute.unpack(FragmentKind::opaque_kind(token.suffix_start))
                                 && let Some(opaque) = self.opaque
                             {
                                 opaque.push_meta_tokens(token, &mut pending)?;
@@ -208,24 +201,47 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
 struct AttributeTokens {
     at_path: bool,
     depth: u32,
-    inside: Option<u32>,
-    before_literal_group: bool,
+    inside: Option<(u32, AttributeGroup)>,
+    before_group: Option<AttributeGroup>,
+}
+
+#[derive(Clone, Copy)]
+enum AttributeGroup {
+    Literal,
+    Repr,
 }
 
 impl AttributeTokens {
+    fn unpack(&self, kind: FragmentKind) -> bool {
+        match kind {
+            FragmentKind::Meta => true,
+            FragmentKind::Path => self.at_path,
+            FragmentKind::Literal => self.inside.is_some(),
+            // A repr argument needs one unsuffixed integer token even
+            // when forwarded as an expression. Leave rejecting compound
+            // expressions and invalid values to the representation checks.
+            FragmentKind::Expr | FragmentKind::Expr2021 => {
+                matches!(self.inside, Some((_, AttributeGroup::Repr)))
+            }
+            _ => false,
+        }
+    }
+
     fn observe(&mut self, token: crate::lexer::Token, spelling: crate::source::Spelling<'_>) {
         let text = spelling.spelling(token.span);
         if token.kind == Kind::Punctuation {
             match text {
                 "(" => {
-                    if self.before_literal_group && self.inside.is_none() {
-                        self.inside = Some(self.depth);
+                    if let Some(group) = self.before_group
+                        && self.inside.is_none()
+                    {
+                        self.inside = Some((self.depth, group));
                     }
                     self.depth += 1;
                 }
                 ")" => {
                     self.depth = self.depth.saturating_sub(1);
-                    if self.inside == Some(self.depth) {
+                    if self.inside.is_some_and(|(depth, _)| depth == self.depth) {
                         self.inside = None;
                     }
                 }
@@ -233,10 +249,14 @@ impl AttributeTokens {
             }
         }
         self.at_path = token.kind == Kind::Punctuation && text == "[" && self.depth == 0;
-        self.before_literal_group = matches!(token.kind, Kind::Identifier | Kind::RawIdentifier)
-            && matches!(
-                text.strip_prefix("r#").unwrap_or(text),
-                "doc" | "target_feature"
-            );
+        self.before_group = if matches!(token.kind, Kind::Identifier | Kind::RawIdentifier) {
+            match text.strip_prefix("r#").unwrap_or(text) {
+                "doc" | "target_feature" => Some(AttributeGroup::Literal),
+                "repr" => Some(AttributeGroup::Repr),
+                _ => None,
+            }
+        } else {
+            None
+        };
     }
 }
