@@ -278,16 +278,28 @@ impl Annotation<'_, '_> {
                 .graph
                 .index_operator(false)
                 .is_some_and(|header| Some(member) == header.output);
-        // A method on a concrete reference can name an associated type
-        // from its receiver's other impl. Its reference lifetime belongs to
-        // this signature, but the referent can already select the member.
+        // A concrete receiver can name a member from another impl.
+        // This includes a supertrait's member for a struct borrowing
+        // through an impl lifetime. Select its storage for the signature
+        // while the declaration still proves the lifetime obligations.
         let receiver_member = self.checker.for_lowir
             && !family
             && written
-            && matches!(
-                self.checker.typed.types.get(goal.subject),
-                Shape::Reference(..)
-            );
+            && match self.checker.typed.types.get(goal.subject) {
+                Shape::Reference(..) => true,
+                Shape::Aggregate(..) => self.projection_parent.is_some_and(|parent| {
+                    self.checker
+                        .typed
+                        .traits
+                        .results
+                        .as_ref()
+                        .and_then(|results| results.impl_application(parent))
+                        .is_some_and(|current| {
+                            current.subject == goal.subject && current.definition != goal.definition
+                        })
+                }),
+                _ => false,
+            };
         if self.signature_source.is_none()
             || self.projection_parent.is_some() && !index_output && !receiver_member
             || self.checker.header_readiness.is_some()

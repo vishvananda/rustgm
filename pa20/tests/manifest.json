@@ -30026,6 +30026,98 @@
         "pa20.projections"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/record-literals/parent-record.rs",
+      "source_sha256": "12fa0368aeb5a32c6e227b7192e408d27d61ecfea8c974ce189798a317f79444",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/record-literals/parent-borrowed.rs",
+      "source_sha256": "5a409638e65b8de046db745317c1c6dd2fc5e86dab5cc118e03fdb85290674be",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/record-literals/named.rs",
+      "source_sha256": "f2874582a34acfd1b41fc0e447c23a71ac26cc3a0b17a3697fefb8e0bc1da97e",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/record-literals/parent-wrong.rs",
+      "source_sha256": "619e6f899434b9e74865ab5069e5d18188f2c07eef768856c3c1c50978cbe53e",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/record-literals/open.rs",
+      "source_sha256": "8bdc869e2402a74aa45ea4d345cebea40227d6eadc83682d5e468b6ef87d53e0",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

@@ -1260,6 +1260,36 @@ impl Body<'_, '_> {
         }
     }
 
+    fn associated_record(&mut self, path: Site) -> Result<Option<(Term, DefId)>> {
+        if let Some(variant) = self.associated_variant(path, Namespace::Type)? {
+            return Ok(Some(variant));
+        }
+        if !self
+            .checker
+            .associated_types
+            .get(&path)
+            .is_some_and(|&(def, _)| {
+                matches!(
+                    self.checker.graph.def(def).kind,
+                    Kind::SelfType | Kind::Generic
+                )
+            })
+        {
+            return Ok(None);
+        }
+        // A supertrait's Self::Record or a parameter's T::Record can
+        // normalize to a struct. Use the same obligations and arguments
+        // as a type annotation, even when no result type was expected.
+        let application = self.annotation(path)?;
+        let Some(Shape::Aggregate(owner, nominal, ..)) = self.shape(application).1 else {
+            return Ok(None);
+        };
+        Ok(
+            (!self.checker.typed.aggregates.nominals[nominal as usize].is_enum)
+                .then_some((application, owner)),
+        )
+    }
+
     pub(super) fn record_constructor(
         &mut self,
         site: Site,
@@ -1270,7 +1300,7 @@ impl Body<'_, '_> {
     ) -> Result<Value> {
         let mut def = self.checker.references.get(&path).copied();
         let selected = if def.is_none() {
-            self.associated_variant(path, Namespace::Type)?
+            self.associated_record(path)?
         } else {
             None
         };
@@ -1365,8 +1395,8 @@ impl Body<'_, '_> {
         {
             self.optional_environment_type(ty).into()
         } else if let Some((owner, _)) = selected {
-            // The qualifier fixed the enum application. The declaration
-            // above supplies the field layout, not fresh generic inputs.
+            // The qualifier fixed the aggregate's arguments. Only the
+            // field layout comes from the declaration above.
             owner
         } else if self.checker.flow.regions {
             if let Some(def) =

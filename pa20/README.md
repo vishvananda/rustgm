@@ -140,6 +140,13 @@ In [a forwarding implementation](tests/spec/projections/shared-self/),
 output spelled with static arguments can normalize to an owned value.
 Reject a return that would let the reference to `local` escape.
 
+A [record literal](tests/spec/projections/record-literals/) can name
+its struct through a supertrait's `Self::Record` or a parameter's
+`T::Record`. Normalize that path with the same bounds as a type
+annotation. Check field values against the resulting type arguments
+and lifetimes. If the associated type stays abstract, the field names
+alone cannot determine the struct.
+
 Inside a trait implementation, `Self::Member` names the implementation's own
 member, its selected type. A trait method's clause instantiated at the
 implementation names the same member as `<Self as Trait>::Member`. Without a
