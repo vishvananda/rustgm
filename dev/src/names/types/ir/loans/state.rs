@@ -1225,7 +1225,7 @@ impl Transfer<'_, '_> {
                         if let Some(origin) = origin
                             && let Some(definition) = self.provenance.other_definition(
                                 self.points,
-                                candidate,
+                                (candidate, location),
                                 (origin, other_at),
                                 self.budget,
                             )?

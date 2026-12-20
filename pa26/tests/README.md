@@ -439,6 +439,10 @@ propagate a parser's borrowed result or an `Option` into a closure.
 with source call traits, string dereferencing, slice coercion and
 lifetime checks on borrowed results.
 
+`hosted-joined-choice-*.json` follows mutable references selected
+from a vector or its child through pattern tests. The executable
+checks both branches and the rejection mutates a borrowed vector.
+
 `hosted-mapped-loans-*.json` tests loops over a mapped iterator
 borrowed from the caller or moved into the loop. It varies the
 caller's own borrows and checks a real conflict with and without a call.

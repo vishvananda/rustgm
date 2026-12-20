@@ -369,6 +369,13 @@ match an optional static name against a name borrowed from a
 fallback closure returns a static name. Reject a use that would
 require the borrowed name to outlive its owner.
 
+A [slice pattern](tests/spec/hosted-joined-choice/full.rs) can inspect
+a vector selected by a branch, either the original vector or a child
+borrowed through one of its elements. Keep that choice through the
+length test. The vector can be replaced after the last use of the fields.
+[Clearing it earlier](tests/spec/hosted-joined-choice/conflict-reject.rs)
+conflicts with their borrows.
+
 A [vector of borrowed strings](tests/spec/hosted-branch-words/main.rs)
 can hold both a function argument and a shorter local borrow.
 Check all elements and both arms of an inferred branch against a

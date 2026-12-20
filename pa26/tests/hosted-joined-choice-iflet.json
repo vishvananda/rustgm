@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-joined-choice/iflet.rs",
+  "source_sha256": "b541738881754d7809bccab98daa663ba10e708ec7659cb93b9a4934bd719d3a",
+  "stdout": ""
+}

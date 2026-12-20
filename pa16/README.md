@@ -27,6 +27,12 @@ reference, even when the new pointer was reborrowed from it. Check temporary,
 local and promoted storage ends, including edge-specific ends and diverging
 control flow.
 
+The [selected reference](tests/spec/loans/selected-borrows/basic.rs)
+can be borrowed again and used after another test. Retain the choice
+through that test, even when the paths [rejoin](tests/spec/loans/selected-borrows/rejoin.rs)
+before the use. Check whether a conflicting loan could have been issued
+in the meantime, including on a [loop path](tests/spec/loans/selected-borrows/loop-write-reject.rs).
+
 A repeated call or borrow defines a fresh result value on each loop visit.
 Retire loans through the replaced temporary while preserving loans on real
 input places; check a shallow write before replacing borrowed temporary

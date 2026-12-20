@@ -359,7 +359,7 @@ impl Provenance {
     }
 
     // The candidate's selected definitions, from the innermost outward to
-    // the one read on the access's straight line.
+    // the one supplying the access.
     pub(super) fn candidate_definitions(
         &self,
         candidate: Candidate,
@@ -382,7 +382,7 @@ impl Provenance {
     pub(super) fn other_definition(
         &self,
         points: &Points,
-        candidate: Candidate,
+        (candidate, access): (Candidate, Location),
         (origin, generation): (Candidate, Location),
         budget: &mut Budget,
     ) -> Check<Option<Location>> {
@@ -391,7 +391,11 @@ impl Provenance {
             return Ok(None);
         };
         let order = |left, right| points.straight_line_order(left, right);
-        if order(issued.read, generation).is_none_or(Ordering::is_gt) {
+        if order(issued.read, generation).is_none_or(Ordering::is_gt)
+            || self
+                .outermost_definition(candidate, budget)?
+                .is_none_or(|outer| order(outer.read, access).is_none_or(Ordering::is_gt))
+        {
             return Ok(None);
         }
         let local = issued.local.index();
@@ -427,7 +431,7 @@ impl Provenance {
         Ok(None)
     }
 
-    // The first selection, read on the straight line of the resolved access.
+    // The first selection encountered on the way back from the access.
     fn outermost_definition(
         &self,
         candidate: Candidate,
@@ -764,13 +768,18 @@ impl Provenance {
     ) -> Check<()> {
         let head = points.straight_line_head(location.block);
         let segment = query.segment.filter(|&segment| segment == head);
-        // The first selection is read on the access's straight line. A nested
-        // one is read on the straight line before the previous selection's
-        // definition, so its value reaches that definition without a join.
+        // A reborrow can carry the choice of a mutable reference across
+        // another branch. Keep that choice for conflict checks even when
+        // the final access no longer shares a straight line with its read.
+        // Once the result address is fixed, following an argument across
+        // another branch only supplies permissions for that address.
+        // Nested selections still have to lead directly to their parent.
         let track = track
             && self.offsets[local.index() + 1] - self.offsets[local.index()] > 1
             && match query.definition {
-                None => query.read_line == Some(head),
+                None => {
+                    query.read_line == Some(head) || (query.parents != 0 && query.opaque.is_none())
+                }
                 Some(outer) => {
                     segment.is_some()
                         && points.straight_line_order(

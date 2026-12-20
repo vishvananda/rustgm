@@ -64,10 +64,9 @@ impl Coexistence {
 
     // A candidate's selected definitions describe one execution path: each
     // read follows its definition with no other definition of that local
-    // between them, and the value read reaches the next definition outward,
-    // or the access, on one straight line. A loan is not live at the access
-    // on that path if it was not live at one of those definitions and was
-    // not issued anywhere on the path after it.
+    // between them. Each inner read directly feeds the next definition
+    // outward. A loan is absent from that path if it was not live at
+    // one of those definitions and was never issued after it.
     #[expect(
         clippy::too_many_arguments,
         reason = "the selected definitions and loan generation are checked at the same points using separate region and drop proofs"
@@ -89,19 +88,31 @@ impl Coexistence {
             self.conditions.push(condition);
         }
         let order = |left, right| points.straight_line_order(left, right);
-        // From the outermost selection inward: the access follows the
-        // outermost read on its straight line, and each definition follows
-        // the next inner read on that read's.
+        // Walk from the access back to the outermost read, then from
+        // each definition back to the next inner read.
         let mut end = access;
         for index in (0..self.conditions.len()).rev() {
             let condition = self.conditions[index];
-            let issued_on_line = order(condition.read, generation)
-                .is_some_and(std::cmp::Ordering::is_le)
-                && order(generation, end).is_some_and(std::cmp::Ordering::is_lt);
-            if !order(condition.read, end).is_some_and(std::cmp::Ordering::is_le)
-                || issued_on_line
-                || self
-                    .issued_after_definition(points, provenance, condition, generation, budget)?
+            let issued_since = if order(condition.read, end).is_some_and(std::cmp::Ordering::is_le)
+            {
+                order(condition.read, generation).is_some_and(std::cmp::Ordering::is_le)
+                    && order(generation, end).is_some_and(std::cmp::Ordering::is_lt)
+            } else {
+                // A later test (for example a slice length) separates the
+                // reborrow from this access. Check every predecessor of the
+                // conflicting loan, including loop back edges. If none can
+                // come from the read, the loan cannot be issued after it.
+                condition.read == generation
+                    || self.can_reach(points, condition.read, generation, None, budget)?
+            };
+            if issued_since
+                || self.can_reach(
+                    points,
+                    generation,
+                    condition.read,
+                    Some((provenance, condition.local)),
+                    budget,
+                )?
             {
                 return Ok(false);
             }
@@ -170,35 +181,31 @@ impl Coexistence {
         generation: Location,
         budget: &mut Budget,
     ) -> Check<bool> {
-        let condition = ReachingDefinition {
-            local,
-            read,
-            definition: read,
-        };
-        Ok(!self.issued_after_definition(points, provenance, condition, generation, budget)?)
+        Ok(!self.can_reach(points, generation, read, Some((provenance, local)), budget)?)
     }
 
-    // Whether the loan can be issued after a definition of the local that
-    // reaches the read, on a path with no other definition before the read.
-    fn issued_after_definition(
+    // Follow the proof graph backwards. When tracing a local's value,
+    // stop at each definition that would replace it.
+    fn can_reach(
         &mut self,
         points: &Points,
-        provenance: &Provenance,
-        condition: ReachingDefinition,
-        generation: Location,
+        from: Location,
+        to: Location,
+        stop: Option<(&Provenance, LocalId)>,
         budget: &mut Budget,
     ) -> Check<bool> {
         self.seen.resize(points.reached.len(), 0);
         self.epoch += 1;
         self.pending.clear();
-        self.pending.push(condition.read);
+        self.pending.push(to);
         while let Some(at) = self.pending.pop() {
             budget.charge(1)?;
             let start = points.block(at.block).start;
-            let definition = provenance.last_definition(condition.local, at);
-            if at.block == generation.block
-                && generation.point < at.point
-                && definition.is_none_or(|def| def.point < generation.point)
+            let definition =
+                stop.and_then(|(provenance, local)| provenance.last_definition(local, at));
+            if at.block == from.block
+                && from.point < at.point
+                && definition.is_none_or(|def| def.point < from.point)
             {
                 return Ok(true);
             }
