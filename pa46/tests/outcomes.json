@@ -1443,6 +1443,117 @@
       }
     },
     {
+      "name": "test-harness-empty",
+      "files": [
+        "empty_harness.rs"
+      ],
+      "args": [
+        "--edition",
+        "2024",
+        "--test",
+        "empty_harness.rs"
+      ],
+      "status": 0,
+      "runs": [
+        {
+          "program": "empty_harness",
+          "args": [
+            "--test-threads=1"
+          ],
+          "status": 0,
+          "results": [
+            [
+              0,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "program": "empty_harness",
+          "args": [
+            "--list"
+          ],
+          "status": 0,
+          "results": []
+        }
+      ]
+    },
+    {
+      "name": "test-harness-documented",
+      "files": [
+        "documented_harness.rs"
+      ],
+      "args": [
+        "--edition",
+        "2024",
+        "--test",
+        "documented_harness.rs"
+      ],
+      "status": 0,
+      "runs": [
+        {
+          "program": "documented_harness",
+          "args": [
+            "--test-threads=1"
+          ],
+          "status": 0,
+          "results": [
+            [
+              0,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "program": "documented_harness",
+          "args": [
+            "--list"
+          ],
+          "status": 0,
+          "results": []
+        }
+      ]
+    },
+    {
+      "name": "test-harness-disabled",
+      "files": [
+        "disabled_harness.rs"
+      ],
+      "args": [
+        "--edition",
+        "2024",
+        "--test",
+        "disabled_harness.rs"
+      ],
+      "status": 0,
+      "runs": [
+        {
+          "program": "disabled_harness",
+          "args": [
+            "--test-threads=1"
+          ],
+          "status": 0,
+          "results": [
+            [
+              0,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "program": "disabled_harness",
+          "args": [
+            "--list"
+          ],
+          "status": 0,
+          "results": []
+        }
+      ]
+    },
+    {
       "name": "test-harness",
       "files": [
         "harness.rs"

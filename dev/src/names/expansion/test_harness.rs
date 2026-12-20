@@ -233,13 +233,21 @@ impl Session<'_> {
         let Some(harness) = self.harness.take() else {
             return Ok(());
         };
-        let Some((anchor, anchor_lexical)) = harness.anchor else {
-            return Err(self.error(
-                FileId::new(0),
-                0,
-                "test harness requires an item at the crate root",
-                None,
-            ));
+        let (anchor, anchor_lexical) = if let Some(item) = harness.anchor {
+            item
+        } else {
+            // An empty crate, or one with all items disabled by cfg, still
+            // needs the entry point that runs an empty descriptor list.
+            let file = self.graph.modules.get(ROOT).file;
+            let node = self
+                .graph
+                .modules
+                .file(file)
+                .expansion
+                .as_ref()
+                .ok_or(Missing("expanded crate root"))?
+                .root;
+            (Site { file, node }, self.scope.snapshot())
         };
         if self.graph.edition() == crate::edition::Edition::E2015 {
             return Err(self.error(
@@ -317,12 +325,35 @@ impl Session<'_> {
              ::test::test_main_static(&[{entries}])\n}}\n"
         );
         let original = self.graph.modules.file(anchor.file).span(anchor.node);
+        if original.start == original.end {
+            // Keep the empty file's EOF outside the generated span. Source
+            // mapping must stop there instead of following its own origin.
+            self.append(anchor.file, "\n", 0)?;
+        }
         self.parse_generated_items(
             (anchor, ROOT, anchor_lexical),
             selected,
             original,
             derives::Implementation::with_private_names(text),
-        )
+        )?;
+        if harness.anchor.is_none() {
+            // Item collection walks the module's children. With no source
+            // item to attach to, include the generated main there directly.
+            let generated = self
+                .expansion
+                .derived_items
+                .remove(&anchor)
+                .ok_or(Missing("generated test entry point"))?;
+            let modules = &mut self.graph.modules;
+            let root = &mut modules.records[ROOT.index()];
+            let arena = &mut modules.files[anchor.file.index()].arena;
+            let items = arena
+                .children(root.items)
+                .chain(generated)
+                .collect::<Vec<_>>();
+            root.items = arena.list(&items);
+        }
+        Ok(())
     }
 
     /// Re-export a module's descriptors in its parent.

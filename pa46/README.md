@@ -127,7 +127,9 @@ because Cargo and build scripts parse them.
   `#[test]` function to the sysroot's `test` crate, sorted by name, with
   its `#[ignore]` and `#[should_panic]` settings and its source span. Each
   test executable must accept libtest's options and print libtest's
-  output. `cargo test --lib --bins --tests` must report rustc's results.
+  output. Even a crate with [only documentation](tests/direct/documented_harness.rs)
+  or no active items must run an empty test list successfully.
+  `cargo test --lib --bins --tests` must report rustc's results.
   `-C panic=abort` with `--test` is an error, as on stable rustc.
 - **Build-script environment.** A unit's environment, `OUT_DIR` and its build
   script's `rustc-env` variables included, belongs to that crate. Its

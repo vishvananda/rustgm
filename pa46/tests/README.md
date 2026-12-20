@@ -74,6 +74,10 @@ failing case keeps its folders for diagnosis.
     `#[should_panic]` and tests returning `Result`, run with libtest's
     options (`--test-threads`, filters, `--ignored`, `--include-ignored
     --exact`, `--skip`, `--nocapture`, `--list` and the JSON list)
+  - `--test` on [empty input](direct/empty_harness.rs), a
+    [crate doc comment](direct/documented_harness.rs), and a
+    [configured-out item](direct/disabled_harness.rs). Each harness
+    reports zero tests and accepts `--list`.
   - `--test` over a crate that calls a library through `--extern`, where
     `#[should_panic]` and `catch_unwind` expect the library's overflow check
     to unwind
