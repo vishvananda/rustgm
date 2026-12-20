@@ -893,7 +893,9 @@ impl LocalProjections {
         use crate::names::source_bindings::Role;
 
         *escapes_binder = false;
-        if Self::awaits_call_operands(checker, terms, site, goal, &scope) {
+        if Self::awaits_call_operands(checker, terms, site, goal, &scope)
+            || Self::awaits_caller_receiver(checker, terms, site, goal, assumptions)?
+        {
             return Ok(None);
         }
         let mut fixed = None;

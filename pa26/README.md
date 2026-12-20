@@ -144,6 +144,12 @@ In a fold over a tuple, an explicit callback result such as
 `(usize, bool)` also fixes the type of the initial `0` in `(0, false)`.
 Use that type when looking up methods on the accumulator in the callback.
 
+When [a method forwards its operands](tests/spec/hosted-forwarded-sequence/main.rs),
+wait for the operands to determine the type arguments of a nominal
+receiver before selecting an implementation for its associated type.
+A caller bound on `Self` applies when the receiver becomes `Self`,
+even when a more concrete implementation also matches.
+
 A closure can capture an `Option` whose element type depends on the
 callback implementation that the compiler selects. Use the closure's
 known signature to infer the implementation arguments. Keep the bound

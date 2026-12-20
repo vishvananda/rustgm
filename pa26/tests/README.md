@@ -20,6 +20,8 @@ priority of an exact implementation and incompatible element types.
 an iterator, a tuple sort and an inferred integer inside `find_map`.
 `hosted-projected-zip.json` collects a mapped zip whose callback input
 is spelled as the item of a generic collection.
+`hosted-forwarded-sequence.json` preserves the caller's associated
+type through a method that forwards both a sequence and a callback.
 `hosted-borrowed-negation*.json` checks the associated output of a freshly
 borrowed generic field and rejects a bound requiring a longer borrow.
 `hosted-callback-inputs.json` selects callbacks accepting no arguments,

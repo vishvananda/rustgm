@@ -1,7 +1,37 @@
 use super::super::super::proof::compatible_arguments;
-use super::{Assumptions, Checker, DefId, Goal, LocalProjections, Site, Terms};
+use super::{Assumptions, Checker, DefId, Goal, LocalProjections, Result, Shape, Site, Terms};
 
 impl LocalProjections {
+    /// A projected method result may name an applied nominal receiver
+    /// before the arguments of the call have fixed its type parameters.
+    /// Give a matching caller premise the same priority it has once
+    /// the receiver has been interned.
+    pub(super) fn awaits_caller_receiver(
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        site: Site,
+        goal: &Goal,
+        assumptions: Option<&Assumptions>,
+    ) -> Result<bool> {
+        if !checker.for_lowir || checker.inspect_traits || !checker.graph.has_source_sysroot() {
+            return Ok(false);
+        }
+        let subject = terms.find_root(goal.subject);
+        let types = &checker.typed.types;
+        if subject.concrete().is_none()
+            && let Some(Shape::Aggregate(nominal, ..)) = terms.shape(types, subject)
+            && let Some(assumptions) = assumptions
+            && assumptions.matching(goal.definition).iter().any(|premise| {
+                matches!(types.get(premise.subject), Shape::Aggregate(owner, ..) if owner == nominal)
+                    && compatible_arguments(types, terms, premise.arguments, None, &goal.arguments)
+            })
+        {
+            return Ok(terms.finish_known(&mut checker.typed.types, subject)
+                .map_err(|failure| checker.error(site, failure.message()))?.is_none());
+        }
+        Ok(false)
+    }
+
     /// rustc prefers a caller's where-clause to every implementation. While
     /// a premise for the goal's trait on its known subject can still match
     /// the open trait arguments, the operands must meet it: no header may
