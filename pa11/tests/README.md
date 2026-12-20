@@ -20,6 +20,11 @@ comparisons and a failing arithmetic path on mismatch, never truncated exit
 codes. Manifest panic outcomes explicitly distinguish backend exit 134 from
 rustc's SIGABRT and panic diagnostic.
 
+`initialization/wide.rs` carries the first initialized value across
+the loop and starts a fresh immutable binding at the other end of
+the local table on every iteration. The `wide-missing` variant
+omits a required store on one incoming branch.
+
 Only `make ref-test-pa11` writes sidecars. `make test-native` independently
 validates and executes the generated LowIR with the qualified backend. A text
 oracle, backend smoke test, empty suite or exit 86 cannot substitute for it.

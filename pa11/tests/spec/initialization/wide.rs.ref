@@ -1,0 +1,1272 @@
+function @rg.15() -> void {
+  block ^b0:
+    %t0 = call i32 @rg.13(1, 3)
+    %t1 = cmp eq i32 %t0, 15
+    %t2 = convert trunc i1 i64 %t1
+    call void @rg.14(%t2, 0)
+    %t3 = call i32 @rg.13(0, 2)
+    %t4 = cmp eq i32 %t3, 16
+    %t5 = convert trunc i1 i64 %t4
+    call void @rg.14(%t5, 0)
+    return void
+}
+function @rg.13(%p0 : i1, %p1 : i32) -> i32 {
+  slot $s0 : i1
+  slot $s1 : i32
+  slot $s2 : i32
+  slot $s3 : i32
+  slot $s4 : i32
+  slot $s5 : i32
+  block ^b0:
+    store i1 %p0, $s0
+    store i32 %p1, $s1
+    %t0 = load i1 $s0
+    branch %t0, ^b1, ^b2
+  block ^b2:
+    store i32 2, $s2
+    jump ^b3
+  block ^b1:
+    store i32 1, $s2
+    jump ^b3
+  block ^b3:
+    store i32 0, $s3
+    store i32 0, $s4
+    jump ^b4
+  block ^b4:
+    %t1 = load i32 $s4
+    %t2 = load i32 $s1
+    %t3 = cmp lt i32 %t1, %t2
+    %t4 = convert trunc i1 i64 %t3
+    branch %t4, ^b6, ^b5
+  block ^b5:
+    %t5 = load i32 $s3
+    return i32 %t5
+  block ^b6:
+    %t6 = load i32 $s4
+    %t7 = cmp eq i32 %t6, 0
+    %t8 = convert trunc i1 i64 %t7
+    branch %t8, ^b7, ^b8
+  block ^b8:
+    jump ^b9
+  block ^b7:
+    jump ^b9
+  block ^b9:
+    %t9 = load i32 $s4
+    %t10 = cmp eq i32 %t9, 1
+    %t11 = convert trunc i1 i64 %t10
+    branch %t11, ^b10, ^b11
+  block ^b11:
+    jump ^b12
+  block ^b10:
+    jump ^b12
+  block ^b12:
+    %t12 = load i32 $s4
+    %t13 = cmp eq i32 %t12, 2
+    %t14 = convert trunc i1 i64 %t13
+    branch %t14, ^b13, ^b14
+  block ^b14:
+    jump ^b15
+  block ^b13:
+    jump ^b15
+  block ^b15:
+    %t15 = load i32 $s4
+    %t16 = cmp eq i32 %t15, 3
+    %t17 = convert trunc i1 i64 %t16
+    branch %t17, ^b16, ^b17
+  block ^b17:
+    jump ^b18
+  block ^b16:
+    jump ^b18
+  block ^b18:
+    %t18 = load i32 $s4
+    %t19 = cmp eq i32 %t18, 4
+    %t20 = convert trunc i1 i64 %t19
+    branch %t20, ^b19, ^b20
+  block ^b20:
+    jump ^b21
+  block ^b19:
+    jump ^b21
+  block ^b21:
+    %t21 = load i32 $s4
+    %t22 = cmp eq i32 %t21, 5
+    %t23 = convert trunc i1 i64 %t22
+    branch %t23, ^b22, ^b23
+  block ^b23:
+    jump ^b24
+  block ^b22:
+    jump ^b24
+  block ^b24:
+    %t24 = load i32 $s4
+    %t25 = cmp eq i32 %t24, 6
+    %t26 = convert trunc i1 i64 %t25
+    branch %t26, ^b25, ^b26
+  block ^b26:
+    jump ^b27
+  block ^b25:
+    jump ^b27
+  block ^b27:
+    %t27 = load i32 $s4
+    %t28 = cmp eq i32 %t27, 7
+    %t29 = convert trunc i1 i64 %t28
+    branch %t29, ^b28, ^b29
+  block ^b29:
+    jump ^b30
+  block ^b28:
+    jump ^b30
+  block ^b30:
+    %t30 = load i32 $s4
+    %t31 = cmp eq i32 %t30, 8
+    %t32 = convert trunc i1 i64 %t31
+    branch %t32, ^b31, ^b32
+  block ^b32:
+    jump ^b33
+  block ^b31:
+    jump ^b33
+  block ^b33:
+    %t33 = load i32 $s4
+    %t34 = cmp eq i32 %t33, 9
+    %t35 = convert trunc i1 i64 %t34
+    branch %t35, ^b34, ^b35
+  block ^b35:
+    jump ^b36
+  block ^b34:
+    jump ^b36
+  block ^b36:
+    %t36 = load i32 $s4
+    %t37 = cmp eq i32 %t36, 10
+    %t38 = convert trunc i1 i64 %t37
+    branch %t38, ^b37, ^b38
+  block ^b38:
+    jump ^b39
+  block ^b37:
+    jump ^b39
+  block ^b39:
+    %t39 = load i32 $s4
+    %t40 = cmp eq i32 %t39, 11
+    %t41 = convert trunc i1 i64 %t40
+    branch %t41, ^b40, ^b41
+  block ^b41:
+    jump ^b42
+  block ^b40:
+    jump ^b42
+  block ^b42:
+    %t42 = load i32 $s4
+    %t43 = cmp eq i32 %t42, 12
+    %t44 = convert trunc i1 i64 %t43
+    branch %t44, ^b43, ^b44
+  block ^b44:
+    jump ^b45
+  block ^b43:
+    jump ^b45
+  block ^b45:
+    %t45 = load i32 $s4
+    %t46 = cmp eq i32 %t45, 13
+    %t47 = convert trunc i1 i64 %t46
+    branch %t47, ^b46, ^b47
+  block ^b47:
+    jump ^b48
+  block ^b46:
+    jump ^b48
+  block ^b48:
+    %t48 = load i32 $s4
+    %t49 = cmp eq i32 %t48, 14
+    %t50 = convert trunc i1 i64 %t49
+    branch %t50, ^b49, ^b50
+  block ^b50:
+    jump ^b51
+  block ^b49:
+    jump ^b51
+  block ^b51:
+    %t51 = load i32 $s4
+    %t52 = cmp eq i32 %t51, 15
+    %t53 = convert trunc i1 i64 %t52
+    branch %t53, ^b52, ^b53
+  block ^b53:
+    jump ^b54
+  block ^b52:
+    jump ^b54
+  block ^b54:
+    %t54 = load i32 $s4
+    %t55 = cmp eq i32 %t54, 16
+    %t56 = convert trunc i1 i64 %t55
+    branch %t56, ^b55, ^b56
+  block ^b56:
+    jump ^b57
+  block ^b55:
+    jump ^b57
+  block ^b57:
+    %t57 = load i32 $s4
+    %t58 = cmp eq i32 %t57, 17
+    %t59 = convert trunc i1 i64 %t58
+    branch %t59, ^b58, ^b59
+  block ^b59:
+    jump ^b60
+  block ^b58:
+    jump ^b60
+  block ^b60:
+    %t60 = load i32 $s4
+    %t61 = cmp eq i32 %t60, 18
+    %t62 = convert trunc i1 i64 %t61
+    branch %t62, ^b61, ^b62
+  block ^b62:
+    jump ^b63
+  block ^b61:
+    jump ^b63
+  block ^b63:
+    %t63 = load i32 $s4
+    %t64 = cmp eq i32 %t63, 19
+    %t65 = convert trunc i1 i64 %t64
+    branch %t65, ^b64, ^b65
+  block ^b65:
+    jump ^b66
+  block ^b64:
+    jump ^b66
+  block ^b66:
+    %t66 = load i32 $s4
+    %t67 = cmp eq i32 %t66, 20
+    %t68 = convert trunc i1 i64 %t67
+    branch %t68, ^b67, ^b68
+  block ^b68:
+    jump ^b69
+  block ^b67:
+    jump ^b69
+  block ^b69:
+    %t69 = load i32 $s4
+    %t70 = cmp eq i32 %t69, 21
+    %t71 = convert trunc i1 i64 %t70
+    branch %t71, ^b70, ^b71
+  block ^b71:
+    jump ^b72
+  block ^b70:
+    jump ^b72
+  block ^b72:
+    %t72 = load i32 $s4
+    %t73 = cmp eq i32 %t72, 22
+    %t74 = convert trunc i1 i64 %t73
+    branch %t74, ^b73, ^b74
+  block ^b74:
+    jump ^b75
+  block ^b73:
+    jump ^b75
+  block ^b75:
+    %t75 = load i32 $s4
+    %t76 = cmp eq i32 %t75, 23
+    %t77 = convert trunc i1 i64 %t76
+    branch %t77, ^b76, ^b77
+  block ^b77:
+    jump ^b78
+  block ^b76:
+    jump ^b78
+  block ^b78:
+    %t78 = load i32 $s4
+    %t79 = cmp eq i32 %t78, 24
+    %t80 = convert trunc i1 i64 %t79
+    branch %t80, ^b79, ^b80
+  block ^b80:
+    jump ^b81
+  block ^b79:
+    jump ^b81
+  block ^b81:
+    %t81 = load i32 $s4
+    %t82 = cmp eq i32 %t81, 25
+    %t83 = convert trunc i1 i64 %t82
+    branch %t83, ^b82, ^b83
+  block ^b83:
+    jump ^b84
+  block ^b82:
+    jump ^b84
+  block ^b84:
+    %t84 = load i32 $s4
+    %t85 = cmp eq i32 %t84, 26
+    %t86 = convert trunc i1 i64 %t85
+    branch %t86, ^b85, ^b86
+  block ^b86:
+    jump ^b87
+  block ^b85:
+    jump ^b87
+  block ^b87:
+    %t87 = load i32 $s4
+    %t88 = cmp eq i32 %t87, 27
+    %t89 = convert trunc i1 i64 %t88
+    branch %t89, ^b88, ^b89
+  block ^b89:
+    jump ^b90
+  block ^b88:
+    jump ^b90
+  block ^b90:
+    %t90 = load i32 $s4
+    %t91 = cmp eq i32 %t90, 28
+    %t92 = convert trunc i1 i64 %t91
+    branch %t92, ^b91, ^b92
+  block ^b92:
+    jump ^b93
+  block ^b91:
+    jump ^b93
+  block ^b93:
+    %t93 = load i32 $s4
+    %t94 = cmp eq i32 %t93, 29
+    %t95 = convert trunc i1 i64 %t94
+    branch %t95, ^b94, ^b95
+  block ^b95:
+    jump ^b96
+  block ^b94:
+    jump ^b96
+  block ^b96:
+    %t96 = load i32 $s4
+    %t97 = cmp eq i32 %t96, 30
+    %t98 = convert trunc i1 i64 %t97
+    branch %t98, ^b97, ^b98
+  block ^b98:
+    jump ^b99
+  block ^b97:
+    jump ^b99
+  block ^b99:
+    %t99 = load i32 $s4
+    %t100 = cmp eq i32 %t99, 31
+    %t101 = convert trunc i1 i64 %t100
+    branch %t101, ^b100, ^b101
+  block ^b101:
+    jump ^b102
+  block ^b100:
+    jump ^b102
+  block ^b102:
+    %t102 = load i32 $s4
+    %t103 = cmp eq i32 %t102, 32
+    %t104 = convert trunc i1 i64 %t103
+    branch %t104, ^b103, ^b104
+  block ^b104:
+    jump ^b105
+  block ^b103:
+    jump ^b105
+  block ^b105:
+    %t105 = load i32 $s4
+    %t106 = cmp eq i32 %t105, 33
+    %t107 = convert trunc i1 i64 %t106
+    branch %t107, ^b106, ^b107
+  block ^b107:
+    jump ^b108
+  block ^b106:
+    jump ^b108
+  block ^b108:
+    %t108 = load i32 $s4
+    %t109 = cmp eq i32 %t108, 34
+    %t110 = convert trunc i1 i64 %t109
+    branch %t110, ^b109, ^b110
+  block ^b110:
+    jump ^b111
+  block ^b109:
+    jump ^b111
+  block ^b111:
+    %t111 = load i32 $s4
+    %t112 = cmp eq i32 %t111, 35
+    %t113 = convert trunc i1 i64 %t112
+    branch %t113, ^b112, ^b113
+  block ^b113:
+    jump ^b114
+  block ^b112:
+    jump ^b114
+  block ^b114:
+    %t114 = load i32 $s4
+    %t115 = cmp eq i32 %t114, 36
+    %t116 = convert trunc i1 i64 %t115
+    branch %t116, ^b115, ^b116
+  block ^b116:
+    jump ^b117
+  block ^b115:
+    jump ^b117
+  block ^b117:
+    %t117 = load i32 $s4
+    %t118 = cmp eq i32 %t117, 37
+    %t119 = convert trunc i1 i64 %t118
+    branch %t119, ^b118, ^b119
+  block ^b119:
+    jump ^b120
+  block ^b118:
+    jump ^b120
+  block ^b120:
+    %t120 = load i32 $s4
+    %t121 = cmp eq i32 %t120, 38
+    %t122 = convert trunc i1 i64 %t121
+    branch %t122, ^b121, ^b122
+  block ^b122:
+    jump ^b123
+  block ^b121:
+    jump ^b123
+  block ^b123:
+    %t123 = load i32 $s4
+    %t124 = cmp eq i32 %t123, 39
+    %t125 = convert trunc i1 i64 %t124
+    branch %t125, ^b124, ^b125
+  block ^b125:
+    jump ^b126
+  block ^b124:
+    jump ^b126
+  block ^b126:
+    %t126 = load i32 $s4
+    %t127 = cmp eq i32 %t126, 40
+    %t128 = convert trunc i1 i64 %t127
+    branch %t128, ^b127, ^b128
+  block ^b128:
+    jump ^b129
+  block ^b127:
+    jump ^b129
+  block ^b129:
+    %t129 = load i32 $s4
+    %t130 = cmp eq i32 %t129, 41
+    %t131 = convert trunc i1 i64 %t130
+    branch %t131, ^b130, ^b131
+  block ^b131:
+    jump ^b132
+  block ^b130:
+    jump ^b132
+  block ^b132:
+    %t132 = load i32 $s4
+    %t133 = cmp eq i32 %t132, 42
+    %t134 = convert trunc i1 i64 %t133
+    branch %t134, ^b133, ^b134
+  block ^b134:
+    jump ^b135
+  block ^b133:
+    jump ^b135
+  block ^b135:
+    %t135 = load i32 $s4
+    %t136 = cmp eq i32 %t135, 43
+    %t137 = convert trunc i1 i64 %t136
+    branch %t137, ^b136, ^b137
+  block ^b137:
+    jump ^b138
+  block ^b136:
+    jump ^b138
+  block ^b138:
+    %t138 = load i32 $s4
+    %t139 = cmp eq i32 %t138, 44
+    %t140 = convert trunc i1 i64 %t139
+    branch %t140, ^b139, ^b140
+  block ^b140:
+    jump ^b141
+  block ^b139:
+    jump ^b141
+  block ^b141:
+    %t141 = load i32 $s4
+    %t142 = cmp eq i32 %t141, 45
+    %t143 = convert trunc i1 i64 %t142
+    branch %t143, ^b142, ^b143
+  block ^b143:
+    jump ^b144
+  block ^b142:
+    jump ^b144
+  block ^b144:
+    %t144 = load i32 $s4
+    %t145 = cmp eq i32 %t144, 46
+    %t146 = convert trunc i1 i64 %t145
+    branch %t146, ^b145, ^b146
+  block ^b146:
+    jump ^b147
+  block ^b145:
+    jump ^b147
+  block ^b147:
+    %t147 = load i32 $s4
+    %t148 = cmp eq i32 %t147, 47
+    %t149 = convert trunc i1 i64 %t148
+    branch %t149, ^b148, ^b149
+  block ^b149:
+    jump ^b150
+  block ^b148:
+    jump ^b150
+  block ^b150:
+    %t150 = load i32 $s4
+    %t151 = cmp eq i32 %t150, 48
+    %t152 = convert trunc i1 i64 %t151
+    branch %t152, ^b151, ^b152
+  block ^b152:
+    jump ^b153
+  block ^b151:
+    jump ^b153
+  block ^b153:
+    %t153 = load i32 $s4
+    %t154 = cmp eq i32 %t153, 49
+    %t155 = convert trunc i1 i64 %t154
+    branch %t155, ^b154, ^b155
+  block ^b155:
+    jump ^b156
+  block ^b154:
+    jump ^b156
+  block ^b156:
+    %t156 = load i32 $s4
+    %t157 = cmp eq i32 %t156, 50
+    %t158 = convert trunc i1 i64 %t157
+    branch %t158, ^b157, ^b158
+  block ^b158:
+    jump ^b159
+  block ^b157:
+    jump ^b159
+  block ^b159:
+    %t159 = load i32 $s4
+    %t160 = cmp eq i32 %t159, 51
+    %t161 = convert trunc i1 i64 %t160
+    branch %t161, ^b160, ^b161
+  block ^b161:
+    jump ^b162
+  block ^b160:
+    jump ^b162
+  block ^b162:
+    %t162 = load i32 $s4
+    %t163 = cmp eq i32 %t162, 52
+    %t164 = convert trunc i1 i64 %t163
+    branch %t164, ^b163, ^b164
+  block ^b164:
+    jump ^b165
+  block ^b163:
+    jump ^b165
+  block ^b165:
+    %t165 = load i32 $s4
+    %t166 = cmp eq i32 %t165, 53
+    %t167 = convert trunc i1 i64 %t166
+    branch %t167, ^b166, ^b167
+  block ^b167:
+    jump ^b168
+  block ^b166:
+    jump ^b168
+  block ^b168:
+    %t168 = load i32 $s4
+    %t169 = cmp eq i32 %t168, 54
+    %t170 = convert trunc i1 i64 %t169
+    branch %t170, ^b169, ^b170
+  block ^b170:
+    jump ^b171
+  block ^b169:
+    jump ^b171
+  block ^b171:
+    %t171 = load i32 $s4
+    %t172 = cmp eq i32 %t171, 55
+    %t173 = convert trunc i1 i64 %t172
+    branch %t173, ^b172, ^b173
+  block ^b173:
+    jump ^b174
+  block ^b172:
+    jump ^b174
+  block ^b174:
+    %t174 = load i32 $s4
+    %t175 = cmp eq i32 %t174, 56
+    %t176 = convert trunc i1 i64 %t175
+    branch %t176, ^b175, ^b176
+  block ^b176:
+    jump ^b177
+  block ^b175:
+    jump ^b177
+  block ^b177:
+    %t177 = load i32 $s4
+    %t178 = cmp eq i32 %t177, 57
+    %t179 = convert trunc i1 i64 %t178
+    branch %t179, ^b178, ^b179
+  block ^b179:
+    jump ^b180
+  block ^b178:
+    jump ^b180
+  block ^b180:
+    %t180 = load i32 $s4
+    %t181 = cmp eq i32 %t180, 58
+    %t182 = convert trunc i1 i64 %t181
+    branch %t182, ^b181, ^b182
+  block ^b182:
+    jump ^b183
+  block ^b181:
+    jump ^b183
+  block ^b183:
+    %t183 = load i32 $s4
+    %t184 = cmp eq i32 %t183, 59
+    %t185 = convert trunc i1 i64 %t184
+    branch %t185, ^b184, ^b185
+  block ^b185:
+    jump ^b186
+  block ^b184:
+    jump ^b186
+  block ^b186:
+    %t186 = load i32 $s4
+    %t187 = cmp eq i32 %t186, 60
+    %t188 = convert trunc i1 i64 %t187
+    branch %t188, ^b187, ^b188
+  block ^b188:
+    jump ^b189
+  block ^b187:
+    jump ^b189
+  block ^b189:
+    %t189 = load i32 $s4
+    %t190 = cmp eq i32 %t189, 61
+    %t191 = convert trunc i1 i64 %t190
+    branch %t191, ^b190, ^b191
+  block ^b191:
+    jump ^b192
+  block ^b190:
+    jump ^b192
+  block ^b192:
+    %t192 = load i32 $s4
+    %t193 = cmp eq i32 %t192, 62
+    %t194 = convert trunc i1 i64 %t193
+    branch %t194, ^b193, ^b194
+  block ^b194:
+    jump ^b195
+  block ^b193:
+    jump ^b195
+  block ^b195:
+    %t195 = load i32 $s4
+    %t196 = cmp eq i32 %t195, 63
+    %t197 = convert trunc i1 i64 %t196
+    branch %t197, ^b196, ^b197
+  block ^b197:
+    jump ^b198
+  block ^b196:
+    jump ^b198
+  block ^b198:
+    %t198 = load i32 $s4
+    %t199 = cmp eq i32 %t198, 64
+    %t200 = convert trunc i1 i64 %t199
+    branch %t200, ^b199, ^b200
+  block ^b200:
+    jump ^b201
+  block ^b199:
+    jump ^b201
+  block ^b201:
+    %t201 = load i32 $s4
+    %t202 = cmp eq i32 %t201, 65
+    %t203 = convert trunc i1 i64 %t202
+    branch %t203, ^b202, ^b203
+  block ^b203:
+    jump ^b204
+  block ^b202:
+    jump ^b204
+  block ^b204:
+    %t204 = load i32 $s4
+    %t205 = cmp eq i32 %t204, 66
+    %t206 = convert trunc i1 i64 %t205
+    branch %t206, ^b205, ^b206
+  block ^b206:
+    jump ^b207
+  block ^b205:
+    jump ^b207
+  block ^b207:
+    %t207 = load i32 $s4
+    %t208 = cmp eq i32 %t207, 67
+    %t209 = convert trunc i1 i64 %t208
+    branch %t209, ^b208, ^b209
+  block ^b209:
+    jump ^b210
+  block ^b208:
+    jump ^b210
+  block ^b210:
+    %t210 = load i32 $s4
+    %t211 = cmp eq i32 %t210, 68
+    %t212 = convert trunc i1 i64 %t211
+    branch %t212, ^b211, ^b212
+  block ^b212:
+    jump ^b213
+  block ^b211:
+    jump ^b213
+  block ^b213:
+    %t213 = load i32 $s4
+    %t214 = cmp eq i32 %t213, 69
+    %t215 = convert trunc i1 i64 %t214
+    branch %t215, ^b214, ^b215
+  block ^b215:
+    jump ^b216
+  block ^b214:
+    jump ^b216
+  block ^b216:
+    %t216 = load i32 $s4
+    %t217 = cmp eq i32 %t216, 70
+    %t218 = convert trunc i1 i64 %t217
+    branch %t218, ^b217, ^b218
+  block ^b218:
+    jump ^b219
+  block ^b217:
+    jump ^b219
+  block ^b219:
+    %t219 = load i32 $s4
+    %t220 = cmp eq i32 %t219, 71
+    %t221 = convert trunc i1 i64 %t220
+    branch %t221, ^b220, ^b221
+  block ^b221:
+    jump ^b222
+  block ^b220:
+    jump ^b222
+  block ^b222:
+    %t222 = load i32 $s4
+    %t223 = cmp eq i32 %t222, 72
+    %t224 = convert trunc i1 i64 %t223
+    branch %t224, ^b223, ^b224
+  block ^b224:
+    jump ^b225
+  block ^b223:
+    jump ^b225
+  block ^b225:
+    %t225 = load i32 $s4
+    %t226 = cmp eq i32 %t225, 73
+    %t227 = convert trunc i1 i64 %t226
+    branch %t227, ^b226, ^b227
+  block ^b227:
+    jump ^b228
+  block ^b226:
+    jump ^b228
+  block ^b228:
+    %t228 = load i32 $s4
+    %t229 = cmp eq i32 %t228, 74
+    %t230 = convert trunc i1 i64 %t229
+    branch %t230, ^b229, ^b230
+  block ^b230:
+    jump ^b231
+  block ^b229:
+    jump ^b231
+  block ^b231:
+    %t231 = load i32 $s4
+    %t232 = cmp eq i32 %t231, 75
+    %t233 = convert trunc i1 i64 %t232
+    branch %t233, ^b232, ^b233
+  block ^b233:
+    jump ^b234
+  block ^b232:
+    jump ^b234
+  block ^b234:
+    %t234 = load i32 $s4
+    %t235 = cmp eq i32 %t234, 76
+    %t236 = convert trunc i1 i64 %t235
+    branch %t236, ^b235, ^b236
+  block ^b236:
+    jump ^b237
+  block ^b235:
+    jump ^b237
+  block ^b237:
+    %t237 = load i32 $s4
+    %t238 = cmp eq i32 %t237, 77
+    %t239 = convert trunc i1 i64 %t238
+    branch %t239, ^b238, ^b239
+  block ^b239:
+    jump ^b240
+  block ^b238:
+    jump ^b240
+  block ^b240:
+    %t240 = load i32 $s4
+    %t241 = cmp eq i32 %t240, 78
+    %t242 = convert trunc i1 i64 %t241
+    branch %t242, ^b241, ^b242
+  block ^b242:
+    jump ^b243
+  block ^b241:
+    jump ^b243
+  block ^b243:
+    %t243 = load i32 $s4
+    %t244 = cmp eq i32 %t243, 79
+    %t245 = convert trunc i1 i64 %t244
+    branch %t245, ^b244, ^b245
+  block ^b245:
+    jump ^b246
+  block ^b244:
+    jump ^b246
+  block ^b246:
+    %t246 = load i32 $s4
+    %t247 = cmp eq i32 %t246, 80
+    %t248 = convert trunc i1 i64 %t247
+    branch %t248, ^b247, ^b248
+  block ^b248:
+    jump ^b249
+  block ^b247:
+    jump ^b249
+  block ^b249:
+    %t249 = load i32 $s4
+    %t250 = cmp eq i32 %t249, 81
+    %t251 = convert trunc i1 i64 %t250
+    branch %t251, ^b250, ^b251
+  block ^b251:
+    jump ^b252
+  block ^b250:
+    jump ^b252
+  block ^b252:
+    %t252 = load i32 $s4
+    %t253 = cmp eq i32 %t252, 82
+    %t254 = convert trunc i1 i64 %t253
+    branch %t254, ^b253, ^b254
+  block ^b254:
+    jump ^b255
+  block ^b253:
+    jump ^b255
+  block ^b255:
+    %t255 = load i32 $s4
+    %t256 = cmp eq i32 %t255, 83
+    %t257 = convert trunc i1 i64 %t256
+    branch %t257, ^b256, ^b257
+  block ^b257:
+    jump ^b258
+  block ^b256:
+    jump ^b258
+  block ^b258:
+    %t258 = load i32 $s4
+    %t259 = cmp eq i32 %t258, 84
+    %t260 = convert trunc i1 i64 %t259
+    branch %t260, ^b259, ^b260
+  block ^b260:
+    jump ^b261
+  block ^b259:
+    jump ^b261
+  block ^b261:
+    %t261 = load i32 $s4
+    %t262 = cmp eq i32 %t261, 85
+    %t263 = convert trunc i1 i64 %t262
+    branch %t263, ^b262, ^b263
+  block ^b263:
+    jump ^b264
+  block ^b262:
+    jump ^b264
+  block ^b264:
+    %t264 = load i32 $s4
+    %t265 = cmp eq i32 %t264, 86
+    %t266 = convert trunc i1 i64 %t265
+    branch %t266, ^b265, ^b266
+  block ^b266:
+    jump ^b267
+  block ^b265:
+    jump ^b267
+  block ^b267:
+    %t267 = load i32 $s4
+    %t268 = cmp eq i32 %t267, 87
+    %t269 = convert trunc i1 i64 %t268
+    branch %t269, ^b268, ^b269
+  block ^b269:
+    jump ^b270
+  block ^b268:
+    jump ^b270
+  block ^b270:
+    %t270 = load i32 $s4
+    %t271 = cmp eq i32 %t270, 88
+    %t272 = convert trunc i1 i64 %t271
+    branch %t272, ^b271, ^b272
+  block ^b272:
+    jump ^b273
+  block ^b271:
+    jump ^b273
+  block ^b273:
+    %t273 = load i32 $s4
+    %t274 = cmp eq i32 %t273, 89
+    %t275 = convert trunc i1 i64 %t274
+    branch %t275, ^b274, ^b275
+  block ^b275:
+    jump ^b276
+  block ^b274:
+    jump ^b276
+  block ^b276:
+    %t276 = load i32 $s4
+    %t277 = cmp eq i32 %t276, 90
+    %t278 = convert trunc i1 i64 %t277
+    branch %t278, ^b277, ^b278
+  block ^b278:
+    jump ^b279
+  block ^b277:
+    jump ^b279
+  block ^b279:
+    %t279 = load i32 $s4
+    %t280 = cmp eq i32 %t279, 91
+    %t281 = convert trunc i1 i64 %t280
+    branch %t281, ^b280, ^b281
+  block ^b281:
+    jump ^b282
+  block ^b280:
+    jump ^b282
+  block ^b282:
+    %t282 = load i32 $s4
+    %t283 = cmp eq i32 %t282, 92
+    %t284 = convert trunc i1 i64 %t283
+    branch %t284, ^b283, ^b284
+  block ^b284:
+    jump ^b285
+  block ^b283:
+    jump ^b285
+  block ^b285:
+    %t285 = load i32 $s4
+    %t286 = cmp eq i32 %t285, 93
+    %t287 = convert trunc i1 i64 %t286
+    branch %t287, ^b286, ^b287
+  block ^b287:
+    jump ^b288
+  block ^b286:
+    jump ^b288
+  block ^b288:
+    %t288 = load i32 $s4
+    %t289 = cmp eq i32 %t288, 94
+    %t290 = convert trunc i1 i64 %t289
+    branch %t290, ^b289, ^b290
+  block ^b290:
+    jump ^b291
+  block ^b289:
+    jump ^b291
+  block ^b291:
+    %t291 = load i32 $s4
+    %t292 = cmp eq i32 %t291, 95
+    %t293 = convert trunc i1 i64 %t292
+    branch %t293, ^b292, ^b293
+  block ^b293:
+    jump ^b294
+  block ^b292:
+    jump ^b294
+  block ^b294:
+    %t294 = load i32 $s4
+    %t295 = cmp eq i32 %t294, 96
+    %t296 = convert trunc i1 i64 %t295
+    branch %t296, ^b295, ^b296
+  block ^b296:
+    jump ^b297
+  block ^b295:
+    jump ^b297
+  block ^b297:
+    %t297 = load i32 $s4
+    %t298 = cmp eq i32 %t297, 97
+    %t299 = convert trunc i1 i64 %t298
+    branch %t299, ^b298, ^b299
+  block ^b299:
+    jump ^b300
+  block ^b298:
+    jump ^b300
+  block ^b300:
+    %t300 = load i32 $s4
+    %t301 = cmp eq i32 %t300, 98
+    %t302 = convert trunc i1 i64 %t301
+    branch %t302, ^b301, ^b302
+  block ^b302:
+    jump ^b303
+  block ^b301:
+    jump ^b303
+  block ^b303:
+    %t303 = load i32 $s4
+    %t304 = cmp eq i32 %t303, 99
+    %t305 = convert trunc i1 i64 %t304
+    branch %t305, ^b304, ^b305
+  block ^b305:
+    jump ^b306
+  block ^b304:
+    jump ^b306
+  block ^b306:
+    %t306 = load i32 $s4
+    %t307 = cmp eq i32 %t306, 100
+    %t308 = convert trunc i1 i64 %t307
+    branch %t308, ^b307, ^b308
+  block ^b308:
+    jump ^b309
+  block ^b307:
+    jump ^b309
+  block ^b309:
+    %t309 = load i32 $s4
+    %t310 = cmp eq i32 %t309, 101
+    %t311 = convert trunc i1 i64 %t310
+    branch %t311, ^b310, ^b311
+  block ^b311:
+    jump ^b312
+  block ^b310:
+    jump ^b312
+  block ^b312:
+    %t312 = load i32 $s4
+    %t313 = cmp eq i32 %t312, 102
+    %t314 = convert trunc i1 i64 %t313
+    branch %t314, ^b313, ^b314
+  block ^b314:
+    jump ^b315
+  block ^b313:
+    jump ^b315
+  block ^b315:
+    %t315 = load i32 $s4
+    %t316 = cmp eq i32 %t315, 103
+    %t317 = convert trunc i1 i64 %t316
+    branch %t317, ^b316, ^b317
+  block ^b317:
+    jump ^b318
+  block ^b316:
+    jump ^b318
+  block ^b318:
+    %t318 = load i32 $s4
+    %t319 = cmp eq i32 %t318, 104
+    %t320 = convert trunc i1 i64 %t319
+    branch %t320, ^b319, ^b320
+  block ^b320:
+    jump ^b321
+  block ^b319:
+    jump ^b321
+  block ^b321:
+    %t321 = load i32 $s4
+    %t322 = cmp eq i32 %t321, 105
+    %t323 = convert trunc i1 i64 %t322
+    branch %t323, ^b322, ^b323
+  block ^b323:
+    jump ^b324
+  block ^b322:
+    jump ^b324
+  block ^b324:
+    %t324 = load i32 $s4
+    %t325 = cmp eq i32 %t324, 106
+    %t326 = convert trunc i1 i64 %t325
+    branch %t326, ^b325, ^b326
+  block ^b326:
+    jump ^b327
+  block ^b325:
+    jump ^b327
+  block ^b327:
+    %t327 = load i32 $s4
+    %t328 = cmp eq i32 %t327, 107
+    %t329 = convert trunc i1 i64 %t328
+    branch %t329, ^b328, ^b329
+  block ^b329:
+    jump ^b330
+  block ^b328:
+    jump ^b330
+  block ^b330:
+    %t330 = load i32 $s4
+    %t331 = cmp eq i32 %t330, 108
+    %t332 = convert trunc i1 i64 %t331
+    branch %t332, ^b331, ^b332
+  block ^b332:
+    jump ^b333
+  block ^b331:
+    jump ^b333
+  block ^b333:
+    %t333 = load i32 $s4
+    %t334 = cmp eq i32 %t333, 109
+    %t335 = convert trunc i1 i64 %t334
+    branch %t335, ^b334, ^b335
+  block ^b335:
+    jump ^b336
+  block ^b334:
+    jump ^b336
+  block ^b336:
+    %t336 = load i32 $s4
+    %t337 = cmp eq i32 %t336, 110
+    %t338 = convert trunc i1 i64 %t337
+    branch %t338, ^b337, ^b338
+  block ^b338:
+    jump ^b339
+  block ^b337:
+    jump ^b339
+  block ^b339:
+    %t339 = load i32 $s4
+    %t340 = cmp eq i32 %t339, 111
+    %t341 = convert trunc i1 i64 %t340
+    branch %t341, ^b340, ^b341
+  block ^b341:
+    jump ^b342
+  block ^b340:
+    jump ^b342
+  block ^b342:
+    %t342 = load i32 $s4
+    %t343 = cmp eq i32 %t342, 112
+    %t344 = convert trunc i1 i64 %t343
+    branch %t344, ^b343, ^b344
+  block ^b344:
+    jump ^b345
+  block ^b343:
+    jump ^b345
+  block ^b345:
+    %t345 = load i32 $s4
+    %t346 = cmp eq i32 %t345, 113
+    %t347 = convert trunc i1 i64 %t346
+    branch %t347, ^b346, ^b347
+  block ^b347:
+    jump ^b348
+  block ^b346:
+    jump ^b348
+  block ^b348:
+    %t348 = load i32 $s4
+    %t349 = cmp eq i32 %t348, 114
+    %t350 = convert trunc i1 i64 %t349
+    branch %t350, ^b349, ^b350
+  block ^b350:
+    jump ^b351
+  block ^b349:
+    jump ^b351
+  block ^b351:
+    %t351 = load i32 $s4
+    %t352 = cmp eq i32 %t351, 115
+    %t353 = convert trunc i1 i64 %t352
+    branch %t353, ^b352, ^b353
+  block ^b353:
+    jump ^b354
+  block ^b352:
+    jump ^b354
+  block ^b354:
+    %t354 = load i32 $s4
+    %t355 = cmp eq i32 %t354, 116
+    %t356 = convert trunc i1 i64 %t355
+    branch %t356, ^b355, ^b356
+  block ^b356:
+    jump ^b357
+  block ^b355:
+    jump ^b357
+  block ^b357:
+    %t357 = load i32 $s4
+    %t358 = cmp eq i32 %t357, 117
+    %t359 = convert trunc i1 i64 %t358
+    branch %t359, ^b358, ^b359
+  block ^b359:
+    jump ^b360
+  block ^b358:
+    jump ^b360
+  block ^b360:
+    %t360 = load i32 $s4
+    %t361 = cmp eq i32 %t360, 118
+    %t362 = convert trunc i1 i64 %t361
+    branch %t362, ^b361, ^b362
+  block ^b362:
+    jump ^b363
+  block ^b361:
+    jump ^b363
+  block ^b363:
+    %t363 = load i32 $s4
+    %t364 = cmp eq i32 %t363, 119
+    %t365 = convert trunc i1 i64 %t364
+    branch %t365, ^b364, ^b365
+  block ^b365:
+    jump ^b366
+  block ^b364:
+    jump ^b366
+  block ^b366:
+    %t366 = load i32 $s4
+    %t367 = cmp eq i32 %t366, 120
+    %t368 = convert trunc i1 i64 %t367
+    branch %t368, ^b367, ^b368
+  block ^b368:
+    jump ^b369
+  block ^b367:
+    jump ^b369
+  block ^b369:
+    %t369 = load i32 $s4
+    %t370 = cmp eq i32 %t369, 121
+    %t371 = convert trunc i1 i64 %t370
+    branch %t371, ^b370, ^b371
+  block ^b371:
+    jump ^b372
+  block ^b370:
+    jump ^b372
+  block ^b372:
+    %t372 = load i32 $s4
+    %t373 = cmp eq i32 %t372, 122
+    %t374 = convert trunc i1 i64 %t373
+    branch %t374, ^b373, ^b374
+  block ^b374:
+    jump ^b375
+  block ^b373:
+    jump ^b375
+  block ^b375:
+    %t375 = load i32 $s4
+    %t376 = cmp eq i32 %t375, 123
+    %t377 = convert trunc i1 i64 %t376
+    branch %t377, ^b376, ^b377
+  block ^b377:
+    jump ^b378
+  block ^b376:
+    jump ^b378
+  block ^b378:
+    %t378 = load i32 $s4
+    %t379 = cmp eq i32 %t378, 124
+    %t380 = convert trunc i1 i64 %t379
+    branch %t380, ^b379, ^b380
+  block ^b380:
+    jump ^b381
+  block ^b379:
+    jump ^b381
+  block ^b381:
+    %t381 = load i32 $s4
+    %t382 = cmp eq i32 %t381, 125
+    %t383 = convert trunc i1 i64 %t382
+    branch %t383, ^b382, ^b383
+  block ^b383:
+    jump ^b384
+  block ^b382:
+    jump ^b384
+  block ^b384:
+    %t384 = load i32 $s4
+    %t385 = cmp eq i32 %t384, 126
+    %t386 = convert trunc i1 i64 %t385
+    branch %t386, ^b385, ^b386
+  block ^b386:
+    jump ^b387
+  block ^b385:
+    jump ^b387
+  block ^b387:
+    %t387 = load i32 $s4
+    %t388 = cmp eq i32 %t387, 127
+    %t389 = convert trunc i1 i64 %t388
+    branch %t389, ^b388, ^b389
+  block ^b389:
+    jump ^b390
+  block ^b388:
+    jump ^b390
+  block ^b390:
+    %t390 = load i1 $s0
+    branch %t390, ^b391, ^b392
+  block ^b392:
+    store i32 6, $s5
+    jump ^b393
+  block ^b391:
+    store i32 4, $s5
+    jump ^b393
+  block ^b393:
+    %t391 = load i32 $s2
+    %t392 = load i32 $s5
+    %t393 = binary add i32 %t391, %t392
+    %t394 = binary xor i32 %t391, %t393
+    %t395 = binary xor i32 %t393, %t392
+    %t396 = binary and i32 %t394, %t395
+    %t397 = cmp lt i32 %t396, 0
+    branch %t397, ^b394, ^b395
+  block ^b395:
+    %t398 = load i32 $s3
+    %t399 = binary add i32 %t398, %t393
+    %t400 = binary xor i32 %t398, %t399
+    %t401 = binary xor i32 %t399, %t393
+    %t402 = binary and i32 %t400, %t401
+    %t403 = cmp lt i32 %t402, 0
+    branch %t403, ^b394, ^b396
+  block ^b396:
+    store i32 %t399, $s3
+    %t404 = load i32 $s4
+    %t405 = binary add i32 %t404, 1
+    %t406 = binary xor i32 %t404, %t405
+    %t407 = binary xor i32 %t405, 1
+    %t408 = binary and i32 %t406, %t407
+    %t409 = cmp lt i32 %t408, 0
+    branch %t409, ^b394, ^b397
+  block ^b397:
+    store i32 %t405, $s4
+    jump ^b4
+  block ^b394:
+    call void @abort()
+    unreachable
+}
+function @rg.14(%p0 : i1, %p1 : i32) -> void {
+  slot $s0 : i1
+  slot $s1 : i32
+  block ^b0:
+    store i1 %p0, $s0
+    store i32 %p1, $s1
+    %t0 = load i1 $s0
+    %t1 = unary not i1 %t0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b1:
+    %t2 = load i32 $s1
+    %t3 = cmp eq i32 %t2, 0
+    branch %t3, ^b4, ^b5
+  block ^b5:
+    %t4 = cmp eq i32 1, 2147483648
+    %t5 = cmp eq i32 %t2, 4294967295
+    %t6 = binary and i64 %t4, %t5
+    branch %t6, ^b4, ^b6
+  block ^b6:
+    %t7 = binary div i32 1, %t2
+    jump ^b3
+  block ^b3:
+    return void
+  block ^b4:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.15()
+    return i64 0
+}

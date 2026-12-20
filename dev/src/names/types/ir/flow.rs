@@ -1,4 +1,5 @@
 mod guards;
+mod pages;
 mod paths;
 
 use std::collections::VecDeque;
@@ -68,6 +69,15 @@ impl Orders {
 struct Cell {
     initialized: u64,
     written: u64,
+}
+
+impl Cell {
+    fn merge(self, incoming: Self) -> Self {
+        Self {
+            initialized: self.initialized & incoming.initialized,
+            written: self.written | incoming.written,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -560,6 +570,7 @@ impl Verifier {
             view_move: None,
             borrow_profile,
             drop_projections,
+            pages: None,
             move_words: if track_moves && body.has(Body::MOVES) {
                 words
             } else {
@@ -576,12 +587,23 @@ impl Verifier {
         }
         let order = &orders[start..];
         let rows = if isolated { 1 } else { order.len() + 1 };
-        let cells = rows
-            .checked_mul(words)
-            .filter(|&cells| cells <= MAX_CELLS)
-            .ok_or("scalar initialization state exceeds 4000000 cells")?;
-        transfer.budget.charge(cells)?;
-        self.reset_cells(words, cells - words);
+        let cells = rows.checked_mul(words).ok_or(pages::LIMIT)?;
+        if !isolated && pages::use_pages(words, cells) {
+            self.entries = Vec::new();
+            self.state = Vec::new();
+            transfer.pages = Some(Box::new(pages::Pages::new(
+                order.len(),
+                words,
+                &mut transfer.budget,
+            )?));
+            self.reset_cells(words, 0);
+        } else {
+            if cells > MAX_CELLS {
+                return Err(pages::LIMIT);
+            }
+            transfer.budget.charge(cells)?;
+            self.reset_cells(words, cells - words);
+        }
         if isolated {
             // The isolated entry has no predecessors, hence its initial state
             // has already converged.
@@ -608,9 +630,7 @@ impl Verifier {
 
         let mut first = None;
         for (position, &id) in order.iter().enumerate() {
-            let row = self.row(position);
-            transfer.budget.charge(words)?;
-            self.state.copy_from_slice(&self.entries[row]);
+            self.restore(&mut transfer, position)?;
             if let Some(issue) =
                 transfer.run(&blocks[id.index()], &self.layout, &mut self.state, true)?
                 && first
@@ -622,6 +642,46 @@ impl Verifier {
         }
         self.view_move = transfer.view_move;
         Ok(first)
+    }
+
+    fn restore(
+        &mut self,
+        transfer: &mut Transfer<'_>,
+        position: usize,
+    ) -> Result<(), &'static str> {
+        if let Some(pages) = &mut transfer.pages {
+            pages.restore(position, &mut self.state, &mut transfer.budget)
+        } else {
+            let row = self.row(position);
+            transfer.budget.charge(self.state.len())?;
+            self.state.copy_from_slice(&self.entries[row]);
+            Ok(())
+        }
+    }
+
+    fn merge(
+        &mut self,
+        transfer: &mut Transfer<'_>,
+        position: usize,
+    ) -> Result<bool, &'static str> {
+        let reached = std::mem::replace(&mut self.reached[position], true);
+        if let Some(pages) = &mut transfer.pages {
+            return pages.merge(position, reached, &mut transfer.budget);
+        }
+        transfer.budget.charge(self.state.len())?;
+        let row = self.row(position);
+        let entry = &mut self.entries[row];
+        if !reached {
+            entry.copy_from_slice(&self.state);
+            return Ok(true);
+        }
+        let mut changed = false;
+        for (stored, incoming) in entry.iter_mut().zip(&self.state) {
+            let merged = stored.merge(*incoming);
+            changed |= merged != *stored;
+            *stored = merged;
+        }
+        Ok(changed)
     }
 
     fn propagate(
@@ -638,32 +698,14 @@ impl Verifier {
         }
         let position = self.traversal.positions[id.index()] as usize;
         debug_assert!(self.reached[position]);
-        let words = self.state.len();
-        let row = self.row(position);
-        transfer.budget.charge(words)?;
-        self.state.copy_from_slice(&self.entries[row]);
+        self.restore(transfer, position)?;
         transfer.run(block, &self.layout, &mut self.state, false)?;
+        if let Some(pages) = &mut transfer.pages {
+            pages.finish(&self.state, &mut transfer.budget)?;
+        }
         for next in successors.into_iter().flatten() {
-            transfer.budget.charge(words)?;
             let next_position = self.traversal.positions[next.index()] as usize;
-            let row = self.row(next_position);
-            let entry = &mut self.entries[row];
-            let changed = if self.reached[next_position] {
-                let mut changed = false;
-                for (stored, incoming) in entry.iter_mut().zip(&self.state) {
-                    let merged = Cell {
-                        initialized: stored.initialized & incoming.initialized,
-                        written: stored.written | incoming.written,
-                    };
-                    changed |= merged != *stored;
-                    *stored = merged;
-                }
-                changed
-            } else {
-                entry.copy_from_slice(&self.state);
-                self.reached[next_position] = true;
-                true
-            };
+            let changed = self.merge(transfer, next_position)?;
             if changed && (!first_sweep || next_position <= position) && !self.queued[next_position]
             {
                 self.queued[next_position] = true;
@@ -695,6 +737,7 @@ struct Transfer<'a> {
     drop_projections: &'a [bool],
     budget: Budget,
     view_move: Option<(u32, Issue)>,
+    pages: Option<Box<pages::Pages>>,
     move_words: usize,
     moved: Option<Place>,
 }
@@ -1228,6 +1271,12 @@ impl Transfer<'_> {
                 .charge(((bits.end - 1) / 64 - bits.start / 64) as usize)?;
         }
         for (word, mask) in masks(bits) {
+            if let Some(pages) = &mut self.pages {
+                pages.touch(word);
+                if self.move_words != 0 {
+                    pages.touch(self.move_words + word);
+                }
+            }
             let cell = &mut state[word];
             if initialized {
                 cell.initialized |= mask;

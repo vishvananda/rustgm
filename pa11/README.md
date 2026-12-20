@@ -136,4 +136,9 @@ program's scalar results and any expected abort behavior.
 Lowering must be linear in emitted IR, with iterative demand and CFG
 traversal. Use a bounded monotone worklist and packed bitsets for the
 initialization analysis. Diagnose exceeding 4,000,000 16-byte state cells
-or 32,000,000 charged word and statement steps per body.
+or 32,000,000 charged word and statement steps per body. In a
+[wide control-flow graph](tests/spec/initialization/wide.rs), many
+blocks agree on most locals. You can share unchanged groups of
+words between blocks. Charge the storage you keep and the words
+you visit. A later store must preserve the state at earlier blocks,
+including loop headers.

@@ -2875,6 +2875,33 @@
       "native": {
         "outcome": "panic"
       }
+    },
+    {
+      "path": "tests/spec/initialization/wide.rs",
+      "exit_status": 0,
+      "features": [
+        "pa11.procedural-lowir"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/initialization/wide-missing.rs",
+      "exit_status": 1,
+      "features": [
+        "pa11.procedural-lowir"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
     }
   ]
 }
