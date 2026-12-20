@@ -130,6 +130,8 @@
     "pa26/tests/hosted-tuple-predicate-wrong.json",
     "pa26/tests/hosted-tuple-predicate.json",
     "pa26/tests/hosted-unary-expected-operand.json",
+    "pa26/tests/hosted-writer-item.json",
+    "pa26/tests/hosted-writer-static.json",
     "pa27/tests/hosted-raw-slice-length-index.json",
     "pa27/tests/hosted-raw-slice-length-long.json",
     "pa27/tests/hosted-raw-slice-length-window.json",

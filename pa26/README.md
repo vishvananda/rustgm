@@ -212,6 +212,11 @@ can infer its integer type from the enclosing function's public
 `Output` equality. Check that the integer satisfies the producer's
 shift, addition and conversion bounds.
 
+A [generic writer](tests/spec/hosted-writer-item/main.rs) can pass
+a method to a consumer of filtered fields. The writer's mutable
+borrow is fresh for each call. The fields borrow from the input,
+so [requiring static fields](tests/spec/hosted-writer-static/main.rs) fails.
+
 A [mapped optional string](tests/spec/hosted-mapped-object/main.rs)
 can become a boxed `Display` object without cloning the string.
 The caller must keep the original string alive for as long as it
