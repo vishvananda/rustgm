@@ -53,7 +53,6 @@ body 1 source=0:65
   variable r19=g14
   variable r20=g15
   variable r21=g16
-  variable r22=g17
   region g0 static
   region g1 local
   region g2 variable universe=0
@@ -71,45 +70,42 @@ body 1 source=0:65
   region g14 variable universe=0
   region g15 variable universe=0
   region g16 variable universe=0
-  region g17 variable universe=0
-  require g1:g9
-  require g1:g16
+  require g1:g8
+  require g1:g15
   require g2:g1
-  require g2:g3
+  require g2:g5
+  require g2:g12
   require g3:g1
-  require g3:g6
-  require g3:g13
   require g4:g1
   require g5:g1
+  require g5:g4
   require g6:g1
-  require g6:g5
+  require g6:g3
+  require g6:g3
+  require g6:g7
   require g7:g1
-  require g7:g4
-  require g7:g4
-  require g7:g8
+  require g7:g3
   require g8:g1
   require g8:g4
+  require g8:g4
+  require g8:g9
   require g9:g1
-  require g9:g5
-  require g9:g5
-  require g9:g10
+  require g9:g4
   require g10:g1
-  require g10:g5
   require g11:g1
   require g12:g1
+  require g12:g11
   require g13:g1
-  require g13:g12
+  require g13:g10
+  require g13:g10
+  require g13:g14
   require g14:g1
-  require g14:g11
-  require g14:g11
-  require g14:g15
+  require g14:g10
   require g15:g1
   require g15:g11
+  require g15:g11
+  require g15:g16
   require g16:g1
-  require g16:g12
-  require g16:g12
-  require g16:g17
-  require g17:g1
-  require g17:g12
+  require g16:g11
 end-body
-eof bodies=2 universals=3 variables=22 regions=29 assumptions=1 requirements=54
+eof bodies=2 universals=3 variables=21 regions=28 assumptions=1 requirements=52

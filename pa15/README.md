@@ -76,6 +76,11 @@ Even when every initial reference is static, an inferred element can
 hold a shorter borrow later. Check the lifetime each write needs through
 the uses of the array. A returned static reference must remain valid.
 
+In `let first = [input]; let mut current = first;`, give the element
+its own lifetime even when `input` is the only element. A subsequent
+assignment to `current[0]` can need a shorter borrow. A new shared
+borrow in `[&value]` already has an inferred lifetime.
+
 A coercion is a directed requirement. Never repair an invalid return by merging
 independent universal parameters or by adding the required relationship to the
 assumptions. Instantiate higher-ranked source binders with fresh variables and

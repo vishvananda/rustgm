@@ -197,6 +197,7 @@ impl Body<'_, '_> {
             .is_none_or(|hint| self.checker.for_lowir && self.shape(hint).1.is_none())
             && (self.checker.for_lowir || self.checker.flow.regions);
         let product_join = infer_storage && children.size_hint().1.is_some_and(|count| count > 1);
+        let first_region = self.regions.next;
         let mark = self.scratch.join_operands.len();
         let mut common = None;
         let mut widened = false;
@@ -216,6 +217,18 @@ impl Body<'_, '_> {
                         widened = true;
                     }
                     self.scratch.join_operands.push((source, value.term));
+                } else if !product_join
+                    && matches!(self.shape(value.term).1,
+                        Some(Shape::Reference(false, Region::Pending(id), _)) if id >= first_region)
+                    && matches!(
+                        self.checker.syntax(self.transparent(source)),
+                        Syntax::Unary(UnaryOp::Borrow, _)
+                    )
+                {
+                    // A single shared borrow already has a fresh lifetime.
+                    // Reuse it as the element lifetime without a reborrow.
+                    self.coerce(value.term, element, source, site)?;
+                    infer_storage = false;
                 } else if self.checker.for_lowir && self.array_join_candidate(value.term)
                     || matches!(
                         self.shape(value.term).1,
