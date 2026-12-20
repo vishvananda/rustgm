@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-const-box-coercion/main.rs",
+  "source_sha256": "a8ff13db6d7f6332c4c0f9febaede6e11396092f296ca58f97224c157378d2b2",
+  "stdout": ""
+}

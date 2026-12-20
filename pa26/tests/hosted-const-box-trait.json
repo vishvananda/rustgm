@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-const-box-trait/main.rs",
+  "source_sha256": "255505886aa91b5ccf2584294fe9b957ad6ff2626da8cc6eee82f03e69482638",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0015",
+    "rustgm": "use of unstable library API requires feature `const_convert`"
+  }
+}

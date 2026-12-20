@@ -688,13 +688,33 @@ impl Evaluation<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn queue_deref_call(&mut self, site: Site, step: u32) -> Result<u32> {
+    // Reference coercions keep the library call for runtime lowering,
+    // whereas field selection records an OwnedBox step. Both use the
+    // built-in projection for const checking. An explicit Deref::deref
+    // call is checked as an ordinary function call.
+    fn trait_deref_call(&self, step: u32) -> Option<(TypeId, TypeId, u32)> {
+        let typed = &self.checker.typed;
         let DerefStep::Trait {
             item,
             signature,
             references,
-        } = self.checker.typed.deref_steps[step as usize]
+        } = typed.deref_steps[step as usize]
         else {
+            return None;
+        };
+        if let Shape::Function { parameters, .. } = typed.types.get(signature)
+            && let [receiver] = typed.types.lists.get(parameters)
+            && let Shape::Reference(_, _, owner) = typed.types.get(*receiver)
+            && let Shape::Aggregate(def, ..) = typed.types.get(owner)
+            && typed.aggregates.is_owned_box(def)
+        {
+            return None;
+        }
+        Some((item, signature, references))
+    }
+
+    pub(super) fn queue_deref_call(&mut self, site: Site, step: u32) -> Result<u32> {
+        let Some((item, signature, references)) = self.trait_deref_call(step) else {
             return Err(self
                 .checker
                 .error(site, "constant execution cannot dereference an owned box"));
@@ -775,7 +795,7 @@ impl Evaluation<'_, '_> {
         promotion: bool,
         context: Option<BodyEvaluation>,
     ) -> Result<()> {
-        let DerefStep::Trait { item, .. } = self.checker.typed.deref_steps[step as usize] else {
+        let Some((item, ..)) = self.trait_deref_call(step) else {
             // Box has a built-in place projection. A const fn may read
             // the pointee at runtime or take another arm in a constant.
             // Check for owned storage when executing that projection.

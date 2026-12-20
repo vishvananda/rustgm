@@ -256,6 +256,9 @@ keeping the same concrete format.
 function. The constant and runtime calls select different arms.
 The `nonconst`, `borrow` and `wrapper` cases check non-const calls,
 escaping borrows and a non-const user-defined dereference.
+The `coercion` and `trait` fixtures distinguish an implicit box
+dereference from an explicit trait call. The `temporary` case borrows
+a direct enum variant. The `create` case rejects `Box::new` in const code.
 `hosted-boxed-text.json` converts a borrowed string into a boxed
 object by way of an owned string and checks its text.
 `hosted-boxed-output.json` selects two `From` implementations with

@@ -111,8 +111,9 @@ field. Distinguish actual constructors from calls such as
 A const function can [match a borrowed enum](tests/spec/hosted-const-box-role/main.rs)
 and read a field through a `Box` in one arm. A constant initializer can
 select an arm with no box, while a runtime call reads the boxed field.
-Support explicit dereferences, nested boxes and const methods on the
-pointee. The returned borrow must still fit the input lifetime. Reject
+Support explicit dereferences, nested boxes, const methods on the
+pointee and [coercion from `&Box<T>` to `&T`](tests/spec/hosted-const-box-coercion/main.rs).
+An explicit `Deref::deref` call and `Box::new` still require const calls. The returned borrow must still fit the input lifetime. Reject
 non-const methods and non-const user-defined dereference operations in
 every arm.
 

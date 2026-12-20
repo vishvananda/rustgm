@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-const-box-create/main.rs",
+  "source_sha256": "1c93976d76df49bd5edeabc956e16290174a7851b33bebea1ece65c527c20de8",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0015",
+    "rustgm": "non-const calls are not allowed in const functions"
+  }
+}
