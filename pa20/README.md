@@ -81,6 +81,11 @@ holding `&mut U`. An associated type in a default argument can
 remain unknown when the rest of the header proves the two disjoint.
 Reject duplicate methods if the headers can still overlap.
 
+A method receiver may be an [aliased view](tests/spec/projections/aliased-views/)
+with a projected default argument. When an associated result identifies
+the view, use its storage type to determine the element and select the
+method. A change in dimension must preserve the original borrow.
+
 An [associated type bound](tests/spec/projections/member-inputs/)
 can use another associated type as an input. With
 `S::Pending: Replace<S::Elem, Output = S>` and `S::Elem = R`, a call

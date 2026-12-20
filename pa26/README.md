@@ -187,6 +187,12 @@ in one branch leaves the other branch free to select a different
 iterator implementation. The result's `Item` binding can determine
 the type of `None.into_iter()` in that branch.
 
+An [aliased view](tests/spec/hosted-aliased-view/main.rs) can supply
+a by-value trait method while its dereference target offers a borrowed
+method of the same name. Look up the view's method first, including
+when an associated type supplies the view. Without that method, the
+borrowed result may not escape the temporary.
+
 A [callback wrapped in `AssertUnwindSafe`](tests/spec/hosted-wrapped-callback/main.rs)
 can borrow a local and return a pair of collections. Infer the pair
 through `catch_unwind` before resolving a method on either collection.

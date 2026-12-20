@@ -390,6 +390,10 @@ projection and `Rc<Vec<_>>` inside an `and_then` callback. The
 `hosted-captured-fallback.json` passes a borrowed empty collection to
 `unwrap_or` after mapping a function pointer over an option. The
 inner closure infers the collection's callable element type.
+`hosted-aliased-view.json` checks a by-value trait method that returns
+a borrow from the input view. The `-missing` case removes the impl.
+A method found after dereferencing borrows the temporary instead.
+
 `hosted-deref-negation.json` calls `neg` on a borrowed target
 after automatic dereference. The shared input's lifetime permits that
 call. The `-escape` case replaces the input bound with a static one.

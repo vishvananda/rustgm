@@ -18,8 +18,34 @@ impl Body<'_, '_> {
             constructor,
             allow_deref.then_some(&mut *misses),
         )?;
-        if selected.is_some() || !allow_deref {
+        if selected.is_some() {
             return Ok(selected);
+        }
+        // An associated result can be an alias with a projected default.
+        // A method on the resulting value takes precedence over one found
+        // after dereferencing it. Retry the original lookup with the
+        // normalized arguments before considering a Deref target.
+        if self.checker.for_lowir
+            && let (root, Some(super::Shape::Aggregate(..))) = self.shape(actual.term)
+            && let Some(ty) = root.concrete()
+            && self.checker.typed.types.contains_projection(ty)
+            && self.visible_trait_receiver(site, name)?
+        {
+            let normalized = self.normalize_required_type(site, ty)?;
+            if normalized != ty
+                && let Some(direct) = self.select_dot_receiver(
+                    site,
+                    normalized.into(),
+                    name,
+                    constructor,
+                    allow_deref.then_some(&mut *misses),
+                )?
+            {
+                return Ok(Some(direct));
+            }
+        }
+        if !allow_deref {
+            return Ok(None);
         }
         let mut subject = actual.term;
         for depth in 0..128 {

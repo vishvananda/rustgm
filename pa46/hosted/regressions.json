@@ -6,6 +6,8 @@
     "pa18/tests/hosted-shared-leaf.json",
     "pa26/tests/hosted-alias-variant-pattern-arguments.json",
     "pa26/tests/hosted-alias-variant-pattern.json",
+    "pa26/tests/hosted-aliased-view-missing.json",
+    "pa26/tests/hosted-aliased-view.json",
     "pa26/tests/hosted-arc-object-arguments.json",
     "pa26/tests/hosted-archive-members-wrong.json",
     "pa26/tests/hosted-archive-members.json",
