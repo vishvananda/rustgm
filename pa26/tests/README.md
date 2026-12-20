@@ -82,6 +82,13 @@ for `'static` regardless of the input lifetime.
 with a generic bound on the data source. Its `-wrong` case tries to
 keep a borrow of a local directory for `'static`.
 
+`hosted-captured-pool.json` visits two entries using the same captured
+pool. Its `-wrong` case restricts copying to sources with an extra trait.
+
+`hosted-captured-projection.json` copies a format's associated type
+in a predicate. Its `-wrong` case removes the `Copy` supertrait while
+keeping the same concrete format.
+
 `hosted-collected-error.json` infers an error type parameter through
 `collect` and exercises success and failure. The `wrong_error` variant
 requires a conversion the caller cannot provide.

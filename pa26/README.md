@@ -298,6 +298,16 @@ source's lifetime distinct from the borrow of each item passed to
 the predicate. A lookup result may outlive the query string, but
 it still borrows the directory.
 
+A [table lookup](tests/spec/hosted-captured-pool/main.rs) passes a
+captured pool by value on each predicate call. Use the source bound
+at the pool's declared lifetime to check its derived `Copy` implementation.
+A conditional implementation may require additional evidence.
+
+A [lookup by format](tests/spec/hosted-captured-projection/main.rs)
+passes the format's byte order by value in an iterator predicate.
+Use the associated type's supertrait bounds to decide whether each
+call can copy the captured value.
+
 A [fallible iterator](tests/spec/hosted-collected-error/main.rs) can
 give its callback an error type through `collect`. When that happens,
 retry the callback's pending `?` conversions with the new type.

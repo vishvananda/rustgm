@@ -144,12 +144,12 @@ impl Checker<'_> {
                 });
                 assumptions.clear();
                 let types = &self.typed.types;
-                if types.has_parameters(ty)
-                    && !types.has_regions(ty)
+                if (types.has_parameters(ty) || types.has_regions(ty))
                     && !self.owner_predicates(owner).is_empty()
                 {
                     // A well-formed application already satisfies its own
-                    // nominal bounds, including those on associated fields.
+                    // nominal bounds. Substitution keeps a bound such as
+                    // R: Source<'data> tied to this application's lifetime.
                     predicates.clear();
                     predicates.extend(
                         self.nominal_requirements(source, ty, false)?

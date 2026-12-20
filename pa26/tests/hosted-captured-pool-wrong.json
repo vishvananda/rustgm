@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-captured-pool/main.rs",
+  "source_sha256": "e3b0d72238125daee5ab55c687de22ed6c640ff940184f44aa7347577dc60f1b",
+  "cfg": [
+    "limited"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0507]",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}

@@ -1586,11 +1586,15 @@ impl Body<'_, '_> {
         if self.checker.copy_property_for_use(ty)? {
             return Ok(true);
         }
-        // An enclosing trait can require Copy through a supertrait.
-        // A by-value method on such a capture reads it on each call.
+        // A supertrait can require Copy for a type parameter or an
+        // associated type. Reading such a capture leaves it available
+        // for the next invocation.
         if self.trait_owner.is_some()
             && self.checker.for_lowir
-            && matches!(self.checker.typed.types.get(ty), Shape::Parameter(..))
+            && matches!(
+                self.checker.typed.types.get(ty),
+                Shape::Parameter(..) | Shape::Projection(..)
+            )
             && let Some(definition) = self
                 .checker
                 .graph
