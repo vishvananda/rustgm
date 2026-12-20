@@ -67,6 +67,36 @@ impl LocalProjections {
         })
     }
 
+    // A partially inferred opaque value exposes a callable head
+    // only through its declared bounds. Other opaque values must
+    // keep their own associated equalities ahead of blanket impls.
+    pub(super) fn fixed_projection_head(
+        checker: &Checker<'_>,
+        terms: &Terms,
+        subject: Term,
+    ) -> bool {
+        let shape = terms.shape(&checker.typed.types, terms.find_root(subject));
+        if let Some(Shape::Opaque(id, ..)) = shape {
+            let decl = checker.typed.opaque_by_id(id);
+            return checker
+                .contextual_call_signature(
+                    decl.bounds.iter().map(|&(_, predicate)| predicate),
+                    |ty| ty == decl.application,
+                )
+                .is_some();
+        }
+        matches!(
+            shape,
+            Some(
+                Shape::Primitive(_)
+                    | Shape::Aggregate(..)
+                    | Shape::Array(..)
+                    | Shape::DependentArray(..)
+                    | Shape::Slice(_)
+            )
+        )
+    }
+
     pub(super) fn preview_inferred_result(
         checker: &mut Checker<'_>,
         terms: &mut Terms,

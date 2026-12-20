@@ -1,5 +1,21 @@
 # PA26 fixture development
 
+The public bound of a [returned reader](spec/hosted-projected-reader-output/main.rs)
+can name `F::Output` directly or as the element of `Vec<F::Output>`.
+Resolve both with the actual input type, including its borrow.
+
+For [a pair of readers](spec/hosted-reader-choice/main.rs), the
+caller can determine their common input and error types through the
+pair's implementation. Use the public callable signatures to infer
+those types. Both readers must satisfy the full bounds, even when
+the implementation only calls the first.
+
+An earlier argument can fix the associated type of a [callback
+parameter](spec/hosted-projected-callback-input/main.rs). If that
+type is `Vec<u32>`, borrowing the parameter as a slice inside the
+closure leaves the parameter itself a vector. Apply the same rule
+when the associated type is an element of a collection.
+
 In `for mut item in items`, the [binding](spec/iteration/loop-binding/scalar.rs)
 can hold a reference to a local created in the current iteration.
 The next iteration takes its item from the iterator again. The local

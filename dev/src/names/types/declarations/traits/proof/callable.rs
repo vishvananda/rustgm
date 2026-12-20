@@ -755,7 +755,7 @@ impl TraitProof {
             {
                 signature
             }
-            Some(Shape::Opaque(id, _, List::EMPTY, args)) => {
+            Some(Shape::Opaque(id, _, _, args)) => {
                 let declaration = checker.typed.opaque_by_id(id);
                 if declaration.parent.is_some() || declaration.trait_result {
                     return Ok(false);

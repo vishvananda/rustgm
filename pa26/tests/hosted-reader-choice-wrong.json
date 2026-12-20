@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-reader-choice/main.rs",
+  "source_sha256": "da952e6c320758ebfe66b0815100a6908b7657c8f7da020a7dc72c299c9b8811",
+  "cfg": [
+    "wrong"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0277]",
+    "rustgm": "associated type requires an unambiguous validated implementation"
+  }
+}

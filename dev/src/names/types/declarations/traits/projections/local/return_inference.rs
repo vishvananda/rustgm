@@ -143,7 +143,7 @@ impl LocalProjections {
             return None;
         }
         let typed = &checker.typed;
-        let Some(Shape::Opaque(id, _, List::EMPTY, _)) = terms.shape(&typed.types, root) else {
+        let Some(Shape::Opaque(id, _, _, _)) = terms.shape(&typed.types, root) else {
             return None;
         };
         checker.opaque_capture_owner(id)?;
@@ -324,8 +324,11 @@ impl LocalProjections {
         request: &Request,
     ) -> Result<bool> {
         let subject = request.goal.subject;
+        let Some(super::Selected::Implemented(selected)) = &request.selected else {
+            return Ok(false);
+        };
         if subject.concrete().is_some()
-            || !matches!(&request.selected, Some(super::Selected::Implemented(selected)) if !selected.caller_proves)
+            || selected.caller_proves
             || !matches!(
                 terms.shape(&checker.typed.types, terms.find_root(subject)),
                 Some(Shape::Opaque(..))
@@ -333,10 +336,26 @@ impl LocalProjections {
         {
             return Ok(false);
         }
-        let Some(ty) = terms
+        let mut known = terms
             .finish_known(&mut checker.typed.types, subject)
-            .map_err(|failure| checker.error(request.site, failure.message()))?
-        else {
+            .map_err(|failure| checker.error(request.site, failure.message()))?;
+        if known.is_none() && request.nesting == 0 {
+            // A blanket implementation may require FnMut(I) -> T. Matching
+            // that public signature can settle the producer's remaining
+            // captures. Prove the full parent once they are known.
+            Self::preview_inferred_result(
+                checker,
+                terms,
+                assumptions,
+                (request.site, request.nesting),
+                (selected.owner, &selected.applied),
+                (request.result, true),
+            )?;
+            known = terms
+                .finish_known(&mut checker.typed.types, subject)
+                .map_err(|failure| checker.error(request.site, failure.message()))?;
+        }
+        let Some(ty) = known else {
             return Ok(true);
         };
         assumptions.extend_opaque_contract(checker, request.site, ty)?;

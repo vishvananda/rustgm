@@ -290,6 +290,12 @@ infer both elements before checking field accesses in a closure or
 match arm. The same reasoning applies to `Self: Iterator<Item = P::Item>`.
 A pattern with `..` leaves the full arity open.
 
+An earlier argument can fix the associated type of a [callback
+parameter](tests/spec/hosted-projected-callback-input/main.rs). If that
+type is `Vec<u32>`, borrowing the parameter as a slice inside the
+closure leaves the parameter itself a vector. Apply the same rule
+when the associated type is an element of a collection.
+
 When [a zipped iterator](tests/spec/hosted-nested-zip-pattern/main.rs)
 already fixes the outer pair, the pattern `((a, b), item)` can still
 determine the first iterator's item type. Apply the inner tuple's
@@ -373,6 +379,16 @@ keep that input connected to the object's methods. A call through
 `Arc<dyn Process<T>>` can determine `T` from a mutable slice argument
 even when the calling module has no import of `Process`. Later calls
 must agree on `T` and respect the declared borrow.
+
+The public bound of a [returned reader](tests/spec/hosted-projected-reader-output/main.rs)
+can name `F::Output` directly or as the element of `Vec<F::Output>`.
+Resolve both with the actual input type, including its borrow.
+
+For [a pair of readers](tests/spec/hosted-reader-choice/main.rs), the
+caller can determine their common input and error types through the
+pair's implementation. Use the public callable signatures to infer
+those types. Both readers must satisfy the full bounds, even when
+the implementation only calls the first.
 
 A [conversion from a borrowed value](tests/spec/hosted-borrowed-conversion/main.rs)
 can use a bound such as `B: for<'a> TryFrom<&'a A, Error = E>`.

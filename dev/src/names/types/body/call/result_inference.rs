@@ -646,26 +646,21 @@ impl Body<'_, '_> {
                 *ty = known.into();
             }
         }
-        let instantiated = if self.checker.typed.types.contains_projection(signature) {
+        let projected = self.checker.typed.types.contains_projection(signature);
+        let instantiated = if projected {
             // The callable predicate may use an associated input even when
             // its owner's ordinary signature contains no projection.
-            let instantiated = self.instantiate_callable_predicate_type(
-                callee,
-                template.owner,
-                signature,
-                &actuals,
-            )?;
-            if self.checker.for_lowir && !self.checker.inspect_traits {
-                // A selected parent can determine a callback input through
-                // its own premises. Use the shape before checking the body,
-                // also when that shape is still partly open.
-                self.settle_call_equation(callee)?;
-            }
-            instantiated
+            self.instantiate_callable_predicate_type(callee, template.owner, signature, &actuals)?
         } else {
             self.apply_function_arguments(callee, template.owner, signature, &actuals)?
         };
         self.advance_closure_input_traits(callee, instantiated)?;
+        if projected && self.checker.for_lowir && !self.checker.inspect_traits {
+            // A selected parent can determine a callback input through
+            // its own premises. Use the shape before checking the body,
+            // also when that shape is still partly open.
+            self.settle_call_equation(callee)?;
+        }
         let instantiated = self
             .scratch
             .terms
@@ -705,6 +700,12 @@ impl Body<'_, '_> {
                     self.advance_borrowed_dispatch(site, input, true, None)?;
                 }
                 self.advance_callable_traits()?;
+                if self.checker.for_lowir && self.shape(input).1.is_none() {
+                    // An earlier argument can select T through a trait
+                    // premise. Resolve T's associated input before the
+                    // closure body infers it from its first use.
+                    self.settle_field_projections(site, input)?;
+                }
                 break;
             }
         }
@@ -1543,11 +1544,13 @@ impl Body<'_, '_> {
         ) else {
             let root = terms.find_root(operand);
             // A specialized predicate already contains this invocation's
-            // lifetimes. An opaque callable can need its full error type
+            // lifetimes. A producer or adapter can need its full error type
             // (for example Mark<&'i T>) to infer a remaining capture.
             // A written predicate still names the callee's own lifetimes.
-            let specialized = matches!(terms.shape(types, root), Some(Shape::Opaque(..)))
-                && self.scratch.generic_predicates.contains_key(&(source, def));
+            let specialized = matches!(
+                terms.shape(types, root),
+                Some(Shape::Opaque(..) | Shape::Aggregate(..) | Shape::Tuple(..))
+            ) && self.scratch.generic_predicates.contains_key(&(source, def));
             if root.concrete().is_none()
                 && matches!(
                     terms.shape(types, root),
@@ -1563,7 +1566,10 @@ impl Body<'_, '_> {
                 && !self.checker.inherent.methods.contains_key(&def)
                 && (matches!(types.get(right), Shape::Parameter(..))
                     || specialized
-                        && matches!(types.get(right), Shape::Aggregate(..))
+                        && matches!(
+                            types.get(right),
+                            Shape::Aggregate(..) | Shape::Reference(..) | Shape::Tuple(..)
+                        )
                         && !types.contains_projection(right))
                 && inputs != store::List::EMPTY
             {
@@ -1624,7 +1630,11 @@ impl Body<'_, '_> {
         )?;
         let [ty] = result;
         let types = &self.checker.typed.types;
-        if types.has_regions(ty) || types.contains_projection(ty) {
+        // Only an instantiated predicate can provide the caller's regions.
+        if types.contains_projection(ty)
+            || (types.has_regions(ty)
+                && !self.scratch.generic_predicates.contains_key(&(source, def)))
+        {
             return Ok(false);
         }
         self.relate(capture, ty.into(), Relation::Equal, source)?;

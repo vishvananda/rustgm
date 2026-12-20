@@ -1081,7 +1081,7 @@ impl LocalProjections {
         } else if inputs == ProjectionInputs::Fixed
             && !(checker.for_lowir
                 && !checker.inspect_traits
-                && Self::fixed_projection_head(&checker.typed.types, terms, goal.subject))
+                && Self::fixed_projection_head(checker, terms, goal.subject))
         {
             // A structured receiver can expose a result shape with its current inputs.
             return Ok(None);
@@ -1212,19 +1212,6 @@ impl LocalProjections {
             _ => return false,
         };
         checker.graph.role(role) == Some(goal.definition)
-    }
-
-    fn fixed_projection_head(types: &Types, terms: &Terms, subject: Term) -> bool {
-        matches!(
-            terms.shape(types, terms.find_root(subject)),
-            Some(
-                Shape::Primitive(_)
-                    | Shape::Aggregate(..)
-                    | Shape::Array(..)
-                    | Shape::DependentArray(..)
-                    | Shape::Slice(_)
-            )
-        )
     }
 
     fn select_caller_request(
@@ -2488,7 +2475,7 @@ impl LocalProjections {
                     .shape(&checker.typed.types, terms.find_root(request.goal.subject))
                     .is_some(),
                 ProjectionInputs::Fixed => {
-                    Self::fixed_projection_head(&checker.typed.types, terms, request.goal.subject)
+                    Self::fixed_projection_head(checker, terms, request.goal.subject)
                 }
             };
         // An equation also needs the result shape of a header that is

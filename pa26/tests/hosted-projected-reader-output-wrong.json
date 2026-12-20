@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-projected-reader-output/main.rs",
+  "source_sha256": "afa67837c83f3b50042b6a6916e8401bfed33136880f6c642b609e1c48db9429",
+  "cfg": [
+    "wrong"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0308]",
+    "rustgm": "incompatible types"
+  }
+}

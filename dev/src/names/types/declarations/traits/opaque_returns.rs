@@ -541,18 +541,17 @@ impl Checker<'_> {
                 predicate => env.predicate(predicate)?,
             };
         }
-        // A concrete opaque iterator can expose a container whose
-        // element projects from an impl parameter. Normalize that
-        // element after substitution, before the caller instantiates
-        // its own result signature from the equality.
+        // A concrete opaque return can expose a container whose element
+        // projects from a parameter. A borrowed input can still select a
+        // concrete element. Normalize with its substituted regions intact
+        // before the caller instantiates its signature from the equality.
         if self.for_lowir && opaque == subject && !self.typed.types.has_parameters(opaque) {
             for (_, predicate) in &mut predicates {
                 if let Predicate::ProjectionEq(_, value) = predicate
                     && self.typed.types.contains_projection(*value)
-                    && !self.typed.types.has_regions(*value)
                     && matches!(
                         self.typed.types.get(*value),
-                        Shape::Aggregate(..) | Shape::Tuple(..)
+                        Shape::Aggregate(..) | Shape::Tuple(..) | Shape::Projection(..)
                     )
                 {
                     *value = self.normalize_projected_storage(source, *value)?;

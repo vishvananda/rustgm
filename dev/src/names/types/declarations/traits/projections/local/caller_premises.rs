@@ -23,15 +23,18 @@ impl LocalProjections {
         // that receiver, too, before considering a blanket impl.
         let subject = terms.find_root(goal.subject);
         if let Some(ty) = subject.concrete() {
-            return Ok(scope.publish.is_some()
-                && matches!(checker.typed.types.get(ty), Shape::Opaque(..))
+            return Ok(matches!(checker.typed.types.get(ty), Shape::Opaque(..))
                 && assumptions.is_some_and(|facts| !facts.has_opaque_contract(ty))
                 && Self::opaque_result_equation(checker, terms, goal, declaration).is_some()
                 && checker.has_blanket_candidate(site, goal.definition)?);
         }
+        // The declared equality can mention captured lifetimes. Wait
+        // for the complete contract in that case as well, even when
+        // the open shape cannot yet substitute those regions.
         Ok(nesting == 0
             && Self::opaque_result_equation(checker, terms, goal, declaration).is_some()
             && (scope.publish.is_some()
+                || matches!(terms.shape(&checker.typed.types,subject),Some(Shape::Opaque(_, _, captures, _)) if captures != super::List::EMPTY)
                 || checker
                     .public_opaque_result(
                         terms,
