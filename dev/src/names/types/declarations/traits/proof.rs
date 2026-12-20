@@ -2245,7 +2245,10 @@ impl TraitProof {
         let applied = self.open_call_trait_assumption(checker, source, terms, goal, application)?;
         let source_callable =
             assumptions.source_body && checker.graph.source_call_kind(goal.definition).is_some();
+        let opaque = applied.arguments != List::EMPTY
+            && matches!(checker.typed.types.get(applied.subject), Shape::Opaque(..));
         let may_normalize = (assumptions.has_equations()
+            || opaque
             || source_callable
             || result_facts.is_some_and(Assumptions::has_equations))
             && applied.contains_projection(&checker.typed.types);
@@ -2280,7 +2283,10 @@ impl TraitProof {
             } else {
                 applied
             };
-            let normalized = if source_callable {
+            // An opaque producer can expose a projection of its input in a
+            // public bound. Once that input is known, resolve the projection
+            // against the caller's assumptions and selected implementations.
+            let normalized = if source_callable || opaque {
                 self.normalize_application(checker, source, assumptions, header)?
             } else if assumptions.has_equations() {
                 assumptions.normalize_application_equations(checker, source, header)?

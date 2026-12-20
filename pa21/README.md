@@ -148,6 +148,12 @@ those inputs, even across an [adapter call](tests/spec/opaque/receiver-inputs/ch
 Check the full bound, including associated type projections, when the
 arguments are known.
 
+In this [parser call](tests/spec/opaque/projected-inputs/project.rs),
+the method's input fixes the stream type, and the expected result fixes
+the error type. Normalize `Input::Slice` from the public parser bound
+using that stream. A caller cannot request a different slice type or
+extend its lifetime.
+
 The same inference applies to a [forwarded opaque result](tests/spec/opaque/forwarded-inputs/direct.rs).
 If the declared result is `impl Produce<T>` and the returned call produces
 `impl Produce<U>`, the shared trait bound can determine `U`. Check the
