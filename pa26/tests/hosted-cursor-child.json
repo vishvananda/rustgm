@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-cursor-child/main.rs",
+  "source_sha256": "41c0a64be11161fbaa26ffc5408c3670345a6768239f138bc0237397967f7684",
+  "stdout": ""
+}

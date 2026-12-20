@@ -68,6 +68,9 @@ element type through the call.
 arguments by searching a captured vector before inserting a pair.
 The `escape` and `wrong_item` configurations demand a static borrow
 and attempt to insert a mismatched element, respectively.
+`hosted-cursor-child.json` and `hosted-cursor-branches.json` follow
+mutable children inside vectors. The `-read` and `-borrow` cases reject
+a second access to the parent while a child is borrowed.
 `hosted-cursor-visitor.json` calls a borrowed visitor with a mix of
 bound and enclosing lifetimes. The `short_input` and `wrong_output`
 configurations break the captured lifetime and the result separately.

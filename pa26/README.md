@@ -335,6 +335,11 @@ When `contains(&item)` supplies the element type before the first
 `push`, the argument borrow belongs to this call. Check the references
 inside stored elements against the lifetime of the vector's uses.
 
+A [mutable cursor](tests/spec/hosted-cursor-child/main.rs) can advance
+down a tree by matching a borrowed enum in a vector. This works even
+when [two branches](tests/spec/hosted-cursor-branches/main.rs) can
+choose the child. Keep the parent inaccessible until the child's last use.
+
 A [visitor stored by reference](tests/spec/hosted-cursor-visitor/main.rs)
 can accept a mix of per-call borrows and a value borrowed for the
 enclosing lifetime. When checking a method's `FnMut` bound, use the
