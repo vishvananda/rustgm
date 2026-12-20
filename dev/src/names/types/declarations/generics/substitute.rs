@@ -211,6 +211,12 @@ struct DeferredShapes {
     tuples: bool,
 }
 
+enum ProjectionMode<'a> {
+    Resolve,
+    Collect(&'a mut Vec<DeferredProjection>),
+    InherentOverlap,
+}
+
 // Preserve the caller's typed lookup without specializing the entire walk.
 struct Walk<'a> {
     types: &'a mut Types,
@@ -222,7 +228,7 @@ struct Walk<'a> {
     defer_signature: bool,
     deferred: DeferredShapes,
     reverse_tuples: bool,
-    projections: Option<&'a mut Vec<DeferredProjection>>,
+    projections: ProjectionMode<'a>,
     lexical_scopes: Option<&'a mut LexicalScopes>,
     callable_result: Option<Term>,
     opaque_results: OpaqueResults<'a>,
@@ -251,7 +257,7 @@ impl<'a, A: Fn(DefId) -> Option<Argument>> Substitute<'a, A> {
                 defer_signature: false,
                 deferred: DeferredShapes::default(),
                 reverse_tuples: false,
-                projections: None,
+                projections: ProjectionMode::Resolve,
                 lexical_scopes: None,
                 callable_result: None,
                 opaque_results: OpaqueResults::Members(&[]),
@@ -450,7 +456,7 @@ impl<'a, A: Fn(DefId) -> Option<Argument>> Substitute<'a, A> {
         mut self,
         projections: &'a mut Vec<DeferredProjection>,
     ) -> Self {
-        self.walk.projections = Some(projections);
+        self.walk.projections = ProjectionMode::Collect(projections);
         self
     }
 
@@ -459,6 +465,14 @@ impl<'a, A: Fn(DefId) -> Option<Argument>> Substitute<'a, A> {
         scopes: Option<&'a mut LexicalScopes>,
     ) -> Self {
         self.walk.lexical_scopes = scopes;
+        self
+    }
+
+    /// Inherent overlap only needs to prove the headers disjoint.
+    /// Give each generic projection a fresh unknown and keep repeated
+    /// uses equal. If the other fields can unify, assume an overlap.
+    pub(in crate::names::types::declarations) fn for_inherent_overlap(mut self) -> Self {
+        self.walk.projections = ProjectionMode::InherentOverlap;
         self
     }
 
@@ -656,8 +670,15 @@ impl Walk<'_> {
             self.scratch.substituted.insert((ty, depth), result);
             return Ok(());
         }
-        self.scratch.pending.push(Work::Finish(ty, depth));
         let original = self.types.get(ty);
+        if matches!(original, Shape::Projection(..))
+            && matches!(self.projections, ProjectionMode::InherentOverlap)
+        {
+            let result = self.terms.variable(Class::Any);
+            self.scratch.substituted.insert((ty, depth), result);
+            return Ok(());
+        }
+        self.scratch.pending.push(Work::Finish(ty, depth));
         let (list, depth) = match original {
             Shape::Array(child, _)
             | Shape::DependentArray(child, _)
@@ -826,7 +847,7 @@ impl Walk<'_> {
                         arguments: self.select_arguments(lookup, family.1, depth)?,
                     })
                 };
-                if let Some(projections) = &mut self.projections {
+                if let ProjectionMode::Collect(projections) = &mut self.projections {
                     let result = self.terms.variable(Class::Any);
                     projections.push(DeferredProjection {
                         member,

@@ -1545,7 +1545,8 @@ impl Coherence {
             checker.graph,
             source,
             |def| free.get(&def).copied(),
-        );
+        )
+        .for_inherent_overlap();
         let left = substitute.apply(left.1)?;
         let right = substitute.apply(right.1)?;
         let types = &checker.typed.types;

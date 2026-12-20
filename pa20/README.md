@@ -74,6 +74,13 @@ of that equality until use, even if no lifetime escapes the callable. Such a
 declaration grants no proof to callers; incompatible equalities still reject
 when demanded. PA19 owns the corresponding subject and trait-argument rule.
 
+When two inherent impls define a method with the same name, compare
+their [receiver types](tests/spec/projections/overlap-projections/).
+For example, a view holding `&T` cannot be the same type as a view
+holding `&mut U`. An associated type in a default argument can
+remain unknown when the rest of the header proves the two disjoint.
+Reject duplicate methods if the headers can still overlap.
+
 A default argument can be a projection in the impl's
 [receiver type](tests/spec/projections/default-receivers/). For
 `struct Bucket<S, A = <S as Storage>::Item>`, the bound
