@@ -447,6 +447,7 @@ impl TypedCrate {
             inline_assembly: self.inline_assembly,
             instance_symbols: HashMap::default(),
             scoped_instance_symbols: None,
+            resume_scopes: None,
             instance_names: HashMap::default(),
             storage_aliases: None,
             drop_methods: HashMap::default(),

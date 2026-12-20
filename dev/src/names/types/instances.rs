@@ -279,6 +279,7 @@ pub(super) struct Instances {
     pub(super) intrinsics: Vec<Intrinsic>,
     pub(super) symbols: HashMap<TypeId, DefId>,
     pub(super) scoped_symbols: Option<Box<HashMap<(DefId, TypeId), DefId>>>,
+    pub(super) resume_scopes: Option<Box<HashMap<DefId, DefId>>>,
     pub(super) storage_aliases: Option<Box<HashMap<DefId, DefId>>>,
     pub(super) ordinary: crate::fasthash::HashSet<DefId>,
     pub(super) drop_methods: HashMap<(DefId, TypeId), DefId>,
@@ -402,6 +403,7 @@ struct Selection {
     regions: Substituter,
     opaque_storage: opaque::Storage,
     resumable_frames: Option<Box<(ir::FramePlanner, HashMap<TypeId, usize>)>>,
+    resume_owners: Option<Box<HashMap<u32, DefId>>>,
     normalized: Vec<Argument>,
     normalized_lists: Vec<List>,
     scalar_ids: HashMap<ConstArgument, u32>,
@@ -523,6 +525,7 @@ impl Checker<'_> {
             regions: Substituter::default(),
             opaque_storage,
             resumable_frames: None,
+            resume_owners: None,
             normalized: Vec::new(),
             normalized_lists: Vec::new(),
             scalar_ids: HashMap::default(),
@@ -611,6 +614,11 @@ impl Checker<'_> {
                 .map_or(0, |symbols| {
                     symbols.len() * size_of::<(DefId, TypeId, DefId)>()
                 })
+            + selection
+                .instances
+                .resume_scopes
+                .as_ref()
+                .map_or(0, |entries| entries.len() * size_of::<(DefId, DefId)>())
             + selection.instances.drop_methods.len() * size_of::<(DefId, TypeId, DefId)>()
             + selection
                 .instances

@@ -60,6 +60,7 @@ impl Selection {
             return Err(checker.error(site, "resumption requires a specialized frame"));
         };
         let panics = body.runtime_panics(checker.graph.source_options.unwind);
+        let facts = body.local_facts();
         let arguments = checker.typed.types.arguments.intern(&[frame.into()]);
         let identity = (method, arguments, List::EMPTY, None);
         if let Some(&index) = self.identities.get(&identity) {
@@ -120,6 +121,36 @@ impl Selection {
                     .map(|range| (def, range))
             })
         };
+        // An authored block's links are selected with its enclosing body.
+        // Its generated resume symbol may need that caller's exact instance
+        // even when the item has the same type in several other callers.
+        if imported.is_none()
+            && let Some(facts) = facts
+        {
+            let scope = if let Some(owner) = enclosing {
+                Some(self.instances.bodies[owner].symbol)
+            } else {
+                let owners = self.resume_owners.get_or_insert_with(|| {
+                    let typed = &checker.typed;
+                    Box::new(
+                        typed
+                            .functions
+                            .iter()
+                            .chain(&typed.closures)
+                            .map(|function| (function.facts, function.def))
+                            .chain(typed.initializers.iter().map(|init| (init.facts, init.def)))
+                            .collect(),
+                    )
+                });
+                owners.get(&facts).copied()
+            };
+            if let Some(scope) = scope {
+                self.instances
+                    .resume_scopes
+                    .get_or_insert_with(Box::default)
+                    .insert(symbol, scope);
+            }
+        }
         if self.cleanups.is_some() || imported.is_some() {
             let (def, range) = imported.unwrap_or((method, dependencies::Range::raw(None)));
             let arguments = closure_arguments.unwrap_or_else(|| {

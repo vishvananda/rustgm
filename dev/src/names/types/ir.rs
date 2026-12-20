@@ -113,6 +113,7 @@ pub(crate) struct BodyCrate {
     caller_layout: Option<Box<super::caller::LocationLayout>>,
     instance_symbols: crate::fasthash::HashMap<TypeId, DefId>,
     scoped_instance_symbols: Option<Box<crate::fasthash::HashMap<(DefId, TypeId), DefId>>>,
+    resume_scopes: Option<Box<crate::fasthash::HashMap<DefId, DefId>>>,
     instance_names: crate::fasthash::HashMap<DefId, (DefId, usize)>,
     storage_aliases: Option<Box<crate::fasthash::HashMap<DefId, DefId>>>,
     drop_methods: crate::fasthash::HashMap<(DefId, TypeId), DefId>,
@@ -152,10 +153,13 @@ impl BodyCrate {
     }
 
     fn call_adapter_in(&self, owner: DefId, site: Site) -> Option<DefId> {
-        self.object_instances
-            .as_ref()?
-            .calls
+        let calls = &self.object_instances.as_ref()?.calls;
+        calls
             .get(&(owner, site))
+            .or_else(|| {
+                let scope = self.resume_scopes.as_ref()?.get(&owner)?;
+                calls.get(&(*scope, site))
+            })
             .copied()
     }
 
@@ -177,7 +181,15 @@ impl BodyCrate {
     fn callable_in(&self, owner: DefId, ty: TypeId) -> Option<DefId> {
         self.scoped_instance_symbols
             .as_ref()
-            .and_then(|symbols| symbols.get(&(owner, ty)).copied())
+            .and_then(|symbols| {
+                symbols
+                    .get(&(owner, ty))
+                    .or_else(|| {
+                        let scope = self.resume_scopes.as_ref()?.get(&owner)?;
+                        symbols.get(&(*scope, ty))
+                    })
+                    .copied()
+            })
             .or_else(|| self.callable(ty))
     }
 

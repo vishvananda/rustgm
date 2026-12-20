@@ -116,6 +116,11 @@ calls its actual `From` conversion and skips the rest of the continuation.
 Both edges drop the stack-only local once before handing the result to the
 caller.
 
+In a [resumed formatting call](tests/hosted-async-format.json), the
+compiler generates the poll method, but the function that contains the
+async expression determines the types and lifetimes used by the call.
+Keep that relationship when selecting a generic callee for the resumed
+body. Two instances of one async function can use different callees.
 The [original pin macro fixture](tests/hosted-pin-macro.json) polls a future
 through the actual `std::pin!` expansion. The pinned value remains in scope
 after the macro's labelled block and survives both polls. The caller does

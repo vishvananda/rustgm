@@ -41,6 +41,10 @@ pub(in crate::names::types) struct GeneratorBody {
 }
 
 impl GeneratorBody {
+    pub(in crate::names::types) fn local_facts(&self) -> Option<u32> {
+        self.facts.map(|facts| facts.get() - 1)
+    }
+
     pub(in crate::names::types) fn runtime_panics(&self, unwind: bool) -> [Option<Role>; 3] {
         [
             self.frame.kind.completed_panic(),

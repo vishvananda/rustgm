@@ -60,6 +60,7 @@
         "tests/spec/hosted-async-arguments/main.rs": "d77d32d47c8bc209f185dafae28e4881f2f0c77afc72b579ac78d33429ffe639",
         "tests/spec/hosted-async-branches/main.rs": "67f63fa2f2edfee6f0c1ef359243947d717439001a27cb1adc39f8f3f0bb5552",
         "tests/spec/hosted-async-field-captures/main.rs": "dbaa1571286cd0cbef1f5e2030212f6bcdbf106c210c0919e19b7404ceb1eea5",
+        "tests/spec/hosted-async-format/main.rs": "2eabda66ba91c0adbd64a6d58a26382e5108b2830c114b3c9a6e1b88df4b1a27",
         "tests/spec/hosted-async-owned-child/main.rs": "695def2a34c57ef164015443ee4a694f0e0cee0557a6eaca09161c3f01147fd0",
         "tests/spec/hosted-async-owned-output/main.rs": "3dec101e129ea231e91679554f468321973a025f38b20db35d1627453fe730f5",
         "tests/spec/hosted-async-partial-storage/main.rs": "a230354016609e5f13d055ced080cae6a6c30fa8dd8858ec04695e563a088b86",

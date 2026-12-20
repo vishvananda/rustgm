@@ -221,6 +221,7 @@ impl TypedCrate {
             validity_panic,
             symbols,
             scoped_symbols,
+            resume_scopes,
             storage_aliases,
             retained_storage,
             storage_limit,
@@ -271,6 +272,7 @@ impl TypedCrate {
         crate_bodies.validity_panic = validity_panic;
         crate_bodies.instance_symbols = symbols;
         crate_bodies.scoped_instance_symbols = scoped_symbols;
+        crate_bodies.resume_scopes = resume_scopes;
         crate_bodies.instance_names = instance_names;
         crate_bodies.storage_aliases = storage_aliases;
         crate_bodies.drop_methods = drop_methods;

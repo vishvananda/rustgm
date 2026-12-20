@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async-format/main.rs",
+  "source_sha256": "2eabda66ba91c0adbd64a6d58a26382e5108b2830c114b3c9a6e1b88df4b1a27",
+  "stdout": "value 17\nvalue second\npair (21, 34)\n"
+}

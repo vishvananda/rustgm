@@ -47,6 +47,10 @@ It checks normal completion, an exception during conversion, and a distinct
 exception on the child's first resumed poll. Both exceptions reach the outer
 handler with their original payload.
 
+The [formatting fixture](hosted-async-format.json) resumes two instances
+of a generic function and an async block. It prints their saved values
+using the original formatting macros and checks the sequence of polls.
+
 The [hosted async fixture](hosted-async.json) builds original std with RustGM.
 It uses the source `Future`, `IntoFuture`, `Pin`, `Context`, and `Waker`
 declarations. The child suspends twice and the final poll returns its result

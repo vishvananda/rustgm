@@ -255,6 +255,8 @@
     "pa41/tests/hosted-unreachable-statement-bad.json",
     "pa41/tests/hosted-unreachable-statement.json",
     "pa41/tests/hosted-unreachable-tail-bad.json",
-    "pa41/tests/hosted-unreachable-tail.json"
+    "pa41/tests/hosted-unreachable-tail.json",
+    "pa43/tests/hosted-async-format.json",
+    "pa43/tests/hosted-pin-macro.json"
   ]
 }
