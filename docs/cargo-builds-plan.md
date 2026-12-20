@@ -311,6 +311,8 @@ That would also require accounting for generic bodies the dependent used.
     with its first error, and each test executable with its counts and
     failing tests, then a table of the projects side by side. `--frozen`
     leaves the projects unchanged, and a Git checkout's status is compared
-    before and after. These are measurements, not fixtures, because the
-    projects are outside the repository. `scripts/cargo_probe.py` stays the
+    before and after. With `--compare-rustc`, the runner compares counts
+    and failing test names per executable with pinned Rust. A shared test
+    failure still fails the command. These are measurements of the
+    projects outside the repository. `scripts/cargo_probe.py` stays the
     fast replay of one crate graph.

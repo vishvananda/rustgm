@@ -23,9 +23,10 @@ repository, not fixtures. For a quick replay of one crate graph without
 Cargo, use scripts/cargo_probe.py.
 
 Use --compare-rustc for release acceptance. After a successful build and
-test run, run the same test command with pinned rustc in a separate target
-folder. Compare counts per executable so an empty harness cannot pass in
-place of a populated one. An empty harness on both sides is valid.
+completed test run, run the same test command with pinned rustc in a
+separate target folder. Compare counts per executable and the names of
+failing tests. Shared failures remain failures. An empty harness on both
+sides is valid.
 
 Layout under obj/cargo-acceptance/NAME/:
   target/              Cargo's target folder, kept as Cargo's cache
@@ -246,24 +247,26 @@ def finish(run):
     run.errors.clear()
 
 
+def summarize_run(run):
+    units = sorted(run.units.values(), key=lambda unit: unit.name)
+    return {
+        'command': run.command,
+        'status': run.status,
+        'seconds': run.seconds,
+        'log': run.log,
+        'compiled': [unit.name for unit in units if not unit.failed and not unit.fresh],
+        'fresh': [unit.name for unit in units if not unit.failed and unit.fresh],
+        'failed': [{'unit': unit.name, 'error': unit.error}
+                   for unit in units if unit.failed],
+        'tests': [{'name': test.name, 'executable': test.executable,
+                   'result': test.result, 'failing': test.failing}
+                  for test in run.tests],
+    }
+
+
 def summarize(name, project, runs, changed):
-    summary = {'project': name, 'path': str(project), 'changed_project': changed, 'runs': {}}
-    for label, run in runs.items():
-        units = sorted(run.units.values(), key=lambda unit: unit.name)
-        summary['runs'][label] = {
-            'command': run.command,
-            'status': run.status,
-            'seconds': run.seconds,
-            'log': run.log,
-            'compiled': [unit.name for unit in units if not unit.failed and not unit.fresh],
-            'fresh': [unit.name for unit in units if not unit.failed and unit.fresh],
-            'failed': [{'unit': unit.name, 'error': unit.error}
-                       for unit in units if unit.failed],
-            'tests': [{'name': test.name, 'executable': test.executable,
-                       'result': test.result, 'failing': test.failing}
-                      for test in run.tests],
-        }
-    return summary
+    return {'project': name, 'path': str(project), 'changed_project': changed,
+            'runs': {label: summarize_run(run) for label, run in runs.items()}}
 
 
 def verdict(run):
@@ -287,7 +290,7 @@ def test_inventory(run):
         stem = re.sub(r'-[0-9a-f]{16}$', '', name)
         result = test['result']
         return (stem, test['name'], result['outcome'], result['passed'],
-                result['failed'], result['ignored'])
+                result['failed'], result['ignored'], tuple(sorted(test['failing'])))
 
     return sorted(entry(test) for test in run['tests'] if test['result'])
 
@@ -295,6 +298,19 @@ def test_inventory(run):
 def same_tests(candidate, oracle):
     return (all(run['status'] == 0 and all(test['result'] for test in run['tests'])
                 for run in (candidate, oracle))
+            and test_inventory(candidate) == test_inventory(oracle))
+
+
+def completed_failure(run):
+    """Compare ordinary libtest failures only when every harness reported."""
+    return (run['status'] == 101 and not run['failed']
+            and all(test['result'] and len(test['failing']) == test['result']['failed']
+                    for test in run['tests'])
+            and any(test['failing'] for test in run['tests']))
+
+
+def same_failures(candidate, oracle):
+    return (completed_failure(candidate) and completed_failure(oracle)
             and test_inventory(candidate) == test_inventory(oracle))
 
 
@@ -326,7 +342,10 @@ def report(summary):
                 print(f'                  failing: {name}')
     runs = summary['runs']
     if 'oracle' in runs and not same_tests(runs['test'], runs['oracle']):
-        print('  ERROR: test executables or counts differ from pinned Rust')
+        if same_failures(runs['test'], runs['oracle']):
+            print('  FAILED: pinned Rust reports the same failing tests and counts')
+        else:
+            print('  ERROR: test results differ from pinned Rust or are incomplete')
     if summary['changed_project']:
         print('  ERROR: the project folder changed during the run')
     print()
@@ -364,7 +383,9 @@ def accept(name, project, rustgm, jobs, timeout, compare_rustc=False):
                            folder / 'build.log', timeout),
         'test': run_cargo(project, test_command, environment, folder / 'test.log', timeout),
     }
-    if compare_rustc and all(run.status == 0 for run in runs.values()):
+    if compare_rustc and runs['build'].status == 0 and (
+            runs['test'].status == 0
+            or completed_failure(summarize_run(runs['test']))):
         oracle = cargo_environment(PINNED / 'rustc', folder / 'oracle-target')
         runs['oracle'] = run_cargo(project, test_command, oracle, folder / 'oracle.log', timeout)
     changed = before is not None and git_state(project) != before
@@ -400,7 +421,7 @@ def main():
     parser.add_argument('--timeout', type=int, default=4 * 3600,
                         help='seconds allowed for each Cargo command')
     parser.add_argument('--compare-rustc', action='store_true',
-                        help='check test counts per executable against pinned rustc')
+                        help='compare counts and failing test names per executable with pinned rustc')
     arguments = parser.parse_args()
     rustgm = arguments.rustgm.resolve()
     if not rustgm.is_file():

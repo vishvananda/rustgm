@@ -1,7 +1,9 @@
 """Release acceptance compares test counts separately for each Cargo executable."""
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -14,7 +16,16 @@ def make_run(first, second, extra="0123456789abcdef"):
         cargo.read_line(run, f"     Running unittests src/lib.rs (/target/deps/{name}-{extra})")
         if count is not None:
             cargo.read_line(run, f"test result: ok. {count} passed; 0 failed; 0 ignored;")
-    return cargo.summarize("app", ".", {"test": run}, False)["runs"]["test"]
+    return cargo.summarize_run(run)
+
+
+def failing_harness(name="model::descriptor"):
+    run = cargo.Run(["cargo", "test"], status=101)
+    for line in ("     Running unittests src/lib.rs (/target/deps/model-0123456789abcdef)",
+                 "failures:", "    " + name,
+                 "test result: FAILED. 35 passed; 1 failed; 0 ignored;"):
+        cargo.read_line(run, line)
+    return run
 
 
 class AcceptanceTests(unittest.TestCase):
@@ -33,3 +44,30 @@ class AcceptanceTests(unittest.TestCase):
         oracle = make_run(2, 0)
         oracle["status"] = 101
         self.assertFalse(cargo.same_tests(make_run(2, 0), oracle))
+
+    def test_compare_replays_complete_failure_without_passing_it(self):
+        runs = [cargo.Run(["cargo", "build"]), failing_harness(), failing_harness()]
+        with tempfile.TemporaryDirectory() as folder, patch.object(cargo, "OUTPUT", Path(folder)), \
+                patch.object(cargo, "run_cargo", side_effect=runs) as runner, \
+                patch.object(cargo, "git_state", return_value=None), patch("builtins.print"):
+            summary = cargo.accept("app", Path(folder), Path("rustgm"), 2, 10, compare_rustc=True)
+        self.assertEqual(runner.call_count, 3)
+        self.assertEqual(runner.call_args.args[2]["RUSTC"], str(cargo.PINNED / "rustc"))
+        self.assertEqual(runner.call_args.args[1], runner.call_args_list[1].args[1])
+        self.assertTrue(cargo.same_failures(summary["runs"]["test"], summary["runs"]["oracle"]))
+        self.assertFalse(cargo.passed(summary))
+
+    def test_shared_failure_requires_names_and_complete_results(self):
+        reference = cargo.summarize_run(failing_harness())
+        self.assertFalse(cargo.same_failures(cargo.summarize_run(failing_harness("other")), reference))
+        for change in ("missing", "crash", "timeout", "compile"):
+            run = failing_harness()
+            if change == "missing":
+                run.tests[0].failing.clear()
+            elif change == "crash":
+                cargo.read_line(run, "     Running tests/next.rs (/target/deps/next)")
+            elif change == "timeout":
+                run.status = 124
+            else:
+                cargo.failed_unit(run, "broken", "lib")
+            self.assertFalse(cargo.completed_failure(cargo.summarize_run(run)))
