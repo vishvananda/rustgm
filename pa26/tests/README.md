@@ -180,6 +180,11 @@ borrowed result to be static.
 groups of samples. Its `-noncopy` case removes the inherited `Copy`
 guarantee and keeps the same concrete mask.
 
+`hosted-borrowed-template.json` constructs a view of an `Arc<str>` and
+a `Box<str>` with a captured configuration. `hosted-borrowed-state.json`
+returns a state borrowing the input beside an owned string. Their
+`-escape` cases try to borrow from local storage instead.
+
 `hosted-iterator-after-dispatch.json` runs both arms of a choice
 between a `skip` adapter over a trait object and an empty iterator
 over `None`. The `-wrong` case gives `None` a different element type.

@@ -161,6 +161,12 @@ can use a precomputed mask by value on each call. Determine whether the
 mask is `Copy` from the associated type's declared bounds and inherited
 traits, including when its type was inferred at a trait constructor call.
 
+The [template builder](tests/spec/hosted-borrowed-template/main.rs)
+borrows two strings through different smart pointers while its
+closure writes `Result<_, E>`. The [state builder](tests/spec/hosted-borrowed-state/main.rs)
+writes the result's lifetime as `'_`. In both builders check the
+borrow against the input lifetime of each call.
+
 Calling `skip` on a [boxed iterator](tests/spec/hosted-iterator-after-dispatch/main.rs)
 in one branch leaves the other branch free to select a different
 iterator implementation. The result's `Item` binding can determine
