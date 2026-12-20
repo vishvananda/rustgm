@@ -40,7 +40,9 @@ to a raw pointer, which fails the required marker bounds.
 
 `hosted-branch-records.json` chooses among 24 arms on a thread with
 a 2 MiB stack. It checks the tag and payload at the first, middle and
-last selected arms and checks the error case.
+last selected arms and checks the error case. It also parses through
+96 recursive calls and validates bytes written at different depths
+while the frames return.
 
 `hosted-branch-words.json` joins two vectors of borrowed strings
 with the local borrow in each branch position. Its escape configuration

@@ -256,9 +256,11 @@ still prevents the conversion.
 
 Keep stack use bounded when many branches construct the same large
 result. The [record example](tests/spec/hosted-branch-records/main.rs)
-returns a tagged 32 KiB array on a thread with a 2 MiB stack. Reusing
-temporary storage must preserve the bytes of every live value, including
-the input and output of a copy.
+returns a tagged 32 KiB array on a thread with a 2 MiB stack.
+Its recursive parser constructs smaller records on the same stack.
+Each call must keep its own live values while sharing space between
+mutually exclusive branches. A copy needs both its input and its
+output to remain live.
 
 A [vector of borrowed strings](tests/spec/hosted-branch-words/main.rs)
 can hold both a function argument and a shorter local borrow.

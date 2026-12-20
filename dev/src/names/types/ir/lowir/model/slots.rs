@@ -6,7 +6,9 @@ use std::collections::BinaryHeap;
 
 use super::{Builder, Callee, End, Function, Inst, Memory, Operand, OperandKind, Slot, Ty};
 
-const LARGE_FRAME: u64 = 128 * 1024;
+// A recursive visitor can exhaust a 2 MiB thread stack after just
+// a few dozen calls even when each branch constructs a modest record.
+const LARGE_FRAME: u64 = 32 * 1024;
 
 impl Builder {
     pub(in crate::names::types::ir::lowir) fn finish_procedure(
