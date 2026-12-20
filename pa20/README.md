@@ -98,6 +98,13 @@ and the receiver supplies `I = (u8, ?A, bool)`, that member fixes `?A` to
 with the same member leave the choice ambiguous
 (`tests/spec/projections/tuple-inference/`).
 
+In [a method on a nested field](tests/spec/projections/nested-receivers/),
+`T: Table` can imply `T::Row: Row` and then
+`<T::Row as Row>::Cell: Field`. Use this last bound to check the
+method's projected input even if the caller did not spell out the
+intermediate bounds. The field's `Item` remains abstract unless a
+separate equality fixes it.
+
 A function can forward an operand with a known associated result such as
 `F: Call<&'a u8, Output = (&'a u8, E)>`. Instantiate the callee's lifetimes
 before matching the tuple or nominal result with that member. This fixes

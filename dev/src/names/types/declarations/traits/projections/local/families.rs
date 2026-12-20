@@ -238,11 +238,10 @@ impl LocalProjections {
         Ok(())
     }
 
-    /// A family application's declared bounds prove its trait goals on
-    /// demand, outside this body's premises. Like a premise, they take
-    /// precedence over impl headers: a blanket header must not claim a
-    /// family application that its own bound already implements.
-    pub(super) fn family_receiver(
+    /// A family or a nested projection may have a declared bound
+    /// outside the body's indexed premises. Consult that bound before
+    /// a blanket impl header can claim the receiver.
+    pub(super) fn bound_receiver(
         checker: &Checker<'_>,
         terms: &Terms,
         goal: &Goal,
@@ -250,10 +249,12 @@ impl LocalProjections {
         let Some(subject) = terms.find_root(goal.subject).concrete() else {
             return Ok(false);
         };
-        let Shape::Projection(member, ..) = checker.typed.types.get(subject) else {
+        let Shape::Projection(member, parent, ..) = checker.typed.types.get(subject) else {
             return Ok(false);
         };
-        Ok(checker.family(member).is_some()
+        Ok((checker.family(member).is_some()
+            || checker.for_lowir
+                && matches!(checker.typed.types.get(parent), Shape::Projection(..)))
             && !checker
                 .typed
                 .traits

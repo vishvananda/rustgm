@@ -1,8 +1,8 @@
 # PA20 fixture ownership
 
-The manifest registers 1,836 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 736 accepted and
-461 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,840 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 738 accepted and
+463 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter
@@ -44,6 +44,9 @@ Fixture families:
   shorthand and a nested default, with missing-implementation and object
   opponents and two header-phase (`Source: Fill`) controls. `written-self`
   keeps a written `Self` in an associated type's bound as the trait's own.
+  `nested-receivers` checks the associated input to a method on
+  a nested field, including aliases. A missing bound and an argument
+  of the wrong type both fail.
   `structured-results` forwards a known operand whose tuple or nominal
   output fixes another type parameter. A stronger bound on that parameter
   rejects.

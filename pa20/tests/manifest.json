@@ -30338,6 +30338,78 @@
         "pa20.constants"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/nested-receivers/nested-receiver.rs",
+      "source_sha256": "50fcc6f8b36f4de439e6cb11e665eef9ee1e744c3948eb89ed787ae6616357d3",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/nested-receivers/layered.rs",
+      "source_sha256": "5f96cdd5b8cd8950f93b490d3b1c26d07b1825205586259ff41dd1a6df396a53",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/nested-receivers/nested-unconstrained.rs",
+      "source_sha256": "3d712be015832bbd66cc5b44aea6a5ef48ee987dfd281cdd78c7091ac6e2414b",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/nested-receivers/nested-wrong.rs",
+      "source_sha256": "860a6246cb85dc9f01f1f6de2f9fb67f8208dec427e10730107c0b90958664c8",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

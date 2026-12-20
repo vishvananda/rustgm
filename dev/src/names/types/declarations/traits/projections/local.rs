@@ -900,7 +900,7 @@ impl LocalProjections {
         } else {
             &[]
         };
-        let family_receiver = Self::family_receiver(checker, terms, goal)?;
+        let bound_receiver = Self::bound_receiver(checker, terms, goal)?;
 
         let pointee = checker.graph.role(Role::Pointee) == Some(goal.definition);
         let discriminant = checker.graph.role(Role::DiscriminantKind) == Some(goal.definition);
@@ -940,7 +940,7 @@ impl LocalProjections {
             || iterator
             || projected_receiver
             || object_receiver
-            || family_receiver
+            || bound_receiver
         {
             goal.resolve(&mut checker.typed.types, terms)
                 .map_err(|failure| checker.error(site, failure.message()))?
@@ -1001,7 +1001,7 @@ impl LocalProjections {
             (goal, assumptions),
             &mut scope,
             (application, caller_application, captured),
-            (inferred_assumption, quantified_parent, family_receiver),
+            (inferred_assumption, quantified_parent, bound_receiver),
         )? {
             return Ok(result);
         }
@@ -1219,13 +1219,13 @@ impl LocalProjections {
             Option<Application>,
             Option<regions::substitute::Substituter>,
         ),
-        (inferred_assumption, quantified_parent, family_receiver): (bool, bool, bool),
+        (inferred_assumption, quantified_parent, bound_receiver): (bool, bool, bool),
     ) -> Result<std::ops::ControlFlow<Option<(Selected, Term)>>> {
         if let Some(assumptions) = assumptions
             && (inferred_assumption
                 || caller_application.is_some_and(|application| {
                     quantified_parent
-                        || family_receiver
+                        || bound_receiver
                         || !assumptions
                             .subject_premises(checker, application.subject, goal.definition)
                             .is_empty()
@@ -1310,13 +1310,10 @@ impl LocalProjections {
                             *right = shift(*right, nesting);
                         }
                     }
-                    // An opaque equation may expose a container whose element
-                    // projects from a capture. Normalize it in the caller's
-                    // proof environment before the result reaches a method.
-                    let normalized = if matches!(
-                        checker.typed.types.get(application.subject),
-                        Shape::Opaque(..)
-                    ) {
+                    // A public bound can include an equality on this very
+                    // result. Normalize it before the result reaches a method.
+                    let receiver = checker.typed.types.get(application.subject);
+                    let normalized = if bound_receiver || matches!(receiver, Shape::Opaque(..)) {
                         self.normalize_local_result(
                             checker,
                             site,
