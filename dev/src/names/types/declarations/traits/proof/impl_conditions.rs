@@ -274,9 +274,9 @@ impl TraitProof {
         };
         let definition = application.definition;
         let types = &checker.typed.types;
-        // Open tuple elements and nominal arguments do not change their
-        // outer shape. An impossible call bound can rule out the competing
-        // blanket impl before all the other input types are known.
+        // A literal, tuple or nominal receiver has a fixed outer shape
+        // even when other inputs remain open. An impossible call bound
+        // can already rule out a competing blanket impl.
         if checker.graph.source_call_trait(definition)
             && let Shape::Parameter(parameter, _) = types.get(application.subject)
             && let Some(Argument::Type(subject)) =
@@ -312,7 +312,9 @@ impl TraitProof {
                     return Ok(true);
                 }
             }
-            if matches!(shape, Shape::Aggregate(..) | Shape::Tuple(_)) {
+            if matches!(shape, Shape::Aggregate(..) | Shape::Tuple(_))
+                || matches!(shape, Shape::Primitive(_)) && subject.concrete().is_some()
+            {
                 let head = Head::of_shape(types, subject, shape);
                 if !assumptions.has_quantified_trait(definition)
                     && !assumptions.matching(definition).iter().any(|premise| {

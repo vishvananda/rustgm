@@ -221,6 +221,12 @@ closure. Revisit the closure's pending bounds before resolving
 `Try::Output` and `Try::Residual`. The `residual` case checks this
 when a second call depends on the first result.
 
+A [literal parser](tests/spec/hosted-literal-parser/main.rs) uses
+a character and a function as a pair of parsers. The implementation
+for `char` determines the first result type. Check whether the
+character can satisfy the callable bound before considering the
+competing blanket implementation.
+
 In a [match on a borrowed option](tests/spec/hosted-match-deref/main.rs),
 `Some(name) => name` can produce `&Arc<str>` while `None => "none"` gives
 `&str`. Choose a common target and coerce each arm to it. For a mutable

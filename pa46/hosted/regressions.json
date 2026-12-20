@@ -26,6 +26,7 @@
     "pa26/tests/hosted-inherited-copy.json",
     "pa26/tests/hosted-initializer-length.json",
     "pa26/tests/hosted-iterator-equality.json",
+    "pa26/tests/hosted-literal-parser.json",
     "pa26/tests/hosted-match-deref-wrong.json",
     "pa26/tests/hosted-match-deref.json",
     "pa26/tests/hosted-operator-hooks.json",

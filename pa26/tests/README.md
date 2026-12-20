@@ -45,6 +45,9 @@ closure to select the parser implementation for a pair. Both parsers
 must advance the cursor once. In the `residual` case, the first
 parser uses `?` and reads the cursor a second time on success. The
 caller determines the common error type.
+`hosted-literal-parser.json` uses a character parser beside a function
+item. The resulting pair must consume both elements and produce the
+value selected by the caller.
 `hosted-match-deref.json` checks a string default and a three-arm
 mutable reference match. The `wrong_target` case requires rejection of
 a wrapper with an incompatible dereference target.
