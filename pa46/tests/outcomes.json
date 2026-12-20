@@ -2208,6 +2208,78 @@
         }
       ],
       "installed_only": true
+    },
+    {
+      "name": "compiled-palette",
+      "files": [
+        "compiled/palette.rs",
+        "compiled/read_palette.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/palette.rs",
+            "--crate-type=lib",
+            "-Cpanic=abort"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/read_palette.rs",
+            "--extern",
+            "palette=libpalette.rlib",
+            "-Cpanic=abort"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/palette.rs"
+          ]
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "read_palette",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "compiled-palette-cell",
+      "files": [
+        "compiled/palette.rs",
+        "compiled/escape_counts.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/palette.rs",
+            "--crate-type=lib",
+            "-Cpanic=abort"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/escape_counts.rs",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--extern",
+            "palette=libpalette.rlib",
+            "-Cpanic=abort"
+          ],
+          "status": 1,
+          "remove": [
+            "compiled/palette.rs"
+          ]
+        }
+      ],
+      "installed_only": true
     }
   ],
   "diagnostics": [

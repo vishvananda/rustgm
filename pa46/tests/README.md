@@ -49,6 +49,10 @@ failing case keeps its folders for diagnosis.
     borrowed tokens in a client and checks the exhausted stream.
   - `compiled-token-escape` rejects a second client that tries to return
     a borrowed token for the static lifetime.
+  - `compiled-palette` borrows an array from an imported associated
+    constant as the fallback for an optional slice.
+  - `compiled-palette-cell` rejects a static borrow of an array of cells
+    from the same library. The cells allow mutation through a shared borrow.
   - `compiled-sections` links a Rust library after removing its source.
     One function returns the value the client checks. Another calls
     an undefined foreign function. Discard the unused function and its

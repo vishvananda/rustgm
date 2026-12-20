@@ -168,6 +168,11 @@ and read the body. In particular, the receiver must never displace the
 last written argument. The [client](tests/spec/opaque-call-arguments/client.rs)
 checks two instances with different captures and arguments.
 
+A [borrow of an imported constant](tests/spec/promoted-array/client.rs)
+can need the initializer even when its type and size are already known.
+When deciding whether to promote the borrow, load the selected initializer
+and check the same conditions as for a local constant.
+
 ## Build and run a crate graph
 
 The [scalar client](tests/spec/scalar/client.rs) links two providers named

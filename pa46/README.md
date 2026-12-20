@@ -62,6 +62,9 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    the library defines `Stream::Token` for a slice as a borrow from the
    slice. The caller supplies that slice's lifetime. A client cannot
    [extend it to `'static`](tests/direct/compiled/escape_token.rs).
+   A client may need to [borrow an associated constant](tests/direct/compiled/read_palette.rs).
+   Load the selected initializer when checking promotion. Preserve the
+   [restriction on interior mutability](tests/direct/compiled/escape_counts.rs).
    Emit separate function sections for the installed sysroot, libraries
    and final crate. With ABI 6, pass `CPPGM_COMPILE_FUNCTION_SECTIONS`
    and `CPPGM_COMPILE_DATA_SECTIONS` together to
@@ -79,7 +82,7 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    even when a later build reused the same crate name and output paths.
    Reject incompatible or incomplete artifacts with a diagnostic.
 
-Try `make test-pa46 PA46_ARGS='--case compiled-std --case compiled-diamond --case compiled-visibility --case compiled-sections --case compiled-tokens --case compiled-token-escape'`.
+Try `make test-pa46 PA46_ARGS='--case compiled-std --case compiled-diamond --case compiled-visibility --case compiled-sections --case compiled-tokens --case compiled-token-escape --case compiled-palette --case compiled-palette-cell'`.
 These cases remove the sources before building the consumers. The
 [rebuild checks](tests/README.md#families) exercise Cargo's invalidation.
 

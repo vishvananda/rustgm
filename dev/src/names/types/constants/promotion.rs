@@ -159,13 +159,20 @@ impl Checker<'_> {
     }
 
     fn promoted_borrows(
-        &self,
+        &mut self,
         data: &mut Data,
         deferred: &mut Vec<(DefId, Site, Site)>,
         mut metadata: Option<&mut Vec<PromotionSource>>,
     ) -> FactResult<HashSet<Site>> {
         let mut promoted = HashSet::default();
-        let mut evaluation = Evaluation::new(self);
+        // A selected associated constant can first need its metadata
+        // initializer when a borrow is promoted. Load it through the same
+        // demand path as ordinary constant evaluation.
+        let mut evaluation = if self.metadata_work.is_some() {
+            Evaluation::with_access(query::Access::Complete(self))
+        } else {
+            Evaluation::new(self)
+        };
         std::mem::swap(&mut evaluation.products, &mut data.products);
         std::mem::swap(&mut evaluation.associated_values, &mut data.associated);
         evaluation.initializers.extend(
@@ -174,51 +181,74 @@ impl Checker<'_> {
                 .enumerate()
                 .map(|(index, entry)| (index, entry.value.value)),
         );
-        let mut initializers = self.typed.initializers.iter().enumerate().peekable();
-        let mut functions = self.typed.functions.iter().peekable();
-        let closures: HashMap<_, _> = self
-            .typed
+        let mut next_initializer = 0;
+        let mut next_function = 0;
+        let mut next_scrutinee = 0;
+        let typed = &evaluation.checker.typed;
+        let closures: HashMap<_, _> = typed
             .closures
             .iter()
-            .filter(|body| metadata.is_some() || self.typed.templates.contains_key(&body.def))
+            .filter(|body| metadata.is_some() || typed.templates.contains_key(&body.def))
             .map(|body| (body.facts, body.def))
             .collect();
-        let mut scrutinees = self
-            .typed
-            .contracts
-            .promotion_inputs
-            .iter()
-            .copied()
-            .peekable();
         let mut indices = Vec::new();
         let mut extending = HashSet::default();
         let mut extension_work = Vec::new();
-        for (index, offsets) in self.typed.body_facts.windows(2).enumerate() {
-            let start = offsets[0].operations as usize;
-            let end = offsets[1].operations as usize;
-            let index = output_index(index)?;
-            let entry = initializers.next_if(|&(_, init)| init.facts == index);
+        let mut sources = Vec::new();
+        for end_index in 1..typed.body_facts.len() {
+            let typed = &evaluation.checker.typed;
+            let start = typed.body_facts[end_index - 1].operations as usize;
+            let end = typed.body_facts[end_index].operations as usize;
+            let index = output_index(end_index - 1)?;
+            let entry = typed
+                .initializers
+                .get(next_initializer)
+                .filter(|init| init.facts == index)
+                .map(|init| {
+                    let position = next_initializer;
+                    next_initializer += 1;
+                    (position, *init)
+                });
             let initializer = entry.map(|(_, init)| init);
-            let owner = functions
-                .next_if(|function| function.facts == index)
-                .map(|function| function.def)
+            let owner = typed
+                .functions
+                .get(next_function)
+                .filter(|function| function.facts == index)
+                .map(|function| {
+                    next_function += 1;
+                    function.def
+                })
                 .or_else(|| closures.get(&index).copied());
-            let template = owner.filter(|def| self.typed.templates.contains_key(def));
+            let template = owner.filter(|def| typed.templates.contains_key(def));
             evaluation.outcome.deferred = template.is_some()
-                || initializer
-                    .is_some_and(|init| self.typed.traits.constant_owner(init.def).is_some());
+                || initializer.is_some_and(|init| typed.traits.constant_owner(init.def).is_some());
             let context = match initializer.map(|init| init.kind) {
                 Some(InitializerKind::Static) => BodyEvaluation::StaticPromotion,
                 Some(_) => BodyEvaluation::ConstPromotion,
                 None => BodyEvaluation::RuntimePromotion,
             };
             let mut indexed = false;
-            let mut operands = self.typed.operations[start..end]
-                .iter()
-                .filter_map(|&(site, operation)| Self::promotion_operand(self, site, operation))
-                .peekable();
+            // Collect only this body's operands. Evaluating one of them
+            // can demand more bodies, so keep no references into the tables.
+            sources.clear();
+            sources.extend(
+                typed.operations[start..end]
+                    .iter()
+                    .filter_map(|&(site, operation)| {
+                        Self::promotion_operand(&evaluation.checker, site, operation)
+                    }),
+            );
+            let has_operands = !sources.is_empty();
+            let inputs = &typed.contracts.promotion_inputs;
+            while let Some(&(body, source)) = inputs.get(next_scrutinee) {
+                if body != index {
+                    break;
+                }
+                sources.push(source);
+                next_scrutinee += 1;
+            }
             if let Some(init) = initializer
-                && operands.peek().is_some()
+                && has_operands
             {
                 extending.clear();
                 evaluation.extended_initializer_borrows(
@@ -227,17 +257,12 @@ impl Checker<'_> {
                     &mut extension_work,
                 );
             }
-            let subjects = std::iter::from_fn(|| {
-                scrutinees
-                    .next_if(|&(body, _)| body == index)
-                    .map(|(_, site)| site)
-            });
-            let completed_initializer = self.graph.has_source_sysroot()
-                && !self.constants.inspect
+            let completed_initializer = evaluation.checker.graph.has_source_sysroot()
+                && !evaluation.checker.constants.inspect
                 && entry
                     .and_then(|(index, _)| evaluation.initializers.get(&index))
                     .is_some_and(|value| !matches!(value, Value::Unfilled));
-            for source in operands.chain(subjects) {
+            for &source in &sources {
                 let extends = initializer.is_some() && extending.contains(&source);
                 if extends
                     && completed_initializer
@@ -267,14 +292,15 @@ impl Checker<'_> {
                 ) {
                     if let Some(def) = template
                         && (evaluation.outcome.symbolic
-                            || self
+                            || evaluation
+                                .checker
                                 .typed
                                 .types
                                 .has_parameters(evaluation.constant_type(base)))
                     {
                         deferred.push((def, source, base));
-                    } else if self.for_lowir
-                        && (initializer.is_none() || self.constants.inspect)
+                    } else if evaluation.checker.for_lowir
+                        && (initializer.is_none() || evaluation.checker.constants.inspect)
                         && !data.promoted.contains_key(&source)
                     {
                         let Some(value) = evaluation.retain_promotion(key, base, &mut indexed)
@@ -295,7 +321,7 @@ impl Checker<'_> {
                 }
             }
             if indexed
-                || self.typed.operations[start..end]
+                || evaluation.checker.typed.operations[start..end]
                     .first()
                     .is_some_and(|&(site, _)| evaluation.operations.contains_key(&site))
             {

@@ -15,7 +15,7 @@ released components also own their manifests and reference sidecars.
   documented unsupported `early-bound.rs` and `output-only.rs`), and
   `spec/foreign-value-metadata/` C-ABI callables, aggregates, extern statics,
   variadics, ABI/const-eval rejections, and corrupt version envelope.
-- `generic-transport` (`units/generic-transport.json`, 220 cases, 138 native
+- `generic-transport` (`units/generic-transport.json`, 221 cases, 139 native
   executables, 7 objects): 14 `module-bodies-v13` generic/body/const/nominal/
   callable/macro/guard transport packets (`language-roles`, `associated-results`,
   `callable-roles`, `enum-match`, `inherent-methods`, `const-methods`,
@@ -37,6 +37,9 @@ released components also own their manifests and reference sidecars.
   demand the same set of bodies.
   `spec/captured-receiver-const/` checks two const instantiations of an
   imported method whose receiver captures an implementation lifetime.
+  [Promoting an array](spec/promoted-array/client.rs) requires the
+  initializer of an imported associated constant. The client returns
+  a static borrow and checks both elements after the call.
   `spec/nested-constant-owners/` keeps initializer-local constants under both
   free and inherent constants. The fresh client observes the enclosing arrays
   at compile time and at runtime, and a separate client rejects a hidden name.
