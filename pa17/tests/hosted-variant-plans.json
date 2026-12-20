@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/field-moves/shared-cleanups/variant-plans.rs",
+  "source_sha256": "9993a6d885fde6c0ebad488260c56bdb95b1834258efa6ae0659b7407e2df1bb",
+  "stdout": ""
+}

@@ -13,6 +13,8 @@ The former method, associated-item and opaque boundaries belong to their later
 owning assignments; PA21 accepts the migrated opaque-return source.
 Growing generic demand requires rustc object generation;
 metadata alone cannot demonstrate the expected recursion rejection.
+The [hosted control](hosted-growing-function.json) checks the same runaway
+instantiation through the installed standard library.
 
 Clusters separate callable/constructor/destructor execution, aliases and default
 queries, generic declarations, argument inference, bounds, aggregates, template

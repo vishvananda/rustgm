@@ -1,6 +1,8 @@
 {
   "schema": 1,
   "fixtures": [
+    "pa17/tests/hosted-variant-plans.json",
+    "pa18/tests/hosted-growing-function.json",
     "pa26/tests/hosted-alias-variant-pattern-arguments.json",
     "pa26/tests/hosted-alias-variant-pattern.json",
     "pa26/tests/hosted-arc-object-arguments.json",

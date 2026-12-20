@@ -323,7 +323,7 @@ impl InstanceStorage {
             return Self {
                 used: 0,
                 limit,
-                ceiling: limit,
+                ceiling: 16 * STORAGE_LIMIT,
             };
         }
         let ceiling = if graph.metadata.is_some() {
@@ -338,6 +338,18 @@ impl InstanceStorage {
         };
         storage.limit = storage.limit_for(templates);
         storage
+    }
+
+    // A large source graph needs space for the selected bodies and for
+    // traversing their calls. Count a template only when we demand its
+    // dependency schedule. Specializing that template again adds no credit.
+    fn admit_source_templates(&mut self, templates: usize, budget: &mut usize) {
+        let limit = templates
+            .saturating_mul(96 * 1024)
+            .clamp(self.limit, self.ceiling);
+        // Keep roughly the initial ratio of one link to 512 bytes of CFG.
+        *budget += (limit - self.limit) / 512;
+        self.limit = limit;
     }
 
     fn limit_for(&self, templates: usize) -> usize {
@@ -1963,6 +1975,10 @@ impl Selection {
         };
         if let Some(&index) = self.identities.get(&identity) {
             return Ok(self.instances.bodies[index].symbol);
+        }
+        if graph.has_source_sysroot() && self.storage.limit < self.storage.ceiling {
+            self.storage
+                .admit_source_templates(self.dependencies.template_count(), &mut self.budget);
         }
         let function = typed.function_body(def).copied();
         let source = function.map_or_else(|| graph.def(def).site.unwrap_or(site), |f| f.body);

@@ -23,7 +23,7 @@ pub(in crate::names::types::ir) struct PartialDrop {
     pub(in crate::names::types::ir) end: u32,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Eq, PartialEq, Hash)]
 pub(in crate::names::types::ir) enum Step<T = RecipeId> {
     Field(u64, Option<T>, Option<NonZeroU32>),
     Interval(u64, u64, u64, T, Option<NonZeroU32>),
@@ -36,6 +36,20 @@ pub(in crate::names::types::ir) enum Step<T = RecipeId> {
         flag: Option<NonZeroU32>,
         end: u32,
     },
+}
+
+impl Step {
+    // Jump targets are absolute indices in the selected table. Compare
+    // them relative to this cleanup, keeping all other data unchanged.
+    pub(super) fn relative(mut self, first: u32) -> Self {
+        match &mut self {
+            Self::Switch(_, _, _, end) | Self::Variant(_, end) | Self::OwnedBox { end, .. } => {
+                *end -= first;
+            }
+            _ => {}
+        }
+        self
+    }
 }
 
 impl<T> Step<T> {
@@ -151,6 +165,7 @@ pub(super) struct Parts {
     variant_slots: Vec<u32>,
     boxed_roots: HashSet<LocalId>,
     contains_box: bool,
+    pub(super) prune_empty: bool,
     pub(super) count: usize,
 }
 
@@ -796,13 +811,14 @@ impl Parts {
         )?;
         if emitter.selected.steps.len() != start as usize {
             let id = table_index(emitter.selected.partials.len())?;
+            let range = emitter.selected.share_steps(start)?;
             emitter.selected.partials.push(PartialDrop {
                 uses: 1,
                 place: Place::Local(local),
                 access,
                 ty,
-                start,
-                end: table_index(emitter.selected.steps.len())?,
+                start: range.start,
+                end: range.end,
             });
             statements.push(Statement {
                 source,
@@ -844,7 +860,9 @@ impl Parts {
                     } else {
                         None
                     };
-                    if recipe.is_some() || offset != 0 {
+                    // A moved field has no destructor and never needs a flag.
+                    // Standalone course views still show the offset calculation.
+                    if recipe.is_some() || !self.prune_empty && offset != 0 {
                         steps.push(Step::Field(offset, recipe, flag));
                     }
                 }
@@ -890,7 +908,11 @@ impl Parts {
                             within,
                             true,
                         )?;
-                        steps[mark] = Step::Switch(offset, ty, flag, table_index(steps.len())?);
+                        if self.prune_empty && steps.len() == mark + 1 {
+                            steps.pop();
+                        } else {
+                            steps[mark] = Step::Switch(offset, ty, flag, table_index(steps.len())?);
+                        }
                     } else {
                         *index = stop as usize;
                     }
@@ -913,7 +935,11 @@ impl Parts {
                         within,
                         variant_group,
                     )?;
-                    steps[mark] = Step::Variant(variant, table_index(steps.len())?);
+                    if self.prune_empty && steps.len() == mark + 1 {
+                        steps.pop();
+                    } else {
+                        steps[mark] = Step::Variant(variant, table_index(steps.len())?);
+                    }
                 }
                 Piece::OwnedBox {
                     offset,

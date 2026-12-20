@@ -49,6 +49,10 @@ pub(super) struct Index {
 }
 
 impl Index {
+    pub(super) fn template_count(&self) -> usize {
+        self.ranges.len()
+    }
+
     pub(super) fn original(&self, kind: Kind, offset: u32) -> u32 {
         if kind.0 & 2 == 0 {
             offset

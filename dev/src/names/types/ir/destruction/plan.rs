@@ -200,6 +200,7 @@ pub(in crate::names::types::ir) struct Selected {
     pub(in crate::names::types::ir) partials: Vec<PartialDrop>,
     pub(in crate::names::types::ir) steps: Vec<Step>,
     pub(in crate::names::types::ir) flags: HashMap<DefId, u32>,
+    step_ranges: HashMap<u64, Range<u32>>,
     flag_writes: usize,
 }
 
@@ -208,6 +209,7 @@ impl Selected {
         self.operations.clear();
         self.partials.clear();
         self.steps.clear();
+        self.step_ranges.clear();
         self.flags.clear();
         self.flag_writes = 0;
     }
@@ -241,10 +243,41 @@ impl Selected {
             .ok_or("destruction emission budget exhausted")
     }
 
+    // Cleanup sites keep their own places, flags and uses. Share a slice
+    // of selected actions only after comparing each offset, recipe,
+    // conditional flag and jump across the complete plan.
+    pub(super) fn share_steps(
+        &mut self,
+        start: u32,
+    ) -> std::result::Result<Range<u32>, &'static str> {
+        use std::hash::{Hash, Hasher};
+
+        let tail = &self.steps[start as usize..];
+        let end = table_index(self.steps.len())?;
+        let mut hasher = crate::fasthash::FastHasher::default();
+        for &step in tail {
+            step.relative(start).hash(&mut hasher);
+        }
+        let key = hasher.finish();
+        if let Some(previous) = self.step_ranges.get(&key)
+            && previous.end - previous.start == end - start
+            && self.steps[previous.start as usize..previous.end as usize]
+                .iter()
+                .zip(tail)
+                .all(|(&left, &right)| left.relative(previous.start) == right.relative(start))
+        {
+            self.steps.truncate(start as usize);
+            return Ok(previous.clone());
+        }
+        self.step_ranges.insert(key, start..end);
+        Ok(start..end)
+    }
+
     fn action_storage(&self) -> usize {
         self.operations.capacity() * size_of::<DropOp>()
             + self.partials.capacity() * size_of::<PartialDrop>()
             + self.steps.capacity() * size_of::<Step>()
+            + self.step_ranges.capacity() * (size_of::<(u64, Range<u32>)>() + 1)
     }
 
     pub(in crate::names::types::ir) fn storage(&self) -> usize {
@@ -398,6 +431,7 @@ impl Planner {
             model.destruction.operations.len(),
             model.destruction.partials.len(),
         );
+        self.parts.prune_empty = graph.has_source_sysroot();
         if graph.has_source_sysroot() {
             let variants = self.variant_edges.get_or_insert_with(Box::default);
             variants.exposed.clear();

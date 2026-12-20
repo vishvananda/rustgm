@@ -3173,6 +3173,24 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/field-moves/shared-cleanups/variant-plans.rs",
+      "source_sha256": "9993a6d885fde6c0ebad488260c56bdb95b1834258efa6ae0659b7407e2df1bb",
+      "exit_status": 0,
+      "features": [
+        "pa17.field-moves"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

@@ -42,6 +42,7 @@ impl Planner {
     ) -> Result<FrameCleanup> {
         let error = |message| graph.type_diagnostic(body.source, message);
         self.work = WORK;
+        self.parts.prune_empty = graph.has_source_sysroot();
         if graph.has_source_sysroot() {
             let variants = self.variant_edges.get_or_insert_with(Box::default);
             variants.exposed.clear();

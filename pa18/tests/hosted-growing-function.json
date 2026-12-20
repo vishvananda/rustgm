@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/demand/growing-function.rs",
+  "source_sha256": "ec841db7a6623db68271cdea2123ef9e92865452b3b56f4e8ce4b2b0b98fdd2c",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "recursion limit",
+    "rustgm": "recursive generic instantiation exceeds 128 active instances"
+  }
+}

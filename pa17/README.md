@@ -137,6 +137,10 @@ field moves, only the fields that remain initialized may drop there
 A moved field can retain a nonzero offset in that plan. Count only the
 address calculation for such a step if it has no flag or destructor
 ([moved offsets](tests/spec/field-moves/shared-cleanups/moved-offsets.rs)).
+The [same enum](tests/spec/field-moves/shared-cleanups/variant-plans.rs)
+can occur at several cleanup sites. Sites can share actions when their
+field offsets, recipes, flags and branch destinations agree. Each site
+uses its own value and tests its own discriminant before dropping fields.
 A body with many conditional drops and another with many distinct partial
 drops must also fit when checked in sequence. Reuse buffers where possible
 and reclaim unused capacity when those bodies peak in different tables

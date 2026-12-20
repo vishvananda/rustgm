@@ -235,6 +235,11 @@ recipe discovery each have a 1,000,000-work bound. Existing type substitution,
 layout, promotion, ownership and cleanup budgets also apply. A bound is a diagnosed
 resource limit. Report the failure if the work cannot be completed within it.
 
+[Source sysroot builds](../pa31/README.md#source-runtime) scale retained
+storage and dependency work with the distinct templates demanded. Repeated
+instances of [a growing function](tests/spec/demand/growing-function.rs)
+must still stop at the per-declaration limit.
+
 General inherent/trait method lookup belongs to PA19; associated items,
 normalization and general coherence to PA20; higher-ranked trait obligations,
 GATs and opaque identities/captures to PA21. PA18 uses existing lifetime/binder

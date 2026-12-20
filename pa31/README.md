@@ -82,6 +82,12 @@ actual source signatures and selected bodies.
   before implementing dependent callable intrinsics. Preserve tuple
   spreading and the selected normal or const invocation path. Pass
   ownership, region, and cleanup facts through the ordinary pipeline.
+- With a source sysroot, start with 512 MiB for retained generic bodies
+  and contracts and 1,000,000 callable dependency steps. Allow 96 KiB per
+  distinct template whose dependency list the program needs, up to 1 GiB
+  total. Each 512 bytes above the initial allowance adds one dependency
+  step. Reusing a template with different arguments earns no extra space.
+  Keep PA18's limit of 128 simultaneously active instances per declaration.
 - Use real source definitions for operators, iteration, conversions,
   primitive and aggregate helpers, and builtin-backed derives and
   formatting. Reuse selected trait and associated item proofs.

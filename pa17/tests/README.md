@@ -14,6 +14,9 @@ for accepted programs, native outcomes. These are original RustGM tests;
   exits with two different sets of remaining fields, checking one drop per
   field on each path. `moved-offsets` transfers both middle fields to a pair
   and checks the separate drop counts on both exits.
+  `variant-plans` moves the same enum field in two arguments and a
+  different field in the third, then exercises the other variants.
+  Every owned field must drop once.
   `successive-bodies` checks three unused functions. Two
   move alternating fields of a wide row and need distinct cleanup plans.
   The middle function needs many conditional drops across early returns.
@@ -24,7 +27,7 @@ for accepted programs, native outcomes. These are original RustGM tests;
 - `boundaries/`: the general inherent-method capability owned by PA19.
   The type-generic destructor source has moved unchanged to PA18.
 
-There are 215 cases, with 143 accepted native programs (141 pass, two panics) and 72
+There are 216 cases, with 144 accepted native programs (142 pass, two panics) and 72
 rejections. One documented boundary rejection is accepted by rustc. The order
 fixtures' no-op observer stays unchanged in course text/native checks; the
 separate maintainer native suite checks all 33 exact callback sequences. The
