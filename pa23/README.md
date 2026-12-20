@@ -24,6 +24,11 @@ existing LowIR backend contract.
   required where its type is written and implied by a signature that names it.
   The trait's own where-clauses are neither; see
   `tests/spec/lifetimes/supertrait-bindings/`.
+- If a [method returns `&T`](tests/spec/conversions/borrowed-result/),
+  and a single implementation determines `T`, its result can coerce
+  to a borrowed object. If several implementations remain, the
+  expected object can determine `T` itself, including its principal
+  trait and marker set. The borrow must remain valid.
 - In an [associated function call](tests/spec/lifetimes/impl-selection/),
   a lifetime omitted from `Handle::<dyn Value>` can be inferred from
   an implementation for `Handle<dyn Value + 'static>`. This also

@@ -7518,6 +7518,112 @@
       "features": [
         "pa23.lifetimes"
       ]
+    },
+    {
+      "path": "tests/spec/conversions/borrowed-result/view.rs",
+      "source_sha256": "249d1dc6533de990135885cff2febd753c5b668a5a9f041fa68998127c061998",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.conversions"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/borrowed-result/view-concrete.rs",
+      "source_sha256": "bcc6b8fbb3cb5f63b4feade81483b584e585cb96f532361fa5e444815b5ac354",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.conversions"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/borrowed-result/view-plain.rs",
+      "source_sha256": "a5cb661187e3a7864368497a73267563f3e3dc061af9da3d17ae8f14c7a3ea41",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.conversions"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/borrowed-result/view-qualified.rs",
+      "source_sha256": "90754bd3a91fe7abd69edf3a805decea67725f6837efb3bf38ad57b8884f6092",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.conversions"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/borrowed-result/view-other.rs",
+      "source_sha256": "9a95e04e80d6da9c2126cdc4ab587bec8d362cadf0a3936cf33449b0ddaaffaf",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.conversions"
+      ]
+    },
+    {
+      "path": "tests/spec/conversions/borrowed-result/view-short.rs",
+      "source_sha256": "d42ee6b3d8d459f02a2ef96d9fa4af683ddfda1835c9d0d13600599de96fec67",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.conversions"
+      ]
     }
   ]
 }

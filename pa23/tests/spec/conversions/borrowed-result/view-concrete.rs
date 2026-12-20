@@ -1,0 +1,35 @@
+trait AsRef<T: ?Sized> {
+    fn as_ref(&self) -> &T;
+}
+trait Borrow<T: ?Sized> {
+    fn borrow(&self) -> &T;
+}
+
+trait Value {
+    fn read(&self) -> u8;
+}
+struct Input(u8);
+impl Value for Input {
+    fn read(&self) -> u8 {
+        self.0
+    }
+}
+struct Holder(Input);
+
+impl AsRef<Input> for Holder {
+    fn as_ref(&self) -> &Input {
+        &self.0
+    }
+}
+
+impl Borrow<dyn Value> for Holder {
+    fn borrow(&self) -> &(dyn Value + 'static) {
+        self.as_ref()
+    }
+}
+
+fn main() {
+    let h = Holder(Input(17));
+    let v: &dyn Value = h.borrow();
+    let _ = 1 / ((v.read() == 17) as u8);
+}

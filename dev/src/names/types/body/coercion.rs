@@ -923,6 +923,16 @@ impl Body<'_, '_> {
                 (b, target) = self.shape(normalized.into());
             }
         }
+        // A unique implementation can give a method returning &T a
+        // concrete referent that must widen. If several inputs remain
+        // possible, the expected object can determine T itself.
+        if self.checker.for_lowir
+            && matches!(target, Some(Shape::Object(..)))
+            && self.scratch.terms.variable_class(a) == Some(Class::Any)
+        {
+            self.advance_dispatch_input(a)?;
+            (a, source) = self.shape(a);
+        }
         let (left, right, unsize) = match (source, target) {
             shapes if self.relate_abstract_storage(diagnostic, (a, b), shapes)? => {
                 return Ok(ReferenceRelation {
@@ -933,7 +943,11 @@ impl Body<'_, '_> {
             (Some(Shape::Array(a, _) | Shape::DependentArray(a, _)), Some(Shape::Slice(b))) => {
                 (a, b, true)
             }
-            (_, Some(Shape::Object(..))) if a != b && self.checker.for_lowir => {
+            (_, Some(Shape::Object(..)))
+                if a != b
+                    && self.checker.for_lowir
+                    && self.scratch.terms.variable_class(a) != Some(Class::Any) =>
+            {
                 self.relate_object_storage(diagnostic, a, b.resolved_type()?)?;
                 return Ok(ReferenceRelation {
                     nested_regions: true,

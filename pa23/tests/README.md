@@ -1,15 +1,15 @@
 # PA23 fixtures
 
-The manifest owns 477 course-authored LowIR fixtures. Of these, 305 accept and 172 reject.
+The manifest owns 483 course-authored LowIR fixtures. Of these, 309 accept and 174 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 120 native execution controls and 185 explicit
+oracles. Accepted inputs include 124 native execution controls and 185 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
 | Family | Cases | Responsibility |
 | --- | ---: | --- |
 | annotations | 59 | Dyn compatibility, associated bindings, quantified principals and default binding time |
-| conversions | 40 | Concrete implementations, equalities and object coercion proof |
+| conversions | 46 | Concrete implementations, equalities and object coercion proof |
 | members | 61 | Intrinsic object evidence, method selection and scoped requirements |
 | markers | 161 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
@@ -18,6 +18,11 @@ claiming to execute those bodies.
 | upcasts | 19 | Supertrait conversions, raw metadata and inherited associated equalities |
 | storage | 18 | Nested dynamic tails, alignment, constants and promotion |
 | nominal-reference-casts | 5 | Selected object-tail casts, real shared/mutable dispatch and borrowed object extents |
+
+The `conversions/borrowed-result` tests distinguish selecting
+`AsRef<dyn Value>` by the result type from widening a concrete
+result after dispatch. A different principal or an expired
+borrow fails.
 
 The `lifetimes/impl-selection` cases compare inferred object
 lifetimes with a written `'static` and a shorter named lifetime.
