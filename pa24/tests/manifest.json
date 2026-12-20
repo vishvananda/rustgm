@@ -19930,6 +19930,59 @@
       "features": [
         "pa24.closures"
       ]
+    },
+    {
+      "path": "tests/spec/mapped-object-borrows/wrapped-callback.rs",
+      "source_sha256": "702cd4325da2779ecde6acae2e1ed145ab8c3b08a5b34957853c8a019af51307",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/mapped-object-borrows/double-map.rs",
+      "source_sha256": "a7d53b0a6d87db3496b13abc2db5ab5a2faff9aff7464042d9e72563297e3127",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/mapped-object-borrows/wrapped-callback-short.rs",
+      "source_sha256": "a91e0adee6f4490034886347eb2adc4497c4c2f8692f3ffe3c4f2e96b8ae8207",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

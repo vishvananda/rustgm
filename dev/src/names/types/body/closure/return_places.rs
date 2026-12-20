@@ -894,12 +894,15 @@ impl Body<'_, '_> {
         }
         let source = self.regions.root;
         let typed = &self.checker.typed;
+        // Include type bounds here. An object conversion such as
+        // Box<&'a T> to Box<dyn Display> requires the stored reference
+        // to outlive the object, even if no borrow appears in the cast.
         let mut flow = OutputSources::new(
             typed,
             (source, captures.end()),
             &typed.regions[start.regions..],
             &typed.contracts.uses[start.uses..],
-            false,
+            true,
         );
         flow.index();
         if captures.forward_finished_requirements(&mut flow, scope, source, nested) {

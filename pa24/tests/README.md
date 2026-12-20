@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1064 source files, with 709 accepted
-and 355 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1067 source files, with 711 accepted
+and 356 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 608 runtime comparisons, five
+The accepted native classifications comprise 610 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -13,6 +13,9 @@ rule rather than an unrelated unsupported-feature diagnostic.
 The inventory covers these families:
 
 - Anonymous identity, contextual inference, generic inputs and nested closures.
+  The [mapped object borrows](spec/mapped-object-borrows/) test a cast
+  of a borrowed value through one or two generic adapters. A local
+  reference cannot supply a `'static` object bound.
   The [scoped callables](spec/scoped-callables/) require the captured
   callback and its result to outlive a lifetime chosen at each call.
   Fixing the environment lifetime tests each missing bound separately.

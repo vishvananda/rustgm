@@ -253,6 +253,10 @@ LowIR instances.
   local that dies first, a result of an unrelated lifetime and an annotated
   input stored in a capture stay rejected
   (`tests/spec/contextual-closure-requirements/`).
+  An [object cast in a callback](tests/spec/mapped-object-borrows/)
+  requires its concrete type to outlive the object. If that type
+  contains an input borrow, check the borrow against the returned
+  object's lifetime in the body that supplies the input.
   A [scoped callback](tests/spec/scoped-callables/) can receive
   `&'scope Scope<'scope, 'env>` for any `'scope` that `'env` outlives.
   If the callback uses a generic value or produces a generic result
