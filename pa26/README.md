@@ -817,6 +817,10 @@ passed to `unwrap_or_else` can panic. Its argument still owns the vector
 of borrowed elements on failure. The successful conversion preserves
 those borrows and [cannot make them static](tests/spec/hosted-array-recovery-escape/main.rs).
 
+After an [iterator search](tests/spec/hosted-mapped-references/find.rs),
+a cast in `Option::map` can return a reference to the matching record.
+Keep the borrow of the collection separate from the record's borrowed fields.
+
 An [optional parser](tests/spec/hosted-parser-callbacks/option.rs)
 exposes `Option<T>` in its public bound. Its mapping closure can call
 `unwrap_or` before the caller supplies the parser input. Check the

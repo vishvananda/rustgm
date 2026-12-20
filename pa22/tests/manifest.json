@@ -6655,6 +6655,142 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/casts/borrowed-structs/short.rs",
+      "source_sha256": "b089d1a955b4d2abc8fc63c4f51e84f9015146051157cf867c84c011441ad50f",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.casts"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/casts/borrowed-structs/cast.rs",
+      "source_sha256": "71d8510a817e92fb99d32ff4ede85bb58979bcd9abf9b42e1e9d106a8bee05d0",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.casts"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/casts/borrowed-structs/same.rs",
+      "source_sha256": "f49f48b09ac7ff443c724072697deb17f44cd850d82d35c0077bf430a02e9022",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.casts"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/casts/borrowed-structs/no-as.rs",
+      "source_sha256": "12bba888b40801f0389de3c9501996a672d27d441670d9326e490cbfe4e335da",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.casts"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/casts/borrowed-structs/static-reject.rs",
+      "source_sha256": "ab3beda55c053d3536205f587df0872c151c566d8c87f9717e49ef39671460d9",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.casts"
+      ]
+    },
+    {
+      "path": "tests/spec/casts/borrowed-structs/mutable-reject.rs",
+      "source_sha256": "bc05accca3c887e96abcf1c119591a7afc6e8fce90a45c91133b86ed0df0ee0f",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.casts"
+      ]
+    },
+    {
+      "path": "tests/spec/casts/borrowed-structs/unrelated-reject.rs",
+      "source_sha256": "77ec09c270012a54a8d718c33ca38a413fafdfc947bbe653caa513df84535804",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.casts"
+      ]
+    },
+    {
+      "path": "tests/spec/casts/borrowed-structs/lifetime-reject.rs",
+      "source_sha256": "46187baa6100e41608eb9aaf2e19d5fee2ebf795eba426f0e19041acae8e6339",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.casts"
+      ]
     }
   ]
 }

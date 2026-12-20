@@ -1,7 +1,7 @@
 # PA22 fixture ownership
 
-Every source is registered in `manifest.json`. The 422 cases contain 293
-acceptances and 129 diagnosed rejections, independently checked with Rust 1.98.0
+Every source is registered in `manifest.json`. The 430 cases contain 297
+acceptances and 133 diagnosed rejections, independently checked with Rust 1.98.0
 object generation. LowIR text is the course oracle; rustc has no LowIR writer.
 
 | Family | Cases | Responsibility |
@@ -11,7 +11,7 @@ object generation. LowIR text is the course oracle; rustc has no LowIR writer.
 | projections | 13 | Normalized tail fields and multiple changed marker arguments |
 | pointers | 45 | Raw coercions, reborrows, comparisons and metadata forwarding |
 | addresses | 28 | Raw place permissions, immediate conflicts and alignment |
-| casts | 116 | Reference unsizing, metadata-preserving/discarding and integer address casts |
+| casts | 124 | Reference unsizing, metadata-preserving/discarding and integer address casts |
 | constants | 58 | Persistent backing, selected lengths, promotion and CTFE restrictions |
 | integration | 34 | Representation, reified DST bodies, UTF-8 lengths, bounds and destruction |
 
@@ -19,7 +19,7 @@ The `casts/scoped-sizedness` cases check a method's local `Sized` bound
 for direct pointees and struct tails. A sibling without that bound must
 still reject casts that could require unknown metadata.
 
-The 159 native executions have 154 clean successes and five declared panics.
+The 163 native executions have 158 clean successes and five declared panics.
 Another 134 positive controls compile and link without asserting runtime behavior.
 Several reify a function explicitly to force emission when safe source cannot
 construct an unsized tuple or fixed packed tail argument. An empty `main` never
@@ -30,6 +30,10 @@ borrows in a pair and in a singleton after an explicit array-to-slice
 cast. Two controls require longer storage and reject the replacement.
 In [slice-bound-pattern](spec/integration/slice-bound-pattern.rs) each
 input can be reborrowed as a wide reference before array construction.
+
+The [borrowed struct casts](spec/casts/borrowed-structs/) keep the
+same storage type while shortening a lifetime. They check inferred
+and explicit targets, invariant mutable borrows and escaping references.
 
 The reference-unsizing cast cluster adds 18 execution positives and ten
 rejections. It covers generic and constant operands, empty/ZST arrays, non-Copy

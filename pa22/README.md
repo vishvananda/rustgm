@@ -44,6 +44,10 @@ Support the following storage tails and conversions.
   its element count, including empty and zero-sized tails. Independently prove
   prefix/element compatibility, mutability and lifetimes. Nested reference casts
   and the reverse slice-to-array conversion remain invalid.
+- A [cast between references to the same struct](tests/spec/casts/borrowed-structs/short.rs)
+  can shorten a lifetime inside the struct when the corresponding
+  reborrow is valid. A [mutable reference](tests/spec/casts/borrowed-structs/mutable-reject.rs)
+  still requires the same lifetime in its referent.
 - In an inferred [array of slices](tests/spec/integration/slice-array/),
   each element may reborrow its input for the common storage lifetime.
   Preserve both the pointer and the element count, including for the

@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1544 source files, with 1001 accepted
-and 543 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1550 source files, with 1005 accepted
+and 545 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 900 runtime comparisons, five
+The accepted native classifications comprise 904 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -16,6 +16,8 @@ The inventory covers these families:
   The [returned signatures](spec/returned-signatures/) keep named
   input lifetimes distinct from each invocation's borrow. They include
   an inferred error type, captured data and invalid lifetime extensions.
+  [Mapped references](spec/mapped-references/) retain a nested borrow
+  through a cast with an inferred or explicit result type.
   The [parser callbacks](spec/parser-callbacks/) infer a closure input
   from a function item or from a wrapper in a public bound. They
   check named input lifetimes and three ways a borrow could escape.

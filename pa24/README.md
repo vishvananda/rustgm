@@ -398,6 +398,9 @@ LowIR instances.
   can live as long as its source. Returning it as
   [static](tests/spec/returned-signatures/open-escape-reject.rs) needs
   a static source.
+  A [mapping closure](tests/spec/mapped-references/borrow.rs) can cast
+  a borrowed record with `as _` when the result fixes its type.
+  The borrow still cannot [escape](tests/spec/mapped-references/escape-reject.rs).
   A [parser adapter](tests/spec/parser-callbacks/map.rs) can take a
   closure whose input comes from the parser's result. Infer that input
   before checking field access or method calls in the closure. Use

@@ -32,7 +32,10 @@ impl Body<'_, '_> {
             ));
         }
         let relation = self.relate_referents(from, to, site)?;
-        if !same_referent && !relation.unsize {
+        // Two applications of the same struct can differ only in
+        // their lifetimes. The ordinary reborrow checks those nested
+        // regions, including invariance through a mutable reference.
+        if !same_referent && !relation.unsize && !relation.nested_regions {
             return Err(self.checker.error(site, "incompatible types"));
         }
         self.record_reborrow(
