@@ -286,6 +286,12 @@ keeps the lifetime of the caller's input. The inner `collect` gets its
 result type from the outer collection. Check that each word lives long
 enough for that result, even when the closure parameter is inferred.
 
+A [directory lookup](tests/spec/hosted-borrowed-table/main.rs) uses
+`find` on an iterator whose items borrow the directory. Keep the
+source's lifetime distinct from the borrow of each item passed to
+the predicate. A lookup result may outlive the query string, but
+it still borrows the directory.
+
 A [fallible iterator](tests/spec/hosted-collected-error/main.rs) can
 give its callback an error type through `collect`. When that happens,
 retry the callback's pending `?` conversions with the new type.

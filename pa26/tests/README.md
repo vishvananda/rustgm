@@ -76,6 +76,10 @@ the error type by itself.
 checks the intersection. Its `-wrong` case tries to keep the words
 for `'static` regardless of the input lifetime.
 
+`hosted-borrowed-table.json` compares names in a `find` predicate
+with a generic bound on the data source. Its `-wrong` case tries to
+keep a borrow of a local directory for `'static`.
+
 `hosted-collected-error.json` infers an error type parameter through
 `collect` and exercises success and failure. The `wrong_error` variant
 requires a conversion the caller cannot provide.

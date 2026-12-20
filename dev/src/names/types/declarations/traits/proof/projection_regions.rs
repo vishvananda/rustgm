@@ -61,6 +61,34 @@ impl TraitProof {
         status.map(|_| opened)
     }
 
+    // A caller's trait arguments are outside any callback binders entered
+    // while normalizing the goal. Match in the goal's scope while keeping
+    // the caller's original application as evidence.
+    pub(super) fn scope_assumption(
+        &mut self,
+        types: &mut Types,
+        application: Application,
+    ) -> Application {
+        let binders = self.premise_binders;
+        if binders == 0
+            || !types
+                .region_lists
+                .get(application.lifetimes)
+                .iter()
+                .any(|region| matches!(region, Region::Bound { .. }))
+        {
+            return application;
+        }
+        let scratch = self.projection_regions.get_or_insert_with(Box::default);
+        scratch.reset();
+        scratch.application(types, application, &|region, nesting| match region {
+            Region::Bound { depth, .. } if depth >= nesting => {
+                regions::substitute::shift(region, binders)
+            }
+            _ => region,
+        })
+    }
+
     pub(in crate::names::types::declarations::traits) fn rebase_projection_application(
         &mut self,
         types: &mut Types,
