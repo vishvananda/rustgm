@@ -533,6 +533,9 @@ impl Selection {
                 .get(checker.typed.types.callable_leaf(concrete)),
             Shape::Item(..) | Shape::Function { .. } | Shape::Closure(..)
         );
+        // Adjacent methods of one trait view use the same implementation.
+        // Select it once for this table and apply each method separately.
+        let mut selected = None;
         for (method, definition, inputs) in slots {
             if let Some(kind) = checker.graph.call_trait(definition).or_else(|| {
                 builtin_callable
@@ -558,8 +561,13 @@ impl Selection {
             arguments.extend_from_slice(checker.typed.types.arguments.get(inputs.arguments));
             let arguments = checker.typed.types.arguments.intern(&arguments);
             let regions = inputs.lifetimes;
-            let identity = self
-                .resolve_trait_callable(checker, source, method, definition, arguments, regions)?;
+            let identity = self.resolve_trait_callable(
+                checker,
+                source,
+                (method, arguments, regions),
+                definition,
+                Some(&mut selected),
+            )?;
             let symbol = if checker.typed.templates.contains_key(&identity.0) {
                 self.select(checker, source, identity, BodyContext::Concrete)?
             } else {

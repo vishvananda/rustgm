@@ -7112,6 +7112,94 @@
         "emit": "obj"
       },
       "input": "file"
+    },
+    {
+      "path": "tests/spec/markers/nested-obligations/ring.rs",
+      "source_sha256": "7737d22d4c2f6dc46b495466b978aec49652d5995a73e9fa389c96a45fdbd23b",
+      "exit_status": 0,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/markers/nested-obligations/raw-field.rs",
+      "source_sha256": "1a3903ee366029180522f4e9afae997c37ff8a0836b58f011271c95dac8e2b10",
+      "exit_status": 1,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
+    },
+    {
+      "path": "tests/spec/markers/nested-obligations/unconditional.rs",
+      "source_sha256": "225b3e885329c80449fccfa51b84ef16f32838d0a40c5d1a5846a9cc90f34b63",
+      "exit_status": 0,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/markers/nested-obligations/inductive.rs",
+      "source_sha256": "8880f47c23bd04e6bb455718933b8f36e1a49cc32e101d03e84618fa58bc3db7",
+      "exit_status": 1,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
+    },
+    {
+      "path": "tests/spec/markers/nested-obligations/table.rs",
+      "source_sha256": "3df5fdd38a0398c4e420f49a62154ae0488316fc95ab8a6e07a2c7f9e8be6f1a",
+      "exit_status": 0,
+      "features": [
+        "pa23.markers",
+        "pa23.dispatch"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

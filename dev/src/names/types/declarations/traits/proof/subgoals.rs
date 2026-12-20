@@ -22,6 +22,7 @@ pub(super) struct ClosedSubgoals {
 }
 
 struct Scope {
+    inductive_depth: u16,
     stable: TypeCheckpoint,
     assumptions: usize,
     discharge_static_regions: bool,
@@ -312,6 +313,7 @@ impl TraitProof {
             return false;
         }
         memo.scope = Some(Scope {
+            inductive_depth: self.inductive_depth,
             stable: checker.typed.types.checkpoint(),
             assumptions: std::ptr::from_ref(assumptions).addr(),
             discharge_static_regions,
@@ -565,6 +567,10 @@ impl TraitProof {
                 .map(status);
         };
         let discharge_static_regions = scope.discharge_static_regions;
+        // Sibling marker obligations can share a cycle beneath an
+        // ordinary impl. A deeper ordinary premise starts a different
+        // proof chain, even when it requests the same marker.
+        let same_chain = self.inductive_depth == scope.inductive_depth;
         let key = goal
             .resolve(&mut checker.typed.types, terms)
             .map_err(|failure| checker.error(source, failure.message()))?;
@@ -600,7 +606,7 @@ impl TraitProof {
         // A body proof can allocate region witnesses. Its cycle-dependent
         // answers are reusable in the same mode only when selection left
         // the witness counter and all region effects unchanged.
-        let auto_chain = self.inductive_depth == 0
+        let auto_chain = same_chain
             && self.opaque_depth == 0
             && !goal.assumption_only
             && self.constant_request.is_none();

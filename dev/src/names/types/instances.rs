@@ -33,6 +33,12 @@ use super::{
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
+struct TableImplementation {
+    inputs: (DefId, List, List),
+    implementation: declarations::traits::Implementation,
+    captures: (List, List),
+}
+
 pub(super) struct Template {
     parameters: Box<[(DefId, u32)]>,
     enclosing: Option<DefId>,
@@ -1402,7 +1408,13 @@ impl Selection {
             self.select_generated_resume(checker, site, def, frame, Some(signature))?
         } else {
             let identity = if let Some(trait_def) = trait_def {
-                self.resolve_trait_callable(checker, site, def, trait_def, arguments, lifetimes)?
+                self.resolve_trait_callable(
+                    checker,
+                    site,
+                    (def, arguments, lifetimes),
+                    trait_def,
+                    None,
+                )?
             } else {
                 (def, arguments, lifetimes)
             };
@@ -1741,12 +1753,22 @@ impl Selection {
         &mut self,
         checker: &mut Checker<'_>,
         site: Site,
-        method: DefId,
+        (method, arguments, lifetimes): (DefId, List, List),
         definition: DefId,
-        arguments: List,
-        lifetimes: List,
+        table: Option<&mut Option<TableImplementation>>,
     ) -> Result<(DefId, List, List)> {
         use declarations::traits::{Evidence, Outcome, UNSATISFIED};
+        let inputs = (definition, arguments, lifetimes);
+        if let Some(Some(previous)) = table.as_deref()
+            && previous.inputs == inputs
+        {
+            return checker.selected_trait_callable(
+                site,
+                (method, arguments, lifetimes),
+                previous.implementation,
+                previous.captures,
+            );
+        }
         let mut goal = checker.trait_callable_goal(definition, arguments, lifetimes);
         let subject = goal.subject.resolved_type()?;
         let storage = self.opaque_storage.callable_receiver(
@@ -1859,6 +1881,13 @@ impl Selection {
         else {
             return Err(checker.error(site, UNSATISFIED));
         };
+        if let Some(table) = table {
+            *table = Some(TableImplementation {
+                inputs: (definition, arguments, lifetimes),
+                implementation,
+                captures: (captures, impl_lifetimes),
+            });
+        }
         checker.selected_trait_callable(
             site,
             (method, arguments, lifetimes),

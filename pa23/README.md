@@ -80,6 +80,15 @@ existing LowIR backend contract.
   The same rule applies to [an inferred function argument](tests/spec/markers/recursive-inputs/ring.rs).
   Reuse repeated proofs within the same search only while the assumptions
   they rely on still hold.
+  A [blanket implementation](tests/spec/markers/nested-obligations/ring.rs)
+  can require both markers. Share results across its recursive marker
+  obligations, keeping them within that implementation's proof.
+  A [cycle through another ordinary trait](tests/spec/markers/nested-obligations/inductive.rs)
+  cannot use a provisional marker result to prove itself.
+  When [several methods](tests/spec/markers/nested-obligations/table.rs)
+  share a trait object table, select the implementation once for each
+  trait and its arguments. Resolve default and overridden methods
+  individually.
 - Auto-trait demands on return-position `impl Trait` may require a completed
   defining body. Retain the pending proof, finish that body once, and close its
   hidden lifetimes using the actual CFG and borrow proof. Keep private hidden
