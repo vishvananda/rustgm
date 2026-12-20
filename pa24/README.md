@@ -164,6 +164,11 @@ LowIR instances.
   preserve the input lifetime through each projection. Returning
   [a longer borrow](tests/spec/callback-projection-borrow/longer.rs)
   still needs an outlives proof.
+  A callback and a [default argument](tests/spec/slice-default/closure.rs)
+  can supply the same result type. When the caller expects a slice,
+  coerce the default `&[]` to that slice. A returned borrow can be
+  [shortened](tests/spec/slice-default/shorter.rs) if its source lives
+  long enough. Reject [an unrelated lifetime](tests/spec/slice-default/unrelated.rs).
   A [callback on a borrowed slot](tests/spec/borrowed-callback-input/later.rs)
   can write an empty variant before a later argument supplies the
   element type. For `F: FnOnce(&mut T)`, keep the call's borrow of `T`

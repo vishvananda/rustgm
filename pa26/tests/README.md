@@ -358,6 +358,9 @@ case attempts to return that reference for `'static`.
 `hosted-borrowed-fallback*.json` selects between a slice and a
 borrowed vector with independent element lifetimes, in either order.
 The `escape` case attempts to keep a fallback element too long.
+`hosted-slice-default-*.json` chooses an empty slice or a borrow from
+a record or map. Compare a closure with a function item and an explicit
+type argument. Controls change the element type or lengthen a borrow.
 `hosted-mapped-flatten-*.json` follows a borrow through a mapping
 function and two iterator adapters. Compare the item, pointer and
 closure versions, a cloned iterator, a collected result and an invalid

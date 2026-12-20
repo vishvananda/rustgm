@@ -2494,9 +2494,9 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    /// rustc's expected inputs for a call whose formal result already has
-    /// a shape, so that `apply_call_result_context` left the hint to the
-    /// enclosing coercion. When the result matches the hint, each open
+    /// rustc's expected inputs when `apply_call_result_context` leaves
+    /// the result to the enclosing coercion. The formal result usually
+    /// has a shape. When it matches the hint, each open
     /// variable it meets is bound only in the inputs that mention it,
     /// before their arguments are checked. An argument then coerces to its
     /// input under the expected element type: a `&Box<T>` argument derefs
@@ -2512,7 +2512,17 @@ impl Body<'_, '_> {
     ) -> Vec<(Term, TypeId)> {
         let result_shape = self.shape(result).1;
         let hint_shape = self.shape(hint).1;
-        if result_shape.is_none()
+        // A pending callback can leave the result variable open. Let
+        // an argument sharing that variable coerce to the expected
+        // slice before a default such as &[] fixes it to an array.
+        // Binding only when an input needs it keeps receiver lifetimes
+        // available to infer results that come solely from a callback.
+        let slice_input = result_shape.is_none()
+            && self.checker.for_lowir
+            && !self.scratch.pending_closures.is_empty()
+            && matches!(hint_shape, Some(Shape::Reference(_, Region::Bound { .. }, target))
+                if matches!(self.shape(target).1, Some(Shape::Slice(_))));
+        if result_shape.is_none() && !slice_input
             || hint_shape.is_none()
             || matches!((result_shape, hint_shape),
                 (Some(Shape::Aggregate(a, _, _, args)), Some(Shape::Aggregate(b, ..)))

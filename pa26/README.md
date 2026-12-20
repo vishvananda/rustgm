@@ -730,6 +730,12 @@ An `if let` or `match` may select a supplied slice or borrow a
 If their elements contain shared references, the common view must
 respect the lifetime of both element sources.
 
+In `map_or(&[], Vec::as_slice)`, the [empty default](tests/spec/hosted-slice-default-item/main.rs)
+coerces to the slice type of the result. A [closure](tests/spec/hosted-slice-default-closure/main.rs)
+can also supply the slice after another callback selects a record.
+When the [elements](tests/spec/hosted-slice-default-pair/main.rs) are
+references, check the lifetime of the slice and each element separately.
+
 A [mapping function](tests/spec/hosted-mapped-flatten-item/main.rs)
 may return an option containing its borrowed input. After `flatten()`,
 the item still borrows from the original slice. Check the same lifetime

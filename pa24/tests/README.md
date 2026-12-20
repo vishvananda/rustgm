@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1390 source files, with 909 accepted
-and 481 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1400 source files, with 915 accepted
+and 485 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 808 runtime comparisons, five
+The accepted native classifications comprise 814 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -96,6 +96,10 @@ The inventory covers these families:
   of a callback through a second associated type. Compare a function
   pointer, an explicit lifetime and an attempt to [keep the result](spec/callback-projection-borrow/returned.rs)
   for longer than the input lives.
+  The [slice defaults](spec/slice-default/) test an empty array
+  passed to a generic parameter that also determines the return type.
+  Compare closure and item arguments, an explicit type and a shorter
+  result lifetime. The receiver pair tests a borrow from the input.
   The [borrowed input](spec/borrowed-callback-input/later.rs) of a
   callback can contain a value inferred by a subsequent insertion.
   Compare a [named lifetime](spec/borrowed-callback-input/named.rs),
