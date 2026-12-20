@@ -19,6 +19,9 @@ come from `scripts/setup_rust_src.py --with-pa35-crates`, checked against their
 locked SHA-256s. PA34's driver case reuses
 [pa34/tests/build-driver/gen_lib](../../pa34/tests/build-driver/gen_lib).
 
+The `macro-use` expansion imports just `describe` from a renamed
+procedural macro crate and calls it inside a child module.
+
 A new case is declared in `outcomes.json` first. A failure case also declares
 `rustc_status`, which the oracle checks. It is null where rustc has no
 counterpart, such as a host that times out or cannot start. Attribute and

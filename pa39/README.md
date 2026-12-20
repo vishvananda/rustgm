@@ -25,6 +25,10 @@ jointness across host token conversions.
   output after it, in list order. The derive sees the item configured: a field
   or variant whose `cfg` fails is gone with its comma, and nested `cfg_attr`s
   are expanded. An attribute macro sees nested attributes as written.
+- An [extern crate marked with `#[macro_use]`](tests/expansion/macro-use.rs)
+  makes procedural derives and attribute macros available in child
+  modules. A list such as `#[macro_use(Describe)]` selects only the named
+  entries. The derive still brings its helper attributes with it.
 - **Helpers.** A derive's helper attributes are inert inside the item it
   derives from. On any other item, a helper name is an unresolved attribute.
   A derive entry used as an attribute is unresolved as well.

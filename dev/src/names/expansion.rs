@@ -1759,20 +1759,9 @@ impl Session<'_> {
                             && let item = &unit.arena.items.records[id.0 as usize]
                             && matches!(item.kind, ItemKind::ExternCrate(_))
                             && let Some(name) = item.name
-                            && let Some(krate) = self.imported.krate(unit.source.spelling(name))
                         {
-                            let names = group.map(|id| {
-                                unit.arena
-                                    .forest
-                                    .group_contents(id)
-                                    .filter_map(|(_, token)| {
-                                        let text = unit.source.spelling(token.span);
-                                        (text != ",")
-                                            .then(|| Box::from(text.trim_start_matches("r#")))
-                                    })
-                                    .collect()
-                            });
-                            self.imported.macro_use.push((krate, names));
+                            self.imported
+                                .add_macro_use(unit, name, group, self.provider);
                         }
                     }
                     NameAttribute::MacroTransparency { offset, opaque } => {

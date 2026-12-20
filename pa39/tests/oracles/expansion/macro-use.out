@@ -1,0 +1,2 @@
+# [ describe ( whole ) ] struct Record { # [ describe ( field ) ] value : u8 , } 
+fn check ( ) { } 

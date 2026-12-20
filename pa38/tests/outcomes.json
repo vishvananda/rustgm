@@ -29,6 +29,7 @@
   "expansions": [
     {"name": "spacing", "macros": ["introspect"], "status": 0},
     {"name": "paths", "macros": ["introspect"], "status": 0},
+    {"name": "macro-use", "macros": ["introspect"], "status": 0},
     {"name": "words", "macros": ["introspect"], "status": 0},
     {"name": "literals", "macros": ["introspect"], "status": 0},
     {"name": "groups", "macros": ["introspect"], "status": 0},

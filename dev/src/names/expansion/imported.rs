@@ -1,6 +1,7 @@
 use crate::names::metadata::{
     Exports, MACRO_EDITION, MacroKey, MacroPaths, TOKEN_EDITIONS, WireResult, Writer,
 };
+use crate::procedural::Kind as ProcKind;
 use crate::source::Missing;
 use crate::source::Source;
 use crate::token_tree::{Delimiter, Forest, TreeKind};
@@ -20,6 +21,11 @@ pub(super) struct Definition {
     pub(super) item_scopes: Option<NonZeroU32>,
 }
 
+enum MacroLibrary {
+    Metadata(usize),
+    Host(Box<str>),
+}
+
 pub(super) struct Imports<'a> {
     inputs: Option<&'a super::MetadataInputs>,
     pub(super) paths: MacroPaths<'a>,
@@ -29,7 +35,7 @@ pub(super) struct Imports<'a> {
     implicit_macro_use: Option<MacroKey>,
     // Extern crates participate in the macro-use prelude even under an alias.
     // Resolve lazily so that only the selected macro body needs decoding.
-    pub(super) macro_use: Vec<(usize, Option<Vec<Box<str>>>)>,
+    macro_use: Vec<(MacroLibrary, Option<Vec<Box<str>>>)>,
 }
 
 impl<'a> Imports<'a> {
@@ -58,6 +64,37 @@ impl<'a> Imports<'a> {
             implicit_macro_use,
             prelude,
         })
+    }
+
+    pub(super) fn add_macro_use(
+        &mut self,
+        unit: &super::load::File,
+        name: Span,
+        group: Option<crate::token_tree::TreeId>,
+        provider: &mut dyn super::ExpansionProvider,
+    ) {
+        let alias = unit.source.spelling(name);
+        let library = if let Some(krate) = self.krate(alias) {
+            MacroLibrary::Metadata(krate)
+        } else if provider
+            .proc_macros()
+            .is_some_and(|hosts| hosts.contains(alias))
+        {
+            MacroLibrary::Host(alias.into())
+        } else {
+            return;
+        };
+        let names = group.map(|id| {
+            unit.arena
+                .forest
+                .group_contents(id)
+                .filter_map(|(_, token)| {
+                    let text = unit.source.spelling(token.span);
+                    (text != ",").then(|| Box::from(text.trim_start_matches("r#")))
+                })
+                .collect()
+        });
+        self.macro_use.push((library, names));
     }
 
     pub(super) fn krate(&self, alias: &str) -> Option<usize> {
@@ -305,16 +342,34 @@ impl Session<'_> {
         self.register_metadata_macro(key)
     }
 
-    pub(super) fn metadata_prelude_macro(&mut self, name: NameId) -> Option<MacroId> {
+    pub(super) fn prelude_macro(&mut self, name: NameId, kind: ProcKind) -> Option<MacroId> {
         let spelling = self.graph.names.get(name);
-        for (krate, filter) in self.imported.macro_use.iter().rev() {
+        for (library, filter) in self.imported.macro_use.iter().rev() {
             if filter
                 .as_ref()
-                .is_none_or(|names| names.iter().any(|n| &**n == spelling))
-                && let Some(key) = self.imported.paths.lookup(*krate, [], spelling)
+                .is_some_and(|names| !names.iter().any(|n| &**n == spelling))
             {
-                return self.register_metadata_macro(key);
+                continue;
             }
+            match library {
+                MacroLibrary::Host(krate) => {
+                    if let Some(entry) = self.provider.proc_macros()?.entry(krate, spelling, kind) {
+                        return self.procedural_id(name, entry);
+                    }
+                }
+                MacroLibrary::Metadata(krate) => {
+                    if let Some(key) = self.imported.paths.lookup(*krate, [], spelling) {
+                        return if kind == ProcKind::Bang {
+                            self.register_metadata_macro(key)
+                        } else {
+                            self.metadata_host(key, kind)
+                        };
+                    }
+                }
+            }
+        }
+        if kind != ProcKind::Bang {
+            return None;
         }
         // Explicit imports and the edition prelude take priority over
         // macros from the injected extern crate. no_core injects neither.

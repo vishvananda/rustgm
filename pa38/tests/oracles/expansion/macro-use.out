@@ -1,0 +1,5 @@
+whole "item(42)"
+rebuilt "item(42)"
+ident item at=5:37-5:41 Some("item") 106..110
+group paren open=5:41-5:42 Some("(") 110..111 close=5:44-5:45 Some(")") 113..114 text="(42)"
+  literal 42 at=5:42-5:44 Some("42") 111..113

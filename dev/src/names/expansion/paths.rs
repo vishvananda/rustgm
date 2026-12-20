@@ -606,7 +606,7 @@ impl Session<'_> {
         if matches!(selected, Resolved::Pending(_))
             && self.expansion.source_prelude.is_none()
             && !self.graph.modules.get(module).no_prelude
-            && let Some(imported) = self.metadata_prelude_macro(name)
+            && let Some(imported) = self.prelude_macro(name, ProcKind::Bang)
         {
             return Resolved::Macro(imported);
         }
@@ -795,12 +795,19 @@ impl Session<'_> {
             if absolute {
                 return None;
             }
-            return self
+            if let Some(binding) = self
                 .scope
                 .local_scopes_at(lexical)
                 .find_map(|block| lookup(AliasScope::Block(block)))
                 .or_else(|| lookup(AliasScope::Module(module)))
-                .and_then(|binding| binding.target);
+            {
+                return binding.target;
+            }
+            return if self.graph.modules.get(module).no_prelude {
+                None
+            } else {
+                self.prelude_macro(name, kind)
+            };
         }
         let path = self.expansion_module_path(module, lexical, prefixes, absolute);
         let path = match (path, preview) {

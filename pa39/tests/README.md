@@ -34,6 +34,10 @@ checked against their locked SHA-256s.
 - `nested-host`: `herald!` reports the constants `probe`'s derive and
   attribute added to `herald`'s own crate, and the value of the function the
   attribute kept.
+- `macro-use` imports a derive and attribute macro into a nested module
+  through `#[macro_use] extern crate`. The derive registers helpers on the
+  item and its field. `macro-use-filter` imports the derive alone and
+  rejects the excluded attribute.
 - `helper-without-derive`, `derive-as-attribute`, `attribute-statement` and
   `attribute-inner` are errors with rustc's statuses.
 - `course-derive`: a course crate refuses a procedural derive, which rustc

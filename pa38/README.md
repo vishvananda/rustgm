@@ -44,7 +44,10 @@ procedural-macro crate and its dependencies into one host executable:
 
 When a target crate invokes a function-like macro:
 
-1. Identify the macro's defining crate and exported entry.
+1. Identify the macro's defining crate and exported entry. An
+   [extern crate with `#[macro_use(describe)]`](tests/expansion/macro-use.rs)
+   makes the named entry available in nested modules, even when the
+   crate has a local alias.
 2. Run the macro in its host process.
 3. Transfer typed token streams that keep each token's delimiter, spelling,
    span and hygiene.

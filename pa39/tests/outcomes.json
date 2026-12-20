@@ -288,6 +288,28 @@
       "stderr_contains": [
         "`type`s inside `extern` blocks cannot have generic parameters"
       ]
+    },
+    {
+      "name": "macro-use",
+      "macros": [
+        "probe"
+      ],
+      "status": 0,
+      "constants": [
+        "DESCRIBE_RECORD",
+        "STAMP_INNER"
+      ]
+    },
+    {
+      "name": "macro-use-filter",
+      "macros": [
+        "probe"
+      ],
+      "status": 1,
+      "rustc_status": 1,
+      "stderr_contains": [
+        "unresolved attribute macro is not in path scope"
+      ]
     }
   ],
   "programs": [
