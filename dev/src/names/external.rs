@@ -126,6 +126,12 @@ impl CallTrait {
 }
 
 impl Graph {
+    /// An explicit extern item introduces a local binding. Through that
+    /// binding and through metadata, the crate still has the same root.
+    pub(super) fn extern_target(&self, def: DefId) -> DefId {
+        self.extern_targets.get(&def).copied().unwrap_or(def)
+    }
+
     pub(super) fn option_builtin_ordinal(&self, def: DefId) -> Option<u32> {
         let (option, _) = self.external_option.as_deref()?;
         let ordinal = u32::try_from(def.index().checked_sub(option.definition.index())?).ok()?;

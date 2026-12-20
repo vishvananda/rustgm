@@ -1,9 +1,14 @@
 # PA29 fixture ownership
 
 The released `declarations` component publishes `units/declarations.json` and
-the reference sidecars of its 33 cases. See the
+the reference sidecars of its 35 cases. See the
 [release record](../../docs/pa29-declarations-release.md). The other three
 released components also own their manifests and reference sidecars.
+
+In [the two glob clients](spec/extern-globs/same.rs), one path imports
+an explicit `extern crate` and the other imports the provider through a
+library. The [second graph](spec/extern-globs/distinct.rs) changes just
+the provider identity, so the name becomes ambiguous.
 
 - `provided-profile` (`units/provided-profile.json`, 9 cases, 3 native
   executables): `provided-contracts-v1` encoded provided-method transport,

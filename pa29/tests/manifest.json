@@ -17,6 +17,7 @@
   "tests/spec/scalar",
   "tests/spec/transitive-metadata",
   "tests/spec/values",
+  "tests/spec/extern-globs",
   "tests/spec/storage-metadata",
   "tests/spec/array-storage",
   "tests/spec/closed-records",
@@ -1503,6 +1504,95 @@
    ],
    "externs": {
     "arrays": "library"
+   }
+  },
+  {
+   "path": "tests/spec/extern-globs/same.rs",
+   "source_sha256": "e37dd2e6a007611061d739a7d3f280f0d19beebe50f0fca3552cf31a434f3de7",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa29.transitive-metadata"
+   ],
+   "work_units": [
+    "declarations"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "crates": [
+    {
+     "name": "first",
+     "path": "tests/spec/scalar/first.rs",
+     "crate_name": "shared",
+     "disambiguator": "first",
+     "externs": {}
+    },
+    {
+     "name": "bridge",
+     "path": "tests/spec/extern-globs/bridge.rs",
+     "crate_name": "bridge",
+     "disambiguator": "bridge",
+     "externs": {
+      "upstream": "first"
+     }
+    }
+   ],
+   "externs": {
+    "upstream": "first",
+    "bridge": "bridge"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/extern-globs/distinct.rs",
+   "source_sha256": "e37dd2e6a007611061d739a7d3f280f0d19beebe50f0fca3552cf31a434f3de7",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa29.transitive-metadata"
+   ],
+   "work_units": [
+    "declarations"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "crates": [
+    {
+     "name": "first",
+     "path": "tests/spec/scalar/first.rs",
+     "crate_name": "shared",
+     "disambiguator": "first",
+     "externs": {}
+    },
+    {
+     "name": "bridge",
+     "path": "tests/spec/extern-globs/bridge.rs",
+     "crate_name": "bridge",
+     "disambiguator": "bridge",
+     "externs": {
+      "upstream": "first"
+     }
+    },
+    {
+     "name": "other",
+     "path": "tests/spec/scalar/first.rs",
+     "crate_name": "shared",
+     "disambiguator": "other",
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "upstream": "other",
+    "bridge": "bridge"
    }
   },
   {

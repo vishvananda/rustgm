@@ -72,8 +72,10 @@ impl Globs {
             Self::Many(values) => {
                 let mut first = *values.ordered.first_key_value()?.1;
                 first.ambiguous = values.ambiguous != 0 || values.definitions.len() > 1;
-                if let Some((&depth, &(_, access))) =
-                    values.definitions[&first.def].visible.first_key_value()
+                if let Some((&depth, &(_, access))) = values.definitions
+                    [&graph.extern_target(first.def)]
+                    .visible
+                    .first_key_value()
                     && depth < access_depth(graph, first.access)
                 {
                     first.access = access;
@@ -110,9 +112,10 @@ impl Contributions {
                 .ordered
                 .remove(&index)
                 .ok_or(Missing("ordered glob binding"))?;
+            let target = graph.extern_target(old.def);
             let visibility = self
                 .definitions
-                .get_mut(&old.def)
+                .get_mut(&target)
                 .ok_or(Missing("glob visibility"))?;
             visibility.count -= 1;
             if old.ambiguous {
@@ -129,7 +132,7 @@ impl Contributions {
                 }
             }
             if visibility.count == 0 {
-                self.definitions.remove(&old.def);
+                self.definitions.remove(&target);
             }
         }
         if let Some(binding) = value {
@@ -140,7 +143,10 @@ impl Contributions {
                 index
             });
             self.ordered.insert(index, binding);
-            let visibility = self.definitions.entry(binding.def).or_default();
+            // Keep the selected binding for access and diagnostics, but
+            // group its visibility and ambiguity by the referenced item.
+            let target = graph.extern_target(binding.def);
+            let visibility = self.definitions.entry(target).or_default();
             visibility.count += 1;
             if binding.ambiguous {
                 self.ambiguous += 1;

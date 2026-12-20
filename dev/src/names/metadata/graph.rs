@@ -934,7 +934,7 @@ impl Exports {
     }
 
     pub(in crate::names) fn reference(&mut self, graph: &Graph, def: DefId) -> ItemRef {
-        let def = graph.extern_targets.get(&def).copied().unwrap_or(def);
+        let def = graph.extern_target(def);
         if let Some(headers) = &graph.call_traits
             && let Some(ordinal) = graph
                 .call_trait(def)

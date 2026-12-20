@@ -15,7 +15,10 @@ consume the original `core` crate.
   crates with the same name can define distinct declarations and symbols.
   Imports, aliases, and re-exports preserve the original definition identity
   and symbol. An extern alias is a name in the client, not the provider's
-  identity.
+  identity. When [two glob imports](tests/spec/extern-globs/same.rs) bring
+  in the same crate root through a local `extern crate` and a re-export,
+  the name is unambiguous. Changing the disambiguator on one path
+  [makes the same use ambiguous](tests/spec/extern-globs/distinct.rs).
 - Keep the defining crate of `$crate` when parsing the arguments of an
   eager builtin in an exported macro. In [this client](tests/spec/eager-arguments/accepted.rs),
   `concat!` must resolve the nested `$crate::label!()` in the provider
