@@ -218,6 +218,12 @@ LowIR instances.
   the caller, its lifetime stays in the caller's scope. Check this even
   when the callback argument is the first place that determines the
   element type of the collection.
+- A [pair of alternatives](tests/spec/borrowed-alternatives/full.rs)
+  can wrap two opaque results whose error values borrow the input.
+  Infer the tuple for each mapping closure from the producer's public
+  `Output` equality. Keep the lifetime of its `Error` when matching the
+  alternatives. Both must accept the same input and agree on the result
+  and error types, even when only one alternative is called.
 - A [callback view](tests/spec/projection-inputs/) can use a projected
   default such as `<Borrow<&'v mut T> as Raw>::Elem`. When checking
   `for<'v> FnOnce(View<'v, T>)`, the borrow in the input gives

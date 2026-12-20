@@ -1554,7 +1554,9 @@ impl Body<'_, '_> {
         };
         // An equality such as F: Parser<I, Error = E> can connect two
         // still-open slots. Either the operand or a later use of E can
-        // determine their common type.
+        // determine their common type. The direct equality has matched
+        // the caller's exact trait inputs. An empty slot can inherit the
+        // capture's borrows with the type, including the error lifetime.
         let capture = terms.find_root(capture);
         if let Shape::Parameter(destination, _) = types.get(right)
             && let Some(Argument::Type(target)) = self.function_argument(def, actuals, destination)
@@ -1563,7 +1565,7 @@ impl Body<'_, '_> {
             && (terms.variable_class(capture) == Some(Class::Any)
                 || capture
                     .concrete()
-                    .is_some_and(|ty| !types.has_regions(ty) && !types.contains_projection(ty)))
+                    .is_some_and(|ty| !types.contains_projection(ty)))
         {
             self.relate(target, capture, Relation::Equal, source)?;
             return Ok(true);

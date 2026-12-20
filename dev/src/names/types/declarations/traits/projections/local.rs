@@ -988,6 +988,15 @@ impl LocalProjections {
             {
                 return None;
             }
+            // The operand already supplied this opaque type in the caller.
+            // Keep its exact capture key while looking up the public bound.
+            // Only the resulting member crosses the callback binder.
+            if matches!(scope.kind, ProjectionScope::Substituted)
+                && assumptions.is_some_and(|facts| facts.has_opaque_contract(application.subject))
+            {
+                captured = Some(regions::substitute::Substituter::default());
+                return Some(application);
+            }
             // A callable result can depend solely on regions opened by its
             // caller. Rebase the trait inputs before consulting its premises.
             let mut substitute = regions::substitute::Substituter::default();

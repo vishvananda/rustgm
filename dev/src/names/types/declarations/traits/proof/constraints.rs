@@ -2928,6 +2928,15 @@ impl TraitProof {
             if let Some(result) = assumptions.equation_result(&checker.typed.types, original) {
                 return Ok(Some(result));
             }
+            // A nested opaque operand can supply that premise without
+            // installing its equations in the caller's assumption table.
+            if checker.for_lowir
+                && let Some(facts) =
+                    assumptions.opaque_result_facts(checker, source, matched.subject)?
+                && let Some(result) = facts.equation_result(&checker.typed.types, original)
+            {
+                return Ok(Some(result));
+            }
         }
         if let Outcome::Proven(Evidence::BuiltinOperator(result)) = outcome {
             return Ok(Some(result));
