@@ -2025,6 +2025,78 @@
           "status": 0
         }
       ]
+    },
+    {
+      "name": "compiled-tokens",
+      "files": [
+        "compiled/tokens.rs",
+        "compiled/read_tokens.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/tokens.rs",
+            "--crate-type=lib",
+            "-Cpanic=abort"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/read_tokens.rs",
+            "--extern",
+            "tokens=libtokens.rlib",
+            "-Cpanic=abort"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/tokens.rs"
+          ]
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "read_tokens",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "compiled-token-escape",
+      "files": [
+        "compiled/tokens.rs",
+        "compiled/escape_token.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/tokens.rs",
+            "--crate-type=lib",
+            "-Cpanic=abort"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/escape_token.rs",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--extern",
+            "tokens=libtokens.rlib",
+            "-Cpanic=abort"
+          ],
+          "status": 1,
+          "remove": [
+            "compiled/tokens.rs"
+          ]
+        }
+      ],
+      "installed_only": true
     }
   ],
   "diagnostics": [

@@ -45,6 +45,10 @@ failing case keeps its folders for diagnosis.
   - `compiled-std` uses a sysroot with installed artifacts and no library
     sources. Build ordinary programs with both panic strategies and run a
     test harness over the original `test` crate.
+  - `compiled-tokens` removes the parser library source, reads two
+    borrowed tokens in a client and checks the exhausted stream.
+  - `compiled-token-escape` rejects a second client that tries to return
+    a borrowed token for the static lifetime.
   - `compiled-sections` links a Rust library after removing its source.
     One function returns the value the client checks. Another calls
     an undefined foreign function. Discard the unused function and its

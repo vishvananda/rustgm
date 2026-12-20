@@ -1102,7 +1102,7 @@ impl Body<'_, '_> {
         &mut self,
         site: Site,
         root: Term,
-        pending: Vec<DeferredProjection>,
+        mut pending: Vec<DeferredProjection>,
         (opened, inputs, context): (
             bool,
             ProjectionInputs,
@@ -1145,6 +1145,28 @@ impl Body<'_, '_> {
         } else {
             ProjectionSubstitution::Ordinary
         };
+        // An unbound parameter in an item signature still belongs to the
+        // caller. No region could be shifted under the item's binder when
+        // substituting it. Resolve a direct associated type of that parameter
+        // in the same scope as the argument that will supply it. A projection
+        // with its own arguments or a nested binder can mention local regions.
+        if self.checker.for_lowir && !opened && matches!(context, ProjectionSubstitution::Ordinary)
+        {
+            let types = &self.checker.typed.types;
+            let terms = &self.scratch.terms;
+            for request in &mut pending {
+                if request.depth == 1
+                    && request.family.is_none()
+                    && request.regions == store::List::EMPTY
+                    && request.arguments.is_empty()
+                    && terms.variable_class(terms.find_root(request.subject))
+                        == Some(super::Class::Any)
+                    && matches!(types.get(request.original), Shape::Projection(_,ty,..) if matches!(types.get(ty),Shape::Parameter(..)))
+                {
+                    request.depth = 0;
+                }
+            }
+        }
         let root = Annotation::new(
             self.checker,
             &mut self.scratch.terms,
