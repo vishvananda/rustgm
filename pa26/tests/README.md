@@ -38,7 +38,9 @@ infer their common error type from the call. The `wrong_error` variant
 fixes the error type to `bool`, incompatible with the generic caller.
 `hosted-deferred-parser.json` uses the result of a method inside a nested
 closure to select the parser implementation for a pair. Both parsers
-must advance the cursor once.
+must advance the cursor once. In the `residual` case, the first
+parser uses `?` and reads the cursor a second time on success. The
+caller determines the common error type.
 `hosted-match-deref.json` checks a string default and a three-arm
 mutable reference match. The `wrong_target` case requires rejection of
 a wrapper with an incompatible dereference target.

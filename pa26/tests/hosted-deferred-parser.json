@@ -4,6 +4,6 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-deferred-parser/main.rs",
-  "source_sha256": "40e3bd69f67498030101260e1d391711a4dafa217a443eeb293545749e0ab281",
+  "source_sha256": "2daa765bbf5e19cae9f4f42bee7ae63eb890bd0b21e740af88afec71938164d6",
   "stdout": ""
 }

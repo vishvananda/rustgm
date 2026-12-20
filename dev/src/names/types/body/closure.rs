@@ -914,7 +914,7 @@ impl Body<'_, '_> {
                 receivers: self.scratch.callback_receiver_regions.as_deref(),
             },
         );
-        child.scratch.terms.leave_observer_scope();
+        child.pause_closure_traits();
         std::mem::swap(&mut child.scratch.terms, &mut self.scratch.terms);
         let (mut signature, known) = checked?;
         if let Some(comparisons) = child.scratch.deferred_comparisons.take() {
@@ -1404,7 +1404,7 @@ impl Body<'_, '_> {
             let result = body
                 .prepare_trait_assumptions()
                 .and_then(|()| body.advance_callable_traits());
-            body.scratch.terms.leave_observer_scope();
+            body.pause_closure_traits();
             std::mem::swap(&mut body.scratch.terms, &mut self.scratch.terms);
             child.binder = body.binder;
             child.regions = body.regions;

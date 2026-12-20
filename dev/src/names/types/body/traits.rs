@@ -89,6 +89,26 @@ struct SignatureProjectionCaptures {
 }
 
 impl TraitWork {
+    // A parked child shares inference terms with its parent, but its
+    // observers go away when the child leaves scope. Move the unresolved
+    // goals back to the worklist so the next inference pass can see the
+    // caller's bindings and subscribe to any remaining dependencies.
+    fn requeue_blocked(&mut self) -> bool {
+        let Some(readiness) = self.readiness.take() else {
+            return false;
+        };
+        self.deferred.extend(
+            readiness
+                .blocked
+                .into_iter()
+                .flatten()
+                .map(|(goal, _)| goal),
+        );
+        self.deferred.append(&mut self.pending);
+        std::mem::swap(&mut self.pending, &mut self.deferred);
+        true
+    }
+
     // A pending projection and the trait that consumes its result
     // can be blocked on the same input. Preserve the consumer's
     // diagnostic when no candidate determined that input.
@@ -2173,21 +2193,16 @@ impl Body<'_, '_> {
         Ok(goal)
     }
 
+    pub(super) fn pause_closure_traits(&mut self) {
+        self.scratch.terms.leave_observer_scope();
+        self.scratch.trait_work.requeue_blocked();
+    }
+
     pub(super) fn solve_queued_traits(&mut self) -> Result<()> {
-        let mut pending = std::mem::take(&mut self.scratch.trait_work.pending);
-        if let Some(readiness) = self.scratch.trait_work.readiness.take() {
+        if self.scratch.trait_work.requeue_blocked() {
             self.scratch.terms.stop_observing();
-            let work = &mut self.scratch.trait_work;
-            work.deferred.extend(
-                readiness
-                    .blocked
-                    .into_iter()
-                    .flatten()
-                    .map(|(goal, _)| goal),
-            );
-            work.deferred.append(&mut pending);
-            std::mem::swap(&mut pending, &mut work.deferred);
         }
+        let mut pending = std::mem::take(&mut self.scratch.trait_work.pending);
         let mut defaulted = false;
         let mut retried_partial = false;
         loop {

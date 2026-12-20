@@ -44,9 +44,22 @@ fn empty<I: Stream, E: Fault<I>>(input: &mut I) -> Result<(), E> {
     input.advance();
     Ok(())
 }
+#[cfg(residual)]
+fn fail<I: Stream, O, E: Fault<I>>(_: &mut I) -> Result<O, E> {
+    panic!()
+}
 fn run<I: Stream, E: Fault<I>>(input: &mut I) -> Result<u8, E> {
     trace(move |i: &mut I| {
+        #[cfg(not(residual))]
         let sign = opt(trace(move |j: &mut _| empty.value(true).next(j)));
+        #[cfg(residual)]
+        let sign = opt(trace(move |j: &mut _| {
+            let positive = empty.value(true).next(j)?;
+            match positive {
+                true => empty.value(true).next(j),
+                false => fail.next(j),
+            }
+        }));
         (sign, empty).value(42).next(i)
     })
     .next(input)
@@ -60,5 +73,8 @@ impl Fault<u8> for () {}
 fn main() {
     let mut cursor = 0;
     assert_eq!(run::<_, ()>(&mut cursor), Ok(42));
+    #[cfg(not(residual))]
     assert_eq!(cursor, 2);
+    #[cfg(residual)]
+    assert_eq!(cursor, 3);
 }

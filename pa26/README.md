@@ -205,6 +205,10 @@ method call inside a closure fixes one component of the result before
 the closure input is known. Resolve the available method bounds before
 choosing the enclosing parser implementation. Keep the remaining
 arguments open for the caller.
+The caller can then settle the error type needed by `?` in the nested
+closure. Revisit the closure's pending bounds before resolving
+`Try::Output` and `Try::Residual`. The `residual` case checks this
+when a second call depends on the first result.
 
 In a [match on a borrowed option](tests/spec/hosted-match-deref/main.rs),
 `Some(name) => name` can produce `&Arc<str>` while `None => "none"` gives
