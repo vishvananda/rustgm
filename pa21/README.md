@@ -118,6 +118,12 @@ when no bound states it. Apply this in impl headers and associated definitions
 as well as in bodies, including a family application whose Self is itself a
 projection, such as `<<N as Divide<M>>::Output as Size>::Storage<T>`.
 
+In a [higher-ranked requirement](tests/spec/contracts/quantified-projection-lifetimes/),
+`for<'a> View<&'a Self>` can require a projected field to outlive
+every choice of `'a`. When each input to the projection is `'static`,
+the field meets that requirement. A borrow valid for one call
+does not establish it for every lifetime.
+
 Normalize each demanded family application with its own complete substitutions
 and proof environment. Repeated applications may share structural work; a result
 from one family argument or caller must not authorize another. Associated outputs

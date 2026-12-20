@@ -16462,6 +16462,170 @@
         "pa21.binders"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/contracts/quantified-projection-lifetimes/scoped.rs",
+      "source_sha256": "3a97090c42ae640e9092de203a22dad10e2780aa43c52b3accedd47ed38dd24f",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/quantified-projection-lifetimes/scoped-qualified.rs",
+      "source_sha256": "15572dcfeba51d0c278d37ced16ec5cf11980d60e1bdd7fc05787082480de3bb",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/quantified-projection-lifetimes/direct.rs",
+      "source_sha256": "7386e8a1b53f073388dc04572f31c801ffe90bb392cbeabbf5260046230d42b4",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/quantified-projection-lifetimes/through.rs",
+      "source_sha256": "dc6e702a11008c01caac2725b182c1b953f4822566c795028d70d195d85f9fbd",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/quantified-projection-lifetimes/inherited.rs",
+      "source_sha256": "b81939e70af4e47b998761bca7784a7bebc6e13f6a3d933932cdac867e0bd9f3",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/quantified-projection-lifetimes/scoped-short.rs",
+      "source_sha256": "920ea6c4d604d0dcb89802284b96dafad1d3f26cd7da03007720324ccbda5399",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/contracts/quantified-projection-lifetimes/direct-short.rs",
+      "source_sha256": "b3f1f32db716a99ac1400b9915acf7bcdfe78cf2772182dfe1784625f9d9a0ed",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/contracts/quantified-projection-lifetimes/through-short.rs",
+      "source_sha256": "18480e7913ba160b0494d0b2b5d430fa7f9d67b3a9cded0a6d84430f781f4de5",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/contracts/quantified-projection-lifetimes/inherited-short.rs",
+      "source_sha256": "a42750c8431e039d02fcef94a8c877db3df32ec56ec6edfc7022358bc4be474e",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

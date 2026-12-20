@@ -1215,11 +1215,16 @@ impl Proof {
         let mut demands = Vec::new();
         let mut seen = HashSet::default();
         let mut inputs = types::Walk::signature_export();
-        for &edge in rejected {
+        for mut edge in rejected.iter().copied() {
             let Some(&ty) = by_node.get(&edge.longer) else {
                 continue;
             };
-            // Region inference and placeholders belong to the scoped solver.
+            // When every input is 'static, a projection outlives every
+            // fresh placeholder. Prove that once for the whole binder
+            // without exposing any placeholder to an earlier universe.
+            if matches!(self.nodes[edge.shorter as usize], Node::Universal(1..)) {
+                edge.shorter = 0;
+            }
             let shorter = match edge.shorter {
                 0 => Region::Static,
                 id if id >= 2 && id - 2 < self.universals => Region::Bound {
