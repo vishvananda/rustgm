@@ -48,6 +48,11 @@ its output type while forwarding its error type.
 parser result passed to a callback.
 `hosted-destructor-field-bounds.json` checks a reference inside
 `PhantomData` in a generic guard that implements `Drop`.
+`hosted-pointer-result.json` combines an inferred raw-pointer cast in
+`Option::map` with `ptr::null()`. `hosted-arc-object-arguments.json` checks
+inference through an `Arc` cast. `hosted-object-tail.json` and
+`hosted-object-tail-escape.json` check shortening and attempted extension
+of a trait-object lifetime through a `RefCell` tail.
 `hosted-callback-inputs.json` selects callbacks accepting no arguments,
 a generic value or a reference. The first two infer a shared slot's
 element type through the call.

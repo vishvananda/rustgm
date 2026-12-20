@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-arc-object-arguments/main.rs",
+  "source_sha256": "3cc4d692a87376b21aad24a070e859b358ff181f6da9281ebe6450b759a7cff2",
+  "stdout": "42\n"
+}
