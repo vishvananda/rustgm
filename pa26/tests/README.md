@@ -148,6 +148,9 @@ borrowed iterator and rejects one restricted to static borrows.
 a stored adapter with and without a field supplying the target type.
 `hosted-borrowed-zip.json` passes a mutable slice item to a shared
 parameter inside a closure over a zipped pair.
+`hosted-parser-output*.json` checks a borrowed part produced by an opaque
+parser. The direct call reads the string slice, the mapped call discards it
+and the rejection tries to keep it for the static lifetime.
 `hosted-callable-pair.json` executes both results of a parser pair whose
 second component is a generic function item. `hosted-callable-pair-wrong-error.json`
 requires rejection when the second component returns a different error type.

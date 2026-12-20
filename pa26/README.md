@@ -457,6 +457,12 @@ make an ordinary collection iterator callable. Keep an impl in the set of
 candidates when a callable bound or a matching impl can supply that ability
 ([hosted adapter example](tests/spec/hosted-source-adapters/main.rs)).
 
+A [parser with a projected output](tests/spec/hosted-parser-output/main.rs)
+can return `impl Parser<I, I::Part>`. Once the caller selects `I`, use the
+same associated type in the local tuple, the mapper and its callback
+argument. For a borrowed string part, keep the input lifetime even when
+the callback discards the part.
+
 In a [pair of parsers](tests/spec/hosted-callable-pair/main.rs), a generic
 function item can implement the parser trait through its callable signature.
 Infer the item's input and both parsers' common error type before checking a

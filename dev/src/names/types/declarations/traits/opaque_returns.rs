@@ -578,6 +578,21 @@ impl TypeEnvironment<'_, '_, '_> {
             |env, argument| {
                 let actual = env.argument(argument)?;
                 if opaque == subject {
+                    // An opaque producer can advertise a projected argument,
+                    // as in Parser<I, I::Part>. Once I is known, publish its
+                    // selected output before a caller copies it into generic
+                    // arguments, callback signatures and local storage.
+                    if let Argument::Type(ty) = actual
+                        && let Some(ty) = ty.concrete()
+                        && env.checker.typed.types.contains_projection(ty)
+                        && env.checker.for_lowir
+                        && !env.checker.typed.types.has_parameters(opaque)
+                    {
+                        return Ok(env
+                            .checker
+                            .normalize_projected_storage(env.source, ty)?
+                            .into());
+                    }
                     return Ok(actual);
                 }
                 env.checker.opaque_bound_argument(
