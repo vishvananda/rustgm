@@ -193,7 +193,8 @@ impl Body<'_, '_> {
             .filter(|node| file.configuration.is_active(*node));
         let expected = self.element_hint(hint);
         let element = expected.unwrap_or_else(|| self.scratch.terms.variable(Class::Any));
-        let mut infer_storage = expected.is_none()
+        let mut infer_storage = expected
+            .is_none_or(|hint| self.checker.for_lowir && self.shape(hint).1.is_none())
             && (self.checker.for_lowir
                 || self.checker.flow.regions && children.size_hint().1.is_some_and(|n| n > 1));
         let product_join = infer_storage && children.size_hint().1.is_some_and(|count| count > 1);

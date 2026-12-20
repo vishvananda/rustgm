@@ -34,6 +34,10 @@ determine the type of a `PhantomData` field in the next parser.
 borrowed strings. The negative configurations require mutable access,
 a string argument and a callback that accepts any input lifetime.
 
+`hosted-branch-words.json` joins two vectors of borrowed strings
+with the local borrow in each branch position. Its escape configuration
+tries to keep both elements for the static lifetime.
+
 `hosted-opaque-operand.json` checks a parser pair with an opaque
 second argument and a blanket implementation for callbacks.
 `hosted-opaque-invocation.json` invokes a parser that returns a

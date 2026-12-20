@@ -213,6 +213,12 @@ a reference for a fresh lifetime on each call. Use its declared
 an inferred integer type. Check the completed signature, mutable access
 to the callback and the type of every argument.
 
+A [vector of borrowed strings](tests/spec/hosted-branch-words/main.rs)
+can hold both a function argument and a shorter local borrow.
+Check all elements and both arms of an inferred branch against a
+common lifetime where the container allows shortening. A borrowed
+element must remain valid whenever the vector can still use it.
+
 In a [parser pair](tests/spec/hosted-opaque-operand/main.rs) the second
 operand supplies the output type through its own opaque bound. This
 inference also applies when callable types implement the parsing trait.

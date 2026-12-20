@@ -1385,7 +1385,7 @@ impl Body<'_, '_> {
         };
         let len = self.checker.typed.types.region_lists.get(regions).len();
         if len == 0 {
-            return Ok(self.fresh_local_reference_arguments(site, actual, (def, index, arguments)));
+            return Ok(self.fresh_reference_arguments(site, actual, (def, index, arguments), None));
         }
         if (self.scoped_lifetime_record(index, regions, arguments)
             || self.checker.for_lowir
@@ -1483,11 +1483,12 @@ impl Body<'_, '_> {
         Ok(Some(ty.into()))
     }
 
-    fn fresh_local_reference_arguments(
+    pub(super) fn fresh_reference_arguments(
         &mut self,
         site: Site,
         actual: Term,
         (def, index, arguments): (DefId, u32, store::List),
+        peer: Option<(Term, store::List)>,
     ) -> Option<Term> {
         if !self.checker.for_lowir
             || !self.checker.graph.has_source_sysroot()
@@ -1524,7 +1525,27 @@ impl Body<'_, '_> {
             else {
                 continue;
             };
-            if lifetime != Region::Static && !(pinned && matches!(lifetime, Region::Pending(_))) {
+            if let Some((right, other)) = peer {
+                let Argument::Type(other) = *terms
+                    .item_arguments(&typed.types, right, other)
+                    .get(position)?
+                else {
+                    continue;
+                };
+                let Some(Shape::Reference(m, region, inner)) =
+                    terms.shape(&typed.types, terms.find_root(other))
+                else {
+                    continue;
+                };
+                if m != mutable
+                    || lifetime == region
+                    || terms.find_root(inner) != terms.find_root(referent)
+                {
+                    continue;
+                }
+            } else if lifetime != Region::Static
+                && !(pinned && matches!(lifetime, Region::Pending(_)))
+            {
                 continue;
             }
             if !typed
