@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-iterator-after-dispatch/main.rs",
+  "source_sha256": "65d4afc41b6e9c2fbe8ffd00dd74d0a7073f3955739511ffe082295a91da552f",
+  "cfg": [
+    "wrong"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0271",
+    "rustgm": "incompatible types"
+  }
+}

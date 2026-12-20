@@ -1,15 +1,15 @@
 # PA23 fixtures
 
-The manifest owns 509 course-authored LowIR fixtures. Of these, 325 accept and 184 reject.
+The manifest owns 517 course-authored LowIR fixtures. Of these, 330 accept and 187 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 140 native execution controls and 185 explicit
+oracles. Accepted inputs include 145 native execution controls and 185 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
 | Family | Cases | Responsibility |
 | --- | ---: | --- |
 | annotations | 59 | Dyn compatibility, associated bindings, quantified principals and default binding time |
-| conversions | 56 | Concrete implementations, equalities and object coercion proof |
+| conversions | 64 | Concrete implementations, equalities and object coercion proof |
 | members | 61 | Intrinsic object evidence, method selection and scoped requirements |
 | markers | 161 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
@@ -23,6 +23,11 @@ The `lifetimes/wrapped-result` cases compare inferred and explicit
 conversion targets when a wrapper contains a trait object. The
 outer return can shorten a result, but selecting a producer with
 an explicit type still requires the exact implementation.
+
+The [conversions after method calls](spec/conversions/after-dispatch/)
+use a trait object before or after inferring another implementor's
+type. The two associated results can differ. Negative cases use
+conflicting types or an argument that the result cannot determine.
 
 The [upcast targets](spec/upcasts/inferred-equality/) infer a result
 through a supertrait or after dropping auto traits. Shared, mutable

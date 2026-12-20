@@ -107,6 +107,8 @@
     "pa26/tests/hosted-inherited-copy-owned.json",
     "pa26/tests/hosted-inherited-copy.json",
     "pa26/tests/hosted-initializer-length.json",
+    "pa26/tests/hosted-iterator-after-dispatch-wrong.json",
+    "pa26/tests/hosted-iterator-after-dispatch.json",
     "pa26/tests/hosted-iterator-equality.json",
     "pa26/tests/hosted-iterator-order-wrong.json",
     "pa26/tests/hosted-iterator-order.json",

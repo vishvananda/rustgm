@@ -248,7 +248,10 @@ impl LocalProjections {
                     // normal form, as for a projected local's contract.
                     !matches!(subject, Some(Shape::Aggregate(..) | Shape::Reference(..)))
                         || match types.get(premise.subject) {
-                            Shape::Opaque(..) | Shape::Parameter(..) => false,
+                            // A method lookup can install an object's own
+                            // contract in this body. It cannot be the same
+                            // receiver as a nominal adapter or a reference.
+                            Shape::Opaque(..) | Shape::Parameter(..) | Shape::Object(..) => false,
                             Shape::Projection(..) => assumptions
                                 .equation_result(types, premise.subject)
                                 .is_some(),

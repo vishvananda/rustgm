@@ -84,6 +84,10 @@ existing LowIR backend contract.
   [associated result](tests/spec/conversions/inferred-equality/cast.rs)
   from the pointee. Check inherited bindings, marker requirements and
   the object lifetime after inference.
+  A [previous method call](tests/spec/conversions/after-dispatch/read.rs)
+  leaves its object contract available for that receiver. When a
+  different implementor is coerced to an object, use the new
+  implementor's associated result to infer its type arguments.
   A reborrow may shorten the object lifetime in an
   [unsized tail](tests/spec/lifetimes/object-tail/mutable.rs) when the other
   arguments stay unchanged. Keep a parameter fixed when an

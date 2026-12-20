@@ -153,6 +153,11 @@ can use a precomputed mask by value on each call. Determine whether the
 mask is `Copy` from the associated type's declared bounds and inherited
 traits, including when its type was inferred at a trait constructor call.
 
+Calling `skip` on a [boxed iterator](tests/spec/hosted-iterator-after-dispatch/main.rs)
+in one branch leaves the other branch free to select a different
+iterator implementation. The result's `Item` binding can determine
+the type of `None.into_iter()` in that branch.
+
 A [boxed iterator](tests/spec/hosted-upcast-iterator/main.rs) returned
 by a callback and an [iterator in an Arc](tests/spec/hosted-upcast-arc/main.rs)
 may drop auto traits with `Item = _` on the destination. Preserve

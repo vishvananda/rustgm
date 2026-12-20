@@ -157,6 +157,10 @@ borrowed result to be static.
 groups of samples. Its `-noncopy` case removes the inherited `Copy`
 guarantee and keeps the same concrete mask.
 
+`hosted-iterator-after-dispatch.json` runs both arms of a choice
+between a `skip` adapter over a trait object and an empty iterator
+over `None`. The `-wrong` case gives `None` a different element type.
+
 `hosted-upcast-iterator.json` drops auto traits when calling a
 generic function with a boxed iterator. The `-escape` variant
 requires a static borrow. `hosted-upcast-arc.json` repeats the
