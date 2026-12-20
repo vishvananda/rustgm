@@ -875,7 +875,9 @@ impl Walk<'_> {
                     });
                     return Ok(result);
                 }
-                let Some(subject) = subject.concrete() else {
+                // An earlier argument can have linked this inference slot
+                // to the receiver required by a later associated bound.
+                let Some(subject) = self.terms.find_root(subject).concrete() else {
                     return Err(self.graph.type_diagnostic(
                         self.source,
                         "projection inputs require completed inference",

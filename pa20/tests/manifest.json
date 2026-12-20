@@ -32961,6 +32961,58 @@
         "pa20.projections"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/linked-input/item-reject.rs",
+      "source_sha256": "d2d0f0964e0380d6d338388be21f694dae3441c2491c417146bbb304bfe76386",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/linked-input/missing-reject.rs",
+      "source_sha256": "48972e7664fbae24fc3022bd95a62d54c1fe23474edea050a1108536c7ff0e09",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/linked-input/pair.rs",
+      "source_sha256": "d9f449b142aab446ac7dd6f8ef7230b46ddf3cb0e23f89f05e5be3df74db7bfb",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

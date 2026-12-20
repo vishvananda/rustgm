@@ -1,5 +1,9 @@
 # PA20 fixture ownership
 
+The [linked inputs](spec/projections/linked-input/) exercise two
+projections on a type inferred from a constructor argument. The two
+rejections change the item or a bound on the second output.
+
 The [method input cases](spec/projections/method-inputs/) pass
 a consumer through an indexed source with a shared or mutable
 borrow. The two rejection cases change the input required by
@@ -64,9 +68,9 @@ both an annotated variable and a returned value, generic owners and
 explicit trait qualification. Three controls reject a wrong result type,
 generic arguments on a constant and use of the constant as a function.
 
-The manifest registers 1,979 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 823 accepted and
-517 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,982 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 824 accepted and
+519 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter
@@ -236,7 +240,7 @@ features. Register every input in `manifest.json`; no undiscovered fixtures.
 
 All sources are original RustGM controls; `maintainer_origin` records promoted
 tests. Positive programs have separate semantic and LowIR identities so each
-mode has its own exact text oracle. The native suite executes 796 programs
+mode has its own exact text oracle. The native suite executes 797 programs
 and checks code generation for 27 cases with unused bodies. Three unused-fault fixtures explicitly allow
 `unconditional_panic`, preserving their original maintainer wrapper policy while
 keeping other default lints enabled. Two originally identically named selection

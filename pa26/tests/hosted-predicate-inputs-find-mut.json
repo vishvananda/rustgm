@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-predicate-inputs/find-mut.rs",
+  "source_sha256": "74008ea2b5f1282c2907c2959ae3c7193be9f62bfcac080b9ea328398e847e42",
+  "stdout": ""
+}

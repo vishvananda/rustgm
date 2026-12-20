@@ -24,6 +24,37 @@ enum ProjectionDeduction<'a> {
 }
 
 impl TraitProof {
+    // In an impl conditioned on P: Fn(&T), a caller's higher-ranked
+    // bound on P can determine T. Supertraits can repeat an input tuple.
+    // Distinct tuples need more information before we can select one.
+    fn assumed_callback_inputs(
+        checker: &Checker<'_>,
+        assumptions: &Assumptions,
+        subject: TypeId,
+        binders: u32,
+    ) -> Option<List> {
+        let types = &checker.typed.types;
+        let mut inputs = None;
+        for (bound, count) in assumptions.quantified_receivers(types, subject) {
+            if count != binders || !checker.graph.source_call_trait(bound.definition) {
+                continue;
+            }
+            let [Argument::Type(tuple)] = types.arguments.get(bound.arguments) else {
+                return None;
+            };
+            let Shape::Tuple(parameters) = types.get(tuple.concrete()?) else {
+                return None;
+            };
+            if inputs
+                .replace(parameters)
+                .is_some_and(|prior| prior != parameters)
+            {
+                return None;
+            }
+        }
+        inputs
+    }
+
     // A generic item or closure can need the impl's inputs to settle
     // its signature. Relate the open signatures before requiring a
     // concrete result or capture environment.
@@ -32,6 +63,7 @@ impl TraitProof {
         (checker, source, terms): ProofContext<'_, '_>,
         (binders, projection, result): (u32, TypeId, TypeId),
         (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),
+        assumptions: &Assumptions,
     ) -> Result<()> {
         use crate::names::source_bindings::Role;
 
@@ -49,11 +81,6 @@ impl TraitProof {
         else {
             return Ok(());
         };
-        let Some(Shape::Item(_, signature, ..) | Shape::Closure(_, signature, ..)) =
-            terms.shape(types, terms.find_root(callback))
-        else {
-            return Ok(());
-        };
         let [Argument::Type(tuple)] = types.arguments.get(inputs) else {
             return Ok(());
         };
@@ -64,6 +91,34 @@ impl TraitProof {
         if types.contains_projection(tuple) || types.contains_projection(result) {
             return Ok(());
         }
+        let callback = terms.find_root(callback);
+        let (signature, inputs_only) = match terms.shape(types, callback) {
+            Some(Shape::Item(_, signature, ..) | Shape::Closure(_, signature, ..)) => {
+                (signature, false)
+            }
+            Some(Shape::Parameter(..)) if binders != 0 => {
+                let Some(inputs) = Self::assumed_callback_inputs(
+                    checker,
+                    assumptions,
+                    callback.resolved_type()?,
+                    binders,
+                ) else {
+                    return Ok(());
+                };
+                // The quantified trait supplies only the inputs. Its Output
+                // equation is checked separately by the complete proof.
+                let signature = checker.typed.types.intern(Shape::Function {
+                    binders,
+                    parameters: inputs,
+                    result: store::UNIT,
+                    unsafe_: false,
+                    abi: store::Abi::Rust,
+                    variadic: false,
+                });
+                (signature.into(), true)
+            }
+            _ => return Ok(()),
+        };
         // FnOnce's tuple and Output share the same binder. Keep that
         // binder around both sides so no bound region becomes an argument.
         let expected = checker.typed.types.intern(Shape::Function {
@@ -100,11 +155,14 @@ impl TraitProof {
                 types,
                 signature,
                 expected,
-                Relation::CallableInference { inputs_only: false },
+                Relation::CallableInference { inputs_only },
                 true,
             )
         })();
         let result = result.and_then(|()| {
+            if inputs_only {
+                return Ok(());
+            }
             terms.infer_callback_result(&mut checker.typed.types, signature, expected)
         });
         terms.resolve_checkpoint(checkpoint, result.is_ok());

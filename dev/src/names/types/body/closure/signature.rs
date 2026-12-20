@@ -489,13 +489,15 @@ impl Body<'_, '_> {
             slots: HashMap::default(),
             binders,
         };
+        // A call can infer the type behind an input borrow from either
+        // its parameters or the captured lifetimes of an opaque result.
         let call_regions = facts[parameter_end..]
             .iter()
             .any(|fact| {
                 matches!(
                     fact,
                     RegionFact::Variable {
-                        origin: RegionOrigin::CallArgument,
+                        origin: RegionOrigin::CallArgument | RegionOrigin::ResultArgument,
                         ..
                     }
                 )
@@ -542,10 +544,12 @@ impl Body<'_, '_> {
             };
             let region = Region::Pending(input);
             let pattern = index < parameter_end && matches!(origin, RegionOrigin::PatternInput);
-            let from_call = matches!(origin, RegionOrigin::CallArgument)
-                && call_regions
-                    .as_ref()
-                    .is_some_and(|(inputs, _, _)| inputs.contains(&region));
+            let from_call = matches!(
+                origin,
+                RegionOrigin::CallArgument | RegionOrigin::ResultArgument
+            ) && call_regions
+                .as_ref()
+                .is_some_and(|(inputs, _, _)| inputs.contains(&region));
             if pattern || from_call {
                 // Reference patterns, inferred nominal inputs, and inputs
                 // shared with the result keep the caller's inference slots.

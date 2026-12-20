@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-predicate-inputs/find-bad-reject.rs",
+  "source_sha256": "9a1aee26f3dcad87b9146b944dc6fe7839e45550efbd368ecac61fdbc27308ee",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0271]",
+    "rustgm": "trait implementation does not satisfy the trait's requirements"
+  }
+}

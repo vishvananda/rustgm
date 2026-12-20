@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1400 source files, with 915 accepted
-and 485 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1407 source files, with 919 accepted
+and 488 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 814 runtime comparisons, five
+The accepted native classifications comprise 818 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -13,6 +13,10 @@ rule rather than an unrelated unsupported-feature diagnostic.
 The inventory covers these families:
 
 - Anonymous identity, contextual inference, generic inputs and nested closures.
+  The [predicate inputs](spec/predicate-inputs/) test shared and
+  mutable callbacks and two collections with projected element types.
+  The negative cases change a collection bound, an item type or a
+  predicate's output.
   The [projected pair](spec/projected-pair/) tests store one field
   of a generic call result in a captured variable. The other field
   must be valid for the inner call.

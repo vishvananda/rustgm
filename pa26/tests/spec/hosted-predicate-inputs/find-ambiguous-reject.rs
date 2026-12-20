@@ -1,0 +1,24 @@
+trait Consumer<T>: Sized {
+    fn split(self) -> (Self, Self);
+}
+trait Unindexed<T>: Consumer<T> {
+    fn left(&self) -> Self;
+}
+struct Find<'p, P>(&'p P);
+impl<'p, T, P: 'p> Consumer<T> for Find<'p, P>
+where
+    P: Fn(&T) -> bool + Fn(&u16) -> bool,
+{
+    fn split(self) -> (Self, Self) {
+        (self.left(), self)
+    }
+}
+impl<'p, T, P: 'p> Unindexed<T> for Find<'p, P>
+where
+    P: Fn(&T) -> bool,
+{
+    fn left(&self) -> Self {
+        Find(self.0)
+    }
+}
+fn main() {}

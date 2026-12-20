@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-predicate-inputs/find-ambiguous-reject.rs",
+  "source_sha256": "5f2b55586b8eda05746ec206937980042a0e61b19bd50ba92e9b3a1c00de5ece",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0277]",
+    "rustgm": "trait implementation does not satisfy the trait's requirements"
+  }
+}

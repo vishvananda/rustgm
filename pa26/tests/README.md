@@ -163,6 +163,11 @@ borrowed iterator and rejects one restricted to static borrows.
 a stored adapter with and without a field supplying the target type.
 `hosted-borrowed-zip.json` passes a mutable slice item to a shared
 parameter inside a closure over a zipped pair.
+`hosted-predicate-inputs-*.json` covers the source call traits, a
+shared predicate stored in a consumer and opaque readers used through
+the same cursor. It also checks a mismatched output, incompatible
+requirements on the predicate and a borrow that would escape.
+
 `hosted-callback-results-*.json` checks an iterator's `F::Output`
 and a parser pair. The negative cases omit `Send` and require a
 borrowed suffix to live for `'static`.

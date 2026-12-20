@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-predicate-inputs/find-tuple.rs",
+  "source_sha256": "c1046d04f88a6e766a375a769ee68c6c6cd667306a3f9afed1adea6c5afcb2b8",
+  "stdout": ""
+}

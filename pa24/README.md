@@ -20,6 +20,12 @@ LowIR instances.
   result to fill those holes before checking the body. When two
   inputs have independent lifetimes, only the input named by the
   result can supply an arbitrary borrow.
+  When a consumer stores [a predicate](tests/spec/predicate-inputs/find.rs)
+  with the bound `P: Fn(&T) -> bool`, use its argument tuple to infer
+  `T` in another implementation where the predicate is the only
+  link to the item type. A [partition](tests/spec/predicate-inputs/partition.rs)
+  can use such a predicate to split items into two collections.
+  Check both collection bounds and the predicate's result.
   A call may return [two projected values](tests/spec/projected-pair/unzip.rs).
   Infer both field types from the call's bounds. A nested closure can
   put the outer value into a captured variable and return the inner

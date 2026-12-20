@@ -51,6 +51,12 @@ the method calls `bridge`. Use the same implementation to determine
 `C::Result`. A consumer for a different input type cannot satisfy
 the call, even if it has the same result type.
 
+A call can [infer a type argument](tests/spec/projections/linked-input/pair.rs)
+from an operand and immediately use it in another bound. Once the operand
+identifies `O` in `O: Split<I::Item>`, use the selected implementation to
+interpret both `O::Left` and `O::Right`. Each result still needs the
+required `Store` implementation.
+
 When [a projected type in an impl header](tests/spec/projections/header-results/associated.rs)
 depends on another equality, use all the information from the match.
 For example, `F: Transform<T, Output = U>` determines `U`. That lets

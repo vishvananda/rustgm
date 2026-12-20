@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-predicate-inputs/find.rs",
+  "source_sha256": "7c9900af97ca7d9e8e419e55231b177283bdff32f887d5f283732a01520be3f9",
+  "stdout": ""
+}

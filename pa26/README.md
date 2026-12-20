@@ -489,6 +489,18 @@ make an ordinary collection iterator callable. Keep an impl in the set of
 candidates when a callable bound or a matching impl can supply that ability
 ([hosted adapter example](tests/spec/hosted-source-adapters/main.rs)).
 
+With the source definitions of the call traits, use a
+[predicate bound](tests/spec/hosted-predicate-inputs/find.rs) to infer
+a method's missing item type. The bound `P: Fn(&T) -> bool` describes
+a fresh borrow for each call. Check the full bound after inferring
+the type. If the predicate has distinct possible argument tuples, a
+single tuple cannot be assumed.
+
+A [reader returned by a function](tests/spec/hosted-predicate-inputs/skip-pair.rs)
+may determine a callback's input through its public bounds. Preserve
+the borrowed data in the cursor across successive calls. The cursor's
+borrow for one call can end before the next one starts.
+
 For a [mapping iterator](tests/spec/hosted-callback-results/output.rs)
 with `F: Fn(I::Item) -> R`, the shorthand `F::Output` means the
 output of `FnOnce` for the argument tuple `(I::Item,)`. A requirement

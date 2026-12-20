@@ -25794,6 +25794,127 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/predicate-inputs/find-bad-reject.rs",
+      "source_sha256": "9a1aee26f3dcad87b9146b944dc6fe7839e45550efbd368ecac61fdbc27308ee",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/predicate-inputs/find-mut.rs",
+      "source_sha256": "74008ea2b5f1282c2907c2959ae3c7193be9f62bfcac080b9ea328398e847e42",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/predicate-inputs/find-tuple.rs",
+      "source_sha256": "c1046d04f88a6e766a375a769ee68c6c6cd667306a3f9afed1adea6c5afcb2b8",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/predicate-inputs/find.rs",
+      "source_sha256": "7c9900af97ca7d9e8e419e55231b177283bdff32f887d5f283732a01520be3f9",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/predicate-inputs/partition-item-reject.rs",
+      "source_sha256": "68377d8acbb520e68008af6b8b74f9320ab3de6096ad35715f5a04796b8e3722",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/predicate-inputs/partition-wrong-reject.rs",
+      "source_sha256": "f14ef932c3edf78f225f6a4c2d8f359234351f3f55e666d1a9d8cb9dce9bc3c7",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/predicate-inputs/partition.rs",
+      "source_sha256": "c9632c36afa3c25a8746b808590952669b3d76da726440916b5f818f1c278d4e",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

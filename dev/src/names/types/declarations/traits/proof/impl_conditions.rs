@@ -501,6 +501,7 @@ impl TraitProof {
                     (checker, source, terms),
                     (0, left, right),
                     (owner, lifetimes, arguments),
+                    assumptions,
                 )?;
                 Self::infer_open_condition_equation(
                     checker,
@@ -517,6 +518,7 @@ impl TraitProof {
                         (checker, source, terms),
                         (clause.regions, left, right),
                         (owner, lifetimes, arguments),
+                        assumptions,
                     )?;
                 }
             }

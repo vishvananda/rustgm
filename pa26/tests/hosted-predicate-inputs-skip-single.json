@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-predicate-inputs/skip-single.rs",
+  "source_sha256": "eb3d286e2cbf28c7b54b3b35f59b05f548273c9b491138116054abf37565bef9",
+  "stdout": ""
+}
