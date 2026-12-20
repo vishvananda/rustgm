@@ -1,5 +1,11 @@
 # PA31 fixture ownership
 
+- For [a borrowed collection passed to an `AsRef<[T]>` parameter](spec/hosted-forwarded-slices/main.rs),
+  the implementation for a reference requires its referent to implement
+  the same trait. Use that requirement to infer `T`. Check the sizing
+  bounds on the completed slice type. A slice satisfies `PointeeSized`
+  and `MetaSized` while remaining unsized.
+
 - When [dropping a record with an unsized last field](spec/hosted-record-tail-drop/main.rs),
   pass the slice length or vtable to the record's own destructor. Preserve
   that metadata even for a slice of trivial elements. Use the tail's

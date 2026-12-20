@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-sized-slice/main.rs",
+  "source_sha256": "672d51f7c3eaa4ae4052fcea7405a9f5ed48012ffabfad7292572e740d2adf7e",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0277]",
+    "rustgm": "generic argument must be sized"
+  }
+}

@@ -83,6 +83,12 @@ actual source signatures and selected bodies.
   that metadata even for a slice of trivial elements. Use the tail's
   actual alignment to locate the field before running its destructor.
 
+- For [a borrowed collection passed to an `AsRef<[T]>` parameter](tests/spec/hosted-forwarded-slices/main.rs),
+  the implementation for a reference requires its referent to implement
+  the same trait. Use that requirement to infer `T`. Check the sizing
+  bounds on the completed slice type. A slice satisfies `PointeeSized`
+  and `MetaSized` while remaining unsized.
+
 - Bind the actual callable traits, tuple elements, and associated result
   before implementing dependent callable intrinsics. Preserve tuple
   spreading and the selected normal or const invocation path. Pass

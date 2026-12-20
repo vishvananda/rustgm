@@ -996,8 +996,15 @@ impl TraitProof {
                 // and, as every well-formed type, ordinary Destruct.
                 return Ok(Outcome::Proven(Evidence::Builtin));
             }
+            // In `&V: AsRef<[T]>`, the forwarding impl checks PointeeSized
+            // before its `V: AsRef<[T]>` premise can determine T. Recheck
+            // the slice after inference. It can never satisfy Sized.
+            let shape = terms.shape(&checker.typed.types, root);
+            if matches!(shape, Some(Shape::Slice(_))) && language.sized != Some(goal.definition) {
+                return Ok(Outcome::Deferred);
+            }
             if matches!(
-                terms.shape(&checker.typed.types, root),
+                shape,
                 Some(
                     Shape::Array(..)
                         | Shape::DependentArray(..)
