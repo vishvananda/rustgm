@@ -458,6 +458,34 @@ impl TraitProof {
                 .map_err(|failure| checker.graph.type_diagnostic(source, failure.message()))?
                 .is_none()
             {
+                if terms.dispatch_borrow.is_none() {
+                    return Ok(PremiseInference::Pending);
+                }
+                // The input can be a caller borrow whose referent
+                // is still open. Infer its type under the signature
+                // binders without capturing any of their lifetimes.
+                let checkpoint = terms.checkpoint();
+                let inference = terms.relate(
+                    types,
+                    signature,
+                    required,
+                    super::Relation::CallableInference { inputs_only: true },
+                    true,
+                );
+                terms.resolve_checkpoint(checkpoint, inference.is_ok());
+                if matches!(inference, Err(super::Failure::Budget)) {
+                    return Err(checker.error(source, super::Failure::Budget.message()));
+                }
+                if inference.is_ok()
+                    && terms
+                        .finish_known(types, input)
+                        .map_err(|failure| {
+                            checker.graph.type_diagnostic(source, failure.message())
+                        })?
+                        .is_some()
+                {
+                    continue;
+                }
                 return Ok(PremiseInference::Pending);
             }
         }

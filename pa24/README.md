@@ -398,6 +398,11 @@ LowIR instances.
   can live as long as its source. Returning it as
   [static](tests/spec/returned-signatures/open-escape-reject.rs) needs
   a static source.
+  When a [function item](tests/spec/borrowed-dispatch/slice.rs)
+  implements a trait through `FnMut(&mut I)`, the argument can supply
+  the borrow for `I` while the function determines its referent. This
+  lets an array borrow coerce to a slice. A [returned slice](tests/spec/borrowed-dispatch/borrow.rs)
+  still borrows that array and cannot [escape](tests/spec/borrowed-dispatch/escape-reject.rs).
   A [factory that returns a parser](tests/spec/borrowed-adapters/adapter.rs)
   can wrap a generic function whose associated output borrows the input.
   Resolve that output before determining which borrows the parser carries.

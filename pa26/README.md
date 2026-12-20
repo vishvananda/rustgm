@@ -817,6 +817,11 @@ passed to `unwrap_or_else` can panic. Its argument still owns the vector
 of borrowed elements on failure. The successful conversion preserves
 those borrows and [cannot make them static](tests/spec/hosted-array-recovery-escape/main.rs).
 
+A [parser function](tests/spec/hosted-borrowed-dispatch/string.rs) can
+accept a borrow of a string through a generic method. Use the function's
+input type to coerce `&String` to `&str`, including when an associated
+type in the result depends on that same input.
+
 When a [generic loop](tests/spec/hosted-mapped-loans/push.rs) receives
 an iterator made with `map(String::from)`, the mapper's input borrow
 belongs to the caller. Each push can borrow the destination vector

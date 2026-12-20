@@ -407,6 +407,10 @@ compare `<u8>::MIN` on a value with `&<u8>::MIN` on a reference.
 conversion result. The fallback receives the original vector, which can
 contain shared or mutable references. The controls try to extend a
 reference to static storage or write the wrong element type.
+`hosted-borrowed-dispatch-*.json` exercises inferred parser inputs
+with source call traits, string dereferencing, slice coercion and
+lifetime checks on borrowed results.
+
 `hosted-mapped-loans-*.json` tests loops over a mapped iterator
 borrowed from the caller or moved into the loop. It varies the
 caller's own borrows and checks a real conflict with and without a call.

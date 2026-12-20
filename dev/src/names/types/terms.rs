@@ -274,6 +274,7 @@ pub(super) struct Terms {
     generic_children: Vec<Argument>,
     consts: Vec<ConstArgument>,
     pairs: Vec<Pair>,
+    pub(super) dispatch_borrow: Option<(Term, bool, Region)>,
     pub(super) binders_changed: bool,
     pub(super) projection_mismatch: bool,
     pub(super) region_pairs: Vec<(Region, Region)>,
@@ -301,6 +302,7 @@ impl Default for Terms {
             generic_children: Vec::new(),
             consts: Vec::new(),
             pairs: Vec::new(),
+            dispatch_borrow: None,
             binders_changed: false,
             projection_mismatch: false,
             region_pairs: Vec::new(),
@@ -1081,7 +1083,7 @@ impl Terms {
             if self.relate_variables(
                 types,
                 (left, right),
-                (rigid, depth, alpha.as_mut(), header_binders),
+                (rigid, scope, alpha.as_mut(), header_binders),
                 &mut escapes_binder,
             )? {
                 continue;
@@ -1400,9 +1402,10 @@ impl Terms {
         &mut self,
         types: &Types,
         (left, right): (Term, Term),
-        (rigid, depth, mut alpha, header_binders): (bool, u32, Option<&mut Alpha>, u32),
+        (rigid, scope, mut alpha, header_binders): (bool, u32, Option<&mut Alpha>, u32),
         escapes_binder: &mut bool,
     ) -> Result<bool, Failure> {
+        let depth = scope & !INVARIANT_INPUT;
         match (self.var(left), self.var(right)) {
             (Some((a, ra, ba, ga, oa, ca)), Some((b, rb, bb, gb, ob, cb))) => {
                 let class = if a == Class::Any {
@@ -1450,6 +1453,25 @@ impl Terms {
                     && self.captures_trait_binder(types, value, alpha.depth(depth))?
                 {
                     alpha.reject_binder_capture()?;
+                    // In a preview of for<'a> FnMut(&'a mut I), an item
+                    // taking &'a mut &'b str cannot assign &'b str to I.
+                    // Use the caller's borrow for the outer reference and
+                    // compare its referent under the original binder.
+                    if let Some((input, mutable, region)) = self.dispatch_borrow
+                        && var == right
+                        && var == self.find_root(input)
+                        && alpha.depth(depth) == 1
+                        && !alpha.callable_lifetime_mismatch()
+                        && let Some(Shape::Reference(mode, Region::Bound { depth: 0, .. }, _)) =
+                            self.shape(types, value)
+                        && (!mode || mutable)
+                    {
+                        let referent = self.variable(Class::Any);
+                        let borrow =
+                            self.defer_structure(Shape::Reference(mode, region, referent), &[]);
+                        self.set_entry(var, Entry::Link(borrow));
+                        self.pairs.push((value, borrow, scope));
+                    }
                     return Ok(true);
                 }
                 if header_binders != 0

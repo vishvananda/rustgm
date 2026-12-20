@@ -404,9 +404,15 @@ impl Body<'_, '_> {
         if !open || !self.checker.has_trait_predicates() {
             return Ok(());
         }
-        let Some(Shape::Reference(_, _, referent)) = self.shape(actual).1 else {
+        let Some(Shape::Reference(mutable, region, referent)) = self.shape(actual).1 else {
             return Ok(());
         };
+        if self.checker.for_lowir && self.shape(expected).1.is_none() {
+            self.scratch.terms.dispatch_borrow = Some((expected, mutable, region));
+            let result = self.advance_dispatch_input(expected);
+            self.scratch.terms.dispatch_borrow = None;
+            result?;
+        }
         let derefs = match self.shape(referent).1 {
             Some(Shape::Reference(..)) => true,
             Some(Shape::Aggregate(..)) => self

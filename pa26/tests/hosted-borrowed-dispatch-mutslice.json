@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-borrowed-dispatch/mutslice.rs",
+  "source_sha256": "cf6f1bbcc2bca083f2dbf0e85fc13187af352c41634f4d165fc6e58c298515ff",
+  "stdout": ""
+}

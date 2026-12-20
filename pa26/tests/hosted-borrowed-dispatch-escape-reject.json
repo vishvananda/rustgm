@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-borrowed-dispatch/escape-reject.rs",
+  "source_sha256": "dad744f8ba291b5daa430ec233feb77e6b06259b9c6f9554ec4d6dccdcbb8b04",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0515]",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}
