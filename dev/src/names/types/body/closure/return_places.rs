@@ -538,6 +538,41 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    // An inferred input may feed the result through another call. If the
+    // inner call ties that input to a capture, give it a caller lifetime
+    // before collecting the sources of the outer call's result.
+    fn intermediate_inputs(
+        &self,
+        flow: Option<&mut OutputSources>,
+        inputs: &HashSet<Region>,
+        outputs: &[Region],
+    ) -> Result<Vec<Region>> {
+        let mut pending = Vec::new();
+        let Some(flow) = flow else {
+            return Ok(pending);
+        };
+        if inputs.is_empty()
+            || inputs.len() == 1 && outputs.len() == 1 && inputs.contains(&outputs[0])
+        {
+            return Ok(pending);
+        }
+        let mut visited: HashSet<_> = outputs.iter().copied().collect();
+        for &output in outputs {
+            if !flow.visit(output, |region| {
+                if inputs.contains(&region) && visited.insert(region) {
+                    pending.push(region);
+                }
+            }) {
+                return Err(self.checker.error(
+                    self.regions.root,
+                    "closure result region work budget exhausted",
+                ));
+            }
+        }
+        pending.reverse();
+        Ok(pending)
+    }
+
     fn export_borrowed_output(
         &mut self,
         output: Term,
@@ -567,7 +602,7 @@ impl Body<'_, '_> {
                 .as_ref()
                 .is_some_and(|uses| uses.moving && uses.consumes_capture());
         let mut replacements = HashMap::default();
-        let mut shared_bounds = HashMap::default();
+        let mut input_bounds = HashMap::default();
         let mut has_storage = false;
         let mut contextual_coercion = false;
         let mut incoming = Vec::new();
@@ -580,9 +615,16 @@ impl Body<'_, '_> {
             }
             true
         });
+        let intermediate = self.intermediate_inputs(flow.as_mut(), &inferred_inputs, &targets)?;
         let targets = dependent
             .into_iter()
-            .chain(targets.into_iter().map(|region| (region, None)))
+            .chain(
+                intermediate
+                    .iter()
+                    .copied()
+                    .chain(targets)
+                    .map(|region| (region, None)),
+            )
             .chain(
                 shared_inputs
                     .into_iter()
@@ -613,7 +655,7 @@ impl Body<'_, '_> {
                 }
                 if fixed && region == target {
                 } else if shared.is_none()
-                    && let Some(&bound) = shared_bounds.get(&region)
+                    && let Some(&bound) = input_bounds.get(&region)
                 {
                     incoming.push(bound);
                 } else if scope.has_capture_origin(region, captures) {
@@ -675,6 +717,9 @@ impl Body<'_, '_> {
                 for origin in incoming.drain(..) {
                     captures.storage_write(origin, target, source);
                 }
+                continue;
+            }
+            if incoming.is_empty() && shared.is_none() && intermediate.contains(&target) {
                 continue;
             }
             if incoming.is_empty()
@@ -741,7 +786,7 @@ impl Body<'_, '_> {
                 }
                 self.require_predicate(witness, Predicate::Region(target, bound));
                 has_storage |= storage;
-                shared_bounds.insert(target, bound);
+                input_bounds.insert(target, bound);
                 replacements.insert(target, bound);
                 replacements.insert(Region::Pending(input), bound);
                 continue;
@@ -758,6 +803,7 @@ impl Body<'_, '_> {
                     target,
                     bound,
                 ));
+                input_bounds.insert(target, bound);
                 replacements.insert(target, bound);
                 continue;
             }
@@ -783,15 +829,29 @@ impl Body<'_, '_> {
                 replacements.insert(target, bound);
             }
         }
+        self.rewrite_borrowed_output(
+            output,
+            &replacements,
+            has_storage.then_some(start.regions),
+            contextual_coercion,
+        )
+    }
+
+    fn rewrite_borrowed_output(
+        &mut self,
+        output: Term,
+        replacements: &HashMap<Region, Region>,
+        storage: Option<usize>,
+        contextual_coercion: bool,
+    ) -> Result<Term> {
         if replacements.is_empty() {
             return Ok(output);
         }
-        if has_storage {
-            self.bind_output_storage_regions(start.regions, &replacements)?;
+        if let Some(start) = storage {
+            self.bind_output_storage_regions(start, replacements)?;
         }
         self.scratch.substitutions.reset();
-        let exported =
-            self.rewrite_deferred_regions(output, &replacements, &mut HashMap::default());
+        let exported = self.rewrite_deferred_regions(output, replacements, &mut HashMap::default());
         if contextual_coercion {
             // Apply the ordinary result variance, including equality for
             // invariant storage. The public callable still checks its

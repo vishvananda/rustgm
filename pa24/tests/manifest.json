@@ -21042,6 +21042,55 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/inferred-captures/nested-pick.rs",
+      "source_sha256": "bdf7c6e3799b131d373e007ffa8b32ee8977ba6d63b2406d281409fa40987cc7",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inferred-captures/nested-typed.rs",
+      "source_sha256": "44e0bb41b8269918f5579914fb91a5c097e565816739db6c1d6babb9a74f50e8",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/inferred-captures/nested-escape.rs",
+      "source_sha256": "bc7fd878a081521ce845bbaa7e9cd35ae65dacad662ee9bc7a36e8545e308bc0",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
     }
   ]
 }

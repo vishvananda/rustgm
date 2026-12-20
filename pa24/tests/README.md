@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1128 source files, with 747 accepted
-and 381 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1131 source files, with 748 accepted
+and 383 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 646 runtime comparisons, five
+The accepted native classifications comprise 647 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -18,6 +18,10 @@ The inventory covers these families:
   wrapper is an error. A second group returns a record whose fields
   borrow a capture and a closure parameter. Returning it from the
   enclosing function requires both borrows to reach the caller.
+  A [nested call](spec/inferred-captures/nested-pick.rs) passes the
+  first borrowed result into a second method on the same capture.
+  An explicit input reference or an escaping result must still fail
+  when it would require an arbitrary lifetime.
   The [mapped object borrows](spec/mapped-object-borrows/) test a cast
   of a borrowed value through one or two generic adapters. A local
   reference cannot supply a `'static` object bound.

@@ -70,6 +70,11 @@ LowIR instances.
   environment until the call consumes that environment. If a
   returned record shares a lifetime between a captured reference
   and a parameter, choose a lifetime that both can supply.
+  In a [nested method call](tests/spec/inferred-captures/nested-pick.rs)
+  a captured receiver and an inferred parameter can supply the inner
+  borrow together. Keep its outlives requirement on the final result.
+  An explicit `|item: &u8|` still requires the body to work for any
+  input lifetime.
   A [captured input](tests/spec/copied-inputs/) can be passed by
   value on every invocation when its type has a `Copy` bound.
   This also works when a supertrait of the parameter or associated
