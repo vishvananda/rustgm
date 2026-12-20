@@ -79,6 +79,126 @@ impl Body<'_, '_> {
         }
     }
 
+    pub(super) fn captures_shared_receiver(&self, selection: &MethodSelection) -> bool {
+        let declaration = match selection {
+            MethodSelection::Inherent { .. } => return true,
+            MethodSelection::Trait(choice) => choice.origin().0,
+            MethodSelection::Bound(choice) => choice.declaration,
+            MethodSelection::OpenObject(method, _) => *method,
+            MethodSelection::BuiltinInherent(..) => return false,
+        };
+        self.method_receiver_shape(declaration)
+            .is_some_and(|(_, depth)| depth != 0)
+    }
+
+    pub(super) fn reborrow_method_receiver(
+        &mut self,
+        selection: &MethodSelection,
+        receiver: Term,
+        referent: Term,
+    ) -> bool {
+        match selection {
+            MethodSelection::Bound(_) | MethodSelection::OpenObject(..) => {
+                self.checker.listing.semantics
+            }
+            MethodSelection::BuiltinInherent(..) => true,
+            MethodSelection::Trait(LexicalSelection::Inferred {
+                declaration,
+                subject,
+                ..
+            }) if *subject == receiver
+                && self
+                    .method_receiver_shape(*declaration)
+                    .is_some_and(|(_, depth)| depth == 0) =>
+            {
+                true
+            }
+            MethodSelection::Inherent { method, .. }
+                if self.checker.listing.types
+                    && self.checker.graph.atomic_op(*method).is_some() =>
+            {
+                true
+            }
+            _ => self.wide_receiver_reborrow(selection, referent),
+        }
+    }
+
+    fn wide_receiver_reborrow(&mut self, selection: &MethodSelection, referent: Term) -> bool {
+        let method = match selection {
+            MethodSelection::Trait(selection) => selection.origin().0,
+            MethodSelection::Inherent { method, .. } => *method,
+            _ => return false,
+        };
+        matches!(
+            self.shape(referent).1,
+            Some(Shape::Slice(_) | Shape::Primitive(Primitive::Str))
+        ) && self
+            .method_receiver_shape(method)
+            .is_some_and(|(_, depth)| depth != 0)
+    }
+
+    // A method call can be the first use that determines T in a returned
+    // dyn Trait<T>. Keep the bound's original terms so the ordinary call
+    // checker relates its arguments to those same inference variables.
+    pub(super) fn open_object_method(
+        &self,
+        site: Site,
+        name: crate::names::NameId,
+        subject: Term,
+        layers: &[ReceiverLayer],
+        unavailable: &mut Option<DefId>,
+    ) -> Result<Option<MethodSelection>> {
+        let terms = &self.scratch.terms;
+        if !terms.is_deferred_object(subject) {
+            return Ok(None);
+        }
+        let typed = &self.checker.typed;
+        let Some(bounds) = terms.object_bound_terms(&typed.types, subject) else {
+            return Ok(None);
+        };
+        let mut found = None;
+        for (bound, arguments) in bounds {
+            let (store::ObjectBound::Principal(definition, inputs)
+            | store::ObjectBound::Supertrait(definition, inputs)) = bound
+            else {
+                continue;
+            };
+            let Some(&method) = typed.traits.method_names.get(&(definition, name)) else {
+                continue;
+            };
+            if inputs.binders != 0
+                || !matches!(
+                    self.receiver_prefix(method, layers),
+                    super::ReceiverMatch::Exact
+                )
+            {
+                continue;
+            }
+            if self.library_method_unavailable(method, site) {
+                unavailable.get_or_insert(method);
+                continue;
+            }
+            if !typed.traits.object_methods(definition).contains(&method) {
+                return Err(self.checker.error(site, "generic argument must be sized"));
+            }
+            if found.is_some() {
+                return Err(self
+                    .checker
+                    .error(site, "multiple applicable methods for this receiver"));
+            }
+            let goal = super::Goal {
+                definition,
+                subject,
+                lifetimes: inputs.lifetimes,
+                arguments: arguments.to_vec(),
+                assumption_only: true,
+                origin: None,
+            };
+            found = Some(MethodSelection::OpenObject(method, Box::new(goal)));
+        }
+        Ok(found)
+    }
+
     // These layers discover Self while keeping the wrapper as the operand.
     pub(super) fn extend_wrapped_receiver(
         &mut self,

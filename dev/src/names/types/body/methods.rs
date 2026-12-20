@@ -29,6 +29,7 @@ enum MethodSelection {
     },
     Trait(LexicalSelection),
     Bound(super::traits::BoundChoice),
+    OpenObject(DefId, Box<Goal>),
     BuiltinInherent(Term, DefId),
 }
 
@@ -2041,6 +2042,18 @@ impl Body<'_, '_> {
                 value.diverges = actual.diverges;
                 value
             }
+            MethodSelection::OpenObject(declaration, goal) => {
+                let mut value = self.trait_declaration_item(
+                    site,
+                    declaration,
+                    *goal,
+                    None,
+                    (true, None),
+                    None,
+                )?;
+                value.diverges = actual.diverges;
+                value
+            }
             MethodSelection::Bound(choice) => {
                 if self.checker.listing.semantics
                     && receiver.dereferences != 0
@@ -2068,17 +2081,6 @@ impl Body<'_, '_> {
                 ..actual
             },
         })
-    }
-
-    fn captures_shared_receiver(&self, selection: &MethodSelection) -> bool {
-        let declaration = match selection {
-            MethodSelection::Inherent { .. } => return true,
-            MethodSelection::Trait(choice) => choice.origin().0,
-            MethodSelection::Bound(choice) => choice.declaration,
-            MethodSelection::BuiltinInherent(..) => return false,
-        };
-        self.method_receiver_shape(declaration)
-            .is_some_and(|(_, depth)| depth != 0)
     }
 
     fn open_captured_family_receiver(
@@ -2539,6 +2541,14 @@ impl Body<'_, '_> {
                     &mut unavailable,
                 )? {
                     MethodSelection::Bound(choice)
+                } else if let Some(choice) = self.open_object_method(
+                    site,
+                    name,
+                    referents[end],
+                    &layers[start..=end],
+                    &mut unavailable,
+                )? {
+                    choice
                 } else {
                     let candidates = if let Some(candidates) = lexical {
                         candidates
@@ -2607,18 +2617,12 @@ impl Body<'_, '_> {
                 if borrow.is_none()
                     && dereferences < count
                     && (layers[dereferences + 1] == ReceiverLayer::Mutable
-                        || matches!(selected, MethodSelection::Trait(LexicalSelection::Inferred {
-                            declaration, subject, ..
-                        }) if subject == referents[dereferences]
-                            && self.method_receiver_shape(declaration).is_some_and(|(_, depth)| depth == 0))
-                        || self.checker.listing.semantics
-                            && matches!(selected, MethodSelection::Bound(_))
                         || matches!(target_shape, Some(Shape::Object(..)))
-                        || matches!(selected, MethodSelection::BuiltinInherent(..))
-                        || self.checker.listing.types
-                            && matches!(selected, MethodSelection::Inherent { method, .. }
-                                if self.checker.graph.atomic_op(method).is_some())
-                        || self.wide_receiver_reborrow(&selected, referents[dereferences + 1]))
+                        || self.reborrow_method_receiver(
+                            &selected,
+                            referents[dereferences],
+                            referents[dereferences + 1],
+                        ))
                 {
                     place_depth += 1;
                     borrow = Some(layers[place_depth] == ReceiverLayer::Mutable);
@@ -2880,20 +2884,6 @@ impl Body<'_, '_> {
                 .types
                 .intern(Shape::Reference(mutable, Region::Static, base));
         }
-    }
-
-    fn wide_receiver_reborrow(&mut self, selection: &MethodSelection, referent: Term) -> bool {
-        let method = match selection {
-            MethodSelection::Trait(selection) => selection.origin().0,
-            MethodSelection::Inherent { method, .. } => *method,
-            _ => return false,
-        };
-        matches!(
-            self.shape(referent).1,
-            Some(Shape::Slice(_) | Shape::Primitive(Primitive::Str))
-        ) && self
-            .method_receiver_shape(method)
-            .is_some_and(|(_, depth)| depth != 0)
     }
 
     fn dot_trait(

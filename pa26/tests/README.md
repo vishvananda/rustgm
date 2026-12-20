@@ -1,5 +1,16 @@
 # PA26 fixture development
 
+When a factory returns [a trait object with an inferred input](spec/hosted-object-method-input/main.rs),
+keep that input connected to the object's methods. A call through
+`Arc<dyn Process<T>>` can determine `T` from a mutable slice argument
+even when the calling module has no import of `Process`. Later calls
+must agree on `T` and respect the declared borrow.
+
+For a [cast inside an `if` branch](spec/hosted-box-branch-cast/main.rs),
+the expected type of the whole expression can determine the target of
+`as _`. Check each branch against that target, including the required
+trait implementation.
+
 An [`as _` cast](spec/hosted-deferred-box-cast/main.rs) can obtain its
 target from a later use of the local, even inside `Some`. Apply the
 unsizing coercion at the original cast. A boxed array can become a boxed

@@ -29,10 +29,13 @@ impl Body<'_, '_> {
         let (root, from) = self.shape(source.term);
         // Closure output loans must be visible before exporting the signature.
         if self.checker.for_lowir
-            && matches!(from, Some(Shape::Reference(..)))
             && let Some(expected) = hint
             && matches!(self.checker.syntax(annotation), Syntax::InferType)
-            && matches!(self.shape(expected).1, Some(Shape::Reference(..)))
+            && matches!(
+                (from, self.shape(expected).1),
+                (Some(Shape::Reference(..)), Some(Shape::Reference(..)))
+                    | (Some(Shape::Aggregate(..)), Some(Shape::Aggregate(..)))
+            )
         {
             self.unify(target, expected, site)?;
         }
