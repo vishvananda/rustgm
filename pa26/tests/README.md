@@ -98,6 +98,13 @@ and attempt to insert a mismatched element, respectively.
 `hosted-cursor-child.json` and `hosted-cursor-branches.json` follow
 mutable children inside vectors. The `-read` and `-borrow` cases reject
 a second access to the parent while a child is borrowed.
+
+`hosted-iterator-stack.json` visits a leaf and an empty sibling via
+`from_fn`. The `hosted-stored-view` cases move an empty vector into a
+closure. Each invocation infers an iterator over borrowed elements.
+The rejected cases try to retain a callback argument, return a reference
+to a local array or claim a static result.
+
 `hosted-cursor-visitor.json` calls a borrowed visitor with a mix of
 bound and enclosing lifetimes. The `short_input` and `wrong_output`
 configurations break the captured lifetime and the result separately.

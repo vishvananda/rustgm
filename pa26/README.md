@@ -399,6 +399,13 @@ When `contains(&item)` supplies the element type before the first
 `push`, the argument borrow belongs to this call. Check the references
 inside stored elements against the lifetime of the vector's uses.
 
+An [iterator over a tree](tests/spec/hosted-iterator-stack/main.rs)
+uses a `move` closure to keep a stack of iterators over sibling nodes.
+The first push can determine the element type of an empty vector
+created outside the closure. The closure owns the stack. The references
+in its elements must remain valid for later calls and cannot outlive
+the tree. A borrow of a callback-local array cannot escape in this way.
+
 A [mutable cursor](tests/spec/hosted-cursor-child/main.rs) can advance
 down a tree by matching a borrowed enum in a vector. This works even
 when [two branches](tests/spec/hosted-cursor-branches/main.rs) can

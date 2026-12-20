@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-stored-view-local/main.rs",
+  "source_sha256": "a8a2ff057157730fdb6fe41ed53079bb3f2490be65aeedb09bff2c2b95ef2005",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0515",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}

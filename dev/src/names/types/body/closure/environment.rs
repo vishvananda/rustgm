@@ -1256,11 +1256,10 @@ impl Body<'_, '_> {
         {
             return None;
         }
-        let uses = self
-            .scratch
-            .capture_uses
-            .as_ref()
-            .filter(|uses| !uses.moving)?;
+        // A move closure owns the container, but the element type
+        // still belongs to its creator. A first insertion can fill
+        // an initially unknown lifetime in that type.
+        let uses = self.scratch.capture_uses.as_ref()?;
         let (Syntax::MethodCall(base, ..) | Syntax::GenericMethodCall(base, ..)) =
             self.checker.syntax(site)
         else {
