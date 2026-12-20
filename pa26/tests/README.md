@@ -22,6 +22,9 @@ an iterator, a tuple sort and an inferred integer inside `find_map`.
 is spelled as the item of a generic collection.
 `hosted-borrowed-negation*.json` checks the associated output of a freshly
 borrowed generic field and rejects a bound requiring a longer borrow.
+`hosted-callback-inputs.json` selects callbacks accepting no arguments,
+a generic value or a reference. The first two infer a shared slot's
+element type through the call.
 `hosted-callable-pair.json` executes both results of a parser pair whose
 second component is a generic function item. `hosted-callable-pair-wrong-error.json`
 requires rejection when the second component returns a different error type.

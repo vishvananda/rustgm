@@ -150,6 +150,11 @@ known signature to infer the implementation arguments. Keep the bound
 lifetime in `F: FnOnce(&A) -> R` local to the call and check the full
 requirement once the captures are known
 ([callback selection](tests/spec/hosted-quantified-callback/main.rs)).
+When choosing among [three callback implementations](tests/spec/hosted-callback-inputs/main.rs),
+a closure taking no arguments cannot satisfy `FnOnce(&A)`. A closure
+taking an arbitrary type parameter by value also cannot promise to
+accept `&A` for every lifetime. Use the known input types to rule out
+those candidates while the captured element type is still unknown.
 
 A move closure may read an empty `Rc<RefCell<Option<_>>>` before its
 creator stores the first element. Preserve a `'static` lifetime in the

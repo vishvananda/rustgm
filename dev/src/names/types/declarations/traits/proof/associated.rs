@@ -26,8 +26,8 @@ impl TraitProof {
     // A generic item or closure can need the impl's inputs to settle
     // its signature. Relate the open signatures before requiring a
     // concrete result or capture environment.
-    // The selected impl still has to prove the quantified condition.
-    pub(super) fn infer_quantified_callback(
+    // The selected impl still has to prove the complete condition.
+    pub(super) fn infer_callback_signature(
         (checker, source, terms): ProofContext<'_, '_>,
         (binders, projection, result): (u32, TypeId, TypeId),
         (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),

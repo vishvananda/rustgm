@@ -282,21 +282,50 @@ impl TraitProof {
             && let Some(Argument::Type(subject)) =
                 checker.generics.argument(owner, arguments, parameter)
             && let subject = terms.find_root(subject)
-            && let Some(shape @ (Shape::Aggregate(..) | Shape::Tuple(_))) =
-                terms.shape(types, subject)
+            && let Some(shape) = terms.shape(types, subject)
         {
-            let head = Head::of_shape(types, subject, shape);
-            if !assumptions.has_quantified_trait(definition)
-                && !assumptions.matching(definition).iter().any(|premise| {
-                    Head::of(types, premise.subject) == head
-                        || types.contains_projection(premise.subject)
-                })
+            if let Shape::Closure(_, signature, ..) = shape
+                && let signature = terms.find_root(signature)
+                && let Some(Shape::Function { parameters, .. }) = terms.shape(types, signature)
+                && let [Argument::Type(tuple)] = types.arguments.get(application.arguments)
+                && let Shape::Tuple(required) = types.get(tuple.resolved_type()?)
             {
-                if checker.metadata_work.is_some() {
-                    checker.demand_impls_for_shape(source, definition, Some(shape))?;
-                }
-                if !checker.indexed_candidate(definition, head) {
+                // The closure's capture type can depend on this very
+                // selection. Its declared input count and rigid parameter
+                // types already exclude incompatible higher-ranked bounds.
+                let expected = types.lists.get(required);
+                if terms.list_len(types, signature, parameters) != expected.len()
+                    || expected.iter().enumerate().any(|(index, &ty)| {
+                        let input = terms.list_child(types, signature, parameters, index);
+                        matches!(types.get(ty), Shape::Reference(..))
+                            && matches!(
+                                terms.shape(types, terms.find_root(input)),
+                                Some(
+                                    Shape::Parameter(..)
+                                        | Shape::Primitive(_)
+                                        | Shape::Aggregate(..)
+                                        | Shape::Tuple(_)
+                                )
+                            )
+                    })
+                {
                     return Ok(true);
+                }
+            }
+            if matches!(shape, Shape::Aggregate(..) | Shape::Tuple(_)) {
+                let head = Head::of_shape(types, subject, shape);
+                if !assumptions.has_quantified_trait(definition)
+                    && !assumptions.matching(definition).iter().any(|premise| {
+                        Head::of(types, premise.subject) == head
+                            || types.contains_projection(premise.subject)
+                    })
+                {
+                    if checker.metadata_work.is_some() {
+                        checker.demand_impls_for_shape(source, definition, Some(shape))?;
+                    }
+                    if !checker.indexed_candidate(definition, head) {
+                        return Ok(true);
+                    }
                 }
             }
         }
@@ -340,6 +369,13 @@ impl TraitProof {
         for index in 0..checker.owner_predicates(owner).len() {
             let (_, predicate) = checker.owner_predicates(owner)[index];
             if let Predicate::ProjectionEq(left, right) = predicate {
+                // This impl can determine the captures of the very
+                // closure supplying an input or returning its result.
+                Self::infer_callback_signature(
+                    (checker, source, terms),
+                    (0, left, right),
+                    (owner, lifetimes, arguments),
+                )?;
                 Self::infer_open_condition_equation(
                     checker,
                     source,
@@ -351,7 +387,7 @@ impl TraitProof {
             } else if let Predicate::ForAll(id) = predicate {
                 let clause = checker.typed.quantified(id);
                 if let Predicate::ProjectionEq(left, right) = clause.predicate {
-                    Self::infer_quantified_callback(
+                    Self::infer_callback_signature(
                         (checker, source, terms),
                         (clause.regions, left, right),
                         (owner, lifetimes, arguments),
