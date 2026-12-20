@@ -51,6 +51,14 @@ a borrowed `Stored<u8, u32>` and rejects `Stored<u8, u16>`. Infer missing
 arguments through the alias body even when it reverses their order
 (`tests/spec/aliases/record-alias/`).
 
+A [tuple variant](tests/spec/constructors/defaults/enum.rs) uses the
+enum's trailing defaults when a caller supplies an explicit prefix of
+arguments. This also applies when the [constructor is stored](tests/spec/constructors/defaults/stored.rs)
+before the call. If the caller [omits the whole list](tests/spec/constructors/defaults/omitted.rs),
+the context can infer every argument. An explicit prefix fixes the
+defaults even if the [expected type](tests/spec/constructors/defaults/wrong-context.rs)
+would require a different argument.
+
 Classify parameter-default bounds from the original written requirement. A bound
 containing any lifetime, including an explicit static reference, is deferred to
 actual use. A lifetime introduced only by substituting the default does not defer

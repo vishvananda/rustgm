@@ -6,7 +6,7 @@ promoted from maintainer tests or authored for the public generic contract.
 `maintainer_origin` records that provenance. No upstream diagnostic or IR is
 used as a RustGM oracle.
 
-Of the 562 cases, 350 accept and 212 reject. Accepted cases include 337
+Of the 574 cases, 357 accept and 217 reject. Accepted cases include 344
 executed programs, six code-generation-only cases,
 four pattern inspections and three library object checks.
 The former method, associated-item and opaque boundaries belong to their later
@@ -30,6 +30,11 @@ ownership/regions/loans, scalar const operands, Drop conformance, entry checks,
 demand and later-stage boundaries. Accepted unused-body fixtures intentionally
 prove a source body that need not have an executable instance. Runtime fixtures
 include in-source value and cleanup counter assertions.
+
+[Constructor defaults](spec/constructors/defaults/) use an enum,
+a tuple struct and a fixed array. Compare an explicit prefix with a
+fully inferred application and change the expected type, dependent field
+or length in the rejection cases.
 
 [Qualified unit patterns](spec/constructors/qualified/) check an
 explicit argument, a type alias and a placeholder. A different argument

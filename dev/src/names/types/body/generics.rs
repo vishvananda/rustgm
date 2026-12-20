@@ -325,6 +325,12 @@ impl Body<'_, '_> {
         let (written, explicit) = split_path_arguments(self.checker, site, variant)?;
         let mut arguments = match prepared {
             Some(arguments) => arguments,
+            // A tuple constructor takes its arguments from the nominal
+            // declaration. With a turbofish, trailing defaults apply
+            // even when no field mentions the omitted parameter.
+            None if owner != def && !explicit.is_empty() => {
+                self.nominal_value_arguments(site, owner, &explicit, lifetimes)?
+            }
             None => self.value_arguments(site, owner, &explicit)?,
         };
         let direct = self.direct_callee == Some(site);

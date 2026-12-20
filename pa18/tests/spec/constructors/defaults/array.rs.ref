@@ -1,0 +1,57 @@
+function @rg.15() -> void {
+  slot $s0 : obj<2x1>
+  slot $s1 : obj<2x1>
+  slot $s2 : obj<2x1>
+  block ^b0:
+    store u8 4, $s1
+    %t0 = addr $s1
+    %t1 = index u8 %t0, 1
+    store u8 5, %t1
+    %t2 = addr $s2
+    %t3 = addr $s1
+    call void @rg.14.i1(%t2, %t3)
+    %t4 = addr $s2
+    %t5 = addr $s0
+    copyobj 2x1 %t4, %t5
+    %t6 = cmp uge i64 0, 2
+    branch %t6, ^b1, ^b2
+  block ^b2:
+    %t7 = binary mul i64 0, 1
+    %t8 = addr $s0
+    %t9 = index u8 %t8, %t7
+    %t10 = load u8 %t9
+    %t11 = cmp eq u8 %t10, 4
+    %t12 = convert trunc i1 i64 %t11
+    %t13 = copy u8 %t12
+    %t14 = cmp eq u8 %t13, 0
+    branch %t14, ^b1, ^b3
+  block ^b3:
+    %t15 = binary udiv u8 1, %t13
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.14.i1(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<2x1>
+  slot $s1 : obj<2x1>
+  slot $s2 : obj<2x1>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 2x1 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 2x1 %t1, %t2
+    %t3 = addr $s1
+    %t4 = addr $s2
+    copyobj 2x1 %t3, %t4
+    %t5 = addr $s2
+    copyobj 2x1 %t5, %p0
+    return void
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.15()
+    return i64 0
+}
