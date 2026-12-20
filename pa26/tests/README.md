@@ -335,6 +335,10 @@ case attempts to return that reference for `'static`.
 `hosted-borrowed-fallback*.json` selects between a slice and a
 borrowed vector with independent element lifetimes, in either order.
 The `escape` case attempts to keep a fallback element too long.
+`hosted-inferred-entry-*.json` covers a duplicate key in a map of
+borrowed records. A callback can clear the earlier record before a
+later method in the chain supplies the type. Check a filtered iterator,
+a hash map, a split chain and two invalid lifetimes.
 `hosted-retained-reference-*.json` covers a captured ordered set and
 a hash set. The failures try to retain a temporary, a call-local borrow
 or an input with insufficient lifetime.

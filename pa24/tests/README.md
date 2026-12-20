@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1309 source files, with 856 accepted
-and 453 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1322 source files, with 865 accepted
+and 457 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 755 runtime comparisons, five
+The accepted native classifications comprise 764 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -72,6 +72,12 @@ The inventory covers these families:
   The [mutable argument](spec/captured-slot/mutable-index.rs) passes
   the same slot to a helper on two calls. The second write determines
   the value read later. A read after its array expires must fail.
+  The [borrowed input](spec/borrowed-callback-input/later.rs) of a
+  callback can contain a value inferred by a subsequent insertion.
+  Compare a [named lifetime](spec/borrowed-callback-input/named.rs),
+  a [fresh borrow](spec/borrowed-callback-input/temporary-borrow.rs)
+  and a [borrow of a local](spec/borrowed-callback-input/local.rs)
+  whose value cannot leave the function.
   A [nested closure](spec/nested-closure-inputs/wrapped.rs) moves
   an argument of the enclosing closure into its environment. A later
   call supplies the argument type. Compare an inferred primitive,

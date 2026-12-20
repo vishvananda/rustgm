@@ -128,6 +128,11 @@ LowIR instances.
   may read its previous value and store another one. The lifetime
   inside the slot must agree in both directions. Check this even
   when a closure supplies the value by indexing a captured array.
+  A [callback on a borrowed slot](tests/spec/borrowed-callback-input/later.rs)
+  can write an empty variant before a later argument supplies the
+  element type. For `F: FnOnce(&mut T)`, keep the call's borrow of `T`
+  independent of any reference inside `T`. A [local reference](tests/spec/borrowed-callback-input/local.rs)
+  still cannot escape through the slot.
   A [closure returning another closure](tests/spec/nested-closure-inputs/wrapped.rs)
   can capture one of its parameters before the parameter type is known.
   Once a call supplies the argument, determine how the inner closure

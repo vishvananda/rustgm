@@ -117,14 +117,77 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    fn sole_borrowed_parameter(&mut self, signature: Term) -> Option<(Term, Term)> {
+        let (
+            signature,
+            Some(Shape::Function {
+                binders: 1..,
+                parameters,
+                result,
+                ..
+            }),
+        ) = self.shape(signature)
+        else {
+            return None;
+        };
+        let terms = &self.scratch.terms;
+        let types = &self.checker.typed.types;
+        if terms.list_len(types, signature, parameters) != 1
+            || terms.find_root(result).concrete().is_none()
+        {
+            return None;
+        }
+        let input = terms.find_root(terms.list_child(types, signature, parameters, 0));
+        let Some(Shape::Reference(_, Region::Bound { depth: 0, .. }, referent)) =
+            terms.shape(types, input)
+        else {
+            return None;
+        };
+        Some((input, referent))
+    }
+
+    // In FnOnce(&mut T), a write such as *slot = None can establish
+    // T = Option<_> before a later call supplies the element lifetime.
+    // Translate the entire shared T when resuming. The caller may already
+    // have resolved the nominal and its fields into one canonical type.
+    fn retain_borrowed_hole(&mut self, public: Term, state: &mut State, holes: &[Term]) -> bool {
+        let State::Deferred(deferred) = state else {
+            return false;
+        };
+        if holes.is_empty() || deferred.open_components.is_empty() {
+            return false;
+        }
+        let Some((_, referent)) = self.sole_borrowed_parameter(deferred.signature) else {
+            return false;
+        };
+        let Some((input, _)) = self.sole_borrowed_parameter(public) else {
+            return false;
+        };
+        // The whole referent crosses this binder only if it has no
+        // regions of its own yet and the caller can still supply it.
+        let terms = &self.scratch.terms;
+        let root = terms.find_root(referent);
+        if root.concrete().is_some()
+            || !holes.iter().any(|&ty| terms.find_root(ty) == root)
+            || !self.signature_regions(referent, |_| true).is_empty()
+        {
+            return false;
+        }
+        self.scratch.terms.retain_caller_child(input);
+        deferred.open_components.clear();
+        deferred.open_components.push(referent);
+        true
+    }
+
     /// Remember the creator of a closure parked with open holes.
     pub(super) fn record_creator(
         &mut self,
         (id, public): (ClosureId, Term),
         state: &mut State,
-        scope: &Scope,
-        regions: &CapturedRegions,
+        (scope, regions): (&Scope, &CapturedRegions),
+        holes: &[Term],
     ) -> Result<()> {
+        let borrowed = self.retain_borrowed_hole(public, state, holes);
         let captured = self.deferred_input_capture(id, state)?;
         let State::Deferred(deferred) = state else {
             return Ok(());
@@ -154,7 +217,7 @@ impl Body<'_, '_> {
             .collect();
         deferred.creator = Some(Box::new(Creator {
             body: self.regions.root,
-            caller_component: self.scratch.terms.has_caller_component(public),
+            caller_component: borrowed || self.scratch.terms.has_caller_component(public),
             origins,
             captured,
         }));

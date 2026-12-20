@@ -681,6 +681,13 @@ An `if let` or `match` may select a supplied slice or borrow a
 If their elements contain shared references, the common view must
 respect the lifetime of both element sources.
 
+In a [map of borrowed records](tests/spec/hosted-inferred-entry-tree/main.rs),
+`entry(key).and_modify(|slot| *slot = None).or_insert(Some(value))`
+uses the insertion to infer the value type. A reference in that value
+may outlive the borrow used to modify its slot. Check the reference
+against the map's use even when a [filter](tests/spec/hosted-inferred-entry-filter/main.rs)
+supplies the value.
+
 A [retention predicate](tests/spec/hosted-retained-reference-set/main.rs)
 can insert copied string references into a captured set. Preserve the
 lifetime of the copied element. A borrow of the callback argument itself

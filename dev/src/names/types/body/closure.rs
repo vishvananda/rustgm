@@ -892,7 +892,6 @@ impl Body<'_, '_> {
             &mut state,
             &facts,
         )?;
-        self.record_creator((id, public), &mut state, &scope, &capture_regions)?;
         self.scratch.pending_closures.push(Pending {
             id,
             source,
@@ -961,6 +960,7 @@ impl Body<'_, '_> {
             shared,
             matches!(state, State::Deferred(_)),
         );
+        self.record_creator((id, public), state, captures, &signature.context_holes)?;
         Ok(public)
     }
 
