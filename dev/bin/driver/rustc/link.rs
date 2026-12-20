@@ -303,6 +303,10 @@ pub(super) fn program(
     image.natives.session(&built.links);
     let partial = with_suffix(image.output, ".rustgm-partial");
     let mut command = Process::new(linker(image.settings));
+    // Let the linker discard unreachable input sections, including
+    // unused functions in a selected member of a native archive. Put
+    // the default before the user's explicit linker arguments.
+    command.arg("-Wl,--gc-sections");
     let script = if let Some(names) = names {
         let path = with_suffix(image.output, ".rustgm.map");
         shared_exports(&path, &names)?;

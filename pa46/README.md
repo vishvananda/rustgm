@@ -57,6 +57,10 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    with distinct local symbols. Use the library's object for its existing
    functions and statics. Two branches of a diamond may instantiate the same
    template, but they must link the shared provider just once.
+   Let the host linker discard unreachable sections with
+   `-Wl,--gc-sections`. An archive member can contain a function you
+   need alongside one with unresolved references you never use.
+   Keep the entry point, required initializers and native exports live.
 4. **Let Cargo decide when to rebuild.** Report the inputs of this unit in
    its dep-info. A change to a library must reach its dependents. A change
    confined to the program must leave its dependencies reusable.

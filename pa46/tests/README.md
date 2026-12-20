@@ -105,7 +105,10 @@ failing case keeps its folders for diagnosis.
   - `five`: a build script that writes code to `OUT_DIR` and sets
     `rustc-cfg` and `rustc-env`, a local crate named `hashbrown`, and a
     derive macro.
-  - `native`: a build script that compiles C with `cc` and links it.
+  - `native` compiles two C functions into separate sections of one
+    archive member. The runner calls `shim_triple`. Linking succeeds
+    only if the linker discards the unused function and its reference
+    to an undefined helper.
   - `mixed`: a crate-root invocation of `macro_rules!` generates the
     [derive entry](workspaces/mixed/derive_macros/src/lib.rs). A library
     re-exports it beside its trait under one name. Another package's
