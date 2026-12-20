@@ -1133,7 +1133,7 @@ pub fn run(args: impl Iterator<Item = OsString>, open: crate::backend::Open) -> 
     }
     report(Invocation::parse(args.into_iter()).and_then(|request| {
         request.run(&LocalFiles(open), |mut writer, level, path| {
-            let object = writer.finish(level)?;
+            let object = writer.finish(level, crate::backend::SectionLayout::Combined)?;
             match path {
                 Some(path) => File::create(path)?.write_all(object),
                 None => io::stdout().lock().write_all(object),

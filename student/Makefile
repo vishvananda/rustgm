@@ -38,7 +38,7 @@ backend-example:
 	$(CC) $(LDFLAGS) obj/lowir-example/producer.o "$$folder/liburc_c_api.a" \
 		-pthread -ldl -lm -o obj/lowir-example/producer; \
 	obj/lowir-example/producer obj/lowir-example/return42.o; \
-	$(CC) $(LDFLAGS) obj/lowir-example/return42.o -o obj/lowir-example/return42; \
+	$(CC) $(LDFLAGS) -Wl,--gc-sections obj/lowir-example/return42.o -o obj/lowir-example/return42; \
 	status=0; obj/lowir-example/return42 || status=$$?; \
 	test "$$status" -eq 42; \
 	printf 'LowIR example returned %s\n' "$$status"

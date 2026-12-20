@@ -7,6 +7,15 @@ use std::io;
 /// Construct an independent module for one compiler invocation.
 pub type Open = fn() -> io::Result<Box<dyn Backend>>;
 
+/// How a native object groups code and data for the linker.
+#[derive(Clone, Copy)]
+pub enum SectionLayout {
+    /// Keep the default layout for standalone course objects.
+    Combined,
+    /// Allow the linker to discard each unused function or global.
+    PerSymbol,
+}
+
 /// A single, owned `LowIR` module. The implementation copies borrowed records
 /// during each call. Compiled bytes are borrowed from the final module.
 pub trait Backend {
@@ -69,7 +78,7 @@ pub trait Backend {
     ///
     /// # Errors
     /// Returns an error if validation or compilation fails, or the object buffer is invalid.
-    fn compile(&mut self, level: u32) -> io::Result<&[u8]>;
+    fn compile(&mut self, level: u32, layout: SectionLayout) -> io::Result<&[u8]>;
 
     /// Register an inline assembly template and its operand constraints.
     ///

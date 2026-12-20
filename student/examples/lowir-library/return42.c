@@ -24,10 +24,12 @@ static int compile_main(CppgmLowir *module)
         .type = CPPGM_TYPE_I32,
         .ops = {{.kind = CPPGM_VALUE_INTEGER, .index = 0}},
     };
+    /* Give the linker a separate section for each function and global. */
+    const uint32_t flags = CPPGM_COMPILE_FUNCTION_SECTIONS | CPPGM_COMPILE_DATA_SECTIONS;
     /* Returning a literal defines no temporaries. */
     return cppgm_lowir_body_commit(module, symbol, &counts, 0) &&
            cppgm_lowir_validate(module) &&
-           cppgm_lowir_compile(module, 3, CPPGM_CODE_PIC);
+           cppgm_lowir_compile_with_flags(module, 3, CPPGM_CODE_PIC, flags);
 }
 
 static int write_object(CppgmLowir *module, const char *path)

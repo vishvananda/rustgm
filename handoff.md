@@ -20,7 +20,7 @@ committed, so it exists only in this checkout.
      RustGM under real Cargo.
   2. Release PA46, in which `rustgm` itself accepts rustc's command line.
   3. Push the result to `main`.
-- **Backend.** The lock pins urustc v0.14.9 and its LowIR library at ABI 5. It
+- **Backend.** The lock pins urustc v0.15.0 and its LowIR library at ABI 6. It
   moves only when the user asks.
 
 ## What to do next

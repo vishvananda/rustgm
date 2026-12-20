@@ -1987,6 +1987,44 @@
           "status": 1
         }
       ]
+    },
+    {
+      "name": "compiled-sections",
+      "files": [
+        "compiled/sectioned.rs",
+        "compiled/section_user.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/sectioned.rs",
+            "--crate-type=lib",
+            "-Copt-level=0"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/section_user.rs",
+            "--extern",
+            "sectioned=libsectioned.rlib",
+            "-Copt-level=0"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/sectioned.rs"
+          ]
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "section_user",
+          "status": 0
+        }
+      ]
     }
   ],
   "diagnostics": [

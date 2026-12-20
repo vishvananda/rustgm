@@ -1,8 +1,8 @@
 /* Original RustGM maintainer input. It follows the public C interface of the
- * pinned CPPGM LowIR library (lowir_interface.h, ABI version 4); no upstream
+ * pinned CPPGM LowIR library (lowir_interface.h, ABI version 6). No upstream
  * source is copied.
  *
- * Usage: producer OBJECT TEXT RELEASE fixed|pic
+ * Usage: producer OBJECT TEXT RELEASE fixed|pic|sections
  *
  * Builds one module in process, writes the library's text view of it to TEXT,
  * compiles it at O0 as fixed or position-independent code and writes the
@@ -40,7 +40,10 @@
 #include <string.h>
 
 /* The one interface version this producer is written for. */
-#define RG_ABI_VERSION 5u
+#define RG_ABI_VERSION 6u
+_Static_assert(CPPGM_CODE_PIC == 1, "position independent code");
+_Static_assert(CPPGM_COMPILE_FUNCTION_SECTIONS == 1, "function sections");
+_Static_assert(CPPGM_COMPILE_DATA_SECTIONS == 2, "data sections");
 _Static_assert(CPPGM_LOWIR_ABI_VERSION == RG_ABI_VERSION, "interface version");
 _Static_assert(sizeof(LowirValue) == 8, "value record");
 _Static_assert(sizeof(LowirInstruction) == 64, "instruction record");
@@ -141,7 +144,7 @@ static LowirSlot pair_slot(void)
 }
 
 /* The ABI version 2 subset: a global and a function that loads it. */
-static int answer(void)
+static int answer(uint32_t flags)
 {
 	uint32_t seed = cppgm_lowir_symbol(module, NAME("rg_library_seed"));
 	CppgmType argument = CPPGM_TYPE_I64;
@@ -149,10 +152,20 @@ static int answer(void)
 		cppgm_lowir_signature(module, CPPGM_TYPE_I64, &argument, 1, CPPGM_ARITY_FIXED), CPPGM_FUNCTION_DEFINITION);
 	CppgmDataItem data = { 0 };
 	data.type = CPPGM_TYPE_I64;
-	data.bits.low = 40;
 	data.kind = CPPGM_DATA_SCALAR;
 	LowirBodyCounts counts = { 3, 0, 0, 0, 1 };
 	LowirBodyBuffers buffers;
+	if (flags != 0)
+	{
+		/* Two readonly globals must occupy distinct sections. */
+		uint32_t other = cppgm_lowir_symbol(module, NAME("rg_library_unused"));
+		data.bits.low = 41;
+		if (other == CPPGM_NO_ID ||
+			!cppgm_lowir_global(module, other, CPPGM_TYPE_VOID, CPPGM_BINDING_STRONG, CPPGM_STORAGE_READONLY,
+				&data, 1, CPPGM_GLOBAL_DEFINITION))
+			return 0;
+	}
+	data.bits.low = 40;
 	if (seed == CPPGM_NO_ID ||
 		!cppgm_lowir_global(module, seed, CPPGM_TYPE_VOID, CPPGM_BINDING_STRONG, CPPGM_STORAGE_READONLY, &data, 1,
 			CPPGM_GLOBAL_DEFINITION) ||
@@ -491,9 +504,16 @@ static int tick(void)
 
 int main(int argc, char** argv)
 {
-	if (argc != 5 || (strcmp(argv[4], "fixed") != 0 && strcmp(argv[4], "pic") != 0))
+	if (argc != 5)
 		return 2;
-	uint32_t form = strcmp(argv[4], "pic") == 0 ? CPPGM_CODE_PIC : CPPGM_CODE_FIXED;
+	uint32_t form = CPPGM_CODE_PIC;
+	uint32_t flags = 0;
+	if (strcmp(argv[4], "sections") == 0)
+		flags = CPPGM_COMPILE_FUNCTION_SECTIONS | CPPGM_COMPILE_DATA_SECTIONS;
+	else if (strcmp(argv[4], "fixed") == 0)
+		form = CPPGM_CODE_FIXED;
+	else if (strcmp(argv[4], "pic") != 0)
+		return 2;
 	/* The linked library must be the interface version and release that
 	 * the headers and the lock name; any other is refused, not guessed. */
 	if (cppgm_lowir_abi_version() != RG_ABI_VERSION || strcmp(cppgm_lowir_version(), argv[3]) != 0)
@@ -508,9 +528,9 @@ int main(int argc, char** argv)
 	if (module == NULL)
 		return 3;
 	/* The text view must precede compilation, which consumes the module. */
-	if (!answer() || !swap() || !apply() || !tally() || !stream() || !turn() || !stop() || !match() || !tick() ||
+	if (!answer(flags) || !swap() || !apply() || !tally() || !stream() || !turn() || !stop() || !match() || !tick() ||
 		!cppgm_lowir_validate(module) || !cppgm_lowir_write(module, argv[2]) ||
-		!cppgm_lowir_compile(module, 0, form))
+		!cppgm_lowir_compile_with_flags(module, 0, form, flags))
 	{
 		fprintf(stderr, "%s\n", cppgm_lowir_error(module));
 		cppgm_lowir_destroy(module);

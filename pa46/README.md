@@ -57,6 +57,11 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    with distinct local symbols. Use the library's object for its existing
    functions and statics. Two branches of a diamond may instantiate the same
    template, but they must link the shared provider just once.
+   Emit separate function sections for the installed sysroot, libraries
+   and final crate. With ABI 6, pass `CPPGM_COMPILE_FUNCTION_SECTIONS`
+   and `CPPGM_COMPILE_DATA_SECTIONS` together to
+   `cppgm_lowir_compile_with_flags`. For the text backend, pass
+   `-ffunction-sections`.
    Let the host linker discard unreachable sections with
    `-Wl,--gc-sections`. An archive member can contain a function you
    need alongside one with unresolved references you never use.
@@ -69,7 +74,7 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    even when a later build reused the same crate name and output paths.
    Reject incompatible or incomplete artifacts with a diagnostic.
 
-Try `make test-pa46 PA46_ARGS='--case compiled-std --case compiled-diamond --case compiled-visibility'`.
+Try `make test-pa46 PA46_ARGS='--case compiled-std --case compiled-diamond --case compiled-visibility --case compiled-sections'`.
 These cases remove the sources before building the consumers. The
 [rebuild checks](tests/README.md#families) exercise Cargo's invalidation.
 

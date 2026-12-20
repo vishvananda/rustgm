@@ -11,7 +11,7 @@ pub use native::open;
 mod native {
     use rustgm::backend::{
         Alternative, ArgumentFact, Assembly, Backend, Bits, Body, Boundary, Data, Group,
-        Instruction, NO_ID, Operand, Parameter, Piece, Register, Slot, Value, count,
+        Instruction, NO_ID, Operand, Parameter, Piece, Register, SectionLayout, Slot, Value, count,
     };
     use std::ffi::{CStr, CString, c_char, c_int, c_void};
     use std::io;
@@ -21,9 +21,12 @@ mod native {
     use std::slice;
 
     // The Linux x86-64 library entry in backend.lock.json.
-    const PIN: &str = "obj/backend/pins/7c125f5f3247e2af5e3f499ab5ce31d35011b5b392715118fb647e74bbe8a3fd/liburc_c_api.so";
-    const VERSION: &[u8] = b"0.14.9";
-    const ABI: u32 = 5;
+    const PIN: &str = "obj/backend/pins/8a012842e9e24b79708df54e39383e2d6c65a5fb6318de00b017d05a87bb25bf/liburc_c_api.so";
+    const VERSION: &[u8] = b"0.15.0";
+    const ABI: u32 = 6;
+    const CODE_PIC: u32 = 1;
+    const COMPILE_FUNCTION_SECTIONS: u32 = 1;
+    const COMPILE_DATA_SECTIONS: u32 = 2;
 
     #[repr(C)]
     struct AssemblyView {
@@ -171,7 +174,7 @@ mod native {
             fn load() -> io::Result<Self> {
                 let library = Library::open()?;
                 Ok(Self {
-                    // SAFETY: Each signature below is the corresponding pinned ABI 5 C prototype. Api retains the handle.
+                    // SAFETY: Each signature below is the corresponding pinned ABI 6 C prototype. Api retains the handle.
                     $($name: unsafe {
                         let name = CStr::from_bytes_with_nul(concat!("cppgm_lowir_", stringify!($name), "\0").as_bytes()).map_err(io::Error::other)?;
                         std::mem::transmute::<*mut c_void, unsafe extern "C" fn($($arg),*) $(-> $ret)?>(library.symbol(name)?.as_ptr())
@@ -200,7 +203,7 @@ mod native {
         body_argument_facts(Module, u32, *const ArgumentFact, u32) -> c_int;
         assembly(Module, *const AssemblyView) -> u32;
         validate(Module) -> c_int;
-        compile(Module, u32, u32) -> c_int;
+        compile_with_flags(Module, u32, u32, u32) -> c_int;
         object_data(Module) -> *const u8;
         object_size(Module) -> u64;
     }
@@ -412,15 +415,19 @@ mod native {
             Ok(())
         }
 
-        fn compile(&mut self, level: u32) -> io::Result<&[u8]> {
+        fn compile(&mut self, level: u32, layout: SectionLayout) -> io::Result<&[u8]> {
             self.check(
                 // SAFETY: The module is live and there is no outstanding buffer reservation.
                 unsafe { (self.api.validate)(self.module) } != 0,
                 "validation",
             )?;
+            let flags = match layout {
+                SectionLayout::Combined => 0,
+                SectionLayout::PerSymbol => COMPILE_FUNCTION_SECTIONS | COMPILE_DATA_SECTIONS,
+            };
             self.check(
-                // SAFETY: Validation succeeded and the exclusive borrow prevents object access during compilation.
-                unsafe { (self.api.compile)(self.module, level, 1) } != 0,
+                // SAFETY: The validated module is exclusively borrowed. The flags are supported on Linux x86-64.
+                unsafe { (self.api.compile_with_flags)(self.module, level, CODE_PIC, flags) } != 0,
                 "compilation",
             )?;
             // SAFETY: Successful compilation made the object available on this live module.

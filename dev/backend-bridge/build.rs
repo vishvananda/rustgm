@@ -8,7 +8,7 @@
 use std::{env, path::PathBuf, process::Command};
 
 /// The interface version of `src/records.rs`.
-const ABI_VERSION: &str = "5";
+const ABI_VERSION: &str = "6";
 
 fn main() {
     println!("cargo::rustc-check-cfg=cfg(bridge_handshake)");

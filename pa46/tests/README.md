@@ -45,6 +45,10 @@ failing case keeps its folders for diagnosis.
   - `compiled-std` uses a sysroot with installed artifacts and no library
     sources. Build ordinary programs with both panic strategies and run a
     test harness over the original `test` crate.
+  - `compiled-sections` links a Rust library after removing its source.
+    One function returns the value the client checks. Another calls
+    an undefined foreign function. Discard the unused function and its
+    reference, even with optimization disabled.
   - `compiled-diamond` removes each library source after compiling it.
     Two libraries use the same generic instance. Their client calls a
     different instance through a re-export and runs as a program and a test.

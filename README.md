@@ -22,7 +22,7 @@ comparison and constant pointer niche fixes from `5de67cbd`, `f4b21e58`
 and `aa2b5e11`.
 The command line, reference wrapper, object emitter
 and self-hosted stages use this implementation. The course retains its
-own dependency lock, proc-macro protocol and pinned CPPGM ABI 5 backend.
+own dependency lock, proc-macro protocol and pinned CPPGM ABI 6 backend.
 
 For a standalone Rust 2024 crate, `rustgm::analyze(source)` checks the
 source in memory. The returned `Analysis` exposes lint codes and messages
@@ -175,8 +175,9 @@ already downloaded one with `--bundle PATH`, checks it and every locked file,
 and keeps private read-only copies under `obj/backend/pins/`. The local
 configuration contains machine paths and stays outside Git.
 
-The [backend lock](backend.lock.json) pins [urustc v0.14.9](https://github.com/urustc/urustc/releases/tag/v0.14.9).
-Its `liburc_c_api` exports the same `cppgm_lowir_` entry points at ABI 5.
+The [backend lock](backend.lock.json) pins [urustc v0.15.0](https://github.com/urustc/urustc/releases/tag/v0.15.0).
+Its `liburc_c_api` provides ABI 6. The Cargo driver requests separate
+function and data sections through `cppgm_lowir_compile_with_flags`.
 Use `liburc_c_api.a` for static linking or `liburc_c_api.so` for dynamic
 loading. The release also supplies `lowir`, `lowir2native` and `cppgm`.
 A locally rebuilt package needs its own reviewed hashes and backend checks.

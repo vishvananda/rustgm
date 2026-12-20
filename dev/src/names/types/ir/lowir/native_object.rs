@@ -155,9 +155,9 @@ impl ObjectWriter {
         Ok(())
     }
 
-    pub(crate) fn finish(&mut self, level: u32) -> io::Result<&[u8]> {
+    pub(crate) fn finish(&mut self, level: u32, layout: abi::SectionLayout) -> io::Result<&[u8]> {
         self.finalize()?;
-        self.context.compile(level)
+        self.context.compile(level, layout)
     }
 
     fn finalize(&mut self) -> io::Result<()> {

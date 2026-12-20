@@ -1,5 +1,5 @@
 //! The records and numbers of the pinned CPPGM `LowIR` library, interface
-//! version 5. This bridge targets x86-64 Linux. `RustGM`'s model supplies
+//! version 6. This bridge targets x86-64 Linux. `RustGM`'s model supplies
 //! explicit object classes, as its text does.
 //!
 //! Each record is the fixed-width C projection declared by the pinned
@@ -11,7 +11,7 @@
 use std::mem::size_of;
 
 /// The only interface version this bridge states records for.
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 6;
 /// `CPPGM_NO_ID`: the absent identity.
 pub const NO_ID: u32 = u32::MAX;
 /// `CPPGM_TARGET_LINUX`: an ELF object for x86-64 Linux.

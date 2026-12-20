@@ -188,7 +188,10 @@ module through the public interface, validates it in memory, compiles it and
 writes an ELF object. The library takes LowIR, not Rust source. Your compiler
 still owns Rust parsing, semantics and lowering. The example needs Linux
 x86-64 and a C compiler. Link the pinned `liburc_c_api.a` with
-`-pthread -ldl -lm`. The ABI 5 entry points keep the `cppgm_lowir_` prefix.
+`-pthread -ldl -lm`. The ABI 6 example uses `cppgm_lowir_compile_with_flags`
+to place each function and global in its own section. Pass
+`-Wl,--gc-sections` to the linker driver so a small client can discard
+unused code and data from the libraries it links.
 
 Use `python3 scripts/backend.py obj/program.lowir -o obj/program` to try a text
 example or use the compatibility path. [PA37](pa37/README.md) accepts that

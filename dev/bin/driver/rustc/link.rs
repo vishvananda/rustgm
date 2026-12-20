@@ -167,7 +167,9 @@ pub(super) fn object(
             if installing {
                 writer.allow_allocator_override();
             }
-            let bytes = writer.finish(level).map_err(write_error)?;
+            let bytes = writer
+                .finish(level, crate::backend::SectionLayout::PerSymbol)
+                .map_err(write_error)?;
             std::fs::write(object, bytes)
                 .map_err(|error| Error::io(format_args!("writing {}", object.display()), &error))?;
             built
@@ -200,6 +202,7 @@ pub(super) fn object(
                 command.arg("-fPIC");
             }
             command
+                .arg("-ffunction-sections")
                 .arg(format!("-O{level}"))
                 .arg("-c")
                 .arg(&text)
