@@ -14,6 +14,9 @@ LowIR instances.
 
 - Give each closure expression a distinct anonymous identity. Infer its inputs
   and result from annotations, calls and contextual callable requirements.
+  A call that builds an array through a [generic callback](tests/spec/array-result-inputs/)
+  uses the expected element type when checking the callback's result.
+  This can determine an associated input of a trait constructor inside it.
   Preserve enclosing generic parameters and nested body identities. An input
   used in a closure's signature is not automatically an environment field.
   A closure that matches an empty enum with no arms may supply a required

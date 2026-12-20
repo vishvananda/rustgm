@@ -21,7 +21,8 @@ mod result_inference;
 pub(super) use assumed::BoundCallWork;
 pub(super) use operators::{PlaceCall, PlaceDemand};
 
-struct CallArgumentHints {
+struct CallArgumentHints<'a> {
+    expected_inputs: &'a [(Term, TypeId)],
     later_input: bool,
     trait_input: bool,
     defer_borrow: bool,
@@ -837,6 +838,7 @@ impl Body<'_, '_> {
             }
             let value = self.infer_call_argument(
                 (callee_source, arg),
+                expected_inputs,
                 parameter,
                 index + offset,
                 (
@@ -1542,6 +1544,7 @@ impl Body<'_, '_> {
     fn infer_call_argument(
         &mut self,
         (callee_source, source): (Site, Site),
+        expected_inputs: &[(Term, TypeId)],
         parameter: Term,
         index: usize,
         (reachable, pretyped): (bool, Option<Value>),
@@ -1607,6 +1610,7 @@ impl Body<'_, '_> {
             parameter,
             (reachable, pretyped),
             CallArgumentHints {
+                expected_inputs,
                 later_input: trait_call && index != 0,
                 trait_input: trait_input
                     || borrowed_trait_input
@@ -2903,12 +2907,13 @@ impl Body<'_, '_> {
         expected: Term,
         (reachable, pretyped): (bool, Option<Value>),
         CallArgumentHints {
+            expected_inputs,
             later_input,
             trait_input,
             defer_borrow,
             reborrow,
             result_hint,
-        }: CallArgumentHints,
+        }: CallArgumentHints<'_>,
         inputs: &mut ArgumentContext,
     ) -> Result<Value> {
         let shared_result_input =
@@ -2946,6 +2951,16 @@ impl Body<'_, '_> {
         } else {
             None
         };
+        if !expected_inputs.is_empty()
+            && let Some((_, hint)) = &callback
+            && let Some(Shape::Function {
+                result, binders: 0, ..
+            }) = self.shape(hint.signature).1
+        {
+            // A callback such as F: FnMut(T) -> U may mention the array
+            // element U only in the bound, never in the parameter F itself.
+            self.apply_expected_input(site, result, expected_inputs)?;
+        }
         // A result such as Map<_, fn(&T) -> &U> can determine a higher-
         // ranked pointer before the closure is checked. FnMut(&'a T)
         // describes just this iterator's calls. The pointer must also

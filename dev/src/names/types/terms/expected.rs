@@ -78,6 +78,14 @@ impl Terms {
             }
             (Shape::Slice(x), Shape::Slice(y)) => self.pairs.push((x, y, 0)),
             (Shape::Array(x, a), Shape::Array(y, b)) if a == b => self.pairs.push((x, y, 0)),
+            (Shape::DependentArray(x, n), Shape::Array(y, len)) => {
+                let length = self.find_const(ConstArgument::from_array_parameter(n));
+                if !matches!(length, ConstArgument::Infer(_)) && length.array() != Some(len) {
+                    return false;
+                }
+                // The ordinary result coercion will settle the length.
+                self.pairs.push((x, y, 0));
+            }
             (Shape::Tuple(a), Shape::Tuple(b)) => {
                 let count = self.list_len(types, formal, a);
                 if count != self.list_len(types, expected, b) {
