@@ -6,13 +6,17 @@ promoted from maintainer tests or authored for the public generic contract.
 `maintainer_origin` records that provenance. No upstream diagnostic or IR is
 used as a RustGM oracle.
 
-Of the 541 cases, 336 accept and 205 reject. Accepted cases include 323
+Of the 551 cases, 342 accept and 209 reject. Accepted cases include 329
 executed programs, six code-generation-only cases,
 four pattern inspections and three library object checks.
 The former method, associated-item and opaque boundaries belong to their later
 owning assignments; PA21 accepts the migrated opaque-return source.
 Growing generic demand requires rustc object generation;
 metadata alone cannot demonstrate the expected recursion rejection.
+The [shared helper](spec/demand/shared-leaf.rs) checks repeated calls
+in two different specializations. One specialization takes an argument
+with a destructor. The same program also runs with the
+[installed library](hosted-shared-leaf.json).
 The [hosted control](hosted-growing-function.json) checks the same runaway
 instantiation through the installed standard library.
 

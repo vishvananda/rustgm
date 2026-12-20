@@ -84,9 +84,12 @@ actual source signatures and selected bodies.
   ownership, region, and cleanup facts through the ordinary pipeline.
 - With a source sysroot, start with 512 MiB for retained generic bodies
   and contracts and 1,000,000 callable dependency steps. Allow 96 KiB per
-  distinct template whose dependency list the program needs, up to 1 GiB
-  total. Each 512 bytes above the initial allowance adds one dependency
-  step. Reusing a template with different arguments earns no extra space.
+  distinct template whose dependency list the program needs and 8 KiB
+  per distinct ordinary body with a nonempty dependency list. Cap the
+  total at 1 GiB. Each 512 bytes above the initial allowance adds one
+  dependency step. Count an ordinary body once even if several callers
+  need it. [Reusing a template](../pa18/tests/spec/demand/shared-leaf.rs)
+  with different arguments earns no extra space.
   Keep PA18's limit of 128 simultaneously active instances per declaration.
 - Use real source definitions for operators, iteration, conversions,
   primitive and aggregate helpers, and builtin-backed derives and

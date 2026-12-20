@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/demand/shared-leaf.rs",
+  "source_sha256": "3d93c512d814dafb07ea4a70ec100119c77097db21eaf7a7e5f6a89831b05b47",
+  "stdout": ""
+}

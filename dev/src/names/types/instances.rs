@@ -311,6 +311,7 @@ struct InstanceStorage {
     used: usize,
     limit: usize,
     ceiling: usize,
+    ordinary_bodies: usize,
 }
 
 impl InstanceStorage {
@@ -319,12 +320,7 @@ impl InstanceStorage {
         // import or a replayed template. Its retained CFG limit must not
         // depend on which unrelated signatures happened to be decoded.
         if graph.has_source_sysroot() {
-            let limit = 8 * STORAGE_LIMIT;
-            return Self {
-                used: 0,
-                limit,
-                ceiling: 16 * STORAGE_LIMIT,
-            };
+            return Self::source();
         }
         let ceiling = if graph.metadata.is_some() {
             METADATA_STORAGE_LIMIT
@@ -335,17 +331,28 @@ impl InstanceStorage {
             used: 0,
             limit: STORAGE_LIMIT,
             ceiling,
+            ordinary_bodies: 0,
         };
         storage.limit = storage.limit_for(templates);
         storage
     }
 
-    // A large source graph needs space for the selected bodies and for
-    // traversing their calls. Count a template only when we demand its
-    // dependency schedule. Specializing that template again adds no credit.
-    fn admit_source_templates(&mut self, templates: usize, budget: &mut usize) {
+    fn source() -> Self {
+        Self {
+            used: 0,
+            limit: 8 * STORAGE_LIMIT,
+            ceiling: 16 * STORAGE_LIMIT,
+            ordinary_bodies: 0,
+        }
+    }
+
+    // Independent ordinary callers can specialize the same library
+    // templates with unrelated arguments. Scale with both sets of
+    // distinct bodies, never with the number of calls or specializations.
+    fn admit_source_bodies(&mut self, templates: usize, budget: &mut usize) {
         let limit = templates
             .saturating_mul(96 * 1024)
+            .saturating_add(self.ordinary_bodies.saturating_mul(8 * 1024))
             .clamp(self.limit, self.ceiling);
         // Keep roughly the initial ratio of one link to 512 bytes of CFG.
         *budget += (limit - self.limit) / 512;
@@ -718,6 +725,9 @@ impl Selection {
 
     fn push_body(&mut self, typed: &TypedCrate, def: DefId) -> FactResult<()> {
         if let Some((next, end, imported)) = Self::body_range(typed, def) {
+            // Both callers insert into instances.ordinary before scheduling
+            // a body. Declarations without a dependency list add no credit.
+            self.storage.ordinary_bodies += usize::from(next != end);
             self.work.push(Work {
                 def,
                 instance: None,
@@ -1251,6 +1261,19 @@ impl Selection {
         def: DefId,
         arguments: List,
     ) -> Result<()> {
+        // A concrete item without caller regions cannot need a scoped
+        // symbol. Reuse it before repeating native role and import checks.
+        // Intrinsics can open dependencies in the requesting body.
+        let selected = self.instances.symbols.get(&item).copied();
+        if selected.is_some_and(|symbol| Intrinsic::ordinal(symbol).is_none())
+            && !checker.typed.types.has_regions(item)
+            && matches!(
+                checker.typed.types.get(item),
+                Shape::Item(_, _, _, List::EMPTY)
+            )
+        {
+            return Ok(());
+        }
         if checker
             .graph
             .role(crate::names::source_bindings::Role::DropGlue)
@@ -1329,7 +1352,7 @@ impl Selection {
                 .as_ref()
                 .is_some_and(|symbols| symbols.contains_key(&(requester, item)))
         } else {
-            self.instances.symbols.contains_key(&item)
+            selected.is_some()
         };
         if known {
             return Ok(());
@@ -1978,7 +2001,7 @@ impl Selection {
         }
         if graph.has_source_sysroot() && self.storage.limit < self.storage.ceiling {
             self.storage
-                .admit_source_templates(self.dependencies.template_count(), &mut self.budget);
+                .admit_source_bodies(self.dependencies.template_count(), &mut self.budget);
         }
         let function = typed.function_body(def).copied();
         let source = function.map_or_else(|| graph.def(def).site.unwrap_or(site), |f| f.body);
@@ -2379,4 +2402,33 @@ pub(super) fn erase_free_region(region: Region, depth: u32) -> Region {
 fn promotion_storage(template: &Template) -> usize {
     template.promotions.len()
         * (size_of::<(DefId, Site)>() + size_of::<super::constants::TypedValue>())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::InstanceStorage;
+
+    #[test]
+    fn repeated_source_demands_do_not_expand_allowances() {
+        let mut storage = InstanceStorage::source();
+        let mut work = 0;
+        let initial = storage.limit;
+        storage.admit_source_bodies(5_000, &mut work);
+        assert_eq!(storage.limit, initial);
+        storage.ordinary_bodies = 12_000;
+        storage.admit_source_bodies(5_000, &mut work);
+        let earned = (storage.limit, work);
+        assert!(earned.0 > initial && earned.1 > 0);
+        work /= 2;
+        let remaining = work;
+        for _ in 0..1024 {
+            storage.admit_source_bodies(5_000, &mut work);
+        }
+        assert_eq!((storage.limit, work), (earned.0, remaining));
+        storage.admit_source_bodies(5_001, &mut work);
+        assert!(storage.limit > earned.0 && work > remaining);
+        storage.ordinary_bodies = usize::MAX;
+        storage.admit_source_bodies(5_001, &mut work);
+        assert_eq!(storage.limit, storage.ceiling);
+    }
 }

@@ -236,9 +236,13 @@ layout, promotion, ownership and cleanup budgets also apply. A bound is a diagno
 resource limit. Report the failure if the work cannot be completed within it.
 
 [Source sysroot builds](../pa31/README.md#source-runtime) scale retained
-storage and dependency work with the distinct templates demanded. Repeated
-instances of [a growing function](tests/spec/demand/growing-function.rs)
-must still stop at the per-declaration limit.
+storage and dependency work with the distinct templates and ordinary
+bodies demanded. The [shared helper](tests/spec/demand/shared-leaf.rs)
+appears twice in the same expression and in multiple specializations.
+Reuse its selected body, execute each call, and retain the cleanup for
+each argument that requires destruction. Repeated instances of
+[a growing function](tests/spec/demand/growing-function.rs) must still
+stop at the per-declaration limit.
 
 General inherent/trait method lookup belongs to PA19; associated items,
 normalization and general coherence to PA20; higher-ranked trait obligations,
