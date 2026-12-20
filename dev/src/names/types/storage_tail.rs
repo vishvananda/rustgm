@@ -140,20 +140,15 @@ impl Types {
     }
 
     pub(super) fn same_constant_storage(&self, actual: TypeId, requested: TypeId) -> bool {
-        if actual == requested {
+        if self.same_transfer_type(actual, requested) {
             return true;
-        }
-        if !matches!(
-            (self.get(actual), self.get(requested)),
-            (Shape::Tuple(_), Shape::Tuple(_)) | (Shape::Array(..), Shape::Array(..))
-        ) {
-            return self.same_transfer_type(actual, requested);
         }
         if !self.has_regions(actual) || !self.has_regions(requested) {
             return false;
         }
-        // Compare structural containers once per distinct pair. A tuple
-        // can repeat the same nested type in more than one field.
+        // A constant can borrow slices of borrowed data. Compare each
+        // structural pair once, ignoring only the lifetimes and retaining
+        // the permission at every reference, even below a slice.
         let mut seen = crate::fasthash::HashSet::default();
         let mut work = vec![(actual, requested)];
         while let Some((a, b)) = work.pop() {
@@ -168,6 +163,10 @@ impl Types {
                     }
                     work.extend(x.iter().copied().zip(y.iter().copied()));
                 }
+                (Shape::Reference(mx, _, x), Shape::Reference(my, _, y)) if mx == my => {
+                    work.push((x, y));
+                }
+                (Shape::Slice(x), Shape::Slice(y)) => work.push((x, y)),
                 (Shape::Array(x, n), Shape::Array(y, m)) if n == m => work.push((x, y)),
                 _ => return false,
             }

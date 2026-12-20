@@ -65,6 +65,12 @@ consume the original `core` crate.
   A [different enum](tests/spec/borrowed-slice-fields/other.rs) with
   identical fields is still a different type, and a shared slice cannot
   [become mutable](tests/spec/borrowed-slice-fields/mutable.rs).
+  A [table of phrases](tests/spec/nested-slices/words.rs) can contain
+  borrowed slices of different lengths. Preserve the backing array and
+  references at each level so a [client](tests/spec/nested-slices/read.rs)
+  can match the individual strings. Lifetimes in a field declaration
+  and a constant may differ. The [array length](tests/spec/nested-slices/length.rs)
+  and [borrow permission](tests/spec/nested-slices/permission.rs) must still agree.
   If a provider's `const fn` erases a reference to a client's function
   pointer, the client must emit both the function and the virtual table
   needed to call it ([example](tests/spec/erased-function-constant/client.rs)).

@@ -9,9 +9,10 @@ released components also own their manifests and reference sidecars.
   executables): `provided-contracts-v1` encoded provided-method transport,
   renamed alias, provider impl override, type/arity/trait/lifetime rejections,
   mismatched provider owner, and corrupt version envelope.
-- `value-metadata` (`units/value-metadata.json`, 58 cases, 30 native
+- `value-metadata` (`units/value-metadata.json`, 65 cases, 35 native
   executables, 3 objects): `storage-metadata`, `object-references`,
   [borrowed slice fields](spec/borrowed-slice-fields/client.rs),
+  [nested slices](spec/nested-slices/read.rs),
   `array-storage`, `closed-records`, `borrowed-interfaces` (excluding the
   documented unsupported `early-bound.rs` and `output-only.rs`), and
   `spec/foreign-value-metadata/` C-ABI callables, aggregates, extern statics,

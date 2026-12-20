@@ -25,7 +25,8 @@
     "tests/spec/erased-function-constant",
     "tests/spec/constructor-callbacks",
     "tests/spec/imported-products",
-    "tests/spec/borrowed-slice-fields"
+    "tests/spec/borrowed-slice-fields",
+    "tests/spec/nested-slices"
   ],
   "cases": [
     {
@@ -1920,6 +1921,236 @@
       ],
       "externs": {
         "levels": "levels"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/nested-slices/constant.rs",
+      "source_sha256": "114cdc74ca01b06bce703fae644f3b174e45b6ba6e50abdc920dd69548c7b4fd",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa29.array-storage"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "numbers",
+          "path": "tests/spec/nested-slices/numbers.rs",
+          "crate_name": "numbers",
+          "disambiguator": "vm_numbers",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "numbers": "numbers"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/nested-slices/depth.rs",
+      "source_sha256": "b17f7e1b24f82f424b739579f0a940a8facaeb48bca808b18d31cb9e259cb465",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa29.array-storage"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "deep",
+          "path": "tests/spec/nested-slices/deep.rs",
+          "crate_name": "deep",
+          "disambiguator": "vm_deep",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "deep": "deep"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/nested-slices/fixed.rs",
+      "source_sha256": "cbf6f7eeed5e934d82e04c537cdeaf6d23d7a33820a89913c898b491d68a72b3",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa29.array-storage"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "arrays",
+          "path": "tests/spec/nested-slices/arrays.rs",
+          "crate_name": "arrays",
+          "disambiguator": "vm_arrays",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "arrays": "arrays"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/nested-slices/length.rs",
+      "source_sha256": "094c4754d05d50942eaf754643c17b4a9bc3861ecdff400fd89e45d9ec487daf",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa29.array-storage"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "arrays",
+          "path": "tests/spec/nested-slices/arrays.rs",
+          "crate_name": "arrays",
+          "disambiguator": "vm_arrays",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "arrays": "arrays"
+      }
+    },
+    {
+      "path": "tests/spec/nested-slices/permission.rs",
+      "source_sha256": "5bf18f9c7c4e378e9642b0b8c24a8a654ed81368f4346f814828afd1cb50eb7b",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa29.array-storage"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "numbers",
+          "path": "tests/spec/nested-slices/numbers.rs",
+          "crate_name": "numbers",
+          "disambiguator": "vm_numbers",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "numbers": "numbers"
+      }
+    },
+    {
+      "path": "tests/spec/nested-slices/read.rs",
+      "source_sha256": "aa665332a8fb934d4d21e3aa4ec15d8c429ba9f6d3bf4151565f0bdff5f61c4b",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa29.array-storage"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "words",
+          "path": "tests/spec/nested-slices/words.rs",
+          "crate_name": "words",
+          "disambiguator": "vm_words",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "words": "words"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/nested-slices/tuple.rs",
+      "source_sha256": "b5861b2f258a8cd1566865897426b9e5fbd6527338819a7a64c214930fe817ab",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa29.array-storage"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "pairs",
+          "path": "tests/spec/nested-slices/pairs.rs",
+          "crate_name": "pairs",
+          "disambiguator": "vm_pairs",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "pairs": "pairs"
       },
       "native": {
         "kind": "execute",
