@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-forwarded-equations/main.rs",
+  "source_sha256": "3da7fac79032cc84873d377182608eb34de394c521471299cb0df13d50731b67",
+  "stdout": "42\n"
+}

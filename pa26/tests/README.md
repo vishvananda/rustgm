@@ -40,6 +40,8 @@ type from a method result in a closure.
 output, including a blanket implementation for `FnMut`.
 `hosted-tuple-outputs.json` infers a common error type through
 nested tuple parsers and mapped outputs.
+`hosted-forwarded-equations.json` checks a forwarded opaque numeric
+parser whose public output determines the arithmetic type.
 `hosted-callback-inputs.json` selects callbacks accepting no arguments,
 a generic value or a reference. The first two infer a shared slot's
 element type through the call.

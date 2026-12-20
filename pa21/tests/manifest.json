@@ -15754,6 +15754,138 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/forwarded-equations/cases/lowir/direct.rs",
+      "source_sha256": "b213111e19e3c5edb406aa461bce7661f7b1cdb0444e0d3d7518bc075f387920",
+      "exit_status": 0,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/forwarded-equations/cases/lowir/explicit.rs",
+      "source_sha256": "5e83865c7cf635d392c414cde6feddbcc5ab54de8dc5c6297ab4531018c9f683",
+      "exit_status": 0,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/forwarded-equations/cases/lowir/nested.rs",
+      "source_sha256": "4b8cc3cb1e8f35b9f2c316528a53b856ba7fba27e70d6757263ac2fe34692868",
+      "exit_status": 0,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/forwarded-equations/cases/lowir/unsupported.rs",
+      "source_sha256": "66ae0aba01bcac1a31572a46d7ad2f05e68e539760735fb2e7fca9016148ea8a",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/forwarded-equations/cases/lowir/missing-bound.rs",
+      "source_sha256": "ac3c3966e76eab1fe055213606dd94587fb0b078bfcc9c8ecf7a749aaf5e88c0",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/forwarded-equations/cases/lowir/hidden-output.rs",
+      "source_sha256": "8f2bb352fad4bac1bc9a28d857bb5bff3f011ae0ac009b813fd4c4d765155b8a",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/forwarded-equations/cases/lowir/hidden-error.rs",
+      "source_sha256": "27e56287fdc618607a1bf83dfa9b09a7ed17fb31868c7f0109a8bc0a96385ffc",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/forwarded-equations/cases/lowir/wrong-input.rs",
+      "source_sha256": "9e36d3225b8ffaae27a70a472abba59deaa29587493d01aac90a811edf3e9a5a",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

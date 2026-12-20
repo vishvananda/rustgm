@@ -173,6 +173,13 @@ If the declared result is `impl Produce<T>` and the returned call produces
 producer's requirements on that argument and the caller's full return
 contract.
 
+A [forwarder](tests/spec/opaque/forwarded-equations/cases/lowir/direct.rs)
+may also fix the producer's type arguments through public equations
+such as `Output = u8` and `Error = E`. Apply the same rule to a
+[structured result](tests/spec/opaque/forwarded-equations/cases/lowir/nested.rs).
+An equation omitted from the producer's public bound cannot supply
+an argument.
+
 Implement edition-2024 generic capture and explicit `use<...>` capture bounds
 under the pinned rules. Preserve type, const and lifetime capture, including
 nested binders and implicit trait Self. Diagnose excluded captures and malformed

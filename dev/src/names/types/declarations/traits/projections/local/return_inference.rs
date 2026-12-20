@@ -241,7 +241,24 @@ impl LocalProjections {
         goal: &Goal,
         (member, inputs, expected): (DefId, List, TypeId),
     ) -> Result<bool> {
-        if let Some(output) = checker.authored_resumable_output(terms, member, goal) {
+        let mut output = checker.authored_resumable_output(terms, member, goal);
+        // A forwarded producer can expose the remaining arguments through
+        // its public equations. Match those before considering blanket
+        // implementations, without inspecting the producer's hidden type.
+        if output.is_none()
+            && checker.typed.types.arguments.family_arguments(inputs) == (List::EMPTY, List::EMPTY)
+            && !checker.typed.types.has_regions(expected)
+            && !checker.typed.types.contains_projection(expected)
+        {
+            output = Self::preview_opaque_result(
+                checker,
+                terms,
+                (source, member),
+                goal,
+                Some(assumptions),
+            )?;
+        }
+        if let Some(output) = output {
             return match terms.relate(
                 &checker.typed.types,
                 output,

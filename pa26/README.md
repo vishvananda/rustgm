@@ -178,6 +178,10 @@ two opaque callbacks. Infer their error types through `?` and their
 shared output through `Option::unwrap_or`. A [tuple of parsers](tests/spec/hosted-tuple-outputs/main.rs)
 can combine generic function items and opaque callbacks, with each
 mapped result sharing the error type of its enclosing parser.
+A [numeric parser](tests/spec/hosted-forwarded-equations/main.rs)
+can infer its integer type from the enclosing function's public
+`Output` equality. Check that the integer satisfies the producer's
+shift, addition and conversion bounds.
 
 A closure can capture an `Option` whose element type depends on the
 callback implementation that the compiler selects. Use the closure's

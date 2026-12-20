@@ -32,6 +32,7 @@
     "pa26/tests/hosted-deferred-parser.json",
     "pa26/tests/hosted-fallible-groups.json",
     "pa26/tests/hosted-family-accumulator.json",
+    "pa26/tests/hosted-forwarded-equations.json",
     "pa26/tests/hosted-forwarded-rfind-static.json",
     "pa26/tests/hosted-forwarded-rfind.json",
     "pa26/tests/hosted-forwarded-sequence.json",
