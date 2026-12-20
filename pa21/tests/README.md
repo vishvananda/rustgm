@@ -1,9 +1,9 @@
 # PA21 fixture ownership
 
-The manifest registers 952 cases with committed stdout, stderr and status
+The manifest registers 958 cases with committed stdout, stderr and status
 sidecars, including the independently checked ordinary result-supertrait regression.
-There are 361 semantic inspections and 591 LowIR checks.
-The 343 accepted LowIR programs declare native execution (339 pass, four destructor panics).
+There are 361 semantic inspections and 597 LowIR checks.
+The 346 accepted LowIR programs declare native execution (342 pass, four destructor panics).
 Source outcomes use the pinned rustc mode declared by each independent case.
 Fixtures preserve the source controls in the named `maintainer_origin` field.
 
