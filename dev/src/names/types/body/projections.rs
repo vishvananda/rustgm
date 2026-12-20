@@ -1154,11 +1154,20 @@ impl Body<'_, '_> {
         {
             let types = &self.checker.typed.types;
             let terms = &mut self.scratch.terms;
+            // Substitution visits inner projections first. If P::Item
+            // belongs to the caller, so does the argument of a later
+            // <C as Consumer<P::Item>>::Result. Otherwise a borrow in
+            // P::Item could be mistaken for a lifetime bound by the callee.
+            let track_results =
+                pending.len() > 1 && pending.iter().any(|r| !r.arguments.is_empty());
+            let mut caller_results = HashSet::default();
             for request in &mut pending {
                 if request.depth != 1
                     || request.family.is_some()
                     || request.regions != store::List::EMPTY
-                    || !request.arguments.is_empty()
+                    || !request.arguments.iter().all(
+                        |&arg| matches!(arg, Argument::Type(ty) if caller_results.contains(&ty)),
+                    )
                     || !matches!(types.get(request.original), Shape::Projection(_, ty, ..)
                         if matches!(types.get(ty), Shape::Parameter(..)))
                 {
@@ -1166,6 +1175,8 @@ impl Body<'_, '_> {
                 }
                 let root = terms.find_root(request.subject);
                 if terms.variable_class(root) == Some(super::Class::Any)
+                    || !request.arguments.is_empty()
+                        && matches!(terms.shape(types, root), Some(Shape::Parameter(..)))
                     || root.concrete().is_none()
                         && matches!(terms.shape(types, root), Some(Shape::Aggregate(..)))
                         && !terms
@@ -1173,6 +1184,9 @@ impl Body<'_, '_> {
                             .map_err(|failure| self.checker.error(site, failure.message()))?
                 {
                     request.depth = 0;
+                    if track_results {
+                        caller_results.insert(request.result);
+                    }
                 }
             }
         }
@@ -1453,6 +1467,35 @@ impl Body<'_, '_> {
         else {
             return Ok(());
         };
+        self.settle_selected_projections(site, projections, preview_selected)
+    }
+
+    pub(super) fn settle_field_projections(&mut self, site: Site, owner: Term) -> Result<()> {
+        // Try the closest producer first. Do not finish unrelated calls
+        // whose inputs may depend on later statements in this body.
+        let mut end = self.local_projection_count();
+        while let Some(work) = self.scratch.local_projections.pending.as_deref()
+            && let Some(index) = work.field_projection(
+                &self.scratch.terms,
+                self.scratch.terms.find_root(owner),
+                end,
+            )
+        {
+            self.settle_selected_projections(site, [u32::try_from(index)?], true)?;
+            if self.shape(owner).1.is_some() {
+                break;
+            }
+            end = index;
+        }
+        Ok(())
+    }
+
+    fn settle_selected_projections(
+        &mut self,
+        site: Site,
+        projections: impl IntoIterator<Item = u32>,
+        preview_selected: bool,
+    ) -> Result<()> {
         let mut publication = ProjectionPublication::default();
         for index in projections {
             let work = self

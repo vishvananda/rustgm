@@ -809,6 +809,10 @@ impl Body<'_, '_> {
             // Preview its inputs and result just as for f itself. The
             // original reference must still satisfy the full call bound.
             let (value, shape) = self.shape(operand);
+            // An operand of type &F can supply the same argument types
+            // as a borrowed formal. A later adapter may need F's output
+            // before its own associated type can be resolved.
+            let borrowed = matches!(shape, Some(Shape::Reference(..)));
             let (value, shape) = if let Some(Shape::Reference(_, _, ty)) = shape {
                 let referent = self.shape(ty);
                 // In map(&read), the output parameter of FnMut is absent
@@ -833,7 +837,7 @@ impl Body<'_, '_> {
                     (callee, source),
                     (template, formal),
                     parameter,
-                    false,
+                    borrowed,
                 );
             }
         }

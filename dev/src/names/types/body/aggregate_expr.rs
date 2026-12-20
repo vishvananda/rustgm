@@ -1104,7 +1104,11 @@ impl Body<'_, '_> {
         let mut subject = value.term;
         let mut private_field = false;
         let (owner, shape, selection, count) = loop {
-            let (owner, shape, references) = self.project_references(subject)?;
+            let (mut owner, mut shape, mut references) = self.project_references(subject)?;
+            if shape.is_none() && self.checker.for_lowir {
+                self.settle_field_projections(site, owner)?;
+                (owner, shape, references) = self.project_references(subject)?;
+            }
             let count = u32::try_from(self.scratch.deref_steps.len())? - first;
             let selection = self.projected_field(owner, shape, name);
             if let Ok(selection) = selection {

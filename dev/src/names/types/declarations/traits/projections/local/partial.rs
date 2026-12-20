@@ -217,6 +217,34 @@ impl LocalProjections {
         selected: &SelectedImpl,
         template: TypeId,
     ) -> Result<Option<Term>> {
+        // An adapter can spell its item as F::Output when its impl
+        // already equates that exact application to R. Share R with
+        // the caller while F's result is still open. The pending
+        // projection still checks the callback and the full impl.
+        if let Shape::Projection(member, ..) = checker.typed.types.get(template)
+            && checker.graph.callable_output_member() == Some(member)
+            && let Some(parameter) = checker.owner_predicates(selected.owner).iter().find_map(
+                |&(_, clause)| match clause {
+                    Predicate::ProjectionEq(left, right)
+                        if left == template
+                            && matches!(checker.typed.types.get(right), Shape::Parameter(..)) =>
+                    {
+                        Some(right)
+                    }
+                    _ => None,
+                },
+            )
+        {
+            return Self::instantiate_result(
+                checker,
+                terms,
+                (source, nesting),
+                selected,
+                parameter,
+                assumptions,
+            )
+            .map(Some);
+        }
         // A directly selected adapter can also forward U::Item.
         // Infer the receiver before collecting the input terms the
         // projected result may reuse. The parent proof is still due.
