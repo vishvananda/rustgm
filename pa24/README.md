@@ -20,6 +20,12 @@ LowIR instances.
   result to fill those holes before checking the body. When two
   inputs have independent lifetimes, only the input named by the
   result can supply an arbitrary borrow.
+  A [generic function item](tests/spec/repeated-callback-borrow/repeated.rs)
+  accepting independent borrows can satisfy a callback that uses the
+  same lifetime for `&'a Context<'a>`. Infer the item's type parameters
+  from the other callback inputs. A [less general item](tests/spec/repeated-callback-borrow/less-general.rs)
+  requiring those lifetimes to coincide cannot accept an arbitrary
+  `&'a mut Context<'b>`.
   A [producer](tests/spec/producer-consumer/chunk.rs) can yield a
   borrowed slice. Resolve its item type when selecting the consumer's
   result, preserving the borrow from the caller. In a chain of

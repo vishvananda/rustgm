@@ -29892,6 +29892,40 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/repeated-callback-borrow/repeated.rs",
+      "source_sha256": "ddb92b8650be0916c8d90202622d6d35df770a2ed2760b5b8342716c598d8ad8",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/repeated-callback-borrow/less-general.rs",
+      "source_sha256": "ab7fecfcf5cba7b5bc1977e81ec45ee890b010e3ed646a9654632134f758c82e",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

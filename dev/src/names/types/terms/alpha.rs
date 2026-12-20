@@ -134,9 +134,9 @@ impl Alpha {
                     frame = self.frames[(frame - 1) as usize].0;
                 }
                 for (side, from, to) in [(false, left, right), (true, right, left)] {
-                    // Two independent closure inputs may take the same
+                    // Two independent callable inputs may take the same
                     // lifetime in a call. Each input still maps consistently.
-                    if side && frame == 1 && self.outer == OuterBinder::InstantiateInputs {
+                    if side && frame == 1 && self.outer != OuterBinder::Closed {
                         continue;
                     }
                     let to = Slot::Local(to);
