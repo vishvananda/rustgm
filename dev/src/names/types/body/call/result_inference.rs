@@ -186,18 +186,37 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn infer_shared_callback_tuple(
+    pub(super) fn infer_shared_tuple(
         &mut self,
         source: Site,
         (template, position): (CallTemplate, usize),
         actual: Term,
         expected: Term,
+        local: bool,
     ) -> Result<()> {
         if !self.checker.graph.has_source_sysroot() {
             return Ok(());
         }
         let (actual, shape) = self.shape(actual);
-        if !self.joins_tuple_storage(actual, shape) || !self.is_open_call_type_argument(expected) {
+        if !self.joins_tuple_storage(actual, shape) {
+            return Ok(());
+        }
+        // A first insertion can infer a pair's type before a later insert
+        // supplies a shorter borrow. Captured storage is assigned regions
+        // in the enclosing body by infer_captured_receiver_operand.
+        if local && position != 0 && self.shape(expected).1.is_none() {
+            let types = &self.checker.typed.types;
+            if types
+                .lists
+                .get(template.parameters)
+                .first()
+                .is_some_and(|&receiver| matches!(types.get(receiver), Shape::Reference(true, ..)))
+                && let Some(view) = self.fresh_tuple_storage(source, actual)?
+            {
+                return self.unify(expected, view, source);
+            }
+        }
+        if !self.is_open_call_type_argument(expected) {
             return Ok(());
         }
         let Some(formal) = self.call_type_parameter(template, position) else {

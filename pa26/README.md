@@ -236,6 +236,11 @@ When the iterator leaves an invalid bit pattern for `None`, both the
 constructor and the consumer must agree on that pattern and on the
 position of the `Some` payload.
 
+A [pending list](tests/spec/hosted-pending-children/main.rs) can hold
+an input reference and a depth, then receive children from a second
+argument. Infer a lifetime that each inserted borrow can satisfy.
+The initial pair alone need not determine that lifetime.
+
 In a [parser pair](tests/spec/hosted-opaque-operand/main.rs) the second
 operand supplies the output type through its own opaque bound. This
 inference also applies when callable types implement the parsing trait.

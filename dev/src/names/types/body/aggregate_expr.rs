@@ -233,7 +233,9 @@ impl Body<'_, '_> {
                         // lifetime. Its first input may outlive the array.
                         let expected = self.fresh_reference_join(source, reference);
                         self.infer_local_input(source, element, value, expected, false)?;
-                    } else if product_join
+                    } else if (product_join
+                        || self.checker.graph.has_source_sysroot()
+                            && matches!(self.shape(value.term).1, Some(Shape::Tuple(_))))
                         && let Some(storage) = self.array_element_storage(source, value.term)?
                     {
                         self.infer_local_input(source, element, value, storage, false)?;

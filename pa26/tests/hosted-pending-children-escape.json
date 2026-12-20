@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-pending-children/main.rs",
+  "source_sha256": "270025735c3bc096079a2e29678c3fe5fd424ae8d29644affe3ff956cc81585b",
+  "cfg": [
+    "escape"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "lifetime may not live long enough",
+    "rustgm": "required type does not outlive its target"
+  }
+}

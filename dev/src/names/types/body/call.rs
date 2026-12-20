@@ -3062,7 +3062,13 @@ impl Body<'_, '_> {
         if self.checker.for_lowir
             && let Some(template) = template
         {
-            self.infer_shared_callback_tuple(site, (template, index), value.term, expected)?;
+            self.infer_shared_tuple(
+                site,
+                (template, index),
+                value.term,
+                expected,
+                inputs.captured_receiver.is_none(),
+            )?;
             if self.is_open_call_type_argument(expected) {
                 self.infer_callable_operand_inputs(
                     (callee, site),

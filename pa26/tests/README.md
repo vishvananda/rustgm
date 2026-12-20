@@ -42,6 +42,11 @@ tries to keep both elements for the static lifetime.
 `None` with an opaque iterator type. The consumer checks the borrowed
 key, the sum of the values and the absent case.
 
+`hosted-pending-children.json` visits a root and two children from
+different sources. The push configuration starts with an empty vector.
+The escape configuration requires every element to live for the static
+lifetime.
+
 `hosted-opaque-operand.json` checks a parser pair with an opaque
 second argument and a blanket implementation for callbacks.
 `hosted-opaque-invocation.json` invokes a parser that returns a
