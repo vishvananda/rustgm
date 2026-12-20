@@ -69,8 +69,15 @@ impl LocalProjections {
                 Err(_) => Ok(false),
             };
         }
+        // A blanket impl can match the hidden type's shape even when
+        // the caller's bounds rule it out. Use the same premise check
+        // as ordinary projections before inferring from the sole result.
         let Some(implementation) = Self::compatible_implementation(
-            (&mut self.proof, self.resolve_unbound_impls, None),
+            (
+                &mut self.proof,
+                self.resolve_unbound_impls,
+                Some(assumptions),
+            ),
             checker,
             terms,
             (source, 0),

@@ -117,6 +117,13 @@ A matching hidden representation does not make two opaque declarations equal.
 Return values must establish one compatible hidden type and satisfy its declared
 bounds through ordinary body typing.
 
+A declared associated type can determine the hidden type's missing
+argument. If a blanket implementation also matches the hidden type's
+shape, check its premises before deciding which result to use
+([example](tests/spec/opaque/competing-headers/cases/lowir/inferred.rs)).
+A constant result leaves the argument undetermined. Check the selected
+implementation's bounds after inferring the argument.
+
 A later method argument can infer the generic argument of the function
 that produced the opaque receiver. Use the public trait bound to connect
 those inputs, even across an [adapter call](tests/spec/opaque/receiver-inputs/chained.rs).

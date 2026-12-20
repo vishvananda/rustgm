@@ -15137,6 +15137,55 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/competing-headers/cases/lowir/inferred.rs",
+      "source_sha256": "8f4e35e93cb521ccc65be9744b5d02e1388715dadb3e6316a904e97b06f91538",
+      "exit_status": 0,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/competing-headers/cases/lowir/undetermined.rs",
+      "source_sha256": "34d6a61ea02de9346828fdf45e8edc7f3e091fc3a7f8934ae4996de8a2fbb482",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/competing-headers/cases/lowir/missing-bound.rs",
+      "source_sha256": "948d1074d2798be52ab618a88c154349f64d3f0f15c697dedd182f1d35b759f9",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }
