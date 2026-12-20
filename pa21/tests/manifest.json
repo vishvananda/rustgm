@@ -16126,6 +16126,98 @@
         "pa21.contracts"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/contracts/projected-supertrait-results/generic-output.rs",
+      "source_sha256": "8b700e9c52aecd1f87fd0a0e25dce7fbced7ef1168210ab36adfa3c02a9ea629",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/projected-supertrait-results/member-output.rs",
+      "source_sha256": "cef356f6fc57db532c9c8269c68fd8916252e2446babfde7f6ae470fc3ec5613",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/projected-supertrait-results/nested-output.rs",
+      "source_sha256": "26e933aa33256d216397aba9131aa9111a1d79d1daee7946385c08923680250a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/projected-supertrait-results/missing-result.rs",
+      "source_sha256": "b8f2f07e297a9f3e7a967dc7677a2823bc44bea5c033b03402c5948bcbc024a4",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/contracts/projected-supertrait-results/wrong-argument.rs",
+      "source_sha256": "a89adf8c919174bac03ac122995b701f83bf569aa1e37cdb9398dcd4e91b6d5d",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

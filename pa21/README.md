@@ -50,6 +50,13 @@ borrow lifetime. This also applies when `T` is itself an associated
 type. Keep the lifetime bound by the same clause when substituting
 the input type.
 
+For a [method chain](tests/spec/contracts/projected-supertrait-results/),
+a bound such as `for<'a> Read<&'a Self::Input, Result = Self>` also
+fixes the first call's result. Use the same input equality when
+matching this result, even if the receiver is a nested associated
+type. Without the result equality, the second call needs separate
+evidence that the first result supports it.
+
 Coherence reads a quantified premise the same way. A type satisfies
 `F: for<'a> Callable<(&'a T,)>` only if it satisfies every instance, and
 lifetimes never separate impl headers, so a type with no possible

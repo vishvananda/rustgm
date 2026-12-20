@@ -916,7 +916,7 @@ impl Premises {
         &self,
         checker: &mut Checker<'_>,
         source: Site,
-        projection: TypeId,
+        (projection, assumptions): (TypeId, &Assumptions),
         (nesting, mut signature, mut dispatch): EquationContext<'_>,
         work: &mut EquationMatchWork,
         captures: Option<&CaptureEvidence<'_>>,
@@ -975,10 +975,17 @@ impl Premises {
                 )
             };
             let matched = match_inputs(&checker.typed.types, left);
-            let matched = if matches!(matched, Err(Failure::Mismatch | Failure::OpaqueProjection))
-                && checker.graph.callable_output_member() == Some(member)
-                && let Some(arguments) = self.normalized_callable_input(formal_args)
-            {
+            let normalized =
+                if matches!(matched, Err(Failure::Mismatch | Failure::OpaqueProjection)) {
+                    if checker.graph.callable_output_member() == Some(member) {
+                        self.normalized_callable_input(formal_args)
+                    } else {
+                        assumptions.normalized_quantified_arguments(checker, source, left)?
+                    }
+                } else {
+                    None
+                };
+            let matched = if let Some(arguments) = normalized {
                 let Shape::Projection(_, subject, regions, _) = checker.typed.types.get(left)
                 else {
                     unreachable!()
@@ -1178,7 +1185,7 @@ impl Assumptions {
         premises.equation(
             checker,
             source,
-            projection,
+            (projection, self),
             (0, None, Some(capture)),
             &mut dispatch.work,
             None,
@@ -1203,7 +1210,7 @@ impl Assumptions {
         premises.equation(
             checker,
             source,
-            projection,
+            (projection, self),
             (0, None, None),
             &mut dispatch.work,
             Some(&evidence),

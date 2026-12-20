@@ -51,7 +51,7 @@ impl SignatureEquations {
                 premises.equation(
                     checker,
                     source,
-                    projection,
+                    (projection, &self.assumptions),
                     (0, Some(proof), None),
                     &mut self.matching,
                     None,
@@ -279,6 +279,10 @@ impl Assumptions {
     }
 
     pub(in crate::names::types::declarations::traits) fn has_equations(&self) -> bool {
+        self.has_ordinary_equations() || self.has_quantified_equations()
+    }
+
+    fn has_ordinary_equations(&self) -> bool {
         self.equations
             .as_ref()
             .is_some_and(|equations| !equations.is_empty())
@@ -287,7 +291,6 @@ impl Assumptions {
                 .as_ref()
                 .and_then(|contracts| contracts.argument_equations.as_ref())
                 .is_some_and(|equations| !equations.is_empty())
-            || self.has_quantified_equations()
     }
 
     pub(in crate::names::types::declarations::traits) fn exact_equation(
@@ -347,7 +350,7 @@ impl Assumptions {
             && let Some(result) = premises.equation(
                 checker,
                 source,
-                projection,
+                (projection, self),
                 (nesting, signature, None),
                 work,
                 None,
@@ -355,8 +358,49 @@ impl Assumptions {
         {
             return Ok(Some(result));
         }
+        Ok(self.ordinary_equation(checker, projection, nesting))
+    }
+
+    pub(super) fn normalized_quantified_arguments(
+        &self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        projection: TypeId,
+    ) -> Result<Option<List>> {
+        let (_, pattern) = checker.projection_goal(projection);
+        if pattern.arguments == List::EMPTY || !self.has_ordinary_equations() {
+            return Ok(None);
+        }
+        // The quantified premise fixes its receiver. Rewrite only its
+        // arguments, one binder down. Consulting quantified equations
+        // here could reenter the very match that requested this rewrite.
+        let normalized = pattern.normalize_type_inputs(checker, |checker, roots| {
+            if roots.len() == 1 {
+                return Ok(());
+            }
+            let scope = NormalizationScope {
+                nesting: 1,
+                ..Default::default()
+            };
+            ConstraintTypes::default().normalize_roots(
+                checker,
+                source,
+                &mut roots[1..],
+                scope,
+                &mut |cx, left, (_, depth), _| Ok(self.ordinary_equation(cx, left, depth)),
+            )
+        })?;
+        Ok((normalized.arguments != pattern.arguments).then_some(normalized.arguments))
+    }
+
+    fn ordinary_equation(
+        &self,
+        checker: &mut Checker<'_>,
+        projection: TypeId,
+        nesting: u32,
+    ) -> Option<TypeId> {
         if nesting == 0 {
-            return Ok(self.equation_result(&checker.typed.types, projection));
+            return self.equation_result(&checker.typed.types, projection);
         }
         let (member, goal) = checker.projection_goal(projection);
         let family = checker.family(member).is_some();
@@ -371,37 +415,30 @@ impl Assumptions {
                     nesting,
                 )
             else {
-                return Ok(None);
+                return None;
             };
             rebased
         } else if types.has_regions(projection) {
-            let Some(goal) = super::super::super::generics::rebase_callable_goal(
+            let goal = super::super::super::generics::rebase_callable_goal(
                 types,
                 &mut substitute,
                 goal,
                 nesting,
-            ) else {
-                return Ok(None);
-            };
+            )?;
             types.intern(goal.projection(member))
         } else {
             projection
         };
-        let Some(result) = self.equation_result(types, rebased) else {
-            return Ok(None);
-        };
+        let result = self.equation_result(types, rebased)?;
         substitute.reset();
-        Ok(Some(substitute.rewrite(
-            types,
-            result,
-            0,
-            &|region, inner| match region {
+        Some(
+            substitute.rewrite(types, result, 0, &|region, inner| match region {
                 Region::Bound { depth, .. } if depth >= inner => {
                     regions::substitute::shift(region, nesting)
                 }
                 _ => region,
-            },
-        )))
+            }),
+        )
     }
 }
 
