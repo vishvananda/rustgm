@@ -151,7 +151,7 @@ impl Accesses {
             for inst in body.instructions(index) {
                 match *inst {
                     Inst::SlotAddr(_, slot) | Inst::IndirectAddr(_, slot) => {
-                        self.use_memory(Memory::Slot(slot))
+                        self.use_memory(Memory::Slot(slot));
                     }
                     Inst::Load(_, _, memory) => self.use_memory(memory),
                     Inst::Store(_, value, memory) => {
