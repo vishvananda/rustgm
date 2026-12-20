@@ -365,7 +365,7 @@ impl Body<'_, '_> {
                 .map(|&(_, predicate)| predicate)
                 .collect(),
         };
-        self.infer_normalized_call_equations(callee, def, (item, arguments), &predicates)
+        self.infer_normalized_call_equations(callee, def, (item, arguments), &predicates, true)
     }
 
     pub(super) fn callable_argument_signature(
@@ -1701,8 +1701,9 @@ impl Body<'_, '_> {
             .collect();
         if infer_arguments {
             let predicates: Vec<_> = predicates().collect();
-            self.infer_operand_equations(source, def, (item, arguments), &predicates)?;
-            self.infer_normalized_call_equations(source, def, (item, arguments), &predicates)?;
+            let call = (item, arguments);
+            self.infer_operand_equations(source, def, call, &predicates)?;
+            self.infer_normalized_call_equations(source, def, call, &predicates, false)?;
         }
         if equations.is_empty() {
             if projected_result_premise {
@@ -1761,6 +1762,7 @@ impl Body<'_, '_> {
         def: DefId,
         (item, arguments): (Term, store::List),
         predicates: &[Predicate],
+        before_closure: bool,
     ) -> Result<()> {
         let trait_method = self.checker.typed.traits.method_traits.get(&def).copied();
         let implementation = self.checker.inherent.methods.get(&def).copied();
@@ -1776,12 +1778,16 @@ impl Body<'_, '_> {
                         (callable_output, specialized),
                         left,
                     ) || matches!(
-                        crate_data.types.get(right),
-                        Shape::Reference(..) | Shape::Tuple(..)
-                    ) && matches!(
                         crate_data.types.get(left),
                         Shape::Projection(_, _, store::List::EMPTY, store::List::EMPTY)
-                    ) =>
+                    ) && match crate_data.types.get(right) {
+                        Shape::Reference(..) | Shape::Tuple(..) => true,
+                        // I: Values<Item = T> supplies the whole input of
+                        // FnMut(T). A tuple pattern can read its fields
+                        // before the call's usual output equations run.
+                        Shape::Parameter(..) => before_closure,
+                        _ => false,
+                    } =>
                 {
                     (left, right, None)
                 }
@@ -1865,8 +1871,8 @@ impl Body<'_, '_> {
                 // The key of an iterator's (K, T) item can still be a
                 // numeric inference variable while T is already known.
                 // Match a structured receiver without defaulting that key.
-                if formal.is_none()
-                    && matches!(types.get(right), Shape::Tuple(_))
+                if (matches!(types.get(right), Shape::Tuple(_))
+                    || before_closure && binder.is_none() && formal.is_some() && borrow.is_none())
                     && let Shape::Projection(_, parent, store::List::EMPTY, store::List::EMPTY) =
                         types.get(left)
                     && let Shape::Parameter(parameter, _) = types.get(parent)

@@ -313,6 +313,10 @@ LowIR instances.
   as soon as the source determines that component. The type of a numeric
   key can remain open until later in the call
   ([tuple items](tests/spec/pending-callback-inputs/tuple-item/)).
+  When `I: Values<Item = T>` supplies the [whole item](tests/spec/pending-callback-inputs/whole-item/)
+  to a closure, a tuple pattern can name its components. Use the earlier
+  source's associated type before checking field reads on those components.
+  This also applies when a mapper constructs the tuple inside another source.
   In nested calls to `collect`, the outer call can determine the shape of
   a callback's result. Use the inner call's bounds to infer the remaining
   arguments, including the error type. An incompatible element or error

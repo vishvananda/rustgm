@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1091 source files, with 726 accepted
-and 365 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1104 source files, with 734 accepted
+and 370 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 625 runtime comparisons, five
+The accepted native classifications comprise 633 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -83,6 +83,9 @@ The inventory covers these families:
 - A [shared borrow](spec/borrowed-fallback/) can infer the missing type
   of an empty slot from the expected argument. The lifetime of the
   borrowed element still has to satisfy the consumer.
+- [Whole projected items](spec/pending-callback-inputs/whole-item/) passed
+  to a closure that destructures the item. Check fields and arithmetic
+  on the components, including items constructed by nested closures.
 - [Shared reads](spec/pending-callback-inputs/observed/) of an empty
   container before a later write determines the element's type and
   lifetime. A reference to a local still cannot outlive that local.
