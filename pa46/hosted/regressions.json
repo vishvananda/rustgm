@@ -30,6 +30,7 @@
     "pa26/tests/hosted-match-deref-wrong.json",
     "pa26/tests/hosted-match-deref.json",
     "pa26/tests/hosted-operator-hooks.json",
+    "pa26/tests/hosted-pair-conversions.json",
     "pa26/tests/hosted-parser-closure-wrong.json",
     "pa26/tests/hosted-parser-closure.json",
     "pa26/tests/hosted-projected-zip.json",

@@ -48,6 +48,9 @@ caller determines the common error type.
 `hosted-literal-parser.json` uses a character parser beside a function
 item. The resulting pair must consume both elements and produce the
 value selected by the caller.
+`hosted-pair-conversions.json` collects pairs of shared strings from
+an opaque `IntoIterator` via `map`. Each key and value has a conversion
+target inferred from the collection.
 `hosted-match-deref.json` checks a string default and a three-arm
 mutable reference match. The `wrong_target` case requires rejection of
 a wrapper with an incompatible dereference target.

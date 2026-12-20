@@ -227,6 +227,12 @@ for `char` determines the first result type. Check whether the
 character can satisfy the callable bound before considering the
 competing blanket implementation.
 
+An [opaque iterator](tests/spec/hosted-pair-conversions/main.rs)
+can expose `IntoIterator::Item` while keeping `IntoIter` private.
+Type-check the client using the declared bounds. When selecting
+executable methods, resolve the iterator's representation from the
+hidden implementation, including when an adapter stores that iterator.
+
 In a [match on a borrowed option](tests/spec/hosted-match-deref/main.rs),
 `Some(name) => name` can produce `&Arc<str>` while `None => "none"` gives
 `&str`. Choose a common target and coerce each arm to it. For a mutable

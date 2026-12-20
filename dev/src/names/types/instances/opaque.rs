@@ -37,6 +37,42 @@ enum Work {
 }
 
 impl Storage {
+    /// Resolve an associated receiver through the concrete implementation
+    /// of an opaque type. Source checking sees only the public interface.
+    /// At dispatch, the iterator itself and an adapter that stores it must
+    /// agree on the same selected representation.
+    pub(super) fn callable_receiver(
+        &mut self,
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        solver: &mut TraitProof,
+        site: Site,
+        receiver: TypeId,
+    ) -> Result<TypeId> {
+        let ty = self.reveal(checker, terms, solver, site, receiver)?;
+        if let Shape::Projection(member, owner, regions, arguments) = checker.typed.types.get(ty)
+            && matches!(checker.typed.types.get(owner), Shape::Opaque(..))
+            && !checker.typed.types.has_parameters(owner)
+        {
+            let hidden = self.reveal(checker, terms, solver, site, owner)?;
+            let concrete = checker
+                .typed
+                .types
+                .intern(Shape::Projection(member, hidden, regions, arguments));
+            let storage = checker.normalize_projected_storage(site, concrete)?;
+            if !checker.typed.types.contains_projection(storage) {
+                checker.typed.types.reveal_projection_storage(ty, storage);
+                return Ok(storage);
+            }
+        }
+        if checker.typed.types.contains_projection(ty)
+            && !checker.typed.types.storage_has_parameters(ty)
+        {
+            return checker.normalize_projected_storage(site, ty);
+        }
+        Ok(ty)
+    }
+
     pub(in crate::names::types) fn reveal(
         &mut self,
         checker: &mut Checker<'_>,

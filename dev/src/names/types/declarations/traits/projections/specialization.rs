@@ -237,7 +237,11 @@ impl Checker<'_> {
                 application,
                 request.family.as_deref(),
             )?;
-            let selected = if application.has_concrete_inputs(&self.typed.types) {
+            // A concrete adapter can contain the associated storage of
+            // an opaque receiver already selected during instantiation.
+            let selected = if let Some(storage) = self.typed.types.revealed(projection) {
+                Some(storage)
+            } else if application.has_concrete_inputs(&self.typed.types) {
                 self.executable_projection(site, projection, request.member, application)?
             } else if invariant
                 && !self.typed.types.has_regions(projection)

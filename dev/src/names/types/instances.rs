@@ -1748,16 +1748,24 @@ impl Selection {
     ) -> Result<(DefId, List, List)> {
         use declarations::traits::{Evidence, Outcome, UNSATISFIED};
         let mut goal = checker.trait_callable_goal(definition, arguments, lifetimes);
-        goal.subject = self
-            .opaque_storage
-            .reveal(
-                checker,
-                &mut self.terms,
-                &mut self.trait_proof,
-                site,
-                goal.subject.resolved_type()?,
-            )?
-            .into();
+        let subject = goal.subject.resolved_type()?;
+        let storage = self.opaque_storage.callable_receiver(
+            checker,
+            &mut self.terms,
+            &mut self.trait_proof,
+            site,
+            subject,
+        )?;
+        goal.subject = storage.into();
+        // A default method keeps its caller's generic arguments. Select
+        // that method with the same receiver as the implementation proof.
+        let arguments = if storage != subject && checker.typed.types.contains_projection(subject) {
+            let mut actual = checker.typed.types.arguments.get(arguments).to_vec();
+            actual[0] = Argument::Type(storage.into());
+            checker.typed.types.arguments.intern(&actual)
+        } else {
+            arguments
+        };
         self.terms.reset();
         let outcome =
             self.trait_proof
