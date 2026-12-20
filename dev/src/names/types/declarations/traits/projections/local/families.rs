@@ -161,11 +161,14 @@ impl LocalProjections {
         }
         let result = terms.variable(Class::Any);
         let work = self.families.get_or_insert_with(Box::default);
+        // A callback can determine a type argument of a result such as
+        // P::Mapped<T>. Revisit that application at the call boundary,
+        // before a subsequent index or field access needs its layout.
         let callable_invocation = checker.for_lowir
             && demand.nesting == 0
-            && demand
-                .template
-                .is_some_and(|template| checker.borrowed_family_projection(template));
+            && demand.template.is_some_and(|template| {
+                !demand.family.arguments.is_empty() || checker.borrowed_family_projection(template)
+            });
         let previous = if checker.inspect_generics || callable_invocation {
             let slot = table_slot(u32::try_from(work.waiting.len())?)?;
             work.waiting_sites.insert(demand.site, slot)

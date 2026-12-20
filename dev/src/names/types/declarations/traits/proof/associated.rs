@@ -759,10 +759,20 @@ impl TraitProof {
             return Ok(None);
         };
         let types = &checker.typed.types;
-        let Some(Shape::Closure(_, signature, ..) | Shape::Item(_, signature, ..)) =
-            terms.shape(types, terms.find_root(projection.subject))
-        else {
-            return Ok(None);
+        let signature = match terms.shape(types, terms.find_root(projection.subject)) {
+            Some(Shape::Closure(_, signature, ..) | Shape::Item(_, signature, ..)) => signature,
+            // Borrowing the same closure in multiple calls shares its
+            // output variables. The eventual proof checks that it can
+            // actually be called through this reference.
+            Some(Shape::Reference(_, _, referent)) => {
+                let Some(Shape::Closure(_, signature, ..)) =
+                    terms.shape(types, terms.find_root(referent))
+                else {
+                    return Ok(None);
+                };
+                signature
+            }
+            _ => return Ok(None),
         };
         let Some(Shape::Function { result, .. }) = terms.shape(types, terms.find_root(signature))
         else {

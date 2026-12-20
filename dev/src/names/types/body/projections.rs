@@ -1433,11 +1433,13 @@ impl Body<'_, '_> {
 
         let inferred_opaque =
             receiver.is_none() && self.prepare_family_call_subject(callee, callable)?;
-        if !self.checker.inspect_generics && !inferred_opaque {
-            return Ok(());
-        }
-        if let Some(work) = &mut self.scratch.local_projections.pending {
-            work.finish_borrowed_family_call(self.checker, &mut self.regions, callee)?;
+        let inspect = self.checker.inspect_generics || inferred_opaque;
+        if let Some(work) = &mut self.scratch.local_projections.pending
+            && (inspect || self.checker.for_lowir && work.has_pending_families())
+        {
+            if inspect {
+                work.finish_borrowed_family_call(self.checker, &mut self.regions, callee)?;
+            }
             let assumptions = &self.scratch.trait_work.assumptions;
             work.advance_call_families(
                 self.checker,
@@ -1457,6 +1459,9 @@ impl Body<'_, '_> {
             }
         }
 
+        if !inspect {
+            return Ok(());
+        }
         if let Some(receiver) = receiver.filter(|receiver| {
             receiver.inspection.borrowed_family()
                 || matches!(receiver.inspection, ReceiverInspection::QuantifiedFamily(_))

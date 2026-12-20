@@ -8,6 +8,29 @@ use crate::names::types::terms::Class;
 use std::num::NonZeroU32;
 
 impl LocalProjections {
+    pub(super) fn has_borrowed_callback(
+        types: &Types,
+        terms: &Terms,
+        applied: &HeaderMatch,
+    ) -> bool {
+        // A borrowed callback may still be waiting for an error
+        // type from the caller's collection. Keep a link to its
+        // original output variable while the proof is pending.
+        applied.arguments.iter().any(|arg| {
+            let Argument::Type(ty) = *arg else {
+                return false;
+            };
+            let Some(Shape::Reference(_, _, referent)) = terms.shape(types, terms.find_root(ty))
+            else {
+                return false;
+            };
+            matches!(
+                terms.shape(types, terms.find_root(referent)),
+                Some(Shape::Closure(..))
+            )
+        })
+    }
+
     pub(super) fn preview_inferred_result(
         checker: &mut Checker<'_>,
         terms: &mut Terms,

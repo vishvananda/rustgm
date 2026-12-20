@@ -656,7 +656,19 @@ impl Body<'_, '_> {
             // original reference must still satisfy the full call bound.
             let (value, shape) = self.shape(operand);
             let (value, shape) = if let Some(Shape::Reference(_, _, ty)) = shape {
-                self.shape(ty)
+                let referent = self.shape(ty);
+                // In map(&read), the output parameter of FnMut is absent
+                // from Map's type arguments. Relate it to the stored
+                // closure's signature while those terms are still shared.
+                if matches!(referent.1, Some(Shape::Closure(..))) {
+                    return self.infer_callable_value_inputs(
+                        (callee, source),
+                        (template, Some(formal)),
+                        referent.0,
+                        preview,
+                    );
+                }
+                referent
             } else {
                 (value, shape)
             };

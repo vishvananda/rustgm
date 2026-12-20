@@ -298,6 +298,11 @@ source's lifetime distinct from the borrow of each item passed to
 the predicate. A lookup result may outlive the query string, but
 it still borrows the directory.
 
+A [shared callback](tests/spec/hosted-shared-reader/main.rs) can visit
+both individual values and nested groups. Use the item type expected
+by each `collect` to infer the callback's result. Check the callback's
+`?` conversions with the inferred error type.
+
 A [table lookup](tests/spec/hosted-captured-pool/main.rs) passes a
 captured pool by value on each predicate call. Use the source bound
 at the pool's declared lifetime to check its derived `Copy` implementation.
@@ -307,6 +312,11 @@ A [lookup by format](tests/spec/hosted-captured-projection/main.rs)
 passes the format's byte order by value in an iterator predicate.
 Use the associated type's supertrait bounds to decide whether each
 call can copy the captured value.
+
+A [record conversion](tests/spec/hosted-mapped-field/main.rs) returns
+elements of the associated type `P::Mapped<T>`. Infer `T` from the
+callback and use the selected implementation to check the field of
+an indexed element, even without a type annotation on the result.
 
 A [fallible iterator](tests/spec/hosted-collected-error/main.rs) can
 give its callback an error type through `collect`. When that happens,
