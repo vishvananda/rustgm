@@ -81,6 +81,12 @@ holding `&mut U`. An associated type in a default argument can
 remain unknown when the rest of the header proves the two disjoint.
 Reject duplicate methods if the headers can still overlap.
 
+Resolve the [type before `::`](tests/spec/projections/constructor-prefix/)
+using the caller's associated type equalities. If the last argument of
+`Row<S, D>` defaults to `S::Item` and the impl requires
+`S: Store<Item = A>`, `Self::create` sees `Row<S, D, A>`.
+The constructor still needs its own bounds on `S` and `D`.
+
 The expected type of a [method call](tests/spec/projections/method-outputs/)
 can determine a trait argument. For example, suppose `View<A>` has a
 single implementation of `Change<B>` and it defines `Output = View<B>`.

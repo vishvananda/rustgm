@@ -426,7 +426,11 @@ impl Body<'_, '_> {
                 Kind::Primitive => default.map(Into::into),
                 Kind::SelfType => {
                     self.checker.check_self_arguments(prefix)?;
-                    default.map(Into::into)
+                    // An omitted argument of Self can be an associated
+                    // result. Use the caller's equalities before lookup.
+                    default
+                        .map(|ty| self.normalize_required_type(site, ty).map(Term::from))
+                        .transpose()?
                 }
                 _ => None,
             };
