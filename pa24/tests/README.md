@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1002 source files, with 672 accepted
-and 330 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1005 source files, with 674 accepted
+and 331 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 571 runtime comparisons, five
+The accepted native classifications comprise 573 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -29,6 +29,9 @@ The inventory covers these families:
   projected container type (`spec/projected-generators/`).
 - A closure in a record initializer gets its argument types from the
   record's callable bound and earlier fields (`spec/record-callbacks/`).
+- A [callback result](spec/callback-result-drop/) carries an owned
+  replacement inside an enum. The callback lives in a generic field,
+  and the caller inspects its temporary result with `if let`.
 - An [opaque parser closure](spec/opaque-closure-errors/) builds a
   generic error whose argument is fixed by the public parser bound.
   An incompatible error and an escaping capture are both rejected.

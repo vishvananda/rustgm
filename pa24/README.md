@@ -125,6 +125,10 @@ LowIR instances.
   ([callback example](tests/spec/object-pointer-inputs/elided.rs)).
   A function item can satisfy an abstract callable input when its full
   signature matches that input. Required callable goals may wait for inference.
+  A [callback field](tests/spec/callback-result-drop/) can return a
+  generic enum by value. Plan cleanup for that result at its concrete
+  type, including when a pattern moves out its payload and a replacement
+  assignment drops the previous value.
   A returned [parser closure](tests/spec/opaque-closure-errors/inferred.rs)
   can construct an error without spelling its generic argument. Infer
   that argument from the declared parser result. Check the closure's
