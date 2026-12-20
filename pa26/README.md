@@ -136,6 +136,23 @@ Lower a `for` loop through separately selected `IntoIterator::into_iter` and
 move, and destruction rules as for explicit calls, including break and
 normal exhaustion.
 
+The iterator can be a family such as `B::Pairs<'a>` with an
+[`Item` bound](tests/spec/hosted-family-pairs/main.rs) that fixes the
+shape of each pair. Use the proven equality for both the result of
+`next` and its pattern. A key whose type is itself associated still
+needs ordinary move and drop checks.
+
+An explicit reference cast may use dereference coercion. A
+[borrowed map key](tests/spec/hosted-borrowed-key-cast/main.rs)
+of type `&Cow<'a, str>` can be cast to `&str` in an iterator callback.
+Use the selected `Deref` method and keep the borrow of the key alive
+for the resulting view.
+
+A closure mapping [chunks of samples](tests/spec/hosted-chunk-mask/main.rs)
+can use a precomputed mask by value on each call. Determine whether the
+mask is `Copy` from the associated type's declared bounds and inherited
+traits, including when its type was inferred at a trait constructor call.
+
 When checking an iterator adapter, keep `I: Iterator<Item = Self::Item>`
 available if the implementation names its own item as `T`. The two spellings
 describe the same requirement when the receiver implements

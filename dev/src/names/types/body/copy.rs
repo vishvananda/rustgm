@@ -337,6 +337,12 @@ impl Body<'_, '_> {
         // associated type. Reading such a capture leaves it available
         // for the next invocation.
         self.prepare_trait_assumptions()?;
+        if matches!(self.checker.typed.types.get(ty), Shape::Projection(..)) {
+            self.scratch
+                .trait_work
+                .assumptions
+                .extend_projection_contracts(self.checker, site, ty)?;
+        }
         let assumptions = &self.scratch.trait_work.assumptions;
         if let Some(definition) = copy {
             return Ok(assumptions.contains(Application {

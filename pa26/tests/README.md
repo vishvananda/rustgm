@@ -117,6 +117,19 @@ of string references.
 The higher-ranked bound permits a short borrow. The `wrong` control
 requires the local to live for the entire receiver lifetime.
 
+`hosted-family-pairs.json` visits a borrowed table with a `for` loop and
+then explicit `next` calls. The table's iterator family promises a pair
+containing an associated key and a borrowed string. Its `-wrong` case
+tries to unpack three elements.
+
+`hosted-borrowed-key-cast.json` explicitly casts a borrowed `Cow` key
+to `&str` while mapping an iterator. Its `-escape` case requires the
+borrowed result to be static.
+
+`hosted-chunk-mask.json` uses an inferred mask twice while collecting
+groups of samples. Its `-noncopy` case removes the inherited `Copy`
+guarantee and keeps the same concrete mask.
+
 `hosted-borrowed-table.json` compares names in a `find` predicate
 with a generic bound on the data source. Its `-wrong` case tries to
 keep a borrow of a local directory for `'static`.

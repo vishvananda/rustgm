@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-chunk-mask/main.rs",
+  "source_sha256": "9bff616595953ae1b9af0c21702cec0f6d0aee65bc3d7e29501c00f7ef41f0ac",
+  "stdout": "42\n"
+}

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-family-pairs/main.rs",
+  "source_sha256": "0ee40ca949137f6e4345109490d402c266324f19c8396231e34e876fa7db4585",
+  "cfg": [
+    "wrong"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0308",
+    "rustgm": "tuple pattern length disagrees with its type"
+  }
+}

@@ -54,6 +54,15 @@ impl Body<'_, '_> {
                 (Some(Shape::Reference(..)), Some(Shape::Reference(..)))
                     if self.checker.for_lowir =>
                 {
+                    let (actual, depth) =
+                        self.deref_coercion(root, target, Some((operand, site)))?;
+                    let actual = self.shape(actual);
+                    let (root, from) = self.coerce_reference_target(
+                        (operand, site),
+                        actual,
+                        (target, to),
+                        (root, depth),
+                    )?;
                     let from = Reference::from_shape(from).ok_or(Missing("reference shape"))?;
                     let to = Reference::from_shape(to).ok_or(Missing("reference shape"))?;
                     self.reference_cast(site, operand, (root, from), (target, to))?;

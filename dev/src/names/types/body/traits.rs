@@ -3007,9 +3007,13 @@ impl Body<'_, '_> {
             });
             (invocation, callable)
         };
-        if matches!(key, ProjectedApplicationKey::Implemented(..)) {
-            // The selected member can introduce projections inside its result.
-            // Normalize at the use site so witnesses stay in the caller's scope.
+        // A family bound can supply the associated value even when its
+        // parent trait is a premise. Normalize the result before unifying
+        // the callable and the invocation so both use the same ABI.
+        let family_bound = matches!(evidence, Evidence::Assumed(application)
+            if matches!(self.checker.typed.types.get(application.subject),
+                Shape::Projection(member, ..) if self.checker.family(member).is_some()));
+        if family_bound || matches!(key, ProjectedApplicationKey::Implemented(..)) {
             let normalized = self.normalize_required_type(site, invocation)?;
             if normalized != invocation {
                 invocation = normalized;
