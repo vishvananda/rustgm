@@ -198,6 +198,6 @@ fn legacy_template(text: &str) -> bool {
     text.starts_with("/*")
         || first.starts_with("movnt")
         || first.starts_with("vmovnt")
-        || first.starts_with("vfmadd")
+        || (first.starts_with("vfmadd") && crate::assembly::FloatAssembly::named(first).is_some())
         || matches!(first, "std" | "rep" | "pushfq" | "popfq" | "div")
 }

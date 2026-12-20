@@ -94,6 +94,11 @@ original SSE prefetch strategies. The emitted instructions retain all four
 localities on the baseline CPU. A separate object inspection checks
 `prefetchw` when the defining caller enables `prfchw`.
 
+The [packed multiply-add fixture](tests/hosted-avx-packed-fma.json)
+checks all eight lanes of a tied YMM operand. Route the packed instruction
+through the assembly template encoder. Scalar floating-point operations
+keep their own argument checks.
+
 The [hosted AVX register fixture](tests/hosted-avx-zero.json) runs both
 original stdarch zero hints with live 256-bit operands. It checks all eight
 lanes against pinned Rust. Disassembly confirms `vzeroall` and `vzeroupper`

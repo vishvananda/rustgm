@@ -75,6 +75,7 @@
       "id": "hosted-original-std",
       "files": {
         "tests/spec/hosted-avx-floating-tests/main.rs": "f79823ff3f5ced11f865cb8c0f328a5d6f172c19aecb63310c654d68f0321e48",
+        "tests/spec/hosted-avx-packed-fma/main.rs": "c0a0259536735f7acd268ea8d2f209e2926107fe97edc89ddad30b2610cb984a",
         "tests/spec/hosted-avx-unaligned-load/main.rs": "aac130610993c3656efeaf6ad483c3dabe006d1e74e30fb789aeac0dff8ce574",
         "tests/spec/hosted-avx-zero/main.rs": "16b6335b7136ff08cf5f5bdefb7c94d061113d7e1c2c9d195d4c63e35d5b94c4",
         "tests/spec/hosted-avx2-integers/main.rs": "874d7e71175c7e7a2d5bf423235dfe50125322b8e72639ae151a02df2cd3c6c5",

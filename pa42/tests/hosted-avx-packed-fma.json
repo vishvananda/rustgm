@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-avx-packed-fma/main.rs",
+  "source_sha256": "c0a0259536735f7acd268ea8d2f209e2926107fe97edc89ddad30b2610cb984a",
+  "stdout": "eight packed products\n",
+  "required_cpu_features": [
+    "avx",
+    "fma"
+  ]
+}

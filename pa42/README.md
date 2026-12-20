@@ -72,6 +72,16 @@ also checks its behavior. Each hosted batch records the cases it ran and
 the missing flags for every compile-only result in `coverage.json`. A failed
 build or a mismatch on a supported case fails the check.
 
+A [packed multiply-add](tests/spec/hosted-avx-packed-fma/main.rs)
+uses three explicit YMM registers. Read the old destination before the
+write. Compute the product with the second operand and add the third
+operand in each of the eight lanes.
+
+In the [wide SIMD memory operations](tests/spec/simd-arithmetic/arithmetic.rs),
+temporaries of the same layout can share a stack slot when their live
+ranges are disjoint. Keep all vector lanes, masked memory effects and
+control flow unchanged. A reference into a slot keeps the slot live.
+
 Exercise side effects, aliased outputs, uninitialized inputs, divergence,
 feature restrictions, constants, symbols, and ordinary code without
 assembly. Observe executable results and instruction selection. Use an

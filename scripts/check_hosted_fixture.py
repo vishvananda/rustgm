@@ -23,7 +23,7 @@ SOURCE_GUEST_LIMIT = 64
 CPU_FLAGS = frozenset("""
     adx aes avx avx2 avx512_bf16 avx512_bitalg avx512_fp16 avx512_vbmi2
     avx512_vp2intersect avx512bw avx512cd avx512dq avx512f avx512ifma
-    avx512vbmi avx512vl bmi1 bmi2 clflush clflushopt f16c fxsr gfni pclmulqdq
+    avx512vbmi avx512vl bmi1 bmi2 clflush clflushopt f16c fma fxsr gfni pclmulqdq
     pni rdrand rdseed rdtscp sha_ni sse2 sse4_1 sse4_2 ssse3 vaes vpclmulqdq xsave
 """.split())
 
