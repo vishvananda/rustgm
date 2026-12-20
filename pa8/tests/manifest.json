@@ -2349,6 +2349,17 @@
         "kind": "program",
         "status": 1
       }
+    },
+    {
+      "path": "tests/spec/resolution/self-parents.rs",
+      "exit_status": 0,
+      "features": [
+        "pa8.resolution"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
     }
   ]
 }

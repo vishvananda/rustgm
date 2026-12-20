@@ -516,12 +516,10 @@ impl Paths {
                 module = ROOT;
             }
             "crate" => module = ROOT,
-            "self" => {}
-            "super" => {
-                let Some(parent) = graph.modules.get(module).parent else {
-                    return ModulePath::Unresolved;
-                };
-                module = parent;
+            "self" | "super" => {
+                if graph.names.get(head) == "super" {
+                    rest = names;
+                }
                 while let Some((&name, tail)) = rest.split_first()
                     && graph.names.get(name) == "super"
                 {

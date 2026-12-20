@@ -417,8 +417,10 @@ impl Session<'_> {
                     ordinal = 0;
                     modules = &modules[1..];
                 }
-                "self" => modules = &modules[1..],
-                "super" => {
+                "self" | "super" => {
+                    if self.graph.names.get(first) == "self" {
+                        modules = &modules[1..];
+                    }
                     let parents = modules
                         .iter()
                         .take_while(|&&name| self.graph.names.get(name) == "super")

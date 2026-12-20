@@ -1232,32 +1232,31 @@ impl Resolver {
                 rest,
                 None,
             ),
-            "self" if qualifier => (
-                Found::Scope(
-                    self.graph
-                        .imported_macro_scope(context, Some(0))
-                        .or(self.graph.modules.get(path_module).scope)
-                        .ok_or(missing)?,
-                ),
-                rest,
-                None,
-            ),
-            "super" if qualifier => {
+            "self" | "super" if qualifier => {
                 let additional = rest
                     .iter()
                     .take_while(|&&name| self.graph.names.get(name) == "super")
                     .count();
-                let parents = additional + 1;
-                let target = if self.graph.imported_macro_scope(context, None).is_some() {
-                    self.graph.imported_macro_scope(context, Some(parents))
+                let parents = additional + usize::from(head == "super");
+                if parents == 0 {
+                    let scope = self
+                        .graph
+                        .imported_macro_scope(context, Some(0))
+                        .or(self.graph.modules.get(path_module).scope)
+                        .ok_or(missing)?;
+                    (Found::Scope(scope), rest, None)
                 } else {
-                    self.graph
-                        .module_ancestors(path_module)
-                        .nth(parents)
-                        .and_then(|module| self.graph.modules.get(module).scope)
+                    let target = if self.graph.imported_macro_scope(context, None).is_some() {
+                        self.graph.imported_macro_scope(context, Some(parents))
+                    } else {
+                        self.graph
+                            .module_ancestors(path_module)
+                            .nth(parents)
+                            .and_then(|module| self.graph.modules.get(module).scope)
+                    }
+                    .ok_or(Missing::AboveRoot)?;
+                    (Found::Scope(target), &rest[additional..], None)
                 }
-                .ok_or(Missing::AboveRoot)?;
-                (Found::Scope(target), &rest[additional..], None)
             }
             _ => {
                 // Before 2018 a bare use path starts at the crate root, as

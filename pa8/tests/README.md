@@ -1,6 +1,10 @@
 # PA8 fixtures
 
-The manifest declares 187 complete-program cases and every auxiliary source or
+For a [macro invoked through `self::super`](spec/resolution/self-parents.rs),
+start in the module selected by hygiene and climb one level per `super`
+before resolving the macro name.
+
+The manifest declares 188 complete-program cases and every auxiliary source or
 resource. `expansion/` covers generated syntax and worklist completion;
 `hygiene/` covers definition/call-site identity; `resolution/` covers macro scopes,
 exports and imports; `builtins/` covers typed and eager builtin values;

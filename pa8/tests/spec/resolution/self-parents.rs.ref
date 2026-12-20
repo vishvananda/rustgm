@@ -1,0 +1,168 @@
+expanded-crate 1
+macro 0 name=1 module=0 context=0 introduction=0 source=0:0 rules=1 local-inner=false
+invocation 0 context=1 parent=0 macro=0 source=0:10 original=130:160 generated=314:333 rule=0 parser-calls=0
+file 0
+active [0,1,2,3,4,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34]
+node 0 0 69 item 0
+item 0 "declare" private [] [] macro-rules 0
+node 1 74 79 name "crate"
+node 2 85 92 name "declare"
+node 3 85 92 use-tree 2 [] false -
+node 4 70 93 item 1
+item 1 - restricted:1 [] [] use 3
+node 5 130 134 name "self"
+node 6 136 141 name "super"
+node 7 143 148 name "super"
+node 8 150 157 name "declare"
+node 9 130 157 path false [5,6,7,8]
+node 10 314 332 expansion [34] tail=-
+node 11 130 161 item 2
+item 2 - private [] [] macro-invocation 10
+node 12 203 204 wildcard
+node 13 207 212 name "Entry"
+node 14 199 213 let 12 - 13 -
+node 15 185 223 block Plain [14] -
+node 16 170 223 item 3
+item 3 "build" public [] [] function false false false false - [] - 15
+node 17 110 229 item 4
+item 4 "inner" private [] [] module [11,16]
+node 18 257 262 name "inner"
+node 19 264 269 name "build"
+node 20 257 269 path false [18,19]
+node 21 257 271 call 20 []
+node 22 257 272 statement 21
+node 23 247 278 block Plain [22] -
+node 24 234 278 item 5
+item 5 "run" public [] [] function false false false false - [] - 23
+node 25 94 280 item 6
+item 6 "outer" private [] [] module [17,24]
+node 26 297 302 name "outer"
+node 27 304 307 name "run"
+node 28 297 307 path false [26,27]
+node 29 297 309 call 28 []
+node 30 297 310 statement 29
+node 31 291 312 block Plain [30] -
+node 32 281 312 item 7
+item 7 "main" private [] [] function false false false false - [] - 31
+node 33 0 312 crate [0,4,25,32]
+node 34 314 332 item 8
+item 8 "Entry" public [] [] struct Unit []
+node 35 314 332 expansion [34] tail=-
+capture 0 21 69 9 "{\n    () => {\n        pub struct Entry;\n    };\n}"
+capture 1 158 160 1 "()"
+root 33
+eof 333
+origin 314:317 source=0:43:46 context=1
+origin 318:324 source=0:47:53 context=1
+origin 325:330 source=0:54:59 context=1
+origin 331:332 source=0:59:60 context=1
+end-file 0
+name 0 "crate"
+name 1 "declare"
+name 2 "self"
+name 3 "super"
+name 4 "Entry"
+name 5 "inner"
+name 6 "build"
+name 7 "outer"
+name 8 "run"
+name 9 "cfg"
+name 10 "line"
+name 11 "column"
+name 12 "file"
+name 13 "module_path"
+name 14 "stringify"
+name 15 "concat"
+name 16 "compile_error"
+name 17 "env"
+name 18 "include_str"
+name 19 "include_bytes"
+name 20 "include"
+name 21 "pub"
+name 22 "struct"
+name 23 "main"
+name 24 "bool"
+name 25 "char"
+name 26 "str"
+name 27 "i8"
+name 28 "i16"
+name 29 "i32"
+name 30 "i64"
+name 31 "i128"
+name 32 "isize"
+name 33 "u8"
+name 34 "u16"
+name 35 "u32"
+name 36 "u64"
+name 37 "u128"
+name 38 "usize"
+name 39 "f32"
+name 40 "f64"
+name 41 "f16"
+name 42 "f128"
+module 0 name=0 file=0 scope=0 parent=root
+module 1 name=7 file=0 scope=1 parent=0
+module 2 name=5 file=0 scope=2 parent=1
+scope 0 module=0 barrier=true parent=root
+scope 1 module=1 barrier=true parent=root
+scope 2 module=2 barrier=true parent=root
+scope 3 module=2 barrier=true parent=2
+scope 4 module=2 barrier=false parent=3
+scope 5 module=1 barrier=true parent=1
+scope 6 module=1 barrier=false parent=5
+scope 7 module=0 barrier=true parent=0
+scope 8 module=0 barrier=false parent=7
+scope 9 module=2 barrier=true parent=2
+def 0 type module name=0 scope=0 access=public members=0
+def 1 macro builtin-macro name=9 scope=0 access=public
+def 2 macro builtin-macro name=10 scope=0 access=public
+def 3 macro builtin-macro name=11 scope=0 access=public
+def 4 macro builtin-macro name=12 scope=0 access=public
+def 5 macro builtin-macro name=13 scope=0 access=public
+def 6 macro builtin-macro name=14 scope=0 access=public
+def 7 macro builtin-macro name=15 scope=0 access=public
+def 8 macro builtin-macro name=16 scope=0 access=public
+def 9 macro builtin-macro name=17 scope=0 access=public
+def 10 macro builtin-macro name=18 scope=0 access=public
+def 11 macro builtin-macro name=19 scope=0 access=public
+def 12 macro builtin-macro name=20 scope=0 access=public
+def 13 macro macro name=1 scope=0 access=module:0 source=0:0
+def 14 type module name=7 scope=0 access=module:0 source=0:25 members=1
+def 15 type module name=5 scope=1 access=module:1 source=0:17 members=2
+def 16 value function name=6 scope=2 access=public source=0:16
+def 17 value function name=8 scope=1 access=public source=0:24
+def 18 value function name=23 scope=0 access=module:0 source=0:32
+def 19 type struct name=4 scope=2 access=public source=0:34 members=9
+def 20 value constructor name=4 scope=2 access=public source=0:34
+def 21 type primitive name=24 scope=0 access=public
+def 22 type primitive name=25 scope=0 access=public
+def 23 type primitive name=26 scope=0 access=public
+def 24 type primitive name=27 scope=0 access=public
+def 25 type primitive name=28 scope=0 access=public
+def 26 type primitive name=29 scope=0 access=public
+def 27 type primitive name=30 scope=0 access=public
+def 28 type primitive name=31 scope=0 access=public
+def 29 type primitive name=32 scope=0 access=public
+def 30 type primitive name=33 scope=0 access=public
+def 31 type primitive name=34 scope=0 access=public
+def 32 type primitive name=35 scope=0 access=public
+def 33 type primitive name=36 scope=0 access=public
+def 34 type primitive name=37 scope=0 access=public
+def 35 type primitive name=38 scope=0 access=public
+def 36 type primitive name=39 scope=0 access=public
+def 37 type primitive name=40 scope=0 access=public
+def 38 type primitive name=41 scope=0 access=public
+def 39 type primitive name=42 scope=0 access=public
+binding scope=0 type name=7 def=14 Direct ambiguous=false access=module:0
+binding scope=0 value name=23 def=18 Direct ambiguous=false access=module:0
+binding scope=0 macro name=1 def=13 Import(0) ambiguous=false access=module:0
+binding scope=1 type name=5 def=15 Direct ambiguous=false access=module:1
+binding scope=1 value name=8 def=17 Direct ambiguous=false access=public
+binding scope=2 value name=6 def=16 Direct ambiguous=false access=public
+binding scope=2 type name=4 def=19 Direct ambiguous=false access=public
+binding scope=2 value name=4 def=20 Direct ambiguous=false access=public
+ref 0:28 scope=8 value def=17
+ref 0:20 scope=6 value def=16
+ref 0:13 scope=4 value def=20
+eof files=1 modules=3 definitions=40 references=3
+end-expanded-crate files 1 modules 3 macros 1 invocations 1 captures 0 definitions 40 references 3

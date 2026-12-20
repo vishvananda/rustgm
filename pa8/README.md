@@ -32,6 +32,10 @@ across the crate boundary requires `#[macro_export]`. A captured `path`
 can supply the [attribute name](tests/spec/expansion/forwarded-attribute-path.rs)
 or the [macro path](tests/spec/resolution/crate-macro-paths.rs) of an
 item or statement invocation.
+For a [macro invoked through `self::super`](tests/spec/resolution/self-parents.rs),
+start in the module selected by hygiene and climb one level per `super`
+before resolving the macro name.
+
 A macro can generate an [attribute path](tests/spec/expansion/cfg-crate-root/nested.rs)
 beginning with `$crate`. Preserve that token while checking the syntax
 of a disabled `cfg_attr` branch. A trailing `::` still needs a segment.

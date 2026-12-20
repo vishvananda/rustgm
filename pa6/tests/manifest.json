@@ -3075,6 +3075,28 @@
         "kind": "program",
         "status": 1
       }
+    },
+    {
+      "path": "tests/spec/self-aliases/above.rs",
+      "exit_status": 1,
+      "features": [
+        "pa6.names"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/self-aliases/parents.rs",
+      "exit_status": 0,
+      "features": [
+        "pa6.names"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
     }
   ]
 }

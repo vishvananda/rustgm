@@ -1,5 +1,10 @@
 # PA6 required fixtures
 
+A path can start with [`self::super`](spec/self-aliases/parents.rs).
+Start in the current module and go up one level for each leading `super`.
+Apply the same rule to named imports, globs and expressions. Reject a
+path that [climbs above the crate root](spec/self-aliases/above.rs).
+
 `manifest.json` declares outcomes before reference generation. `spec/names/`
 exercises namespaces, lexical scopes, imports, privacy and normalization;
 `spec/modules/` contains isolated source packages with explicitly listed

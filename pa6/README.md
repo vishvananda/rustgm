@@ -42,6 +42,11 @@ Child directories follow the requested path, including aliases and symlinks;
 canonicalization must not relocate them to a physical target directory.
 Disabled declarations must never request files or resolve their contents.
 
+A path can start with [`self::super`](tests/spec/self-aliases/parents.rs).
+Start in the current module and go up one level for each leading `super`.
+Apply the same rule to named imports, globs and expressions. Reject a
+path that [climbs above the crate root](tests/spec/self-aliases/above.rs).
+
 Collect forward-visible items before resolving bodies. Keep primitive-type
 fallback, block items, generics, parameter/local shadowing, closure capture,
 item capture barriers, lifetime binders, labels and their scope boundaries
