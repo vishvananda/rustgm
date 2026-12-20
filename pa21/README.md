@@ -43,6 +43,13 @@ method on a generic `F` with no such implementation or caller bound. When
 the bound holds, keep the shared method in the usual lookup order
 (`tests/spec/binders/method-lookup/`).
 
+A [supertrait](tests/spec/contracts/projected-supertrait-inputs/) can
+supply `for<'a> Accept<&'a Self::Input>`. When an inherited equality
+fixes `Input = Self`, a receiver of type `T` accepts `&T` at each
+borrow lifetime. This also applies when `T` is itself an associated
+type. Keep the lifetime bound by the same clause when substituting
+the input type.
+
 Coherence reads a quantified premise the same way. A type satisfies
 `F: for<'a> Callable<(&'a T,)>` only if it satisfies every instance, and
 lifetimes never separate impl headers, so a type with no possible

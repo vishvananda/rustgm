@@ -1544,7 +1544,7 @@ impl TraitProof {
             let result = self.match_quantified_assumption(
                 checker,
                 source,
-                (terms, premises),
+                (terms, premises, assumptions),
                 clause,
                 goal,
                 &mut slots,
@@ -1602,7 +1602,7 @@ impl TraitProof {
             let result = self.match_quantified_assumption(
                 checker,
                 source,
-                (terms, premises),
+                (terms, premises, assumptions),
                 clause,
                 goal,
                 &mut slots,
@@ -1625,7 +1625,7 @@ impl TraitProof {
             let result = self.match_quantified_assumption(
                 checker,
                 source,
-                (terms, premises),
+                (terms, premises, assumptions),
                 clause,
                 goal,
                 &mut slots,
@@ -1816,7 +1816,7 @@ impl TraitProof {
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,
-        (terms, premises): (&mut Terms, &Premises),
+        (terms, premises, assumptions): (&mut Terms, &Premises, &Assumptions),
         clause: Clause,
         actual: &Goal,
         slots: &mut Instantiation,
@@ -1824,8 +1824,16 @@ impl TraitProof {
         let Predicate::Trait(pattern) = clause.predicate else {
             unreachable!()
         };
-        if let Some(arguments) = premises.normalized_callable_input(pattern.arguments)
-            && checker.graph.source_call_trait(pattern.definition)
+        let callable = premises
+            .normalized_callable_input(pattern.arguments)
+            .filter(|_| checker.graph.source_call_trait(pattern.definition));
+        let types = &checker.typed.types;
+        if callable.is_some()
+            || pattern.arguments != List::EMPTY
+                && assumptions.has_equations()
+                && types.arguments.get(pattern.arguments).iter().any(
+                    |&arg| matches!(arg, Argument::Type(ty) if ty.may_contain_projection(types)),
+                )
         {
             let checkpoint = terms.checkpoint();
             let equalities = self.equalities.len();
@@ -1844,6 +1852,21 @@ impl TraitProof {
             }
             self.equalities.truncate(equalities);
             matched?;
+            let arguments = if let Some(arguments) = callable {
+                arguments
+            } else {
+                // The receiver already selected this premise. Its other
+                // inputs can name a member fixed by a supertrait equality,
+                // as in for<'a> Accept<&'a Self::Input>. Rewrite just
+                // those arguments under the clause's binder.
+                let normalized = pattern.normalize_type_inputs(checker, |checker, roots| {
+                    assumptions.normalize_equations(checker, source, &mut roots[1..], 1)
+                })?;
+                if normalized.arguments == pattern.arguments {
+                    return Ok(None);
+                }
+                normalized.arguments
+            };
             return self.match_quantified_clause(
                 checker,
                 source,

@@ -1,9 +1,9 @@
 # PA21 fixture ownership
 
-The manifest registers 985 cases with committed stdout, stderr and status
+The manifest registers 991 cases with committed stdout, stderr and status
 sidecars, including the independently checked ordinary result-supertrait regression.
-There are 361 semantic inspections and 624 LowIR checks.
-The 359 accepted LowIR programs declare native execution (355 pass, four destructor panics).
+There are 361 semantic inspections and 630 LowIR checks.
+The 363 accepted LowIR programs declare native execution (359 pass, four destructor panics).
 Source outcomes use the pinned rustc mode declared by each independent case.
 Fixtures preserve the source controls in the named `maintainer_origin` field.
 
@@ -17,6 +17,10 @@ The seven families are:
 - `contracts`: quantified function/nominal requirements, supertraits, implementation
   conditions, associated result bounds/equalities, unused declarations, header
   suspension and concrete instance premise validation.
+  The `projected-supertrait-inputs` cases call an inherited method with
+  a borrowed associated item directly, through a qualified path and
+  through another generic function. A missing equality and the wrong
+  input type both reject.
 - `families`: lifetime/type/const GAT inputs, complete mixed arguments, required
   where clauses and their intersections, result bounds, conformance, repeated
   normalization, cycles, distinct family applications and caller isolation.
