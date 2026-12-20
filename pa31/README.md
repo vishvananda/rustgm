@@ -93,7 +93,12 @@ actual source signatures and selected bodies.
   1,048,576 units. A single proof still has at most 1,000,000 units.
   Count an ordinary body once even if several callers need it.
   [Reusing a template](../pa18/tests/spec/demand/shared-leaf.rs) with
-  different arguments earns no extra space or work.
+  different arguments earns no extra space or work. A lookup that
+  reuses a selected function without lifetime arguments or borrowed
+  types consumes no further dependency step. Keep checking intrinsic
+  dependencies and [calls with lifetimes](../pa18/tests/hosted-shared-borrows.json)
+  in their requesting scope. The [incorrect return](../pa18/tests/hosted-wrong-borrow.json)
+  must still fail.
   Keep PA18's limit of 128 simultaneously active instances per declaration.
 - Use real source definitions for operators, iteration, conversions,
   primitive and aggregate helpers, and builtin-backed derives and

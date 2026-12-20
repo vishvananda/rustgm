@@ -875,9 +875,18 @@ impl Selection {
                 // filtered schedule, local CFG facts cannot open a demand.
                 continue;
             }
-            self.budget = self.budget.checked_sub(1).ok_or_else(|| {
-                graph.type_diagnostic(site, "callable dependency work budget exhausted")
-            })?;
+            // A hosted function item may already have a reusable
+            // symbol. Defer this debit until the ordinary cache check.
+            let charge_item = graph.has_source_sysroot()
+                && matches!(
+                    link,
+                    NodeLink::Callable(_)
+                        | NodeLink::BoundCallable(_)
+                        | NodeLink::ClosurePointer(_)
+                );
+            if !charge_item {
+                Self::charge_dependency(graph, site, &mut self.budget)?;
+            }
             match link {
                 NodeLink::InlineConstant(length) => {
                     work.next += work.links.inline_skip(length);
@@ -926,19 +935,22 @@ impl Selection {
                         )?;
                         ty = checker.typed.types.callable_leaf(hidden);
                     }
-                    match checker.typed.types.get(ty) {
+                    let shape = checker.typed.types.get(ty);
+                    if charge_item && !matches!(shape, Shape::Item(..)) {
+                        Self::charge_dependency(graph, site, &mut self.budget)?;
+                    }
+                    match shape {
                         Shape::Item(def, _, arguments, ..) => {
                             let owner = work.def;
                             let requester = work
                                 .instance
                                 .map_or(owner, |i| self.instances.bodies[i].symbol);
-                            self.select_callable(
+                            self.select_item(
                                 checker,
                                 site,
                                 Some((owner, requester)),
-                                ty,
-                                def,
-                                arguments,
+                                (ty, def, arguments),
+                                charge_item,
                             )?;
                         }
                         Shape::Closure(id, _, arguments, env) => {
@@ -1058,28 +1070,7 @@ impl Selection {
                                 matches!(crate_data.types.get(ty), Shape::Function { .. })
                             })) =>
                 {
-                    // A function-pointer constant contributes relocations.
-                    // Finish the runtime body walk before opening its named
-                    // pointer roots, with the latest demand first.
-                    if self.instances.ordinary.insert(def) {
-                        self.request_imported_tables(checker, site, def)?;
-                        let crate_data = &checker.typed;
-                        if let Some(value) = crate_data
-                            .imported_value_graphs
-                            .get(&def)
-                            .filter(|value| value.has_template_callables())
-                        {
-                            self.relocations
-                                .extend(value.template_callables().map(|item| {
-                                    RelocationDemand::Callable(
-                                        site,
-                                        ConstantCallable::Specialized(item),
-                                    )
-                                }));
-                        } else {
-                            self.named_pointers.push((site, def));
-                        }
-                    }
+                    self.request_constant_callables(checker, site, def)?;
                 }
                 NodeLink::Direct(def)
                     if graph.def(def).site.is_none() && crate_data.templates.contains_key(&def) =>
@@ -1127,6 +1118,34 @@ impl Selection {
                 NodeLink::Binding(_) | NodeLink::Control(_) => {}
             }
         }
+    }
+
+    fn request_constant_callables(
+        &mut self,
+        checker: &mut Checker<'_>,
+        site: Site,
+        def: DefId,
+    ) -> Result<()> {
+        // A function-pointer constant contributes relocations.
+        // Finish the runtime body walk before opening its named
+        // pointer roots, with the latest demand first.
+        if self.instances.ordinary.insert(def) {
+            self.request_imported_tables(checker, site, def)?;
+            let crate_data = &checker.typed;
+            if let Some(value) = crate_data
+                .imported_value_graphs
+                .get(&def)
+                .filter(|value| value.has_template_callables())
+            {
+                self.relocations
+                    .extend(value.template_callables().map(|item| {
+                        RelocationDemand::Callable(site, ConstantCallable::Specialized(item))
+                    }));
+            } else {
+                self.named_pointers.push((site, def));
+            }
+        }
+        Ok(())
     }
 
     fn visit_pending_relocation(&mut self, checker: &mut Checker<'_>) -> Result<bool> {
@@ -1270,6 +1289,24 @@ impl Selection {
         def: DefId,
         arguments: List,
     ) -> Result<()> {
+        self.select_item(checker, site, requester, (item, def, arguments), false)
+    }
+
+    fn charge_dependency(graph: &Graph, site: Site, budget: &mut usize) -> Result<()> {
+        *budget = budget.checked_sub(1).ok_or_else(|| {
+            graph.type_diagnostic(site, "callable dependency work budget exhausted")
+        })?;
+        Ok(())
+    }
+
+    fn select_item(
+        &mut self,
+        checker: &mut Checker<'_>,
+        site: Site,
+        requester: Option<(DefId, DefId)>,
+        (item, def, arguments): (TypeId, DefId, List),
+        charge: bool,
+    ) -> Result<()> {
         // A concrete item without caller regions cannot need a scoped
         // symbol. Reuse it before repeating native role and import checks.
         // Intrinsics can open dependencies in the requesting body.
@@ -1282,6 +1319,9 @@ impl Selection {
             )
         {
             return Ok(());
+        }
+        if charge {
+            Self::charge_dependency(checker.graph, site, &mut self.budget)?;
         }
         if checker
             .graph

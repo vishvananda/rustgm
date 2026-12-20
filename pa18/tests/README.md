@@ -6,13 +6,17 @@ promoted from maintainer tests or authored for the public generic contract.
 `maintainer_origin` records that provenance. No upstream diagnostic or IR is
 used as a RustGM oracle.
 
-Of the 574 cases, 357 accept and 217 reject. Accepted cases include 344
+Of the 576 cases, 358 accept and 218 reject. Accepted cases include 345
 executed programs, six code-generation-only cases,
 four pattern inspections and three library object checks.
 The former method, associated-item and opaque boundaries belong to their later
 owning assignments; PA21 accepts the migrated opaque-return source.
 Growing generic demand requires rustc object generation;
 metadata alone cannot demonstrate the expected recursion rejection.
+The [borrowed arguments](spec/demand/shared-borrows.rs) pass through
+the same generic helper as repeated integers. The
+[wrong result](spec/demand/wrong-borrow.rs) would give one argument
+the other argument's lifetime.
 The [shared helper](spec/demand/shared-leaf.rs) checks repeated calls
 in two different specializations. One specialization takes an argument
 with a destructor. The same program also runs with the

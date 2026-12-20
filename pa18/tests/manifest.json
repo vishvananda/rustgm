@@ -9033,6 +9033,40 @@
       "features": [
         "pa18.constructors"
       ]
+    },
+    {
+      "path": "tests/spec/demand/shared-borrows.rs",
+      "source_sha256": "f2178420375fbce5b9156a90a4bf5392a65b56ffb9b135a2da8a5478a2f44a76",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa18.demand"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/demand/wrong-borrow.rs",
+      "source_sha256": "5ddea0e3154be48c59d8b1433b6213083934936e3e719fcba73a0e22dd361eac",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa18.demand"
+      ]
     }
   ]
 }

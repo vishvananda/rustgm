@@ -259,7 +259,10 @@ storage and dependency work with the distinct templates and ordinary
 bodies demanded. The [shared helper](tests/spec/demand/shared-leaf.rs)
 appears twice in the same expression and in multiple specializations.
 Reuse its selected body, execute each call, and retain the cleanup for
-each argument that requires destruction. Repeated instances of
+each argument that requires destruction. A helper selected for
+[several mutable references](tests/spec/demand/shared-borrows.rs)
+must preserve the lifetime of [each argument](tests/spec/demand/wrong-borrow.rs).
+Repeated instances of
 [a growing function](tests/spec/demand/growing-function.rs) must still
 stop at the per-declaration limit.
 
