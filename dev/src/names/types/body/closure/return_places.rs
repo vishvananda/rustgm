@@ -16,6 +16,7 @@ struct BorrowedOutputBounds<'a> {
 }
 
 struct OutputBorrowFlow {
+    inferred_inputs: HashSet<Region>,
     flow: Option<OutputSources>,
     targets: Vec<Region>,
     shared_inputs: Vec<(NonZeroU32, Region, Site)>,
@@ -293,6 +294,7 @@ impl Body<'_, '_> {
         output: Term,
         (scope, captures): (&Scope, &CapturedRegions),
         start: &FactStart,
+        inputs: &[Term],
         (contextual, expected, requested): (bool, Option<Term>, &[(u32, Region)]),
     ) -> Result<Term> {
         let known = self
@@ -459,6 +461,14 @@ impl Body<'_, '_> {
             }
             self.anchor_capture_writes(flow, (scope, captures), &borrows, storage_writes)?;
         }
+        let mut inferred_inputs = HashSet::default();
+        if !contextual && self.checker.for_lowir && !targets.is_empty() {
+            for &input in inputs {
+                inferred_inputs.extend(self.output_signature_regions(input, |region| {
+                    matches!(region, Region::Pending(_))
+                })?);
+            }
+        }
         self.export_borrowed_output(
             output,
             (scope, captures, start),
@@ -472,6 +482,7 @@ impl Body<'_, '_> {
                 result_arguments: &result_arguments,
             },
             OutputBorrowFlow {
+                inferred_inputs,
                 flow,
                 targets,
                 shared_inputs,
@@ -493,6 +504,7 @@ impl Body<'_, '_> {
             result_arguments,
         }: BorrowedOutputBounds<'_>,
         OutputBorrowFlow {
+            inferred_inputs,
             mut flow,
             targets,
             mut shared_inputs,
@@ -688,6 +700,21 @@ impl Body<'_, '_> {
                 shared_bounds.insert(target, bound);
                 replacements.insert(target, bound);
                 replacements.insert(Region::Pending(input), bound);
+                continue;
+            }
+            // An inferred parameter can fill a field of the returned
+            // aggregate alongside a captured reference. Let the caller
+            // choose their shared lifetime and prove the capture outlives
+            // it. The input cannot introduce an independent universal.
+            if shared.is_none() && !incoming.is_empty() && inferred_inputs.contains(&target) {
+                let bound = captures.join(std::mem::take(&mut incoming));
+                self.checker.typed.regions.push(RegionFact::equality(
+                    self.regions.root,
+                    witness,
+                    target,
+                    bound,
+                ));
+                replacements.insert(target, bound);
                 continue;
             }
             let request = if source_context && shared.is_none() {
@@ -894,6 +921,18 @@ impl Body<'_, '_> {
         }
         let source = self.regions.root;
         let typed = &self.checker.typed;
+        // A callback argument can name a family chosen by its caller.
+        // The parent owns the inferred lifetime of that application, so
+        // prove bounds such as Self: 's there, just as for stored borrows.
+        for &(owner, site, predicate) in &typed.contracts.uses[start.uses..] {
+            if owner == source
+                && let Predicate::Type(ty, region) = predicate
+                && scope.is_contextual_region(region)
+                && matches!(typed.types.get(ty), Shape::Parameter(..))
+            {
+                captures.parameter_bound(ty, region, site);
+            }
+        }
         // Include type bounds here. An object conversion such as
         // Box<&'a T> to Box<dyn Display> requires the stored reference
         // to outlive the object, even if no borrow appears in the cast.

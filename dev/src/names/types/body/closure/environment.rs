@@ -1638,6 +1638,17 @@ impl Body<'_, '_> {
             .terms
             .finish_known(types, ty)
             .map_err(|failure| self.checker.error(site, failure.message()))?;
+        // Waiting for unrelated element inference can leave an owned
+        // capture's borrows in the creator's frame. If no implementation
+        // or caller premise can make this nominal type Copy, its access
+        // mode is already known and we can import those borrows now.
+        if known.is_none()
+            && self.checker.for_lowir
+            && let Some(Shape::Aggregate(owner, nominal, ..)) = shape
+            && !self.nominal_capture_may_copy(site, owner, nominal)?
+        {
+            return Ok(Some(false));
+        }
         known
             .map(|ty| self.captured_value_is_copy(site, ty))
             .transpose()

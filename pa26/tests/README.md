@@ -140,9 +140,19 @@ guarantee and keeps the same concrete mask.
 to a tuple. The integer and float fields take their types from that
 predicate. Its `-wrong` case gives the integer a conflicting explicit type.
 
+`hosted-iterator-order.json` reads the byte order twice through a
+borrowed enum. Removing the `Copy` supertrait makes the same generic
+body attempt a move through a reference.
+
+`hosted-finish-writer.json` passes a writer by value to a
+one-shot callback and checks the bytes it flushed. The `wrong` case
+tries to reuse the moved writer.
+
 `hosted-borrowed-table.json` compares names in a `find` predicate
-with a generic bound on the data source. Its `-wrong` case tries to
-keep a borrow of a local directory for `'static`.
+both in a trait's default method and in its implementation. The
+associated iterator declaration supplies the item type in the
+default method. The `-wrong` and `-default-escape` cases try to keep
+the two results' borrows of a local directory for `'static`.
 
 `hosted-shared-reader.json` borrows one closure in several iterators.
 Its `-wrong` case returns an error without the required conversion.

@@ -225,8 +225,7 @@ impl Body<'_, '_> {
                     arguments: store::List::EMPTY,
                 };
                 let available = if self.trait_owner.is_some() {
-                    self.prepare_trait_assumptions()?;
-                    self.scratch.trait_work.assumptions.contains(application)
+                    self.assumed_copy(site, application)?
                 } else {
                     // Region-free caller premises use the same type IDs in
                     // a closure. Its regions and local proofs remain separate.
@@ -312,6 +311,50 @@ impl Body<'_, '_> {
             .insert(self.regions.root, types.into_boxed_slice());
     }
 
+    pub(super) fn nominal_capture_may_copy(
+        &mut self,
+        site: Site,
+        owner: DefId,
+        nominal: u32,
+    ) -> Result<bool> {
+        let Some(copy) = self
+            .checker
+            .graph
+            .role(crate::names::source_bindings::Role::Copy)
+        else {
+            return Ok(self.checker.typed.aggregates.nominals[nominal as usize]
+                .derives
+                .copy);
+        };
+        if self.checker.has_nominal_candidate(site, copy, owner)? {
+            return Ok(true);
+        }
+        self.prepare_trait_assumptions()?;
+        let assumptions = &self.scratch.trait_work.assumptions;
+        Ok(assumptions.has_quantified_trait(copy)
+            || assumptions.matching(copy).iter().any(|bound| {
+                matches!(self.checker.typed.types.get(bound.subject), Shape::Aggregate(def, ..) if def == owner)
+            }))
+    }
+
+    // Capture classification and the later move check must see the same
+    // Copy bounds, including those declared on an associated type.
+    fn assumed_copy(&mut self, site: Site, application: Application) -> Result<bool> {
+        self.prepare_trait_assumptions()?;
+        let assumptions = &mut self.scratch.trait_work.assumptions;
+        if assumptions.contains(application) {
+            return Ok(true);
+        }
+        if !matches!(
+            self.checker.typed.types.get(application.subject),
+            Shape::Projection(..)
+        ) {
+            return Ok(false);
+        }
+        assumptions.extend_projection_contracts(self.checker, site, application.subject)?;
+        Ok(assumptions.contains(application))
+    }
+
     pub(super) fn captured_value_is_copy(&mut self, site: Site, ty: TypeId) -> Result<bool> {
         if self.checker.copy_property_for_use(ty)? {
             return Ok(true);
@@ -333,9 +376,17 @@ impl Body<'_, '_> {
             Shape::Parameter(..) | Shape::Projection(..) => {}
             _ => return Ok(false),
         }
-        // A supertrait can require Copy for a type parameter or an
-        // associated type. Reading such a capture leaves it available
-        // for the next invocation.
+        if let Some(definition) = copy {
+            return self.assumed_copy(
+                site,
+                Application {
+                    definition,
+                    subject: ty,
+                    lifetimes: store::List::EMPTY,
+                    arguments: store::List::EMPTY,
+                },
+            );
+        }
         self.prepare_trait_assumptions()?;
         if matches!(self.checker.typed.types.get(ty), Shape::Projection(..)) {
             self.scratch
@@ -344,14 +395,6 @@ impl Body<'_, '_> {
                 .extend_projection_contracts(self.checker, site, ty)?;
         }
         let assumptions = &self.scratch.trait_work.assumptions;
-        if let Some(definition) = copy {
-            return Ok(assumptions.contains(Application {
-                definition,
-                subject: ty,
-                lifetimes: store::List::EMPTY,
-                arguments: store::List::EMPTY,
-            }));
-        }
         let copied = assumptions.implied.iter().any(|&(_, predicate)| {
             matches!(predicate, Predicate::Capability(subject, Capability::Copy, _) if subject == ty)
         });

@@ -44,6 +44,9 @@ trait Lookup<'a> {
         'a: 's;
     fn all(&self) -> Self::Iter<'_>;
     fn get<'s>(&'s self, name: &[u8]) -> Option<Self::Item<'s>>;
+    fn default_get<'s>(&'s self, name: &[u8]) -> Option<Self::Item<'s>> {
+        self.all().find(|entry| entry.name() == Ok(name))
+    }
 }
 impl<'a, R: Source<'a>, H: Header> Lookup<'a> for Directory<'a, R, H> {
     type Item<'s>
@@ -74,6 +77,11 @@ fn main() {
         header: &11,
         names: &names,
     };
+    let previous = directory.default_get(b"prev").unwrap();
+    assert_eq!(previous.name().unwrap(), b"prev");
+    #[cfg(default_escape)]
+    let _: &'static Directory<'_, _, _> = previous.directory;
+    assert!(directory.default_get(b"none").is_none());
     let selected: Option<Entry<'_, '_, &[u8], u32>> = {
         let query = *b"next";
         directory.get(&query)

@@ -1651,6 +1651,7 @@ impl Body<'_, '_> {
             output,
             (scope, capture_regions),
             facts,
+            &inputs,
             (context.is_some(), expected_result, &requested),
         )?;
         if !context_holes.is_empty() {

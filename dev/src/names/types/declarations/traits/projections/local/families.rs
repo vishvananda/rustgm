@@ -6,6 +6,7 @@ use super::{
     Result, Shape, Site, Syntax, Term, Terms, TraitProof, TypeId, TypedCrate, regions, table_slot,
 };
 use crate::names::types::FactResult;
+use crate::names::types::declarations::generics::rebase_callable_goal;
 use crate::names::types::declarations::generics::substitute::DeferredFamily;
 
 mod binder_scope;
@@ -636,19 +637,42 @@ impl LocalProjections {
             }
             return Ok(Some((result, None)));
         }
-        let outcome =
-            self.proof
-                .prove(checker, site, terms, assumptions, goal, Some(regions.next))?;
-        let Outcome::Proven(evidence) = outcome else {
-            return match outcome {
-                Outcome::Missing => Err(checker.error(site, MISSING_VALIDATED_IMPLEMENTATION)),
-                _ => Ok(None),
+        // A family in a callback can use a parent bound supplied by
+        // the caller. Compare it outside the callback's binders. When
+        // it matches exactly, retain the original application inside
+        // those binders. A lifetime introduced by the callback cannot
+        // rebase and still needs the ordinary proof.
+        let captured_parent = nesting != 0
+            && checker.for_lowir
+            && assumptions.has_trait(application.definition)
+            && application.has_regions(&checker.typed.types)
+            && rebase_callable_goal(
+                &mut checker.typed.types,
+                &mut regions::substitute::Substituter::default(),
+                application,
+                nesting,
+            )
+            .is_some_and(|parent| assumptions.contains(parent));
+        let (evidence, mut requirements, mut equalities) = if captured_parent {
+            (Evidence::Assumed(application), Vec::new(), Vec::new())
+        } else {
+            let outcome =
+                self.proof
+                    .prove(checker, site, terms, assumptions, goal, Some(regions.next))?;
+            let Outcome::Proven(evidence) = outcome else {
+                return match outcome {
+                    Outcome::Missing => Err(checker.error(site, MISSING_VALIDATED_IMPLEMENTATION)),
+                    _ => Ok(None),
+                };
             };
+            self.proof
+                .publish_witnesses(site, regions, &mut checker.typed.regions);
+            (
+                evidence,
+                std::mem::take(&mut self.proof.requirements),
+                std::mem::take(&mut self.proof.equalities),
+            )
         };
-        self.proof
-            .publish_witnesses(site, regions, &mut checker.typed.regions);
-        let mut requirements = std::mem::take(&mut self.proof.requirements);
-        let mut equalities = std::mem::take(&mut self.proof.equalities);
         let family_start = requirements.len();
         checker.family_application_requirements(site, projection, &mut requirements)?;
         // A callable can carry an application whose prerequisite uses a

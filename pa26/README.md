@@ -387,11 +387,23 @@ through the implementation's bounds. For a direct call, use the
 declared output to decide which borrows can reach the caller. Keep
 the argument's lifetime when the output borrows the argument.
 
+An [iterator](tests/spec/hosted-iterator-order/main.rs) matches a
+mutable enum, advances one field and reads another through a reference
+inside a callback. Carry the associated type's supertrait bounds into
+the callback so that reading a `Copy` field leaves the enum intact.
+
+A [writer](tests/spec/hosted-finish-writer/main.rs) borrows a vector
+whose element type is inferred. Calling `finish(self)` in an
+`and_then` callback moves the writer into the callback. The vector
+becomes available after the call. A second use of the writer must fail.
+
 A [directory lookup](tests/spec/hosted-borrowed-table/main.rs) uses
 `find` on an iterator whose items borrow the directory. Keep the
 source's lifetime distinct from the borrow of each item passed to
 the predicate. A lookup result may outlive the query string, but
-it still borrows the directory.
+it still borrows the directory. In a default method, infer the
+predicate parameter from the bound on `Self::Iter<'s>`. Check the
+method using that bound before any implementation is chosen.
 
 A [shared callback](tests/spec/hosted-shared-reader/main.rs) can visit
 both individual values and nested groups. Use the item type expected

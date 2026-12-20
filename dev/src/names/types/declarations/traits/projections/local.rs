@@ -978,7 +978,12 @@ impl LocalProjections {
             }
             if !checker.for_lowir
                 || checker.inspect_traits
-                || assumptions.is_none_or(|assumptions| !assumptions.has_trait(goal.definition))
+                // Associated type bounds live on their declaration. They
+                // can determine a callback input even when this trait has
+                // no entry in the caller's own premise index.
+                || assumptions.is_none_or(|assumptions| {
+                    !bound_receiver && !assumptions.has_trait(goal.definition)
+                })
             {
                 return None;
             }
@@ -1290,6 +1295,20 @@ impl LocalProjections {
                             caller_depth,
                         )?;
                     }
+                    // Bounds on a family belong to its declaration in
+                    // the caller's scope. Select the member there, before
+                    // moving the result back inside the callback's binder.
+                    let caller_member = bound_receiver && captured.is_some();
+                    if caller_member {
+                        let term = self.normalize_local_result(
+                            checker,
+                            site,
+                            (Some(assumptions), scope.unit.as_deref_mut()),
+                            (0, false),
+                            result[0].into(),
+                        )?;
+                        result[0] = term.concrete().ok_or(Missing("normalized family member"))?;
+                    }
                     let mut equalities = std::mem::take(&mut self.proof.equalities);
                     if let Some(substitute) = &mut captured {
                         use regions::substitute::shift;
@@ -1313,7 +1332,9 @@ impl LocalProjections {
                     // A public bound can include an equality on this very
                     // result. Normalize it before the result reaches a method.
                     let receiver = checker.typed.types.get(application.subject);
-                    let normalized = if bound_receiver || matches!(receiver, Shape::Opaque(..)) {
+                    let normalized = if !caller_member
+                        && (bound_receiver || matches!(receiver, Shape::Opaque(..)))
+                    {
                         self.normalize_local_result(
                             checker,
                             site,
