@@ -198,6 +198,12 @@ method that takes a captured value by value on each iteration when
 the captured type inherits `Copy` from a supertrait. The closure can
 then satisfy the `FnMut` requirement of `filter`.
 
+A [method that returns `Result<Mapped<F>, E>`](tests/spec/hosted-mapped-callback/main.rs)
+can forward `F` through a `Result::map` closure to a method taking
+`F: FnMut(&Row<'_>) -> Result<B, E>`. Infer `B` from the forwarded
+callback's signature even when the surrounding return type has already
+fixed `F`.
+
 A [double-ended iterator](tests/spec/hosted-forwarded-rfind/main.rs)
 can forward a predicate on `&Self::Item` to an inner iterator with
 the same item type. Keep the iterator's lifetime separate from the

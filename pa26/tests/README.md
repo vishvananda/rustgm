@@ -44,6 +44,8 @@ checks both paths of `?` and then reuses the callback. Its paired rejection
 requires an incompatible error type in the callee's signature.
 `hosted-copied-filter.json` calls a by-value method on a captured
 generic graph that inherits `Copy`.
+`hosted-mapped-callback.json` forwards a quantified callback through
+`Result::map` when only the callback's output type needs inference.
 `hosted-forwarded-rfind*.json` checks a predicate forwarded by a
 borrowed iterator and rejects one restricted to static borrows.
 `hosted-stored-map*.json` checks an inferred function pointer cast in

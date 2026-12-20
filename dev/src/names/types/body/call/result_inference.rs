@@ -553,7 +553,10 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn infer_borrowed_closure_inputs(
+    // The result context can already fix F in Mapped<F> while the
+    // output B in F: FnMut(&Row) -> Result<B, E> remains open. Forward
+    // a caller's parameter in this case as well as under a reference.
+    pub(super) fn infer_known_callable_inputs(
         &mut self,
         (callee, source): (Site, Site),
         (template, position): (CallTemplate, usize),
@@ -576,9 +579,6 @@ impl Body<'_, '_> {
             let Shape::Parameter(formal, _) = types.get(referent) else {
                 return Ok(());
             };
-            if depth == 0 {
-                return Ok(());
-            }
             (formal, depth)
         };
         for _ in 0..depth {
@@ -595,8 +595,11 @@ impl Body<'_, '_> {
                 (callee, source),
                 (template, formal),
                 parameter,
-                true,
+                depth != 0,
             );
+        }
+        if depth == 0 {
+            return Ok(());
         }
         let signature = match shape {
             Some(Shape::Closure(_, signature, ..))

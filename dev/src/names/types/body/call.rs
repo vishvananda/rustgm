@@ -3069,7 +3069,7 @@ impl Body<'_, '_> {
                     callback.as_ref().map(|(_, hint)| hint.signature),
                 )?;
             } else {
-                self.infer_borrowed_closure_inputs((callee, site), (template, index), value.term)?;
+                self.infer_known_callable_inputs((callee, site), (template, index), value.term)?;
             }
             self.infer_projected_operand_regions(site, (template, index), value.term, expected)?;
         }
