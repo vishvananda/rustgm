@@ -2,9 +2,25 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 
 from native_execution import runtime_case
+
+
+CARGO_REGRESSIONS = "pa46/hosted/regressions.json"
+
+
+def cargo_regressions(suite):
+    """The earlier assignments own these examples and their expected outcomes."""
+    plans = suite.get("fixtures") if isinstance(suite, dict) else None
+    if (not isinstance(plans, list) or not plans or suite.get("schema") != 1
+            or not all(isinstance(path, str) and
+                       re.fullmatch(r"pa[1-9][0-9]*/tests/hosted-[a-z0-9-]+\.json", path)
+                       for path in plans)
+            or len(set(plans)) != len(plans)):
+        raise ValueError("expected distinct hosted fixture manifests in " + CARGO_REGRESSIONS)
+    return plans
 
 
 def host_rows(outcomes, families):

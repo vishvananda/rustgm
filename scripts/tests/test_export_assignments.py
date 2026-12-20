@@ -4,8 +4,10 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from assignment_checks import cargo_regressions
 from export_assignments import (HOSTED_FILES, PUBLIC_FILES, STUDENT_FILES, follow_on_runtime_files,
                                 selection, self_hosting_files, student_stage)
 
@@ -91,6 +93,28 @@ class ExportAssignments(unittest.TestCase):
             self.assertIn(f"pa41/tests/spec/edition-tokens/hosted/{source}", editions)
         for path in unwind | editions:
             self.assertTrue((SCRIPTS.parent / path).is_file(), path)
+
+    def test_cargo_regressions_export_each_earlier_manifest_and_its_source(self):
+        root = SCRIPTS.parent
+        inventory = json.loads((root / "pa46/hosted/regressions.json").read_text())
+
+        def read(_commit, path):
+            return json.loads((root / path).read_text())
+
+        with patch("export_assignments.git_json", side_effect=read):
+            runtime = follow_on_runtime_files("HEAD", ["pa46"])
+        self.assertEqual(imported_scripts("check_hosted_fixture", eager=True) - PUBLIC_FILES - runtime, set())
+        self.assertIn("pa26/tests/hosted-forwarded-try-wrong.json", runtime)
+        self.assertIn("pa27/tests/hosted-raw-slice-length.json", runtime)
+        for path in cargo_regressions(inventory):
+            self.assertIn(path, runtime)
+            self.assertIn(str(Path(path).parent / read("HEAD", path)["source"]), runtime)
+
+    def test_cargo_regressions_require_distinct_fixture_paths(self):
+        plan = "pa26/tests/hosted-parser-closure.json"
+        for paths in ([], [plan, plan], ["../" + plan], ["pa26/tests/hosted-../bad.json"]):
+            with self.subTest(paths=paths), self.assertRaises(ValueError):
+                cargo_regressions({"schema": 1, "fixtures": paths})
 
     def test_pa43_export_packs_each_hosted_case_with_its_source_and_runner(self):
         root = SCRIPTS.parent

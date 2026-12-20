@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from assignment_checks import coverage
+from assignment_checks import CARGO_REGRESSIONS, cargo_regressions, coverage
 from course import ROOT, check_relative_path
 from crate_qualification import Check, sha
 import host_tools
@@ -248,7 +248,11 @@ def batch_sources(cases, folder):
 
 def qualify_assignment(app, stage, out, *, cpu_policy="strict"):
     """Keep negative contracts separate and share each positive hosted graph."""
-    manifests = sorted((ROOT / stage / "tests").glob("hosted-*.json"))
+    if stage == "pa46":
+        suite = json.loads((ROOT / CARGO_REGRESSIONS).read_bytes())
+        manifests = [ROOT / path for path in cargo_regressions(suite)]
+    else:
+        manifests = sorted((ROOT / stage / "tests").glob("hosted-*.json"))
     if not manifests:
         raise ValueError(f"{stage} has no hosted fixtures")
     batches = {}
@@ -273,7 +277,8 @@ def main():
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--manifest", type=Path)
     selection.add_argument("--batch", type=Path, nargs="+")
-    selection.add_argument("--assignment", choices=("pa26", "pa27", "pa28", "pa30", "pa31", "pa42", "pa43", "pa44", "pa45"))
+    selection.add_argument("--assignment", choices=(
+        "pa26", "pa27", "pa28", "pa30", "pa31", "pa42", "pa43", "pa44", "pa45", "pa46"))
     policy = parser.add_mutually_exclusive_group()
     policy.add_argument("--allow-missing-avx512", dest="cpu_policy", action="store_const",
                         const="avx512", help="allow compile-only results for missing AVX-512 flags")

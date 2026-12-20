@@ -166,8 +166,14 @@ def hosted_fixture_files(commit, stage):
              and name.endswith(".json")]
     if not plans:
         raise ValueError(f"{stage.upper()} has no hosted fixtures to export")
+    return hosted_plan_files(commit, plans)
+
+
+def hosted_plan_files(commit, plans):
     paths = {"scripts/check_hosted_fixture.py", "scripts/crate_qualification.py"}
     for plan in plans:
+        stage = Path(plan).parts[0]
+        tests = f"{stage}/tests"
         source = git_json(commit, plan)["source"]
         check_relative_path(source, stage)
         paths.update((plan, f"{tests}/{source}"))
@@ -232,6 +238,9 @@ def follow_on_runtime_files(commit, stages):
             "pa45/tests/suite.json",
             "pa45/tests/units/frontend-acceptance.json",
         ))
+    if "pa46" in stages:
+        suite = git_json(commit, assignment_checks.CARGO_REGRESSIONS)
+        public.update(hosted_plan_files(commit, assignment_checks.cargo_regressions(suite)))
     return public
 
 

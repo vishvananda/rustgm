@@ -145,6 +145,24 @@ are saved, so it only runs again after its inputs change. See
 - **Real graphs.** A vendored crates.io graph (serde, serde_derive, syn and
   serde_json) with build scripts and derive macros.
 
+## Reproduce a crate regression
+
+Run `make -C pa46 test-regressions` from the repository root to check
+[small examples from the Cargo builds](hosted/regressions.json) against
+the original standard library. Each entry names a test in the assignment
+that introduces the feature. These examples are separate from the graded
+Cargo workspaces. The runner compares each program with pinned Rust,
+including the expected failures.
+
+To work on one case, build your compiler and run the following command
+with its path and the manifest you want to check.
+
+```sh
+python3 scripts/storage.py run --prune-under obj/hosted-fixtures -- \
+    python3 scripts/check_hosted_fixture.py --app obj/student/release/rustgm \
+    --manifest pa26/tests/hosted-forwarded-try.json
+```
+
 ## Check your implementation
 
 Start with a two-crate workspace and a renamed dependency. Then add a build
