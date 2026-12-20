@@ -15322,6 +15322,55 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/operand-equations/cases/lowir/pair.rs",
+      "source_sha256": "a4f195f916d855d3c33084545e415cfb0b2d45945fde7bb530beec0a9578633a",
+      "exit_status": 0,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/operand-equations/cases/lowir/wrong-output.rs",
+      "source_sha256": "fe272c14f0a0b2279cdd28a082678665c8a694117d1abb63cd2167e592f7cea3",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/operand-equations/cases/lowir/ambiguous.rs",
+      "source_sha256": "f93b9f45f0abc4a62171ae3a025ee94ae1a039e8c450137db8e0d01c1dfcd97c",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

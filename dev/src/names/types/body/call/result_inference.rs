@@ -1241,17 +1241,38 @@ impl Body<'_, '_> {
                         .filter(|_| predicates.is_none())
                         .map(|&(_, p)| p),
                 )
-                .filter_map(|predicate| match predicate {
-                    Predicate::ProjectionEq(left, right) => Some((left, right)),
-                    _ => None,
-                })
+                .filter(|predicate| matches!(predicate, Predicate::ProjectionEq(..)))
                 .collect();
-            let terms = &mut self.scratch.terms;
-            let types = &mut self.checker.typed.types;
-            let mut actuals = terms.item_arguments(types, item, arguments).to_vec();
-            finish_known_arguments((terms, types), self.checker.graph, site, &mut actuals)?;
-            for equation in equations {
-                progress |= self.infer_opaque_capture(site, def, &actuals, equation)?;
+            progress |= self.infer_opaque_operands(site, def, (item, arguments), &equations)?;
+        }
+        Ok(progress)
+    }
+
+    fn infer_opaque_operands(
+        &mut self,
+        site: Site,
+        def: DefId,
+        (item, arguments): (Term, store::List),
+        predicates: &[Predicate],
+    ) -> Result<bool> {
+        if self.checker.typed.opaque_returns.is_none() {
+            return Ok(false);
+        }
+        let terms = &mut self.scratch.terms;
+        let types = &mut self.checker.typed.types;
+        let actuals = terms.item_arguments(types, item, arguments);
+        if !actuals.iter().any(|&argument| {
+            matches!(argument, Argument::Type(ty)
+                if matches!(terms.shape(types, terms.find_root(ty)), Some(Shape::Opaque(..))))
+        }) {
+            return Ok(false);
+        }
+        let mut actuals = actuals.to_vec();
+        finish_known_arguments((terms, types), self.checker.graph, site, &mut actuals)?;
+        let mut progress = false;
+        for &predicate in predicates {
+            if let Predicate::ProjectionEq(left, right) = predicate {
+                progress |= self.infer_opaque_capture(site, def, &actuals, (left, right))?;
             }
         }
         Ok(progress)
@@ -1288,13 +1309,33 @@ impl Body<'_, '_> {
         {
             return Ok(false);
         }
-        let mut bounds = declaration.bounds.iter().filter_map(|&(_, clause)| {
-            let Predicate::ProjectionEq(projection, output) = clause else {return None};
-            matches!(types.get(projection), Shape::Projection(candidate, owner, store::List::EMPTY, _)
-                if candidate == member && owner == declaration.application)
-                .then_some(output)
-        });
-        let Some(output) = bounds.next() else {
+        let parent = types.declaring_trait(member);
+        let mut output = None;
+        let mut matched = false;
+        for &(_, clause) in &declaration.bounds {
+            match clause {
+                Predicate::Trait(goal)
+                    if goal.definition == parent && goal.subject == declaration.application =>
+                {
+                    if matched {
+                        return Ok(false);
+                    }
+                    matched = true;
+                }
+                Predicate::ProjectionEq(projection, result)
+                    if matches!(types.get(projection),
+                        Shape::Projection(candidate, owner, store::List::EMPTY, _)
+                        if candidate == member && owner == declaration.application) =>
+                {
+                    if output.is_some() {
+                        return Ok(false);
+                    }
+                    output = Some(result);
+                }
+                _ => {}
+            }
+        }
+        let (true, Some(output)) = (matched, output) else {
             return Ok(false);
         };
         let Shape::Parameter(parameter, _) = types.get(output) else {
@@ -1308,9 +1349,19 @@ impl Body<'_, '_> {
         else {
             return Ok(false);
         };
-        if bounds.next().is_some()
-            || terms.variable_class(terms.find_root(capture)) != Some(Class::Any)
+        // The operand's known associated result can equally determine
+        // an otherwise unused method argument, as in P: Parser<I, Output = O>.
+        if let Shape::Parameter(destination, _) = types.get(right)
+            && let Some(Argument::Type(target)) = self.function_argument(def, actuals, destination)
+            && terms.variable_class(terms.find_root(target)) == Some(Class::Any)
+            && let Some(ty) = terms.find_root(capture).concrete()
+            && !types.has_regions(ty)
+            && !types.contains_projection(ty)
         {
+            self.relate(target, ty.into(), Relation::Equal, source)?;
+            return Ok(true);
+        }
+        if terms.variable_class(terms.find_root(capture)) != Some(Class::Any) {
             return Ok(false);
         }
         let generics = &self.checker.generics;
@@ -1597,6 +1648,7 @@ impl Body<'_, '_> {
             .collect();
         if infer_arguments {
             let predicates: Vec<_> = predicates().collect();
+            self.infer_opaque_operands(source, def, (item, arguments), &predicates)?;
             self.infer_normalized_call_equations(source, def, (item, arguments), &predicates)?;
         }
         if equations.is_empty() {

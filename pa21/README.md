@@ -130,6 +130,12 @@ the consumer requires `View<u8, Tag = u16>` and the producer declares
 `impl View<I, Tag = T>`. These bounds determine `I` and `T`. Omitting
 `Tag = T` or returning a constant tag leaves `T` undetermined.
 
+An opaque operand's declared result can also determine a method's
+type argument. In [this pair](tests/spec/opaque/operand-equations/cases/lowir/pair.rs),
+`after(sep, second)` supplies the output type needed by `and`.
+Keep bounds for different inputs of the same trait distinct
+([ambiguous tag](tests/spec/opaque/operand-equations/cases/lowir/ambiguous.rs)).
+
 A later method argument can infer the generic argument of the function
 that produced the opaque receiver. Use the public trait bound to connect
 those inputs, even across an [adapter call](tests/spec/opaque/receiver-inputs/chained.rs).

@@ -164,6 +164,9 @@ methods use the same associated family, retain the vector type so that
 A [parser chain](tests/spec/hosted-opaque-capture/main.rs) can produce its
 next parser inside a callback. Its marker field can use an error type
 determined by the chain's associated equality.
+In a [parser pair](tests/spec/hosted-opaque-operand/main.rs) the second
+operand supplies the output type through its own opaque bound. This
+inference also applies when callable types implement the parsing trait.
 
 A closure can capture an `Option` whose element type depends on the
 callback implementation that the compiler selects. Use the closure's
