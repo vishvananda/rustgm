@@ -15545,6 +15545,98 @@
         "pa21.opaque"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/anonymous-equalities/nested.rs",
+      "source_sha256": "6deba5ed87474db5c646d3faff7959dbcccaead9d291c66231537a51c300b57f",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/anonymous-equalities/twice.rs",
+      "source_sha256": "d34fc21ddb97b141bafef515ebe89fd324ffb76144c42e097f2940236590d25f",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/anonymous-equalities/explicit.rs",
+      "source_sha256": "3c388f909131f9a7009f6fba5e3a4d3ec4a2021e1387d7e2eaa3ab39498870ac",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/anonymous-equalities/missing.rs",
+      "source_sha256": "45e8d8691f0229f4c705da471398515a9336d4ba55f860c3bed69f2c6e8456da",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/anonymous-equalities/positional.rs",
+      "source_sha256": "d2ff1a68a84be0ef23fa91329d3b1508bfd296205ee0b80eddcdc43ee4528aa5",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

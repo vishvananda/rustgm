@@ -622,11 +622,41 @@ impl Graph {
                 while let Some(ty) = self.next_opaque_type(&mut work) {
                     let scope = scopes[&(self.scope(definition.scope).module, source.node)];
                     inputs.push((DefId::new(index), scope, ty));
+                    self.collect_anonymous_associated_types(ty, &mut work);
                 }
             }
         }
         if !inputs.is_empty() {
             self.anonymous_inputs = AnonymousTypeInputs::Unreserved(inputs.into_boxed_slice());
+        }
+    }
+
+    fn collect_anonymous_associated_types(&self, ty: Site, work: &mut Vec<Site>) {
+        let Syntax::TraitType(true, bounds) = self.syntax(ty) else {
+            return;
+        };
+        let arena = &self.modules.file(ty.file).arena;
+        for bound in arena.children(bounds).rev() {
+            let Syntax::Bound(false, _, path, _) = self.syntax(ty.child(bound)) else {
+                continue;
+            };
+            let Syntax::Path(_, segments) = self.syntax(ty.child(path)) else {
+                continue;
+            };
+            let Some(segment) = arena.children(segments).next_back() else {
+                continue;
+            };
+            let Syntax::Applied(_, arguments, None, false) = self.syntax(ty.child(segment)) else {
+                continue;
+            };
+            // In `impl Source<Item = impl Value>` the equality introduces
+            // another anonymous parameter. Walk these right sides in source
+            // order, leaving nested positional arguments to the diagnostic.
+            for argument in arena.children(arguments).rev() {
+                if let Syntax::Constraint(_, Some(value), _) = self.syntax(ty.child(argument)) {
+                    work.push(ty.child(value));
+                }
+            }
         }
     }
 

@@ -148,6 +148,13 @@ those inputs, even across an [adapter call](tests/spec/opaque/receiver-inputs/ch
 Check the full bound, including associated type projections, when the
 arguments are known.
 
+In [this input](tests/spec/opaque/anonymous-equalities/nested.rs),
+`impl Source<Item = impl Value>` introduces two anonymous parameters.
+The caller chooses the source, whose `Item` fixes the second parameter.
+Check the `Value` bound for that item. An associated equality can in turn
+contain another such equality. A positional argument such as
+`impl Source<impl Value>` cannot introduce the inner parameter.
+
 In this [parser call](tests/spec/opaque/projected-inputs/project.rs),
 the method's input fixes the stream type, and the expected result fixes
 the error type. Normalize `Input::Slice` from the public parser bound
