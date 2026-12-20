@@ -175,7 +175,7 @@ already downloaded one with `--bundle PATH`, checks it and every locked file,
 and keeps private read-only copies under `obj/backend/pins/`. The local
 configuration contains machine paths and stays outside Git.
 
-The [backend lock](backend.lock.json) pins [urustc v0.14.8](https://github.com/urustc/urustc/releases/tag/v0.14.8).
+The [backend lock](backend.lock.json) pins [urustc v0.14.9](https://github.com/urustc/urustc/releases/tag/v0.14.9).
 Its `liburc_c_api` exports the same `cppgm_lowir_` entry points at ABI 5.
 Use `liburc_c_api.a` for static linking or `liburc_c_api.so` for dynamic
 loading. The release also supplies `lowir`, `lowir2native` and `cppgm`.

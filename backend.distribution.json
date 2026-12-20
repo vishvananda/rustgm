@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "backend_lock_sha256": "a5ea8738231be594907e463f0a4474ddb1f4cadedb0a059917d73e1d8ec9834d",
-  "url": "https://github.com/urustc/urustc/releases/download/v0.14.8/urustc-v0.14.8-linux-x86_64.tar.gz",
-  "sha256": "f44ed35208dc8bf4f4832b8fde798e3f438e9ae1ab3a2b8d74239be229449070",
-  "prefix": "urustc-v0.14.8-linux-x86_64"
+  "backend_lock_sha256": "1fa1cffededd3b6297c2449fb8351b155627f865f9669387a01115a2eeb46629",
+  "url": "https://github.com/urustc/urustc/releases/download/v0.14.9/urustc-v0.14.9-linux-x86_64.tar.gz",
+  "sha256": "8b18103dec9c00fe6f94ab1127b85c9ef2c3da9df81d0f44319a79b3579e29d9",
+  "prefix": "urustc-v0.14.9-linux-x86_64"
 }

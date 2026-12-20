@@ -1,16 +1,16 @@
 {
   "schema": 1,
   "repository": "https://github.com/urustc/urustc",
-  "release": "v0.14.8",
-  "commit": "e73996f7dadecdecf100166fd84e71ae395127d5",
+  "release": "v0.14.9",
+  "commit": "6a48f5910f0da77a36c26d3ed7281330942deaf7",
   "target": "x86_64-linux",
   "sha256": {
-    "lowir": "a780e9e13cf0a36463ca68fd812f27f9f1758608ae1cba5bae386e41859f6a4c",
-    "lowir2native": "33d565110235bc4694736e2cfd344ad4bca54d79850a4c637e8f65933e81dc0d"
+    "lowir": "82d135d1a12209a827bc4fc7f300b82f06a84ee26df80507d832e85c80e37470",
+    "lowir2native": "c92c6811c48b65a55638d67d0c5349a0b0b88e434be2c242941967ba095eed38"
   },
   "optional": {
     "object": {
-      "commit": "e73996f7dadecdecf100166fd84e71ae395127d5",
+      "commit": "6a48f5910f0da77a36c26d3ed7281330942deaf7",
       "target": "x86_64-linux",
       "object_format": "elf64-x86-64",
       "capabilities": [
@@ -18,11 +18,11 @@
         "assembly"
       ],
       "sha256": {
-        "cppgm": "ba2a1036897564ecfe4681edddcb28a2583993b90d7befc468986f7f491e7405"
+        "cppgm": "647dedc762d8224789d6068b1e83914d8e1af0e830561b5f49dec8b3746faab1"
       }
     },
     "library": {
-      "commit": "e73996f7dadecdecf100166fd84e71ae395127d5",
+      "commit": "6a48f5910f0da77a36c26d3ed7281330942deaf7",
       "target": "x86_64-linux",
       "abi_version": 5,
       "sha256": {
@@ -32,8 +32,8 @@
         "lowir_local_model.h": "c86e297feb696a680fb5a71cd660a616dbdcd35f2240b7940aa24b51ab76fa0b",
         "lowir_model.h": "6b837fee4b987ad3a5eed88f191e12805bcda89db7cc51d3c19166c5230ba467",
         "lowir_records.h": "2510c117cadadaec532c0e6265c41296377e1811d85e8b7e889aafdcfcd543a0",
-        "liburc_c_api.a": "0c9395c3d860251d688f641190d7a108640e877da9e9a7e025872bc1c3c33886",
-        "liburc_c_api.so": "b9c368ef6a615cf3f2523811fabbd2671f116bd99d74c043a7fcf2603a2fd098"
+        "liburc_c_api.a": "7c125f5f3247e2af5e3f499ab5ce31d35011b5b392715118fb647e74bbe8a3fd",
+        "liburc_c_api.so": "f3acec97d0bd9759e12f085684ef4b0942e0572b767fe0fbcbc0b3ee1e7b0f1d"
       }
     }
   }
