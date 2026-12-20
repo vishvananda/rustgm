@@ -21,8 +21,8 @@ mod native {
     use std::slice;
 
     // The Linux x86-64 library entry in backend.lock.json.
-    const PIN: &str = "obj/backend/pins/d7473b8cff980f28ccfe65888ff40e53b0ac414fe8514d24210c6d7d9589228c/liburc_c_api.so";
-    const VERSION: &[u8] = b"0.15.2";
+    const PIN: &str = "obj/backend/pins/9a245c0e298fa5f86f51479b6caefd81d78cbaebc09db632d76fb044c6f5e0e9/liburc_c_api.so";
+    const VERSION: &[u8] = b"0.15.3";
     const ABI: u32 = 6;
     const CODE_PIC: u32 = 1;
     const COMPILE_FUNCTION_SECTIONS: u32 = 1;
