@@ -146,6 +146,7 @@ struct ArgumentCoercion {
 
 #[derive(Clone, Copy)]
 enum ClosureArgument {
+    StaticReference,
     Local(ClosureId),
     Shared(ClosureId, u32),
 }
@@ -3109,6 +3110,24 @@ impl Body<'_, '_> {
         } else {
             reborrow
         };
+        // A literal already supplies a shared, static reference. Its
+        // conversion to a shorter shared closure input is a lifetime
+        // constraint and needs no new reference temporary.
+        let closure_input = if let Some(signature) = inputs.indirect_signature
+            && inputs.closure_input.is_none()
+            && matches!(self.checker.syntax(site), Syntax::Literal(_))
+            && matches!(self.shape(signature).1, Some(Shape::Closure(..)))
+            && let Some(Shape::Reference(false, Region::Static, referent)) =
+                self.shape(value.term).1
+            && let Some(Shape::Reference(false, Region::Pending(_), target)) =
+                self.shape(expected).1
+            && referent == target
+            && referent.concrete().is_some()
+        {
+            Some(ClosureArgument::StaticReference)
+        } else {
+            inputs.closure_input
+        };
         let coercion = ArgumentCoercion {
             callee,
             site,
@@ -3132,7 +3151,7 @@ impl Body<'_, '_> {
                     inputs.retained_borrows.as_mut(),
                     inputs.scope.parent_borrows,
                 ),
-                inputs.closure_input,
+                closure_input,
             )?;
         }
         Ok(value)

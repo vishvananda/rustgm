@@ -270,6 +270,10 @@ impl Body<'_, '_> {
         } = argument;
         let start = self.scratch.region_coercions.len();
         let related = match closure_input {
+            Some(ClosureArgument::StaticReference) => {
+                self.record_shape_coercion(site, actual, expected);
+                true
+            }
             Some(ClosureArgument::Local(id)) => {
                 self.relate_shared_closure_argument(id, site, actual, expected, true)?
             }

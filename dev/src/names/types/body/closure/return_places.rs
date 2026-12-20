@@ -573,6 +573,35 @@ impl Body<'_, '_> {
         Ok(pending)
     }
 
+    // A literal pattern can determine the reference type of an
+    // unannotated parameter. When that parameter alone flows into a
+    // branch join with static text, the literal may shorten to its
+    // lifetime. Keep the ordinary coercion proof on both branches.
+    fn matched_result_bound(
+        &self,
+        intermediate: &[Region],
+        results: &[Region],
+        first_fact: usize,
+    ) -> Option<(Region, Region)> {
+        let ([input], [output]) = (intermediate, results) else {
+            return None;
+        };
+        self.checker.typed.regions[first_fact..]
+            .iter()
+            .find_map(|fact| {
+                let RegionFact::Variable {
+                    body,
+                    region,
+                    origin: RegionOrigin::PatternInput,
+                    ..
+                } = *fact
+                else {
+                    return None;
+                };
+                (body == self.regions.root && region == *input).then_some((*output, region))
+            })
+    }
+
     fn export_borrowed_output(
         &mut self,
         output: Term,
@@ -616,6 +645,8 @@ impl Body<'_, '_> {
             true
         });
         let intermediate = self.intermediate_inputs(flow.as_mut(), &inferred_inputs, &targets)?;
+        let reference_bound = contextual_reference
+            .or_else(|| self.matched_result_bound(&intermediate, &targets, start.regions));
         let targets = dependent
             .into_iter()
             .chain(
@@ -816,7 +847,7 @@ impl Body<'_, '_> {
                 captures,
                 &incoming,
                 (target, witness),
-                (request, contextual_reference),
+                (request, reference_bound),
                 from_static,
                 source_context && shared.is_none(),
             );
