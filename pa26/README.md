@@ -188,6 +188,12 @@ Infer the item's input and both parsers' common error type before checking a
 callback on that error. The bound must still hold for every input lifetime.
 The `wrong_error` case gives the second parser a fixed, incompatible error type.
 
+Passing `&mut f` to a parameter of type `impl FnMut(&T) -> Result<R, E>`
+can determine both `R` and `E` from the caller's bound on `f`. Use those
+types when checking [a fallible call inside a closure](tests/spec/hosted-forwarded-try/main.rs).
+The reference still has to meet the full callable bound, including any
+explicit error type.
+
 A [parser closure](tests/spec/hosted-parser-closure/main.rs) can still
 be inferring the error type of its `Result` when you select an impl with
 a `FnMut(&mut I) -> Result<O, E>` bound. Match the signature with the

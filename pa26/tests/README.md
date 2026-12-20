@@ -1,13 +1,13 @@
 # PA26 fixture development
 
-The released `operator-kernel` component publishes `units/operator-kernel.json`
-and the reference sidecars of its 739 cases; see the
-[release record](../../docs/pa26-operator-kernel-release.md) for its deferred
-list. The released `iteration-kernel` component publishes
-`units/iteration-kernel.json` and the sidecars of its 196 cases; see its
-[release record](../../docs/pa26-iteration-kernel-release.md). The draft tables
-described below are the origin of those declarations and still feed the
-maintainer suites. Every other family here is unpublished.
+The [operator kernel](units/operator-kernel.json),
+[iteration kernel](units/iteration-kernel.json),
+[format and derive](units/format-derive.json) and
+[operator hooks](units/hook-closure.json) units publish the text cases and
+their reference files. The [operator](../../docs/pa26-operator-kernel-release.md)
+and [iteration](../../docs/pa26-iteration-kernel-release.md) release records
+describe the original cases. The draft tables below still feed the
+maintainer suites.
 
 PA26 is closed at its finite contract: `manifest.json` is exactly the union of
 the released unit manifests, written by
@@ -25,6 +25,9 @@ borrowed generic field and rejects a bound requiring a longer borrow.
 `hosted-callback-inputs.json` selects callbacks accepting no arguments,
 a generic value or a reference. The first two infer a shared slot's
 element type through the call.
+`hosted-forwarded-try.json` passes a borrowed generic callback by value,
+checks both paths of `?` and then reuses the callback. Its paired rejection
+requires an incompatible error type in the callee's signature.
 `hosted-callable-pair.json` executes both results of a parser pair whose
 second component is a generic function item. `hosted-callable-pair-wrong-error.json`
 requires rejection when the second component returns a different error type.

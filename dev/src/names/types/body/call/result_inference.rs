@@ -570,20 +570,28 @@ impl Body<'_, '_> {
         preview: Option<Term>,
     ) -> Result<()> {
         let formal = self.call_type_parameter(template, position);
-        let (operand, shape) = self.shape(operand);
         if self.checker.graph.has_source_sysroot()
-            && matches!(shape, Some(Shape::Parameter(..)))
-            && let Some(parameter) = operand.concrete()
+            && let Some(formal) = formal
         {
-            let Some(formal) = formal else {
-                return Ok(());
+            // Passing &mut f by value can forward f's FnMut signature.
+            // Preview its inputs and result just as for f itself. The
+            // original reference must still satisfy the full call bound.
+            let (value, shape) = self.shape(operand);
+            let (value, shape) = if let Some(Shape::Reference(_, _, ty)) = shape {
+                self.shape(ty)
+            } else {
+                (value, shape)
             };
-            return self.infer_forwarded_callable_arguments(
-                (callee, source),
-                (template, formal),
-                parameter,
-                false,
-            );
+            if matches!(shape, Some(Shape::Parameter(..)))
+                && let Some(parameter) = value.concrete()
+            {
+                return self.infer_forwarded_callable_arguments(
+                    (callee, source),
+                    (template, formal),
+                    parameter,
+                    false,
+                );
+            }
         }
         self.infer_callable_value_inputs((callee, source), (template, formal), operand, preview)
     }
