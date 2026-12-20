@@ -166,11 +166,15 @@ impl Session<'_> {
             self.close_test_imports();
         }
 
-        for index in 0..self.graph.modules.files.len() {
-            let file = FileId::new(index);
-            self.collect_test_attributes(file, 0, |node| {
-                owners.get(&Site { file, node }).copied().flatten()
-            });
+        // A crate with procedural macros still needs the import preview
+        // under --test. Only strip test functions when cfg(test) is off.
+        if !self.options.test_enabled() {
+            for index in 0..self.graph.modules.files.len() {
+                let file = FileId::new(index);
+                self.collect_test_attributes(file, 0, |node| {
+                    owners.get(&Site { file, node }).copied().flatten()
+                });
+            }
         }
 
         let preview = std::mem::take(&mut self.paths);

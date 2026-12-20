@@ -95,7 +95,11 @@ failing case keeps its folders for diagnosis.
   - `tested`: `cargo test --lib --bins --tests --no-fail-fast --
     --test-threads=1` over a library's unit tests, a program's, and an
     integration test whose `#[should_panic]` expects the library's overflow
-    check to unwind. What the test programs print must equal rustc's, without
+    check to unwind. The library's tests use a derive macro from a
+    development dependency. Discover both the inline tests and the one
+    in [generated.rs](workspaces/tested/calc/src/generated.rs). The
+    library must report two passes and one ignored test.
+    What the test programs print must equal rustc's, without
     timings. The rustc build must report the declared counts for each test
     program.
 - **real-graphs**: `workspaces/serde` builds serde with its derive macros

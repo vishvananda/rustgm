@@ -15,3 +15,6 @@ mod tests {
     #[ignore]
     fn slow() {}
 }
+
+#[cfg(test)]
+mod generated;
