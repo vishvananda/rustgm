@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-reader-inference/discard.rs",
+  "source_sha256": "b04d9ed262f8ef58dba0b1c485cba49faf4bfdebdb3217707bc7a2470549e496",
+  "stdout": ""
+}

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-reader-inference/fold-method.rs",
+  "source_sha256": "9e39322a251d8d8e7397de90d74be39a90b75430401e6529fe5152a4c3f82be1",
+  "stdout": ""
+}

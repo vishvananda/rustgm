@@ -96,6 +96,12 @@ impl TraitProof {
             Some(Shape::Item(_, signature, ..) | Shape::Closure(_, signature, ..)) => {
                 (signature, false)
             }
+            Some(Shape::Function {
+                unsafe_: false,
+                abi: store::Abi::Rust,
+                variadic: false,
+                ..
+            }) => (callback, false),
             Some(Shape::Parameter(..)) if binders != 0 => {
                 let Some(inputs) = Self::assumed_callback_inputs(
                     checker,
@@ -143,7 +149,7 @@ impl TraitProof {
             if checker.for_lowir
                 && matches!(
                     terms.shape(types, terms.find_root(callback)),
-                    Some(Shape::Item(..))
+                    Some(Shape::Item(..) | Shape::Function { .. })
                 )
             {
                 Self::infer_item_referents(types, terms, signature, expected)?;

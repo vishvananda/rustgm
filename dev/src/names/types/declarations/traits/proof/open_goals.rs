@@ -217,7 +217,7 @@ impl TraitProof {
             return Ok(false);
         };
         let decl = checker.typed.opaque_by_id(id);
-        if decl.parent.is_some() || goal.lifetimes != List::EMPTY {
+        if decl.trait_result || goal.lifetimes != List::EMPTY {
             return Ok(false);
         }
         let mut bounds = decl
@@ -238,6 +238,23 @@ impl TraitProof {
         if bounds.next().is_some() {
             return Ok(false);
         }
+        // An inherent method captures its impl's parameters before
+        // its own. A bound can refer to both, e.g. Parser<Input, Result>.
+        let inherited = decl
+            .parent
+            .map_or(0, |parent| checker.generics.range(parent).len());
+        let capture = |terms: &Terms, parameter| {
+            let args = terms.item_arguments(types, root, captured);
+            let (outer, own) = args.split_at_checked(inherited)?;
+            match checker
+                .generics
+                .argument(id.owner, own, parameter)
+                .or_else(|| checker.generics.argument(decl.parent?, outer, parameter))
+            {
+                Some(Argument::Type(term)) => Some(term),
+                _ => None,
+            }
+        };
         let checkpoint = terms.checkpoint();
         let mut matched = false;
         for (&formal, &actual) in types
@@ -252,27 +269,25 @@ impl TraitProof {
             let mut next = Some((formal.resolved_type()?, actual));
             let mut pending = Vec::new();
             while let Some((formal, actual)) = next.take().or_else(|| pending.pop()) {
-                let parameter =
+                let receiver =
                     match types.get(formal) {
-                        Shape::Parameter(parameter, _) => parameter,
+                        Shape::Parameter(parameter, _) => capture(terms, parameter),
                         Shape::Tuple(fields) => {
                             let actual = terms.find_root(actual);
+                            let fields = types.lists.get(fields);
                             if let Some(Shape::Tuple(args)) = terms.shape(types, actual) {
-                                let fields = types.lists.get(fields);
                                 if fields.len() == terms.list_len(types, actual, args) {
                                     pending.extend(fields.iter().enumerate().map(|(i, &f)| {
                                         (f, terms.list_child(types, actual, args, i))
                                     }));
                                 }
+                                continue;
                             }
-                            continue;
+                            Self::open_output_tuple(terms, types, actual, fields, &capture)
                         }
-                        _ => continue,
+                        _ => None,
                     };
-                let args = terms.item_arguments(types, root, captured);
-                let Some(Argument::Type(receiver)) =
-                    checker.generics.argument(id.owner, args, parameter)
-                else {
+                let Some(receiver) = receiver else {
                     continue;
                 };
                 match terms.relate(types, receiver, actual, Relation::TraitEqual, true) {
@@ -289,6 +304,34 @@ impl TraitProof {
         }
         terms.resolve_checkpoint(checkpoint, matched);
         Ok(matched)
+    }
+
+    // A discarded success value has no pattern from which to learn
+    // its tuple shape before never-type fallback. Share the producer's
+    // type arguments, leaving the complete public bound to be proved.
+    fn open_output_tuple(
+        terms: &mut Terms,
+        types: &Types,
+        actual: Term,
+        fields: &[TypeId],
+        capture: &impl Fn(&Terms, DefId) -> Option<Term>,
+    ) -> Option<Term> {
+        use super::{Class, List, Shape, store};
+        if terms.variable_class(actual) != Some(Class::Any) {
+            return None;
+        }
+        if fields.is_empty() {
+            return Some(store::UNIT.into());
+        }
+        let fields = fields
+            .iter()
+            .map(|&ty| match types.get(ty) {
+                Shape::Parameter(parameter, _) => capture(terms, parameter),
+                Shape::Primitive(_) | Shape::Tuple(List::EMPTY) => Some(ty.into()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(terms.defer_structure(Shape::Tuple(List::EMPTY), &fields))
     }
 
     /// Select a goal, unless it is incomplete and repeats an enclosing

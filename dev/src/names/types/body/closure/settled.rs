@@ -117,6 +117,64 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    // A callback can return a pair of readers through an adapter.
+    // Once the caller has supplied I, use its own frame to normalize
+    // I::Tail. Both the subject and the result must cross the binder.
+    // Leave projections involving a local input to the resumed body.
+    pub(in crate::names::types::body) fn advance_returned_projections(&mut self) -> Result<()> {
+        let mut ready = Vec::new();
+        for pending in &self.scratch.pending_closures {
+            let State::Deferred(child) = &pending.state else {
+                continue;
+            };
+            if child.open_components.is_empty() {
+                continue;
+            }
+            let Some(work) = child
+                .scratch
+                .full()
+                .and_then(|scratch| scratch.local_projections.pending.as_deref())
+            else {
+                continue;
+            };
+            let terms = &mut self.scratch.terms;
+            for &component in &child.open_components {
+                if terms.find_root(component) != component {
+                    continue;
+                }
+                let Some((member, goal)) = work.captured_projection(terms, component) else {
+                    continue;
+                };
+                if goal.lifetimes != super::List::EMPTY
+                    || !child
+                        .open_components
+                        .iter()
+                        .any(|&term| terms.find_root(term) == terms.find_root(goal.subject))
+                {
+                    continue;
+                }
+                let Some(application) = goal
+                    .resolve(&mut self.checker.typed.types, terms)
+                    .map_err(|failure| self.checker.error(pending.source, failure.message()))?
+                else {
+                    continue;
+                };
+                let projection = self.checker.typed.types.intern(Shape::Projection(
+                    member,
+                    application.subject,
+                    application.lifetimes,
+                    application.arguments,
+                ));
+                ready.push((pending.source, component, projection));
+            }
+        }
+        for (source, component, projection) in ready {
+            let result = self.normalize_required_type(source, projection)?;
+            self.unify(component, result.into(), source)?;
+        }
+        Ok(())
+    }
+
     fn sole_borrowed_parameter(&mut self, signature: Term) -> Option<(Term, Term)> {
         let (
             signature,
@@ -314,7 +372,13 @@ impl Body<'_, '_> {
                 continue;
             };
             let walk = &mut self.scratch.region_types;
-            let free = walk.summary(&self.checker.typed, ty).free.clone();
+            // A function item has no borrowed storage, but its callable
+            // signature can contain lifetimes inferred by the creator.
+            let visible = match self.checker.typed.types.get(ty) {
+                Shape::Item(_, signature, ..) => signature,
+                _ => ty,
+            };
+            let free = walk.summary(&self.checker.typed, visible).free.clone();
             if walk.exhausted {
                 return Ok(None);
             }

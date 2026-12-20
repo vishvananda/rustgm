@@ -1243,9 +1243,30 @@ impl Body<'_, '_> {
             let opaque_result = self.checker.for_lowir
                 && matches!(self.shape(signature).1, Some(Shape::Function{result,..})
                     if matches!(self.shape(result).1,Some(Shape::Opaque(..))));
-            if shared || !inputs.is_empty() || opaque_result {
-                let (ty, open) =
+            // A factory can return an adapter containing a function
+            // item whose projected result depends on the caller's input.
+            // Export both holes even when the factory has no inputs.
+            let projected_result = self.checker.for_lowir
+                && matches!(self.shape(signature).1,
+                    Some(Shape::Function { parameters, result, .. })
+                    if self.scratch.terms.list_len(&self.checker.typed.types, signature, parameters) == 0
+                    && matches!(self.shape(result).1, Some(Shape::Aggregate(..))))
+                && deferred
+                    .scratch
+                    .full()
+                    .and_then(|scratch| scratch.local_projections.pending.as_deref())
+                    .is_some_and(|work| work.request_count() != 0);
+            if shared || !inputs.is_empty() || opaque_result || projected_result {
+                let (ty, mut open) =
                     scope.export_deferred(self, source, signature, (captures, &inputs))?;
+                if projected_result
+                    && let Some(work) = deferred
+                        .scratch
+                        .full()
+                        .and_then(|scratch| scratch.local_projections.pending.as_deref())
+                {
+                    work.include_projection_aliases(&self.scratch.terms, &mut open);
+                }
                 (ty, Some(open))
             } else {
                 (signature, None)

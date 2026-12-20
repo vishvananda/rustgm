@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-reader-inference/ptr-unsafe-reject.rs",
+  "source_sha256": "8004b2cb313a1ed4d5b67ac0d5c4a2387cc51e5313026ed5bc401fd061685dd0",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0277]",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-reader-inference/fold-method-reject.rs",
+  "source_sha256": "8e2cdb11b291870b3d3984f06d055d028c7f01b9d31eab1395e1636ad5619fd5",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0308]",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}

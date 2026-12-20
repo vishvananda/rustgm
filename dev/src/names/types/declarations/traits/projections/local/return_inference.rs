@@ -87,6 +87,32 @@ impl LocalProjections {
         Some((request.declaration, &request.goal))
     }
 
+    // A request retains its original terms even when unification
+    // chooses another representative. Path compression in the creator
+    // can link them straight to a concrete type. Translate the original
+    // names too when resuming the body under a different binder.
+    pub(in crate::names::types) fn include_projection_aliases(
+        &self,
+        terms: &Terms,
+        open: &mut Vec<Term>,
+    ) {
+        let count = open.len();
+        for request in &self.requests {
+            if request.nesting != 0 || request.selected.is_some() {
+                continue;
+            }
+            for term in [request.goal.subject, request.result] {
+                let root = terms.find_root(term);
+                if root.concrete().is_none()
+                    && open[..count].contains(&root)
+                    && !open.contains(&term)
+                {
+                    open.push(term);
+                }
+            }
+        }
+    }
+
     // An open receiver can have a blanket implementation and a direct
     // public associated equality. Keep the result available for operand
     // inference before selecting either parent.

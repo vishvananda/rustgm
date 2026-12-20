@@ -2302,6 +2302,9 @@ impl Body<'_, '_> {
                 };
                 return Err(self.callable_requirement_failure(*site, goal, message));
             }
+            if self.checker.for_lowir && !self.scratch.pending_closures.is_empty() {
+                self.advance_returned_projections()?;
+            }
             defaulted = true;
             for (site, goal) in &pending {
                 for term in

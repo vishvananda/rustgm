@@ -512,6 +512,13 @@ name its item as `F::Output` where a bound gives the same result as `R`.
 Use that equality when collecting [pairs](tests/spec/hosted-producer-consumer/index-output.rs)
 into a vector. Check the element type and lifetime of each projected item.
 
+A [fold over strings](tests/spec/hosted-reader-inference/simple.rs)
+uses the output of `String::new` to select methods on the accumulator.
+Use the source call traits to check function pointers and the items
+inside a [returned adapter](tests/spec/hosted-reader-inference/nominal.rs).
+A [projected borrow](tests/spec/hosted-reader-inference/escape-reject.rs)
+cannot outlive its input.
+
 With the source definitions of the call traits, use a
 [predicate bound](tests/spec/hosted-predicate-inputs/find.rs) to infer
 a method's missing item type. The bound `P: Fn(&T) -> bool` describes

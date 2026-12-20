@@ -909,10 +909,20 @@ impl Body<'_, '_> {
             let Some(formal) = formal else {
                 return Ok(());
             };
-            let Some(CallableHint { signature, .. }) =
-                self.instantiate_callable_hint(callee, template, fixed_item, |_, parameter| {
-                    parameter == formal
-                })?
+            // The output of a nullary initializer can be the input of
+            // the next closure. Its body needs that type before method
+            // lookup, even when the initializer is a concrete item.
+            let initializer = fixed_item
+                && matches!(shape, Some(Shape::Item(_, signature, ..))
+                if matches!(self.shape(signature).1, Some(Shape::Function {
+                    binders: 0, parameters: store::List::EMPTY, ..
+                })));
+            let Some(CallableHint { signature, .. }) = self.instantiate_callable_hint(
+                callee,
+                template,
+                fixed_item && !initializer,
+                |_, parameter| parameter == formal,
+            )?
             else {
                 return Ok(());
             };
@@ -1656,6 +1666,28 @@ impl Body<'_, '_> {
             .count()
     }
 
+    // An adapter may have a known head but still depend on a
+    // callback's result. A tuple result already exposes its fields,
+    // even if some of the fields have yet to settle.
+    fn producer_inputs_ready(&self, root: Term) -> bool {
+        let terms = &self.scratch.terms;
+        let types = &self.checker.typed.types;
+        let shape = |term| terms.shape(types, terms.find_root(term));
+        let Some(Shape::Aggregate(_, _, _, arguments)) = shape(root) else {
+            return false;
+        };
+        terms.item_arguments(types, root, arguments).iter().all(|&arg| match arg {
+            Argument::Type(ty) => match shape(ty) {
+                Some(Shape::Closure(_, signature, ..)) => matches!(
+                    shape(signature), Some(Shape::Function { result, .. }) if shape(result).is_some()
+                ),
+                Some(_) => true,
+                None => false,
+            },
+            Argument::Const(value) => value.is_closed(),
+        })
+    }
+
     fn projected_result_ready(
         &self,
         def: DefId,
@@ -1672,8 +1704,7 @@ impl Body<'_, '_> {
             Some(Argument::Type(ty)) => {
                 let terms = &self.scratch.terms;
                 let root = terms.find_root(ty);
-                root.concrete().is_some()
-                    || matches!(terms.shape(types, root), Some(Shape::Aggregate(..)))
+                root.concrete().is_some() || self.producer_inputs_ready(root)
             }
             Some(Argument::Const(value)) => value.is_closed(),
             None => false,

@@ -390,6 +390,18 @@ LowIR instances.
   of `I` for each call. Writing the type argument explicitly gives the
   same result. A projected output may borrow the input's contents for
   `'a`, and cannot keep that borrow for `'static` without a bound.
+  A [factory with no inputs](tests/spec/reader-factories/discard.rs)
+  can return an adapter holding two function items. When the caller
+  chooses the input type, use it to resolve the second reader's
+  associated output. Preserve both lifetimes when the input is a
+  [borrowed view](tests/spec/reader-factories/nominal.rs).
+  A [safe function pointer](tests/spec/reader-pointers/ptr-borrow.rs)
+  can supply the output of a blanket callable implementation. Its
+  result can borrow the contents of the input beyond the call.
+  An [initializer](tests/spec/fold-results/fold-method.rs) can determine
+  the accumulator type before the combining closure uses its methods.
+  Infer the input and result from the adapter's public bounds, including
+  type parameters of its enclosing implementation.
   A [function item](tests/spec/item-input-lifetimes/) may bind
   two independent lifetimes while its caller chooses one of them.
   For example, `fn(&mut Self, Field<'_>)` can satisfy `Fn(&mut Self, T)`

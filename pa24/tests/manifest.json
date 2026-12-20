@@ -27080,6 +27080,229 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/reader-factories/discard.rs",
+      "source_sha256": "b04d9ed262f8ef58dba0b1c485cba49faf4bfdebdb3217707bc7a2470549e496",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/reader-factories/split.rs",
+      "source_sha256": "a0b78993307918af6d4c7976ddd920cefcf48dd261aec7d7fb9d08ed4cbb178e",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/reader-factories/nominal.rs",
+      "source_sha256": "b09400930ba41da4cef1789f8c0566b8d6400c41f9ef6001470a9303214c211a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/reader-factories/wrong-reject.rs",
+      "source_sha256": "f8882be9a86632061554c567aa688dc1c3f74d3091afc1818ee84c4921be42b0",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/reader-factories/nominal-wrong-reject.rs",
+      "source_sha256": "fec318ce9439e313c2eeaace19bc13a4926cac4eb911c0cd18ca85a78ac01db6",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/fold-results/fold.rs",
+      "source_sha256": "48814dc94d2452e30f1ca99c0369f807aa90f275e78672c4bcf9fdbb8a85c88a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/fold-results/fold-method.rs",
+      "source_sha256": "9e39322a251d8d8e7397de90d74be39a90b75430401e6529fe5152a4c3f82be1",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/fold-results/fold-wrong-reject.rs",
+      "source_sha256": "fca3927abe04058bf263830c772996342613703e87b525262b5b7dc638e4c5e5",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/fold-results/fold-method-reject.rs",
+      "source_sha256": "8e2cdb11b291870b3d3984f06d055d028c7f01b9d31eab1395e1636ad5619fd5",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/reader-pointers/ptr.rs",
+      "source_sha256": "5a5fe02739bcaadf7dad8f84369cf124895f8eeb7218824726d751cf207c55c0",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/reader-pointers/ptr-borrow.rs",
+      "source_sha256": "cc8243658e323e8a2db8f998f6c5b76143e8472d9accbbdfa918fde700fc1925",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/reader-pointers/ptr-wrong-reject.rs",
+      "source_sha256": "3780a7a637ac0d91dbc76b5bc2f85934bb73c87880b0b4799c6aac73ce4b06c9",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/reader-pointers/ptr-unsafe-reject.rs",
+      "source_sha256": "8004b2cb313a1ed4d5b67ac0d5c4a2387cc51e5313026ed5bc401fd061685dd0",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

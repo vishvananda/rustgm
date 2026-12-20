@@ -43,6 +43,9 @@ determine the type of a `PhantomData` field in the next parser.
 `hosted-temporary-filter.json` checks destruction of an iterator
 returned by an opaque method on a temporary view.
 
+`hosted-reader-inference-*.json` covers pointer signatures, reader
+factories, borrowed outputs and accumulator methods with the source
+definitions of the call traits.
 `hosted-producer-consumer-*.json` checks the borrows of an opaque
 callback up to its explicit or implicit drop, borrowed slices, window
 lengths and the fields of pairs collected into a vector.
