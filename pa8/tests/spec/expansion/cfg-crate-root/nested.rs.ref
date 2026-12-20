@@ -1,0 +1,150 @@
+expanded-crate 1
+macro 0 name=1 module=0 context=0 introduction=0 source=0:0 rules=1 local-inner=false
+invocation 0 context=1 parent=0 macro=0 source=0:2 original=131:138 generated=172:264 rule=0 parser-calls=0
+file 0
+configured 15 true
+attribute-effect 15 0 0 root cfg_attr=false
+active [0,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+node 0 0 130 item 0
+item 0 "emit" private [] [] macro-rules 0
+node 1 131 135 name "emit"
+node 2 172 263 expansion [15] tail=-
+node 3 131 139 item 1
+item 1 - private [] [] macro-invocation 2
+node 4 155 156 wildcard
+node 5 159 165 name "answer"
+node 6 159 167 call 5 []
+node 7 151 168 let 4 - 6 -
+node 8 149 170 block Plain [7] -
+node 9 140 170 item 2
+item 2 "main" private [] [] function false false false false - [] - 8
+node 10 0 170 crate [0,3,9]
+node 11 254 256 name "u8"
+node 12 259 261 literal 0
+value 0 integer 259 261 infer 42
+node 13 257 263 block Plain [] 12
+node 14 237 263 item 3
+item 3 "answer" private [] [] function false false false false - [] 11 13
+node 15 172 263 attributed 0 1 14
+node 16 172 263 expansion [15] tail=-
+attribute-capture 0 outer 172 236 "# [ cfg_attr ( any ( ) , $crate :: helper :: unused ( flag ) ) ]"
+capture 0 18 130 27 "{\n    () => {\n        #[cfg_attr(any(), $crate::helper::unused(flag))]\n        fn answer() -> u8 { 42 }\n    };\n}"
+capture 1 136 138 1 "()"
+root 10
+eof 264
+origin 172:173 source=0:40:41 context=1
+origin 174:175 source=0:41:42 context=1
+origin 176:184 source=0:42:50 context=1
+origin 185:186 source=0:50:51 context=1
+origin 187:190 source=0:51:54 context=1
+origin 191:192 source=0:54:55 context=1
+origin 193:194 source=0:55:56 context=1
+origin 195:196 source=0:56:57 context=1
+origin 197:203 source=0:58:64 context=1
+origin 204:206 source=0:64:66 context=1
+origin 207:213 source=0:66:72 context=1
+origin 214:216 source=0:72:74 context=1
+origin 217:223 source=0:74:80 context=1
+origin 224:225 source=0:80:81 context=1
+origin 226:230 source=0:81:85 context=1
+origin 231:232 source=0:85:86 context=1
+origin 233:234 source=0:86:87 context=1
+origin 235:236 source=0:87:88 context=1
+origin 237:239 source=0:97:99 context=1
+origin 240:246 source=0:100:106 context=1
+origin 247:248 source=0:106:107 context=1
+origin 249:250 source=0:107:108 context=1
+origin 251:253 source=0:109:111 context=1
+origin 254:256 source=0:112:114 context=1
+origin 257:258 source=0:115:116 context=1
+origin 259:261 source=0:117:119 context=1
+origin 262:263 source=0:120:121 context=1
+end-file 0
+name 0 "crate"
+name 1 "emit"
+name 2 "answer"
+name 3 "cfg"
+name 4 "line"
+name 5 "column"
+name 6 "file"
+name 7 "module_path"
+name 8 "stringify"
+name 9 "concat"
+name 10 "compile_error"
+name 11 "env"
+name 12 "include_str"
+name 13 "include_bytes"
+name 14 "include"
+name 15 "cfg_attr"
+name 16 "any"
+name 17 "helper"
+name 18 "unused"
+name 19 "flag"
+name 20 "fn"
+name 21 "u8"
+name 22 "main"
+name 23 "bool"
+name 24 "char"
+name 25 "str"
+name 26 "i8"
+name 27 "i16"
+name 28 "i32"
+name 29 "i64"
+name 30 "i128"
+name 31 "isize"
+name 32 "u16"
+name 33 "u32"
+name 34 "u64"
+name 35 "u128"
+name 36 "usize"
+name 37 "f32"
+name 38 "f64"
+name 39 "f16"
+name 40 "f128"
+module 0 name=0 file=0 scope=0 parent=root
+scope 0 module=0 barrier=true parent=root
+scope 1 module=0 barrier=true parent=0
+scope 2 module=0 barrier=false parent=1
+scope 3 module=0 barrier=true parent=0
+scope 4 module=0 barrier=false parent=3
+def 0 type module name=0 scope=0 access=public members=0
+def 1 macro builtin-macro name=3 scope=0 access=public
+def 2 macro builtin-macro name=4 scope=0 access=public
+def 3 macro builtin-macro name=5 scope=0 access=public
+def 4 macro builtin-macro name=6 scope=0 access=public
+def 5 macro builtin-macro name=7 scope=0 access=public
+def 6 macro builtin-macro name=8 scope=0 access=public
+def 7 macro builtin-macro name=9 scope=0 access=public
+def 8 macro builtin-macro name=10 scope=0 access=public
+def 9 macro builtin-macro name=11 scope=0 access=public
+def 10 macro builtin-macro name=12 scope=0 access=public
+def 11 macro builtin-macro name=13 scope=0 access=public
+def 12 macro builtin-macro name=14 scope=0 access=public
+def 13 macro macro name=1 scope=0 access=module:0 source=0:0
+def 14 value function name=22 scope=0 access=module:0 source=0:9
+def 15 value function name=2 scope=0 access=module:0 source=0:14
+def 16 type primitive name=23 scope=0 access=public
+def 17 type primitive name=24 scope=0 access=public
+def 18 type primitive name=25 scope=0 access=public
+def 19 type primitive name=26 scope=0 access=public
+def 20 type primitive name=27 scope=0 access=public
+def 21 type primitive name=28 scope=0 access=public
+def 22 type primitive name=29 scope=0 access=public
+def 23 type primitive name=30 scope=0 access=public
+def 24 type primitive name=31 scope=0 access=public
+def 25 type primitive name=21 scope=0 access=public
+def 26 type primitive name=32 scope=0 access=public
+def 27 type primitive name=33 scope=0 access=public
+def 28 type primitive name=34 scope=0 access=public
+def 29 type primitive name=35 scope=0 access=public
+def 30 type primitive name=36 scope=0 access=public
+def 31 type primitive name=37 scope=0 access=public
+def 32 type primitive name=38 scope=0 access=public
+def 33 type primitive name=39 scope=0 access=public
+def 34 type primitive name=40 scope=0 access=public
+binding scope=0 value name=22 def=14 Direct ambiguous=false access=module:0
+binding scope=0 value name=2 def=15 Direct ambiguous=false access=module:0
+ref 0:11 scope=3 type def=25
+ref 0:5 scope=2 value def=15
+eof files=1 modules=1 definitions=35 references=2
+end-expanded-crate files 1 modules 1 macros 1 invocations 1 captures 0 definitions 35 references 2

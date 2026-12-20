@@ -1,11 +1,15 @@
 # PA8 fixtures
 
-The manifest declares 179 complete-program cases and every auxiliary source or
+The manifest declares 187 complete-program cases and every auxiliary source or
 resource. `expansion/` covers generated syntax and worklist completion;
 `hygiene/` covers definition/call-site identity; `resolution/` covers macro scopes,
 exports and imports; `builtins/` covers typed and eager builtin values;
 `include/` covers cached source insertion, directory ownership and byte resources.
 Every case owns a committed `.ref`, `.ref.stderr` and `.ref.exit_status`.
+
+[Conditional attributes](spec/expansion/cfg-crate-root/) check generated
+`$crate` path segments, including a nested `cfg_attr`. A disabled branch
+does not resolve the attribute. A missing or invalid segment is still an error.
 
 [Record constructors](spec/expansion/record-paths/) cover paths with a
 module qualifier or a generic argument, a variant and a forwarded path.

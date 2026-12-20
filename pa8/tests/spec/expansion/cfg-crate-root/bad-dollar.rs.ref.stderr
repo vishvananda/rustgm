@@ -1,0 +1,2 @@
+ERROR: file 0: 58: expected attribute path segment
+  in macro emit at file 0: 116; defined at file 0: 0

@@ -32,6 +32,9 @@ across the crate boundary requires `#[macro_export]`. A captured `path`
 can supply the [attribute name](tests/spec/expansion/forwarded-attribute-path.rs)
 or the [macro path](tests/spec/resolution/crate-macro-paths.rs) of an
 item or statement invocation.
+A macro can generate an [attribute path](tests/spec/expansion/cfg-crate-root/nested.rs)
+beginning with `$crate`. Preserve that token while checking the syntax
+of a disabled `cfg_attr` branch. A trailing `::` still needs a segment.
 At the start of a statement, a captured path can supply the constructor
 of a [record or enum value](tests/spec/expansion/record-paths/). For
 example, a generated function body can end in `$ctor { value: 42 }`.

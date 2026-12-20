@@ -524,6 +524,10 @@ fn path_segment<'source>(
     let (_, tree) = siblings.next().ok_or_else(error)?;
     let spelling = source.spelling(tree.span);
     match tree.kind {
+        // The macro transcriber emits a single token for `$crate`.
+        // Preserve it when parsing a generated cfg_attr path. A dollar
+        // sign in handwritten source is ordinary punctuation.
+        TreeKind::Leaf(Kind::CrateRoot) => Ok(spelling),
         TreeKind::Leaf(Kind::Identifier) if matches!(spelling, "self" | "super" | "crate") => {
             Ok(spelling)
         }
