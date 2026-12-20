@@ -753,7 +753,18 @@ impl Checker<'_> {
         if !self.is_pointee_application(goal) || self.graph.role(Role::Metadata).is_none() {
             return Ok(None);
         }
-        let result = match self.typed.pointee_metadata_word(goal.subject) {
+        // An instance may first name a generic record behind a raw pointer.
+        // Its width alone cannot tell a slice length from a trait vtable.
+        let pointee = goal.subject;
+        if !self.typed.types.thin_pointee(pointee)
+            && let Shape::Aggregate(_, _, _, arguments) = self.typed.types.get(pointee)
+            && arguments != List::EMPTY
+            && !self.typed.types.has_parameters(pointee)
+            && !self.typed.aggregates.has_applied_fields(pointee)
+        {
+            self.prepare_storage_use(pointee)?;
+        }
+        let result = match self.typed.pointee_metadata_word(pointee) {
             Some(MetadataWord::Thin) => UNIT,
             Some(MetadataWord::Length) => {
                 Primitive::Integer(crate::literal::number::IntType::Usize).ty()

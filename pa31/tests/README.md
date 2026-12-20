@@ -1,5 +1,11 @@
 # PA31 fixture ownership
 
+- [Converting a box to a shared pointer](spec/hosted-shared-pointer-metadata/main.rs)
+  can require `Pointee::Metadata` for a generic record used only behind
+  a raw pointer. Substitute the last field's type before selecting the
+  metadata. A slice needs its length, including zero, and a trait object
+  needs its vtable.
+
 - A [function pointer parameter](spec/hosted-object-input-choice/main.rs)
   such as `&dyn Data` can select which `AsRef` implementation a boxed
   argument uses. Check the selected object's lifetime independently of

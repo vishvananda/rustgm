@@ -78,6 +78,12 @@ actual source signatures and selected bodies.
   (`Sized`/`MetaSized`/`PointeeSized`), and compiler-synthesized shims
   (tuple/closure/function `Clone`, `FnPtr`, and drop glue) through the same
   role and intrinsic lookup whether the declaration is local or imported.
+- [Converting a box to a shared pointer](tests/spec/hosted-shared-pointer-metadata/main.rs)
+  can require `Pointee::Metadata` for a generic record used only behind
+  a raw pointer. Substitute the last field's type before selecting the
+  metadata. A slice needs its length, including zero, and a trait object
+  needs its vtable.
+
 - When [dropping a record with an unsized last field](tests/spec/hosted-record-tail-drop/main.rs),
   pass the slice length or vtable to the record's own destructor. Preserve
   that metadata even for a slice of trivial elements. Use the tail's
