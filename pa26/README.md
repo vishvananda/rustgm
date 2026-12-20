@@ -584,6 +584,11 @@ surrounding result can determine the array length and the reference
 lifetime after the closure is formed. Keep the borrow tied to the
 group that owns the elements. A different length returns an error.
 
+An `if let` or `match` may select a supplied slice or borrow a
+[local vector](tests/spec/hosted-borrowed-fallback/main.rs) as a fallback.
+If their elements contain shared references, the common view must
+respect the lifetime of both element sources.
+
 In [`Option::map_or_else`](tests/spec/hosted-optional-fallback/main.rs),
 the fallback may borrow a field of one argument and the mapper may
 return a borrow of another. Infer a common result lifetime. Once the

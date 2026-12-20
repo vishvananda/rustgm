@@ -282,6 +282,9 @@ record field. Its `-wrong` case supplies an incompatible signed range.
 `and_then` to an array reference of the requested length. The `-escape`
 case attempts to return that reference for `'static`.
 
+`hosted-borrowed-fallback*.json` selects between a slice and a
+borrowed vector with independent element lifetimes, in either order.
+The `escape` case attempts to keep a fallback element too long.
 `hosted-optional-fallback*.json` covers borrowed results from
 `map_or_else`, including a tuple containing an owned vector and
 a borrowed field. Replacing the option before using the reference
