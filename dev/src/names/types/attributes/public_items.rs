@@ -1,3 +1,5 @@
+mod dead_code;
+
 use crate::fasthash::HashSet;
 
 use crate::names::source_bindings::Role;
@@ -55,6 +57,7 @@ impl Attributes {
         &mut self,
         graph: &Graph,
         typed: &TypedCrate,
+        library: Option<&super::super::linkage::Library>,
     ) -> Result<()> {
         let lints = [
             LintKind::UnreachablePub,
@@ -66,15 +69,27 @@ impl Attributes {
                 .iter()
                 .any(|&kind| levels[kind as usize] != Level::Allow)
         };
-        if graph.source_options.cap_lints
-            || !self.file_levels.iter().any(active)
-                && !self
-                    .levels
-                    .iter()
-                    .flatten()
-                    .filter_map(|(_, levels)| levels.as_ref())
-                    .any(active)
-        {
+        if graph.source_options.cap_lints {
+            return Ok(());
+        }
+        let mut levels = self.file_levels.iter().chain(
+            self.levels
+                .iter()
+                .flatten()
+                .filter_map(|(_, levels)| levels.as_ref()),
+        );
+        let dead_code = levels
+            .clone()
+            .any(|levels| levels[LintKind::DeadCode as usize] != Level::Allow);
+        let public_lints = levels.any(active);
+        if !dead_code && !public_lints {
+            return Ok(());
+        }
+        let reach = Reach::collect(graph, typed)?;
+        if dead_code {
+            self.dead_values(graph, library, &reach.public)?;
+        }
+        if !public_lints {
             return Ok(());
         }
         let documented: HashSet<_> = graph
@@ -98,7 +113,6 @@ impl Attributes {
                     })
             })
             .collect();
-        let reach = Reach::collect(graph, typed)?;
         let mut emitted = HashSet::default();
         let debug_lint = LintKind::MissingDebugImplementations;
         let mut debug_implementations = None;

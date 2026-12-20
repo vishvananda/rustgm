@@ -5,18 +5,22 @@ use std::ops::Index;
 
 use super::{FileId, Level, LintKind, Offset};
 
-const LEVELS_PER_WORD: usize = u32::BITS as usize / 3;
-const _: () = assert!(LintKind::ALL.len() <= 3 * LEVELS_PER_WORD);
+// Keep the two-bit diagnostic levels and a separate mask of expected
+// lints. One bit per lint is also the format of a scope's binding mask.
+const LEVELS_PER_WORD: usize = u32::BITS as usize / 2;
+const _: () = assert!(LintKind::ALL.len() <= u32::BITS as usize);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Levels {
-    levels: [u32; 3],
+    policies: [u32; 2],
+    expected: u32,
     bindings: Option<NonZeroU32>,
 }
 
 impl Levels {
     pub(super) const ALLOW: Self = Self {
-        levels: [0; 3],
+        policies: [0; 2],
+        expected: 0,
         bindings: None,
     };
     pub(super) const DEFAULT: Self = {
@@ -32,6 +36,8 @@ impl Levels {
             levels.set(LintKind::ALL[index], Level::Warn);
             index += 1;
         }
+        // The course exposes dead-code diagnostics on explicit request.
+        levels.set(LintKind::DeadCode, Level::Allow);
         levels.set(UnreachablePub, Level::Allow);
         levels.set(MissingDocs, Level::Allow);
         levels.set(MissingDebugImplementations, Level::Allow);
@@ -51,9 +57,10 @@ impl Levels {
 
     pub(super) const fn set(&mut self, lint: LintKind, level: Level) {
         let index = lint as usize;
-        let shift = 3 * (index % LEVELS_PER_WORD);
-        let word = &mut self.levels[index / LEVELS_PER_WORD];
-        *word = (*word & !(7 << shift)) | ((level as u32) << shift);
+        let shift = 2 * (index % LEVELS_PER_WORD);
+        let word = &mut self.policies[index / LEVELS_PER_WORD];
+        *word = (*word & !(3 << shift)) | (((level as u32) & 3) << shift);
+        self.expected = (self.expected & !(1 << index)) | (((level as u32) >> 2) << index);
     }
 }
 
@@ -68,8 +75,10 @@ impl Index<usize> for Levels {
             Level::Forbid,
             Level::Expect,
         ];
-        let word = self.levels[lint / LEVELS_PER_WORD];
-        &LEVELS[((word >> (3 * (lint % LEVELS_PER_WORD))) & 7) as usize]
+        let word = self.policies[lint / LEVELS_PER_WORD];
+        let level = (word >> (2 * (lint % LEVELS_PER_WORD))) & 3;
+        let expected = (self.expected >> lint) & 1;
+        &LEVELS[(level | (expected << 2)) as usize]
     }
 }
 

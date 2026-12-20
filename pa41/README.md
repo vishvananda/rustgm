@@ -44,6 +44,15 @@ Report unmet expectations after their scope has completed.
 A lint cap can suppress optional diagnostics.
 Hard errors and semantic checks still apply.
 
+For an explicit `dead_code` request, start from the entry point, public
+items and native exports. Follow references to free functions, constants
+and statics. A cycle of private helpers can remain unused even if they
+call each other. Distinguish the variants of an enum and keep each lint
+expectation attached to the item that declared it. In the
+[cycle example](tests/spec/hosted-dead-code/cycle.rs), enabling
+`--cfg reachable` makes both functions live and leaves the crate's
+expectation unfulfilled.
+
 ## Tool surface
 
 Use the compiler's edition option and the crate graph's per-crate

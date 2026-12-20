@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-dead-code/deny.rs",
+  "source_sha256": "006d4c469d4ee4ddf4ab4dd892da289c2a27f51ab23ddf64b77b8e65a3a2efec",
+  "cfg": [
+    "reachable"
+  ],
+  "stdout": ""
+}

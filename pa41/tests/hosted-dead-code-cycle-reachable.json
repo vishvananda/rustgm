@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-dead-code/cycle.rs",
+  "source_sha256": "59a0b945981af99aea00325de661d4f053cc1682a92898822126e6a5532b7fe6",
+  "cfg": [
+    "reachable"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "this lint expectation is unfulfilled",
+    "rustgm": "this lint expectation is unfulfilled"
+  }
+}

@@ -12,6 +12,11 @@ resolve `::` paths, imports, macro paths and visibility restrictions at the
 [hosted graph](hosted-editions.json) checks mixed-edition execution against
 original std, with pinned source hashes and an exact output prediction.
 
+The eight `hosted-dead-code-*.json` cases run four programs with
+and without `--cfg reachable`. They check a cycle of helpers, two
+separate expectations, a variant and a static that reads a constant.
+Changing reachability reverses the expected outcome in each pair.
+
 The four `hosted-edition-safety-*.json` cases run the same source with the
 original standard library. Compare the 2021 and 2024 calls, an explicit
 unsafe block, and a call through an unsafe function pointer in 2021.

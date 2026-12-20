@@ -56,10 +56,11 @@ pub enum LintKind {
     DuplicateMacroAttributes,
     AnonymousParameters,
     DangerousImplicitAutorefs,
+    DeadCode,
 }
 
 impl LintKind {
-    const ALL: [Self; 30] = [
+    const ALL: [Self; 31] = [
         Self::UnusedAttributes,
         Self::UnusedMustUse,
         Self::MisplacedDiagnostic,
@@ -90,6 +91,7 @@ impl LintKind {
         Self::DuplicateMacroAttributes,
         Self::AnonymousParameters,
         Self::DangerousImplicitAutorefs,
+        Self::DeadCode,
     ];
 
     /// Name used by the lint attributes and the diagnostic stream.
@@ -125,6 +127,7 @@ impl LintKind {
             Self::EllipsisInclusiveRangePatterns => "ellipsis_inclusive_range_patterns",
             Self::DuplicateMacroAttributes => "duplicate_macro_attributes",
             Self::AnonymousParameters => "anonymous_parameters",
+            Self::DeadCode => "dead_code",
             Self::DangerousImplicitAutorefs => "dangerous_implicit_autorefs",
         }
     }
@@ -150,9 +153,13 @@ impl LintKind {
                                 | Self::OverflowingLiterals
                                 | Self::IneffectiveUnstableTraitImpl
                                 | Self::DangerousImplicitAutorefs
+                                | Self::DeadCode
                         )
                 }
-                "unused" => matches!(self, Self::UnusedAttributes | Self::UnusedMustUse),
+                "unused" => matches!(
+                    self,
+                    Self::UnusedAttributes | Self::UnusedMustUse | Self::DeadCode
+                ),
                 "unknown_or_malformed_diagnostic_attributes" => matches!(
                     self,
                     Self::MisplacedDiagnostic

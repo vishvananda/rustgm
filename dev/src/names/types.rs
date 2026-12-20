@@ -2081,7 +2081,7 @@ impl Checker<'_> {
         self.record_private_nominals();
         self.check_public_type_stability()?;
         if let Some(attributes) = &mut self.attributes {
-            attributes.public_items(self.graph, &self.typed)?;
+            attributes.public_items(self.graph, &self.typed, self.library)?;
         }
         self.lint_multiple_supertrait_upcastable()?;
         self.check_self_constructor_captures()?;
