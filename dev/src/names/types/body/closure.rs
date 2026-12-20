@@ -1468,6 +1468,36 @@ impl Body<'_, '_> {
         (context, holes)
     }
 
+    fn written_closure_input(
+        &mut self,
+        param: Site,
+        annotation: Site,
+        expected: Option<Term>,
+        scope: &Scope,
+        view: Option<TypeId>,
+    ) -> Result<Term> {
+        let written = self.annotation(annotation)?;
+        if let Some(expected) = expected {
+            self.relate(written, expected, Relation::Equal, param)?;
+            self.binder
+                .as_mut()
+                .ok_or(Missing("lifetime binder"))?
+                .relate_closure_input_regions(&self.scratch.terms.region_pairs);
+            return Ok(expected);
+        }
+        if written.concrete().is_none()
+            && let Some(view) = view
+        {
+            // The argument of an immediately called closure can settle holes
+            // in a written input like &Batch<_>. Keep the parameter's own
+            // binder and prove the argument normally at the call.
+            let actual = scope.input(self, view);
+            let bindings = self.expected_input_bindings(None, written, actual.into());
+            self.apply_expected_input(param, written, &bindings)?;
+        }
+        Ok(written)
+    }
+
     fn closure_signature_and_body(
         &mut self,
         source: Site,
@@ -1521,27 +1551,7 @@ impl Body<'_, '_> {
             let plain = self.direct_pattern(pattern);
             let view = input_views.and_then(|views| views.get(inputs.len()).copied().flatten());
             let input = if let Some(annotation) = annotation {
-                let written = self.annotation(source.child(annotation))?;
-                if let Some(expected) = expected {
-                    self.relate(written, expected, Relation::Equal, param)?;
-                    self.binder
-                        .as_mut()
-                        .ok_or(Missing("lifetime binder"))?
-                        .relate_closure_input_regions(&self.scratch.terms.region_pairs);
-                    expected
-                } else {
-                    if written.concrete().is_none()
-                        && let Some(view) = view
-                    {
-                        // The argument of an immediately called closure can
-                        // settle holes in a written input like &Batch<_>.
-                        // Keep its own binder and prove the argument normally.
-                        let actual = scope.input(self, view);
-                        let bindings = self.expected_input_bindings(None, written, actual.into());
-                        self.apply_expected_input(param, written, &bindings)?;
-                    }
-                    written
-                }
+                self.written_closure_input(param, source.child(annotation), expected, scope, view)?
             } else {
                 expected
                     .or_else(|| {
