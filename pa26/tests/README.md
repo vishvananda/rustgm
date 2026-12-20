@@ -178,6 +178,10 @@ body attempt a move through a reference.
 one-shot callback and checks the bytes it flushed. The `wrong` case
 tries to reuse the moved writer.
 
+`hosted-archive-members.json` passes a temporary array of boxed byte
+sources to a writer and checks its output. The `-wrong` case holds a
+slice of those bytes past the end of the statement.
+
 `hosted-borrowed-table.json` compares names in a `find` predicate
 both in a trait's default method and in its implementation. The
 associated iterator declaration supplies the item type in the

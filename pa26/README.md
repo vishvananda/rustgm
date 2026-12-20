@@ -438,6 +438,12 @@ whose element type is inferred. Calling `finish(self)` in an
 `and_then` callback moves the writer into the callback. The vector
 becomes available after the call. A second use of the writer must fail.
 
+A [writer for archive members](tests/spec/hosted-archive-members/main.rs)
+takes a slice of records containing boxed trait objects. Apply the
+[PA17 temporary rule](../pa17/README.md) to the whole array. Its
+borrow can end after the write. Reading a borrowed slice from one
+of the boxes after the array is dropped must fail.
+
 A [directory lookup](tests/spec/hosted-borrowed-table/main.rs) uses
 `find` on an iterator whose items borrow the directory. Keep the
 source's lifetime distinct from the borrow of each item passed to

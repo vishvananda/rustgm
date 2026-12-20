@@ -66,6 +66,13 @@ extend its argument temporaries beyond their usual temporary scope.
 Temporary lifetime extension and cleanup ordering must agree: extending backing
 storage while destroying its value early is incorrect.
 
+A [borrowed array](tests/spec/temporaries/borrowed-arrays/drop-after-call.rs)
+can contain values with destructors that read or change their referents.
+For a parameter of type `&'a [Member<'a>]`, a call can finish using the
+array before the end of the statement. Keep the references inside each
+member live until its destructor runs. Reject a returned reference that
+would still borrow the temporary array after that point.
+
 Assignment evaluates its incoming value, destroys the initialized old destination
 and then stores the replacement. Preserve projection evaluation and one-time
 side effects. Reinitialization, conditional initialization and partial moves

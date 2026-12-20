@@ -20,6 +20,11 @@ for accepted programs, native outcomes. These are original RustGM tests;
   `successive-bodies` checks three unused functions. Two
   move alternating fields of a wide row and need distinct cleanup plans.
   The middle function needs many conditional drops across early returns.
+  The [borrowed arrays](spec/temporaries/borrowed-arrays/) compare the
+  destructor's effect on a counter after a call and after an explicit
+  block. Reject borrowing the temporary past its statement, returning a
+  member by reference and assigning to the counter before destruction.
+
 - `counters/`: observable cleanup counts and state assertions in unchanged source.
 - `order/`: declared callback order, independently observed by rustc and by a
   test-only native LowIR observer after successful frontend compilation.
@@ -27,7 +32,7 @@ for accepted programs, native outcomes. These are original RustGM tests;
 - `boundaries/`: the general inherent-method capability owned by PA19.
   The type-generic destructor source has moved unchanged to PA18.
 
-There are 216 cases, with 144 accepted native programs (142 pass, two panics) and 72
+There are 221 cases, with 146 accepted native programs (144 pass, two panics) and 75
 rejections. One documented boundary rejection is accepted by rustc. The order
 fixtures' no-op observer stays unchanged in course text/native checks; the
 separate maintainer native suite checks all 33 exact callback sequences. The

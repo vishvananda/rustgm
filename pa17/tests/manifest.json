@@ -3191,6 +3191,84 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/temporaries/borrowed-arrays/drop-after-call.rs",
+      "source_sha256": "8bf0aaa6a96921781043c6699f804ab229366a0741d511893e311e8c85693945",
+      "exit_status": 0,
+      "features": [
+        "pa17.temporaries"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/temporaries/borrowed-arrays/named-array.rs",
+      "source_sha256": "4277ac9b1722b8e966bf95a72157295613c9a0131fe8521b2d432baa5fd72c3b",
+      "exit_status": 0,
+      "features": [
+        "pa17.temporaries"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/temporaries/borrowed-arrays/borrow-escapes.rs",
+      "source_sha256": "a1302d7f604fae08d4f820aea8005e3f675c371d60569d45214e6bee892f1e3f",
+      "exit_status": 1,
+      "features": [
+        "pa17.temporaries"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/temporaries/borrowed-arrays/return-element.rs",
+      "source_sha256": "34d5952702a463fc1b447385cea44abdc80378d45cba1af898d85d03b5730dc0",
+      "exit_status": 1,
+      "features": [
+        "pa17.temporaries"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/temporaries/borrowed-arrays/drop-still-reads.rs",
+      "source_sha256": "3e040ddfe2b93706d751cabd6d02af61a1be3738c5c24b2a28953eaeb53c363f",
+      "exit_status": 1,
+      "features": [
+        "pa17.temporaries"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }

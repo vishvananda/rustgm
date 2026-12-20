@@ -6,6 +6,8 @@
     "pa26/tests/hosted-alias-variant-pattern-arguments.json",
     "pa26/tests/hosted-alias-variant-pattern.json",
     "pa26/tests/hosted-arc-object-arguments.json",
+    "pa26/tests/hosted-archive-members-wrong.json",
+    "pa26/tests/hosted-archive-members.json",
     "pa26/tests/hosted-array-callback-wrong.json",
     "pa26/tests/hosted-array-callback.json",
     "pa26/tests/hosted-array-deref-wrong-slice.json",

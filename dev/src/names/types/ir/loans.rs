@@ -100,7 +100,23 @@ impl Verifier {
         let mut budget = Budget(32_000_000);
         let report = |message| proof.error(body.source, message);
         self.places.build(&cx, proof, &mut budget).map_err(report)?;
-        let versioned = body.has(Body::REPLACEMENT_DROP);
+        // In a call taking &'a [T<'a>], the temporary array and the
+        // borrow of that array can share a region. Its destructor can
+        // still use references in its elements after the call returns.
+        // Track which loans reach the stored value, as for a replacement.
+        let versioned = body.has(Body::REPLACEMENT_DROP)
+            || body.has(Body::DESTRUCTION)
+                && self.places.loans.iter().any(|loan| {
+                    let path = self.places[loan.path];
+                    let Root::Local(local) = path.root else {
+                        return false;
+                    };
+                    let local = &cx.model.locals(body)[local.index()];
+                    path.projection.is_none()
+                        && matches!(local.role, LocalRole::Temporary(_))
+                        && cx.types.has_regions(local.ty)
+                        && cx.types.needs_drop(local.ty)
+                });
         self.opaque_writes.clear();
         permissions(
             proof,
