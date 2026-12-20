@@ -295,6 +295,16 @@ impl Body<'_, '_> {
                 (member, inputs, result),
             )?;
         }
+        if self.scratch.terms.find_root(subject).concrete().is_none() {
+            let types = &self.checker.typed.types;
+            if let Some(goal) = types
+                .object_bound_list(bounds)
+                .iter()
+                .find_map(|&bound| Goal::object_input(types, bound, subject))
+            {
+                self.prove_body_trait(site, &goal)?;
+            }
+        }
         Ok(())
     }
 

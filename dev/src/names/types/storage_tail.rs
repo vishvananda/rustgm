@@ -31,6 +31,64 @@ impl Aggregates {
         None
     }
 
+    /// A reborrow may shorten a trait object's lifetime through the
+    /// unsized tail of a struct, even through invariant storage. All
+    /// other arguments must stay unchanged at every level.
+    pub(super) fn reborrowed_object_tail(
+        &self,
+        types: &Types,
+        mut from: TypeId,
+        mut to: TypeId,
+    ) -> Option<(TypeId, TypeId)> {
+        use super::declarations::generics::Argument;
+        if types.sized(from) || types.sized(to) {
+            return None;
+        }
+        let old = self.terminal_storage(types, from)?;
+        let new = self.terminal_storage(types, to)?;
+        if !matches!((types.get(old),types.get(new)),
+            (Shape::Object(_,a),Shape::Object(_,b)) if a==b)
+        {
+            return None;
+        }
+        let changed = (Argument::Type(old.into()), Argument::Type(new.into()));
+        // Only parameters used solely in the final field can unsize.
+        // Selection published these indices while checking the conversion.
+        for _ in 0..128 {
+            if (from, to) == (old, new) {
+                return Some((old, new));
+            }
+            let (Shape::Aggregate(_, a, al, aa), Shape::Aggregate(_, b, bl, ba)) =
+                (types.get(from), types.get(to))
+            else {
+                return None;
+            };
+            if a != b || al != bl {
+                return None;
+            }
+            let preserved = self.unsizing_preserved_arguments.get(&a)?;
+            let before = types.arguments.get(aa);
+            let after = types.arguments.get(ba);
+            if before.len() != after.len()
+                || before
+                    .iter()
+                    .zip(after)
+                    .enumerate()
+                    .any(|(index, (&a, &b))| {
+                        a != b
+                            && ((a, b) != changed
+                                || preserved.iter().any(|&slot| slot as usize == index))
+                    })
+            {
+                return None;
+            }
+            let field = self.struct_tail(a)?;
+            from = self.field_type(from, field);
+            to = self.field_type(to, field);
+        }
+        None
+    }
+
     pub(super) fn object_storage_source(
         &self,
         types: &Types,

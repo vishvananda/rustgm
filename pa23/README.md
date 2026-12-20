@@ -58,6 +58,15 @@ existing LowIR backend contract.
 - Permit nominal struct-tail reference `as` casts through the existing object
   coercion proof and selected terminal conversion. Preserve single evaluation,
   prefix storage, virtual dispatch, mutability and borrowed object lifetimes.
+  An argument of `dyn Evaluate<T>` may determine the missing argument of
+  [its implementor](tests/spec/conversions/object-arguments/inferred.rs).
+  Reject [an independent parameter](tests/spec/conversions/object-arguments/ambiguous.rs)
+  that remains ambiguous.
+  A reborrow may shorten the object lifetime in an
+  [unsized tail](tests/spec/lifetimes/object-tail/mutable.rs) when the other
+  arguments stay unchanged. Keep a parameter fixed when an
+  [invariant prefix](tests/spec/lifetimes/object-tail/invariant-prefix.rs)
+  also uses it.
 - Support shared/mutable references and raw-pointer metadata, nominal unsized
   tails, constants and promotions. Compute dynamic tail alignment from the
   selected table without changing the established packing and validity checks.

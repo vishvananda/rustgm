@@ -781,6 +781,16 @@ impl Proof {
                 self.compare_types(typed, from, to, source, (Variance::Covariant, None));
                 return;
             }
+            if from != to
+                && matches!(typed.types.get(from), Shape::Aggregate(..))
+                && let Some((old, new)) =
+                    typed
+                        .aggregates
+                        .reborrowed_object_tail(&typed.types, from, to)
+            {
+                self.compare_types(typed, old, new, source, (Variance::Covariant, None));
+                return;
+            }
             if typed.types.sized(from) && !typed.types.sized(to) {
                 self.well_formed(typed, expected, false, source);
                 let variance = if matches!(typed.types.get(expected), Shape::Reference(true, ..)) {

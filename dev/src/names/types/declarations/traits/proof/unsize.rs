@@ -8,6 +8,29 @@ use crate::names::types::store::ObjectBound;
 
 use crate::names::types::declarations::traits::ProofContext;
 
+impl Goal {
+    pub(in crate::names::types) fn object_input(
+        types: &super::Types,
+        bound: ObjectBound,
+        subject: Term,
+    ) -> Option<Self> {
+        let ObjectBound::Principal(definition, inputs) = bound else {
+            return None;
+        };
+        if inputs.binders != 0 || inputs.arguments == List::EMPTY {
+            return None;
+        }
+        Some(Self {
+            definition,
+            assumption_only: false,
+            origin: None,
+            subject,
+            lifetimes: inputs.lifetimes,
+            arguments: types.arguments.get(inputs.arguments).to_vec(),
+        })
+    }
+}
+
 impl TraitProof {
     pub(super) fn infer_pointee_unsize(
         &mut self,
@@ -72,7 +95,7 @@ impl TraitProof {
             }
             match (terms.shape(types, from), types.get(to)) {
                 (Some(Shape::Aggregate(..)), Shape::Object(_, bounds)) => {
-                    return self.infer_object_equalities(
+                    return self.infer_object_arguments(
                         (checker, source, terms),
                         assumptions,
                         from,
@@ -120,7 +143,7 @@ impl TraitProof {
         Ok(false)
     }
 
-    fn infer_object_equalities(
+    fn infer_object_arguments(
         &mut self,
         (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
@@ -153,7 +176,19 @@ impl TraitProof {
             }
         }
         if projections.is_empty() {
-            return Ok(false);
+            // The trait argument of dyn Read<T> can determine an open
+            // parameter of its implementor without any associated items.
+            let Some(goal) = types
+                .object_bound_list(bounds)
+                .iter()
+                .find_map(|&bound| Goal::object_input(types, bound, from))
+            else {
+                return Ok(false);
+            };
+            return Ok(matches!(
+                self.select(checker, source, terms, assumptions, &goal)?,
+                Outcome::Proven(_)
+            ));
         }
         // Infer through the selected members before validating the concrete
         // unsize and publishing its layout and lifetime requirements.

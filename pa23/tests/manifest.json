@@ -7200,6 +7200,218 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/conversions/object-arguments/inferred.rs",
+      "source_sha256": "9bdd657a777fdfdfff78e4dc291da72965664e3893f34ef93f28e15c13d8138c",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/object-arguments/written.rs",
+      "source_sha256": "b3d0ab3456d93028cec71d14503e3daf22461848e75afb0ad74e5b7a9cdb86ae",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/object-arguments/coerced.rs",
+      "source_sha256": "5d874e59a252e3ded2282024019cedbc3cf3020f416474daa7f874faae8c99e6",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/object-arguments/immediate.rs",
+      "source_sha256": "e85f210311d2775034c32897244c0e73e9e23c2b0aca1c8381c25997e02f447c",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/object-arguments/ambiguous.rs",
+      "source_sha256": "13480151cd6159509c9f6341db52fb46c46c0d89326cd89ddfe10bdbcc9dca3e",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/object-arguments/wrong-type.rs",
+      "source_sha256": "2554a29f5019ebd7840cff716ef29a13d86a8439ff04aa27d01f6b799e08672a",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/object-tail/inferred.rs",
+      "source_sha256": "dc101dd759565c58e9eb010bf1a5270707d82a34a928ce0c3cb36afdded61254",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/object-tail/same.rs",
+      "source_sha256": "cb84d2df4177057ba786c3278b0e5f4249235022227c02a6c6b32ec036509584",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/object-tail/mutable.rs",
+      "source_sha256": "79bc37d3f55600fd4630186cf7ed4feaed7c2231fe121bb434d4087dd5b7e310",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/object-tail/named.rs",
+      "source_sha256": "b7c7b37c1b1c65682e90f724adb2bd25b01bbd9c7e487855350b97eef18a38df",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/object-tail/invariant-prefix.rs",
+      "source_sha256": "e1b12e5ec8d8b8ab797b334fb7f1a4279e00e3629e86a6e53fe2e103050ee298",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/object-tail/static.rs",
+      "source_sha256": "303a00a534abd807907f346c8da64c3f401ae5489a323907b4da31629eb1b41c",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }
