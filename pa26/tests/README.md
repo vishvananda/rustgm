@@ -367,6 +367,11 @@ projection and `Rc<Vec<_>>` inside an `and_then` callback. The
 `hosted-captured-fallback.json` passes a borrowed empty collection to
 `unwrap_or` after mapping a function pointer over an option. The
 inner closure infers the collection's callable element type.
+`hosted-open-deref.json` obtains a mutable view through a receiver
+with an inferred element type. The call that consumes the view supplies
+the type. The controls require compatible elements and permission to
+dereference the receiver mutably.
+
 `hosted-match-deref.json` checks a string default and a three-arm
 mutable reference match. The `wrong_target` case requires rejection of
 a wrapper with an incompatible dereference target.

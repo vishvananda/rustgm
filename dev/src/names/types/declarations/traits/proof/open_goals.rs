@@ -14,6 +14,80 @@ use super::{
     Result, Site, Term, Terms, TraitProof, TypeId, Types,
 };
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(super) enum HeaderMode {
+    #[default]
+    Required,
+    Shape,
+    OpenDeref,
+}
+
+#[derive(Default, Clone, Copy)]
+pub(super) struct HeaderInputs<'a> {
+    pub(super) owner: Option<DefId>,
+    pub(super) universals: u32,
+    pub(super) retain_equalities: bool,
+    pub(super) assumptions: Option<&'a Assumptions>,
+    pub(super) mode: HeaderMode,
+}
+
+impl<'a> HeaderInputs<'a> {
+    pub(super) fn receiver_outcome(
+        self,
+        terms: &Terms,
+        checkpoint: &crate::names::types::terms::Checkpoint,
+    ) -> Outcome {
+        debug_assert!(self.mode == HeaderMode::OpenDeref);
+        // A provisional target may reuse the receiver's inference terms.
+        // It cannot choose the types of those terms during lookup.
+        if terms.preserves_bindings(checkpoint) {
+            Outcome::Partial
+        } else {
+            Outcome::Deferred
+        }
+    }
+
+    pub(super) fn implementation(
+        (checker, source, terms): super::ProofContext<'_, '_>,
+        goal: &Goal,
+        implementation: super::Implementation,
+        options: super::ProjectionHeader<'a>,
+    ) -> Result<Self> {
+        use crate::names::source_bindings::Role;
+        // For a receiver Outer<Owned<?T>, ?T> the default element may be
+        // S::Item. Match that projection provisionally so a consumer of
+        // Deref::Target can infer T. No other proof may rely on the match
+        // until the checked call has satisfied the full header and bounds.
+        let mode = if goal.subject.concrete().is_none()
+            && checker.for_lowir
+            && !checker.inspect_traits
+            && checker
+                .typed
+                .types
+                .contains_projection(implementation.application.subject)
+            && (checker.graph.role(Role::Deref) == Some(goal.definition)
+                || checker.graph.role(Role::DerefMut) == Some(goal.definition))
+            && terms
+                .finish_known(&mut checker.typed.types, goal.subject)
+                .map_err(|failure| checker.error(source, failure.message()))?
+                .is_none()
+        {
+            HeaderMode::OpenDeref
+        } else if options.shape_only {
+            HeaderMode::Shape
+        } else {
+            HeaderMode::Required
+        };
+        Ok(Self {
+            owner: Some(implementation.owner),
+            universals: implementation.universals,
+            retain_equalities: options.retain_equalities,
+            assumptions: options.assumptions,
+            mode,
+        })
+    }
+}
+
 /// One input of an open goal, freshened as rustc freshens a stack entry.
 /// An inference variable in the newer goal matches any input of the
 /// enclosing one, while a complete input matches only itself.

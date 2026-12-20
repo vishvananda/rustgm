@@ -17,6 +17,7 @@ mod instantiation;
 mod iteration;
 mod method_lookup;
 mod open_goals;
+use open_goals::{HeaderInputs, HeaderMode};
 mod projection_regions;
 mod quantified;
 mod refutation;
@@ -2108,6 +2109,15 @@ impl TraitProof {
             self.prepare_constant_receiver(checker, source, terms, goal, implementation)?;
         }
         let first_equality = self.equalities.len();
+        let input = HeaderInputs::implementation(
+            (checker, source, terms),
+            goal,
+            implementation,
+            ProjectionHeader {
+                assumptions: Some(assumptions),
+                ..ProjectionHeader::default()
+            },
+        )?;
         let HeaderMatch {
             mut arguments,
             lifetimes,
@@ -2115,15 +2125,12 @@ impl TraitProof {
             (checker, source, terms),
             goal,
             implementation.application,
-            (
-                Some(implementation.owner),
-                implementation.universals,
-                false,
-                Some(assumptions),
-                false,
-            ),
+            input,
             None,
         )? {
+            Ok(_) if input.mode == HeaderMode::OpenDeref => {
+                return Ok(input.receiver_outcome(terms, checkpoint));
+            }
             Ok(applied) => applied,
             Err(failure) => return Ok(Self::header_outcome(failure)),
         };
@@ -2271,7 +2278,7 @@ impl TraitProof {
             (checker, source, terms),
             goal,
             applied,
-            (None, 0, false, None, false),
+            HeaderInputs::default(),
             None,
         );
         if let Some((checkpoint, equalities)) = checkpoint {
@@ -2313,7 +2320,7 @@ impl TraitProof {
                     (checker, source, terms),
                     goal,
                     normalized,
-                    (None, 0, false, None, false),
+                    HeaderInputs::default(),
                     None,
                 )?;
             }
@@ -2346,15 +2353,11 @@ impl TraitProof {
         (checker, source, terms): ProofContext<'_, '_>,
         goal: &Goal,
         header: Application,
-        (owner, universals, retain_equalities, assumptions, shape_only): (
-            Option<DefId>,
-            u32,
-            bool,
-            Option<&Assumptions>,
-            bool,
-        ),
+        inputs: HeaderInputs<'_>,
         caller_scope: Option<(u32, Vec<Region>)>,
     ) -> Result<std::result::Result<HeaderMatch, Failure>> {
+        let owner = inputs.owner;
+        let universals = inputs.universals;
         let arguments = owner.map_or_else(Vec::new, |owner| fresh_arguments(checker, terms, owner));
         let (nesting, mut lifetimes) = caller_scope
             .map(|(depth, lifetimes)| (Some(depth), lifetimes))
@@ -2428,7 +2431,7 @@ impl TraitProof {
             terms,
             &expected,
             goal,
-            (&mut mappings, nesting, retain_equalities),
+            (&mut mappings, nesting, inputs.retain_equalities),
         )? {
             Ok(()) => false,
             Err(Failure::EscapingTraitBinder) if owner.is_some() && nesting.is_none() => true,
@@ -2436,7 +2439,7 @@ impl TraitProof {
         };
         if nesting.is_none()
             && self.next_witness.is_none()
-            && let Some((owner, assumptions)) = owner.zip(assumptions)
+            && let Some((owner, assumptions)) = owner.zip(inputs.assumptions)
             && mappings.iter().any(Option::is_none)
         {
             self.infer_associated_lifetimes(
@@ -2447,7 +2450,7 @@ impl TraitProof {
                 &mut mappings,
             )?;
         }
-        if shape_only && mappings.iter().any(Option::is_none) {
+        if inputs.mode != HeaderMode::Required && mappings.iter().any(Option::is_none) {
             return Ok(Err(Failure::Unresolved));
         }
         let first = self.next_witness;
@@ -2493,7 +2496,7 @@ impl TraitProof {
                 terms,
                 &expected,
                 goal,
-                (&mut settled, nesting, retain_equalities),
+                (&mut settled, nesting, inputs.retain_equalities),
             )? {
                 return Ok(Err(failure));
             }
@@ -2534,8 +2537,9 @@ impl TraitProof {
                 checker,
                 source,
                 terms,
-                assumptions.unwrap_or(&Assumptions::default()),
+                inputs.assumptions.unwrap_or(&Assumptions::default()),
                 projections,
+                inputs.mode == HeaderMode::OpenDeref,
             )?
         {
             return Ok(Err(failure));
@@ -2591,6 +2595,8 @@ impl TraitProof {
         caller_scope: Option<(u32, Vec<Region>)>,
     ) -> Result<std::result::Result<HeaderMatch, Failure>> {
         checker.spend_trait_work(source)?;
+        let input =
+            HeaderInputs::implementation((checker, source, terms), goal, implementation, request)?;
         let checkpoint = terms.checkpoint();
         let types = checker.typed.types.checkpoint();
         let revision = checker.type_publication_revision();
@@ -2601,16 +2607,10 @@ impl TraitProof {
             (checker, source, terms),
             goal,
             implementation.application,
-            (
-                Some(implementation.owner),
-                implementation.universals,
-                request.retain_equalities,
-                request.assumptions,
-                request.shape_only,
-            ),
+            input,
             caller_scope,
         );
-        let result = if request.shape_only
+        let result = if input.mode != HeaderMode::Required
             && matches!(&result, Ok(Ok(_)))
             && !terms.preserves_bindings(&checkpoint)
         {

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-open-deref/main.rs",
+  "source_sha256": "3a06ed5ce3d57603ae463da025f89cb9869091f5b73b8cf0917f31e170ec93c6",
+  "cfg": [
+    "missing_mut"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0596",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}

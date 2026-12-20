@@ -1248,7 +1248,7 @@ impl TraitProof {
                 (checker, source, terms),
                 &normalized_goal,
                 premise,
-                (None, 0, false, None, false),
+                super::HeaderInputs::default(),
                 None,
             )
         };

@@ -1479,7 +1479,23 @@ impl TraitProof {
         terms: &mut Terms,
         assumptions: &Assumptions,
         projections: Vec<DeferredProjection>,
+        preview: bool,
     ) -> Result<std::result::Result<(), Failure>> {
+        if preview {
+            let complete = projections::LocalProjections::preview_projection_shapes(
+                (&mut Self::default(), false),
+                checker,
+                (source, 0),
+                terms,
+                Some(assumptions),
+                projections,
+            )?;
+            return Ok(if complete {
+                Ok(())
+            } else {
+                Err(Failure::Unresolved)
+            });
+        }
         self.equate_applied_projections(
             checker,
             source,
