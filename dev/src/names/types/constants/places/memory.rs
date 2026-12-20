@@ -114,12 +114,29 @@ impl Evaluation<'_, '_> {
         } else {
             ty
         };
+        let source = self.memory_use_site();
         match &mut self.checker {
             super::super::query::Access::Query(checker) => {
                 checker.require_const_type_properties(storage)?;
             }
             super::super::query::Access::Complete(checker) => {
                 checker.prepare_storage_use(storage)?;
+                // A type first encountered behind a pointer can still have
+                // a field schema. A concrete transfer needs the selected
+                // fields, including those of a tuple or array component.
+                match checker.typed.types.get(storage) {
+                    Shape::Aggregate(_, id, ..)
+                        if checker.typed.aggregates.nominals[id as usize].projected_fields =>
+                    {
+                        checker.prepare_storage_fields(storage)?;
+                    }
+                    Shape::Tuple(_) | Shape::Array(..) if let Some(site) = source => {
+                        checker.with_demanded_storage(|checker| {
+                            checker.require_storage_properties(site, storage)
+                        })?;
+                    }
+                    _ => {}
+                }
             }
             super::super::query::Access::Read(_) => {}
         }

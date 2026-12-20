@@ -42,6 +42,11 @@ discriminants differ from declaration order. Derived ordering follows the
 discriminants. For variants that have fields, equality also compares their
 contents. Smaller source providers may lack the discriminant intrinsic.
 
+The [memory consumer](tests/spec/core-consumers/cells-mem.rs)
+first uses a generic tuple behind a raw pointer. A later associated
+constant requests the tuple's size and alignment. Resolve the fields
+for each element type before answering the layout query.
+
 The constants consumer reinterprets a single-element array as its element
 in a constant expression. For `Option<Entry>` the pointer used to select the
 variant occupies only the first word. Check both variants and preserve the

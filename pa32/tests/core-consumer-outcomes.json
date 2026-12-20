@@ -248,9 +248,10 @@
         "MaybeUninit, unions and transmute",
         "type sizes, alignments and field offsets",
         "NonNull unsizing to an object or slice through a call result type",
-        "an unstable inherent Layout method passed over for stable trait methods at the by-value and autoref steps and in a type-relative path"
+        "an unstable inherent Layout method passed over for stable trait methods at the by-value and autoref steps and in a type-relative path",
+        "size and alignment of generic tuple elements first used behind raw pointers"
       ],
-      "source_sha256": "2be794ee9df0284b1a2566d4c72d81cf1e8969267edd5dee6d5dab48fcfd8345",
+      "source_sha256": "0b2c08ddd941d70cfaf15f4096d5c3033719f09af0a7819710c45f6e5c375e72",
       "stdout_sha256": "b0f7e3a7f1aab90e20a7b6cb00576c910fb5fa900e20271aa4da271ce0f0ad88"
     },
     {

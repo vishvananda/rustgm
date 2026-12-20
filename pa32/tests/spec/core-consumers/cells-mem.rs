@@ -201,7 +201,36 @@ mod borrowed_padding {
     }
 }
 
+struct Entry<T>(T);
+
+struct Buffer<T> {
+    _ptr: *const (Entry<T>, ()),
+}
+
+struct Measure<T>(core::marker::PhantomData<T>);
+
+impl<T> Measure<T> {
+    const SIZE: usize = size_of::<T>();
+    const ALIGN: usize = align_of::<T>();
+
+    fn layout() -> (usize, usize) {
+        (Self::SIZE, Self::ALIGN)
+    }
+}
+
+fn empty<T>() -> Buffer<T> {
+    Buffer { _ptr: ptr::null() }
+}
+
+fn check_layout<T>() -> (usize, usize) {
+    Measure::<(Entry<T>, ())>::layout()
+}
+
 fn run(out: &mut Out) -> fmt::Result {
+    let _ = empty::<u64>();
+    let _ = empty::<u16>();
+    assert_eq!(check_layout::<u64>(), (8, 8));
+    assert_eq!(check_layout::<u16>(), (2, 2));
     let cell = Cell::new(5);
     cell.set(cell.get() * 2);
     let old = cell.replace(99);

@@ -577,11 +577,14 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn memory_diagnostic_site(&self, fallback: Site) -> Site {
+        self.memory_use_site().unwrap_or(fallback)
+    }
+
+    pub(super) fn memory_use_site(&self) -> Option<Site> {
         self.control
             .as_ref()
             .and_then(|control| control.calls.last().map(|&(source, _)| source))
             .or(self.memory_source)
-            .unwrap_or(fallback)
     }
 
     pub(super) fn queue_const_call(
