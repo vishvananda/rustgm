@@ -773,6 +773,7 @@
     "pa31/tests/hosted-record-tail-drop.json",
     "pa31/tests/hosted-shared-pointer-metadata.json",
     "pa31/tests/hosted-sized-slice.json",
+    "pa32/tests/hosted-nested-niches.json",
     "pa32/tests/hosted-record-niches.json",
     "pa40/tests/hosted-partial-record.json",
     "pa40/tests/hosted-stack-cleanup.json",

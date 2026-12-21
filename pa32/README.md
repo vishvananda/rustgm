@@ -74,6 +74,15 @@ the layout view, emitted loads and imported metadata before applying a more
 compact layout. A special representation for one enum can break ordinary
 enums if applied globally.
 
+A [nested optional pair](tests/spec/hosted-nested-niches/main.rs)
+can reuse invalid tag values in the first stored tuple element. A
+nonempty array can carry the same information through its first element.
+For a larger enum, check whether the other variants fit beside the tag
+when fields are grouped by alignment. Preserve each field's identity
+when moving it and check all variants at runtime. Match the pinned
+target's sizes in this example. Only the `repr(C)` control requires a
+particular field order.
+
 Check [nested optional values](tests/spec/hosted-record-niches/main.rs)
 through a constant, a function call and a match. If a payload field
 supplies the tag, use its actual position and width. An impossible

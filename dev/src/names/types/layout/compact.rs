@@ -44,16 +44,17 @@ pub(super) fn smallest_tag(first: i128, last: i128) -> IntType {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum Offsets {
+pub(super) enum Offsets<'a> {
+    Trial(&'a mut [u64]),
     Declared(usize),
     Applied(usize),
     Tuple(usize),
 }
 
-impl Offsets {
-    fn get(self, layouts: &mut Layouts, count: usize) -> &mut [u64] {
-        let (table, start) = match self {
+impl Offsets<'_> {
+    fn get<'a>(&'a mut self, layouts: &'a mut Layouts, count: usize) -> &'a mut [u64] {
+        let (table, start) = match *self {
+            Self::Trial(ref mut trial) => return &mut trial[..count],
             Self::Declared(start) => (&mut layouts.field_offsets, start),
             Self::Applied(start) => (&mut layouts.applied_field_offsets, start),
             Self::Tuple(start) => (&mut layouts.tuple_offsets, start),
@@ -67,8 +68,18 @@ impl Layouts {
         &mut self,
         types: &Types,
         fields: impl ExactSizeIterator<Item = TypeId>,
-        offsets: Offsets,
+        offsets: Offsets<'_>,
         prefix: u32,
+    ) -> std::result::Result<Record, &'static str> {
+        self.pack_fields(types, fields, offsets, Record::new(prefix))
+    }
+
+    pub(super) fn pack_fields(
+        &mut self,
+        types: &Types,
+        fields: impl ExactSizeIterator<Item = TypeId>,
+        mut offsets: Offsets<'_>,
+        mut record: Record,
     ) -> std::result::Result<Record, &'static str> {
         const OVERFLOW: &str = "layout exceeds the target object-size limit";
         let count = fields.len();
@@ -89,7 +100,7 @@ impl Layouts {
         // needs no inter-group padding. Declaration order breaks ties, and
         // the offset table stays indexed by the original field identity.
         let mut sizes = [0u64; u32::BITS as usize];
-        let mut record = Record::new(prefix);
+        let prefix = u32::try_from(record.size).map_err(|_| OVERFLOW)?;
         let mut used = 0u32;
         for (index, field) in fields.enumerate() {
             let item = self

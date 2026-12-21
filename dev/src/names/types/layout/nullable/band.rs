@@ -1,6 +1,6 @@
 use super::{
     ALIGNED, Aggregates, Graph, Layout, Layouts, Nominal, Nullable, REFERENCES, Record, Repr,
-    TypeId, Types, align_up,
+    TypeId, Types, align_up, compact,
 };
 
 impl Layouts {
@@ -18,7 +18,7 @@ impl Layouts {
         let mut payload = 0u64;
         for variant in nominal.variants.clone() {
             let fields = aggregates.variants[variant as usize].fields.clone();
-            let mut record = Record::new(0);
+            let mut alignment = 1;
             let mut bytes = 0u64;
             for field in fields {
                 let layout = self.get(aggregates.field_type(ty, field))?;
@@ -26,11 +26,13 @@ impl Layouts {
                     return None;
                 }
                 bytes = bytes.checked_add(layout.size)?;
-                record.field(layout, Repr::default())?;
+                alignment = alignment.max(layout.align());
             }
-            let layout = record.layout(0)?;
-            if largest.is_none_or(|(_, size, _)| layout.size > size) {
-                largest = Some((variant, layout.size, layout.align()));
+            // The compact order groups equal alignments. Only the end
+            // of an untagged payload needs padding.
+            let size = align_up(bytes, alignment)?;
+            if largest.is_none_or(|(_, previous, _)| size > previous) {
+                largest = Some((variant, size, alignment));
             }
             payload = payload.max(bytes);
         }
@@ -45,8 +47,7 @@ impl Layouts {
         for field in fields.clone() {
             let field_ty = aggregates.field_type(ty, field);
             let layout = self.get(field_ty)?;
-            if layout.align() == align
-                && let Some(niche) = self.field_niche(types, aggregates, field_ty, layout, graph)
+            if let Some(niche) = self.field_niche(types, aggregates, field_ty, layout, graph)
                 && let Some((carrier, remaining)) = niche.reserve_count(types, count)
                 && candidate.is_none_or(|(_, prefix, _, _)| carrier.bytes(types) < prefix)
             {
@@ -65,13 +66,13 @@ impl Layouts {
             wide = vec![0; all.len()];
             wide.as_mut_slice()
         };
-        let mut result = self.band_record(
+        let mut result = self.leading_record(
+            types,
             aggregates,
             ty,
-            fields,
-            Some(carrier_field),
-            (0, all.start),
-            offsets,
+            fields.clone(),
+            carrier_field,
+            &mut offsets[(fields.start - all.start) as usize..(fields.end - all.start) as usize],
         )?;
         if result.size >= direct_min {
             return None;
@@ -82,14 +83,16 @@ impl Layouts {
             .filter(|&variant| variant != primary)
         {
             let fields = aggregates.variants[variant as usize].fields.clone();
-            let alternative = self.band_record(
-                aggregates,
-                ty,
-                fields,
-                None,
-                (u32::try_from(prefix).ok()?, all.start),
-                offsets,
-            )?;
+            let start = (fields.start - all.start) as usize;
+            let alternative = self
+                .compact_record(
+                    types,
+                    fields.clone().map(|id| aggregates.field_type(ty, id)),
+                    compact::Offsets::Trial(&mut offsets[start..start + fields.len()]),
+                    u32::try_from(prefix).ok()?,
+                )
+                .ok()?
+                .layout(0)?;
             if alternative.size > result.size || alternative.align() > result.align() {
                 return None;
             }
@@ -109,24 +112,28 @@ impl Layouts {
         Some(result)
     }
 
-    fn band_record(
-        &self,
+    /// Put the field containing the niche first. Pack the others into
+    /// scratch offsets, preserving their original field identities.
+    pub(super) fn leading_record(
+        &mut self,
+        types: &Types,
         aggregates: &Aggregates,
         ty: TypeId,
         fields: std::ops::Range<u32>,
-        carrier: Option<u32>,
-        (prefix, first): (u32, u32),
+        first: u32,
         offsets: &mut [u64],
     ) -> Option<Layout> {
-        let mut record = Record::new(prefix);
-        // Put the carrier at offset zero, but retain the original field IDs.
-        for field in carrier
-            .into_iter()
-            .chain(fields.filter(|field| Some(*field) != carrier))
-        {
-            let layout = self.get(aggregates.field_type(ty, field))?;
-            offsets[(field - first) as usize] = record.field(layout, Repr::default())?;
-        }
-        record.layout(0)
+        let mut record = Record::new(0);
+        record.field(self.get(aggregates.field_type(ty, first))?, Repr::default())?;
+        let rest = (fields.start..fields.end - 1)
+            .map(|id| aggregates.field_type(ty, id + u32::from(id >= first)));
+        let layout = self
+            .pack_fields(types, rest, compact::Offsets::Trial(offsets), record)
+            .ok()?
+            .layout(0)?;
+        let index = (first - fields.start) as usize;
+        offsets.copy_within(index..fields.len() - 1, index + 1);
+        offsets[index] = 0;
+        Some(layout)
     }
 }

@@ -387,8 +387,8 @@ impl Layouts {
     }
 
     // A compact enum can test the invalid values of a leading field.
-    // Another field can lead only if the whole prefix can move after
-    // it without increasing the record size or changing its alignment.
+    // Prefer the current order. Try one packing with a different leading
+    // field only if that can expose a niche without growing the record.
     fn compact_carrier(
         &mut self,
         types: &Types,
@@ -398,7 +398,7 @@ impl Layouts {
         fields: std::ops::Range<u32>,
         record: Layout,
     ) -> Option<Niche> {
-        let mut tail: Option<(u64, u32, TypeId, Layout)> = None;
+        let mut candidate: Option<(u32, u32, Niche)> = None;
         let mut movable = true;
         for field in fields.clone() {
             let field_ty = aggregates.field_type(ty, field);
@@ -412,27 +412,35 @@ impl Layouts {
                 if let Some(niche) = self.field_niche(types, aggregates, field_ty, layout, graph) {
                     return Some(niche);
                 }
-            } else if tail.is_none_or(|(last, ..)| offset > last) {
-                tail = Some((offset, field, field_ty, layout));
+            } else if movable
+                && candidate.is_none_or(|(align, ..)| layout.align() > align)
+                && let Some(niche) = self.field_niche(types, aggregates, field_ty, layout, graph)
+            {
+                candidate = Some((layout.align(), field, niche));
             }
         }
         if !movable {
             return None;
         }
-        let (last, field, field_ty, layout) = tail?;
-        let shift = align_up(layout.size, record.align())?;
-        if last.checked_add(shift)? != record.size {
+        let (_, field, niche) = candidate?;
+        let mut inline = [0u64; 16];
+        let mut wide;
+        let trial = if let Some(offsets) = inline.get_mut(..fields.len()) {
+            offsets
+        } else {
+            wide = vec![0; fields.len()];
+            wide.as_mut_slice()
+        };
+        let packed = self.leading_record(types, aggregates, ty, fields.clone(), field, trial)?;
+        if packed.size != record.size || packed.align() != record.align() {
             return None;
         }
-        let niche = self.field_niche(types, aggregates, field_ty, layout, graph)?;
         let offsets = if let Some(&(start, base)) = self.applied_offsets.get(&ty) {
             &mut self.applied_field_offsets[(start + fields.start - base) as usize..]
         } else {
             &mut self.field_offsets[fields.start as usize..]
         };
-        for (offset, id) in offsets.iter_mut().zip(fields) {
-            *offset = if id == field { 0 } else { *offset + shift };
-        }
+        offsets[..fields.len()].copy_from_slice(trial);
         Some(niche)
     }
 
@@ -529,7 +537,30 @@ impl Layouts {
         // The producer can construct Option<Hidden> and expose it as
         // Option<impl Trait>. The size and alignment already come from
         // Hidden. Its invalid patterns must select the same payload.
-        let ty = types.revealed(ty).unwrap_or(ty);
+        let mut ty = types.revealed(ty).unwrap_or(ty);
+        let mut layout = layout;
+        // The element at byte zero has the same invalid patterns in a
+        // nonempty array or tuple as it has on its own. Follow the physical
+        // offsets, since a compact tuple may reorder its prefix.
+        while graph.compact_layout() && layout.size != 0 && layout.inhabited() {
+            let first = match types.get(ty) {
+                Shape::Array(element, _) => element,
+                Shape::Tuple(list) => {
+                    let fields = types.lists.get(list);
+                    let offsets = &self.tuple_offsets[layout.tuple_start as usize..];
+                    fields
+                        .iter()
+                        .copied()
+                        .zip(offsets)
+                        .find_map(|(field, &offset)| {
+                            (offset == 0 && self.get(field)?.size != 0).then_some(field)
+                        })?
+                }
+                _ => break,
+            };
+            ty = types.revealed(first).unwrap_or(first);
+            layout = self.get(ty)?;
+        }
         // The data word of a wide reference is non-null independently of
         // the slice length or vtable stored in its other word.
         if graph.compact_layout() && matches!(types.get(ty), Shape::Reference(..)) {
