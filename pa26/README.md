@@ -332,6 +332,12 @@ receiver before selecting an implementation for its associated type.
 A caller bound on `Self` applies when the receiver becomes `Self`,
 even when a more concrete implementation also matches.
 
+The [item of an empty iterator](tests/spec/hosted-static-iterator-item/main.rs)
+can be inferred from a parameter bound such as
+`impl IntoIterator<Item = &'static u32>`. The same rule applies to
+`Option<&'static u32>`. A reference to a local variable cannot
+satisfy either requirement.
+
 A [generic accumulator](tests/spec/hosted-family-accumulator/main.rs)
 can pass `Vec::new` to one method and a closure to another. When both
 methods use the same associated family, retain the vector type so that

@@ -1917,9 +1917,6 @@ impl Body<'_, '_> {
                 if !(infer_partial_nominal || infer_arguments)
                     || arguments != store::List::EMPTY
                         && !(callable_output == Some(member) && fixed_inputs())
-                    || specialized.is_none()
-                        && types.has_regions(right)
-                        && !(reference && infer_destination)
                     || types.contains_projection(right) && !infer_arguments
                 {
                     return None;
@@ -1964,24 +1961,19 @@ impl Body<'_, '_> {
                 ))
             })
             .collect();
+        let written_lifetimes = specialized.is_none();
         if infer_arguments {
             let predicates: Vec<_> = predicates().collect();
             let call = (item, arguments);
             self.infer_operand_equations(source, def, call, &predicates)?;
             self.infer_normalized_call_equations(source, def, call, &predicates, false)?;
         }
+        self.retain_call_output_equations(source, &mut equations, written_lifetimes)?;
         if equations.is_empty() {
             if projected_result_premise {
                 // A result bound can infer a collection's element type
                 // as soon as its projected operand is known. Keep open
                 // operands deferred until their callable arguments settle.
-                self.advance_callable_traits()?;
-            }
-            return Ok(());
-        }
-        self.retain_call_output_equations(source, &mut equations)?;
-        if equations.is_empty() {
-            if projected_result_premise {
                 self.advance_callable_traits()?;
             }
             return Ok(());
@@ -2201,14 +2193,33 @@ impl Body<'_, '_> {
         &mut self,
         source: Site,
         equations: &mut Vec<OutputEquation>,
+        written_lifetimes: bool,
     ) -> Result<()> {
         // A structural operand may already be complete. Its associated
         // equality can then infer a separate type argument.
         let mut failure = None;
-        equations.retain_mut(|(_, _, subject, _)| {
+        equations.retain_mut(|(left, right, subject, infer_referent)| {
             let Some((operand, infer_destination)) = *subject else {
                 return true;
             };
+            // An unspecialized bound still names the callee's lifetimes.
+            // Only 'static can be used directly to infer the whole element
+            // of Empty<_>. Referent inference and resumable outputs already
+            // use the caller's terms.
+            if written_lifetimes
+                && !*infer_referent
+                && self.scratch.region_types.any_free_region(
+                    &self.checker.typed,
+                    *right,
+                    |region| region != Region::Static,
+                )
+                && !matches!(self.checker.typed.types.get(*left), Shape::Projection(member, ..)
+                if self.checker.has_open_resumable_projection(
+                    &self.scratch.terms, member, operand,
+                ))
+            {
+                return false;
+            }
             match self
                 .scratch
                 .terms

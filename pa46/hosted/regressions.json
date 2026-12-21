@@ -708,6 +708,8 @@
     "pa26/tests/hosted-slice-default-stored.json",
     "pa26/tests/hosted-slice-default-wrong.json",
     "pa26/tests/hosted-source-adapters.json",
+    "pa26/tests/hosted-static-iterator-item-wrong.json",
+    "pa26/tests/hosted-static-iterator-item.json",
     "pa26/tests/hosted-static-operand-invariant.json",
     "pa26/tests/hosted-static-operand-stored.json",
     "pa26/tests/hosted-static-operand.json",

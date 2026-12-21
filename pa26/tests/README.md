@@ -1,5 +1,11 @@
 # PA26 fixture development
 
+The [item of an empty iterator](spec/hosted-static-iterator-item/main.rs)
+can be inferred from a parameter bound such as
+`impl IntoIterator<Item = &'static u32>`. The same rule applies to
+`Option<&'static u32>`. A reference to a local variable cannot
+satisfy either requirement.
+
 A [worker borrowing a map](spec/hosted-scoped-map/main.rs)
 can share `&Mutex<BTreeMap<u8, u64>>` across threads. A previous
 `Send` or `Sync` check in another function must leave all field
