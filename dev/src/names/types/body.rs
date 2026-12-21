@@ -13,6 +13,7 @@ mod conditions;
 mod constant;
 mod copy;
 mod defining_uses;
+mod expansion;
 mod generics;
 mod infix;
 mod inline_assembly;
@@ -1343,6 +1344,9 @@ impl<'a, 'g> Body<'a, 'g> {
             {
                 self.expression_in_context(child(inner), hint, reachable, true)?
             }
+            Syntax::Expansion(statements, tail) if hint.is_none() && !place => {
+                return self.expansion_chain(site, statements, tail, reachable);
+            }
             Syntax::Expansion(statements, tail)
             | Syntax::Block(BlockFlavor::Plain, statements, tail) => {
                 return self.block(site, statements, tail, hint, reachable, None);
@@ -1414,22 +1418,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 }
                 let value = if semi {
                     let value = self.expression(child(inner), None, reachable)?;
-                    let closure_discard = self.checker.typed.closure_count != 0
-                        && matches!(
-                            self.shape(value.term).1,
-                            None | Some(Shape::Closure(..) | Shape::Tuple(..) | Shape::Array(..))
-                        );
-                    if let Some(attributes) = &mut self.checker.attributes {
-                        if attributes.has_type_marks() || closure_discard {
-                            self.scratch.discards.push((child(inner), value.term));
-                        } else {
-                            attributes.discard(
-                                self.checker.graph,
-                                &self.checker.references,
-                                child(inner),
-                            )?;
-                        }
-                    }
+                    self.discard_statement(child(inner), value)?;
                     value
                 } else {
                     self.expect(child(inner), UNIT.into(), child(inner), reachable)?
@@ -1847,30 +1836,12 @@ impl<'a, 'g> Body<'a, 'g> {
         labeled: Option<usize>,
     ) -> Result<Value> {
         let arena = &self.checker.graph.modules.file(site.file).arena;
-        let mut diverges = false;
-        let mut linted = false;
-        for node in arena.children(statements) {
-            let statement = site.child(node);
-            if !self.checker.active(statement) {
-                continue;
-            }
-            if diverges
-                && !linted
-                && let Some(attributes) = &mut self.checker.attributes
-            {
-                attributes.unreachable_code(self.checker.graph, statement, false)?;
-                linted = true;
-            }
-            let value = self.expression(statement, None, reachable && !diverges)?;
-            diverges |= value.diverges;
-        }
+        let (mut diverges, linted) =
+            self.check_statements(site, arena.children(statements), reachable)?;
         let tail = tail
             .map(|node| site.child(node))
             .filter(|&site| self.checker.active(site))
-            .filter(|&site| {
-                !matches!(self.checker.syntax(self.transparent(site)),
-                Syntax::Expansion(list, None) if list.is_empty())
-            });
+            .filter(|&site| !self.empty_expansion(site));
         if diverges
             && !linted
             && let Some(tail) = tail

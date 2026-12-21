@@ -2469,6 +2469,32 @@
         "status": 1,
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/expansion/recursive-statements.rs",
+      "exit_status": 0,
+      "features": [
+        "pa9.inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "source_sha256": "4c2b5eb0291211b972def0101a1e57dd3b75c4f8676922812a9829c72eedfa82"
+    },
+    {
+      "path": "tests/spec/expansion/empty-tail.rs",
+      "exit_status": 0,
+      "features": [
+        "pa9.inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "source_sha256": "46fd47ea7dcfb612d14eb0c82d52e90cf33c1a570ea21f3c0e8877d6b781af7d"
     }
   ]
 }

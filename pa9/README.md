@@ -39,6 +39,12 @@ assignments select the corresponding built-in operator. Iterator loops,
 nontrivial patterns, aggregate values, methods and closures retain their later
 owners even though their grammar was already parsed in PA4/PA5.
 
+A [recursive statement macro](tests/spec/expansion/recursive-statements.rs)
+can generate a long sequence of assignments. Check each one in order
+and retain its operator, even when the macro invokes itself on the
+remaining tokens. An [empty final expansion](tests/spec/expansion/empty-tail.rs)
+contributes no value. Keep the statements that preceded it.
+
 Definite control transfer is separate from contextual value type. For example,
 `fn f()->! { if loop {} {}; }` has a diverging statement and no tail value;
 removing the semicolon leaves an explicit unit-valued `if` tail and is rejected.
