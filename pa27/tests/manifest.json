@@ -1101,6 +1101,61 @@
    }
   },
   {
+   "path": "tests/spec/native/fresh-raw-borrow.rs",
+   "source_sha256": "60bbb31a8a1f9ebdfa81cb036f257868b345ffcc8a51f4f102277ecd7e8fa873",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.contexts"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/native/repeated-safe-borrow.rs",
+   "source_sha256": "3ed00529a5aa37b460254fdc20367d356a7299246971ad5348b120984566e4ea",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.contexts"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/native/same-raw-borrow.rs",
+   "source_sha256": "38610c0f924f4f2dc484120857239641fea5966444a679ef39001e6fd1b6dd62",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.contexts"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
    "path": "tests/spec/native/reborrow.rs",
    "source_sha256": "01096445d7cd7b8341574d2152e4ce182428fd14f9336a33fb78dfb9e3a9b7b0",
    "exit_status": 0,

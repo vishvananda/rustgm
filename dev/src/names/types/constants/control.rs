@@ -63,10 +63,16 @@ impl ConstantFrame {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum SlotBinding {
+    Named(DefId, Option<u32>),
+    Parameter { slot: u32, ty: TypeId },
+}
+
 #[derive(Default)]
 pub(super) struct Control {
     pub(super) locals: HashMap<DefId, u32>,
-    pub(super) bindings: Vec<(DefId, Option<u32>)>,
+    pub(super) bindings: Vec<SlotBinding>,
     pub(super) slots: Vec<Value>,
     pub(super) roots: Vec<Option<NonZeroU32>>,
     pub(super) calls: Vec<(Site, ConstantFrame)>,
@@ -193,10 +199,16 @@ impl Control {
     }
 
     pub(super) fn bind(&mut self, def: DefId, value: Value) {
+        let id = self.push_slot(value);
+        self.bindings
+            .push(SlotBinding::Named(def, self.locals.insert(def, id)));
+    }
+
+    fn push_slot(&mut self, value: Value) -> u32 {
         let id = crate::arena_index::offset(self.slots.len());
         self.slots.push(value);
         self.roots.push(None);
-        self.bindings.push((def, self.locals.insert(def, id)));
+        id
     }
 
     pub(super) fn restore(&mut self, mark: usize) {
@@ -204,10 +216,13 @@ impl Control {
             moves.truncate(moves.partition_point(|&(binding, ..)| binding <= mark));
         }
         while self.bindings.len() > mark
-            && let Some((def, previous)) = self.bindings.pop()
+            && let Some(binding) = self.bindings.pop()
         {
             self.slots.pop();
             self.roots.pop();
+            let SlotBinding::Named(def, previous) = binding else {
+                continue;
+            };
             if let Some(previous) = previous {
                 self.locals.insert(def, previous);
             } else {
@@ -822,25 +837,8 @@ impl Evaluation<'_, '_> {
             control.callers.push((control.calls.len(), caller));
         }
         let mark = control.bindings.len();
-        let params =
-            &typed.parameters[function.parameters.0 as usize..function.parameters.1 as usize];
+        let params = function.parameters.0 as usize..function.parameters.1 as usize;
         let first = self.values.len() - params.len();
-        for (&value, formal) in self.values[first..].iter().zip(params) {
-            let Some(def) = formal.def else {
-                if matches!(
-                    self.checker.syntax(function.body.child(formal.source)),
-                    Syntax::Wildcard
-                ) {
-                    continue;
-                }
-                return Err(self.checker.error(
-                    function.body.child(formal.source),
-                    "constant call requires a named parameter",
-                ));
-            };
-            control.call_arguments.push((def, value));
-        }
-        self.values.truncate(first);
         let mut arguments_to_bind = std::mem::take(&mut control.call_arguments);
 
         let (_, arguments, _) = super::metadata::constant_application(&typed.types, item)
@@ -899,6 +897,37 @@ impl Evaluation<'_, '_> {
             control.bind(def, value);
         }
         control.call_arguments = arguments_to_bind;
+        // A pattern can depend on the callee's const arguments. Bind those
+        // first, then match each already evaluated argument as a local.
+        for (position, index) in params.enumerate() {
+            let formal = self.checker.typed.parameters[index];
+            let value = self.values[first + position];
+            if let Some(def) = formal.def {
+                self.control
+                    .as_mut()
+                    .ok_or(Missing("constant evaluation control state"))?
+                    .bind(def, value);
+            } else {
+                let pattern = function.body.child(formal.source);
+                if matches!(self.checker.syntax(pattern), Syntax::Wildcard) {
+                    continue;
+                }
+                // Keep the unnamed argument live until its captures have
+                // been dropped. A ref binding needs an address, and moved
+                // fields must be absent when the remaining argument drops.
+                let ty = self.specialize_call_type(pattern, formal.ty)?;
+                let ty = self.specialize_associated_type(pattern, ty)?;
+                let control = self
+                    .control
+                    .as_mut()
+                    .ok_or(Missing("constant evaluation control state"))?;
+                let slot = control.push_slot(value);
+                control.bindings.push(SlotBinding::Parameter { slot, ty });
+                let place = self.local_place(slot, ty)?;
+                self.bind_const_pattern_at(pattern, place)?;
+            }
+        }
+        self.values.truncate(first);
         self.tasks.extend([
             Task::Control(statements::Task::EndCall {
                 mark,
@@ -926,13 +955,17 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn bind_const_pattern(&mut self, pattern: Site) -> Result<()> {
+        let place = self.pop_place()?;
+        self.bind_const_pattern_at(pattern, place)
+    }
+
+    fn bind_const_pattern_at(&mut self, pattern: Site, place: Place) -> Result<()> {
         let roots = &self.checker.typed.patterns.roots;
         let index = self.pattern_index.get_or_insert_with(Box::default);
         let pattern = index
             .roots
             .get(roots, pattern, |&root| root)
             .ok_or_else(|| self.unsupported_pattern(pattern))?;
-        let place = self.pop_place()?;
         let source = self.checker.typed.patterns.nodes[pattern.index()].source;
         let value = self.pattern_place_value(place, source)?;
         let input = PatternInput {

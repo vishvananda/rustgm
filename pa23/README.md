@@ -34,6 +34,14 @@ existing LowIR backend contract.
   to a borrowed object. If several implementations remain, the
   expected object can determine `T` itself, including its principal
   trait and marker set. The borrow must remain valid.
+- Use the principal trait to constrain the type being erased even
+  when the trait takes no type arguments. In the
+  [literal case](tests/spec/conversions/implementor-input/numeric-input.rs),
+  a single implementation determines the integer type before fallback.
+  In the [extra borrow](tests/spec/conversions/implementor-input/borrowed-implementor.rs),
+  the implementor is `&T`. Use that constraint to resolve the method
+  returning `&T`. Keep all applicable candidates until the type is
+  determined, then check every object bound.
 - In an [associated function call](tests/spec/lifetimes/impl-selection/),
   a lifetime omitted from `Handle::<dyn Value>` can be inferred from
   an implementation for `Handle<dyn Value + 'static>`. This also

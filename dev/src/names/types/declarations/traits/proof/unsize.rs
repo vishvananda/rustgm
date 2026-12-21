@@ -17,7 +17,7 @@ impl Goal {
         let ObjectBound::Principal(definition, inputs) = bound else {
             return None;
         };
-        if inputs.binders != 0 || inputs.arguments == List::EMPTY {
+        if inputs.binders != 0 {
             return None;
         }
         Some(Self {

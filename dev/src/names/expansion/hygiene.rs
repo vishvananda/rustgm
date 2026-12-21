@@ -24,10 +24,25 @@ struct Key {
 pub(in crate::names) struct Hygiene {
     revisions: u32,
     anchors: HashMap<Site, Anchor>,
-    by_name: HashMap<Key, History<DefId>>,
+    by_name: HashMap<Key, History<(DefId, Offset)>>,
 }
 
 impl Expanded {
+    // A generated definition may mix literal tokens with identifiers
+    // captured by the enclosing macro. Peel marks from the token itself.
+    // Invocation arguments forwarded unchanged introduce no mark.
+    fn local_marks(&self, at: Location) -> impl Iterator<Item = Context> + Clone {
+        std::iter::successors(self.marked_origin(at), |&(context, source)| {
+            let record = self.context_record(context)?;
+            if record.introduction == 0 || !matches!(record.kind, MacroKind::Declarative { .. }) {
+                return None;
+            }
+            self.marked_origin(source)
+                .filter(|&(outer, _)| outer < context)
+        })
+        .map(|(context, _)| context)
+    }
+
     pub(super) fn item_context(&self, mut context: Context) -> Context {
         while let Some(call) = context
             .checked_sub(1)
@@ -243,8 +258,8 @@ impl Graph {
                 context,
                 namespace: declaration.namespace,
             })
-            .and_modify(|history| history.append(hygiene.revisions, def))
-            .or_insert(History::First(hygiene.revisions, def));
+            .and_modify(|history| history.append(hygiene.revisions, (def, offset)))
+            .or_insert(History::First(hygiene.revisions, (def, offset)));
         Ok(())
     }
 
@@ -258,9 +273,12 @@ impl Graph {
     ) -> Option<Binding> {
         let expansion = self.expansion.as_ref()?;
         let hygiene = &expansion.hygiene;
-        let mut context = self.syntax_context(file, offset);
+        let mut marks = expansion.local_marks(Location { file, offset });
         let mut before = hygiene.revisions;
         loop {
+            let context = marks.next().unwrap_or(0);
+            let record = expansion.context_record(context);
+            let generated = record.is_some_and(|record| record.introduction != 0);
             let mut cursor = scope;
             loop {
                 let key = Key {
@@ -269,11 +287,18 @@ impl Graph {
                     context,
                     namespace,
                 };
-                if let Some(def) = hygiene
-                    .by_name
-                    .get(&key)
-                    .and_then(|history| history.at(before))
-                {
+                if let Some((def, _)) = hygiene.by_name.get(&key).and_then(|history| {
+                    history.find(before, |(def, offset)| {
+                        !generated
+                            || self.def(def).site.is_some_and(|site| {
+                                let at = Location {
+                                    file: site.file,
+                                    offset,
+                                };
+                                expansion.local_marks(at).skip(1).eq(marks.clone())
+                            })
+                    })
+                }) {
                     return Some(Binding::direct(def, self.def(def).access));
                 }
                 let region = self.scope(cursor);
@@ -285,18 +310,12 @@ impl Graph {
                 let Some(parent) = region.parent else { break };
                 cursor = parent;
             }
-            if context == 0 {
-                return None;
-            }
-            let record =
-                &expansion.records[expansion.calls[context as usize - 1].selected as usize];
-            let MacroKind::Declarative { site, .. } = record.kind else {
+            let MacroKind::Declarative { site, .. } = record?.kind else {
                 return None;
             };
             let anchor = hygiene.anchors.get(&site)?;
             scope = anchor.scope;
             before = anchor.before;
-            context = record.context;
         }
     }
 }

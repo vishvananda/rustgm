@@ -11,7 +11,7 @@
       "id": "25.1",
       "contract": "Iterative typed CFG interpreter",
       "implementation": "implemented_component",
-      "implemented": "Explicit execution/continuation frames, calls, local mutation, branches/loops, recursion and finite work/storage",
+      "implemented": "Explicit execution/continuation frames, calls, local mutation, branches/loops, recursion and finite work/storage. Each const call binds its checked parameter patterns in a fresh frame with storage for borrowed fields.",
       "remaining": "General value-domain and source-call closure are separate rows",
       "source": [
         "dev/src/names/types/constants.rs",
@@ -19,7 +19,8 @@
         "dev/src/names/types/constants/statements.rs"
       ],
       "tests": [
-        "pa25/tests/units/const-machine.json"
+        "pa25/tests/units/const-machine.json",
+        "pa25/tests/spec/const-machine/native/parameter-patterns.rs"
       ],
       "evidence": [
         "docs/pa25-constants-view.md",
@@ -341,11 +342,12 @@
       "id": "26.3",
       "contract": "Remaining operator/coercion library surface",
       "implementation": "implemented_component",
-      "implemented": "Existing complete trait selection and applicable source-owned Not/Neg/Shl/BitOr components. Hosted execution checks mutable coercion through the original Box and a user-defined DerefMut, plus subsequent method lookup and range indexing. Original std also executes tuple and str comparison, reference unary and shift operations, inclusive range forms and inferred unsuffixed AddAssign. The draft hook suite checks floating MIN and MAX as typed values, preserves the inherent member over a same-named trait member, and checks exact gated wide payloads without requiring wide runtime arithmetic. The course profile compares str through the exact shared byte views and supports fixed in-bounds array windows with their logical slice lengths. The same retained operators also exercise original std. Closed source-free derived record equality uses each actual field comparison in declaration order, with nested equality and short-circuit opponents. Actual nested dereference and shared/mutable range-index operations preserve inclusive and unbounded endpoints.",
+      "implemented": "Existing complete trait selection and applicable source-owned Not/Neg/Shl/BitOr components. Hosted execution checks mutable coercion through the original Box and a user-defined DerefMut, plus subsequent method lookup and range indexing. Original std also executes tuple and str comparison, reference unary and shift operations, inclusive range forms and inferred unsuffixed AddAssign. The draft hook suite checks floating MIN and MAX as typed values, preserves the inherent member over a same-named trait member, and checks exact gated wide payloads without requiring wide runtime arithmetic. The course profile compares str through the exact shared byte views and supports fixed in-bounds array windows with their logical slice lengths. The same retained operators also exercise original std. Closed source-free derived record equality uses each actual field comparison in declaration order, with nested equality and short-circuit opponents. Actual nested dereference and shared/mutable range-index operations preserve inclusive and unbounded endpoints. A nested result such as Pin<Box<T>> can widen through both wrappers after inferring T from the operand. Check object and marker bounds on T.",
       "remaining": "None in the released operator and source-hook contract.",
       "source": [
         "dev/src/names/types/body/coercion.rs",
-        "dev/src/names/types/body/methods.rs"
+        "dev/src/names/types/body/methods.rs",
+        "dev/src/names/types/body/coercion/unsize.rs"
       ],
       "tests": [
         "pa26/tests/primitive-binary-outcomes.json",
@@ -357,7 +359,9 @@
         "pa26/tests/hosted-retained-derive.json",
         "pa26/tests/hosted-retained-unsized.json",
         "pa26/tests/hosted-retained-range.json",
-        "pa26/tests/spec/reference-comparison/string-runtime.rs"
+        "pa26/tests/spec/reference-comparison/string-runtime.rs",
+        "pa26/tests/hosted-pinned-box.json",
+        "pa26/tests/hosted-pinned-box-marker.json"
       ],
       "evidence": [
         "docs/source-shift-or-checkpoint.md",
@@ -608,11 +612,13 @@
       "id": "27.2",
       "contract": "Runtime raw places and mutable statics",
       "implementation": "implemented_component",
-      "implemented": "Raw/reference capabilities, const-pointer writes, direct raw cancellation, actual static cleanup and permission. Raw pointer captures prove Copy while their referent type is still inferred. A scalar whose address escapes remains in memory through partial writes, branches and loops.",
+      "implemented": "Raw/reference capabilities, const-pointer writes, direct raw cancellation, actual static cleanup and permission. Raw pointer captures prove Copy while their referent type is still inferred. A scalar whose address escapes remains in memory through partial writes, branches and loops. A new raw-pointer borrow in a loop renews only the reborrows derived solely from the preceding result, including through locals and pattern bindings.",
       "remaining": "Not all symbolic raw reference/reinterpretation profiles are complete",
       "source": [
         "dev/src/names/types/body/raw_pointer.rs",
-        "dev/src/names/types/ir/lowir/pointers.rs"
+        "dev/src/names/types/ir/lowir/pointers.rs",
+        "dev/src/names/types/ir/loans/state.rs",
+        "dev/src/names/types/ir/loans/provenance.rs"
       ],
       "tests": [
         "pa27/tests/spec/capture-native/raw-inferred-capture.rs",
@@ -621,7 +627,10 @@
         "pa27/tests/spec/operators/index-mut/raw-deref-shared.rs",
         "pa27/tests/spec/operators/ord-helpers/drop-clamp.rs",
         "pa27/tests/spec/closure-places/generic-captures/cleanup.rs",
-        "pa27/tests/units/unsafe-places.json"
+        "pa27/tests/units/unsafe-places.json",
+        "pa27/tests/spec/native/fresh-raw-borrow.rs",
+        "pa27/tests/spec/native/repeated-safe-borrow.rs",
+        "pa27/tests/spec/native/same-raw-borrow.rs"
       ],
       "evidence": [
         "pa27/MAINTAINER.md"

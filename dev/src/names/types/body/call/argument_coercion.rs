@@ -247,11 +247,17 @@ impl Body<'_, '_> {
         // A method can return a reference to a still open trait input.
         // Relate the referents before trait selection so the expected
         // object can disambiguate the method's implementations.
-        if let Some(Shape::Reference(_, _, referent)) = self.shape(argument.actual).1
-            && self.shape(referent).1.is_none()
-            && self.pending_dispatch_input(referent)
-        {
-            return Ok(false);
+        if let Some(Shape::Reference(_, _, referent)) = self.shape(argument.actual).1 {
+            let input = match self.shape(referent).1 {
+                None => Some(referent),
+                // Borrowing the method result makes the reference itself
+                // the implementor. Its pointee is still a dispatch input.
+                Some(Shape::Reference(_, _, input)) if self.shape(input).1.is_none() => Some(input),
+                _ => None,
+            };
+            if input.is_some_and(|input| self.pending_dispatch_input(input)) {
+                return Ok(false);
+            }
         }
         let ready = self
             .scratch

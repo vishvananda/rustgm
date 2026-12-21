@@ -588,14 +588,15 @@ impl Transfer<'_, '_> {
             {
                 retain(row, self.budget, |loan| {
                     let origins = self.provenance.loan(loan);
-                    let through_result = places
-                        .through_root(places.loans[loan as usize].path, root)
-                        || matches!(kind, Rvalue::Call { .. }) && !origins.is_empty();
-                    !through_result
-                        || !promoted
-                            && origins
-                                .iter()
-                                .any(|origin| !places.through_root(origin.path, root))
+                    if promoted || origins.is_empty() {
+                        return !places.through_root(places.loans[loan as usize].path, root);
+                    }
+                    // A pattern or a local can relay the reference. Retire
+                    // its reborrow only if every origin is the replaced
+                    // result, even when the immediate path is a local.
+                    origins
+                        .iter()
+                        .any(|origin| !places.through_root(origin.path, root))
                 })?;
             } else if matches!(kind, Rvalue::Borrow(..)) && places.has_indirection_from(root) {
                 // A reborrow through the reference produced here on a

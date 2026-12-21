@@ -1,15 +1,15 @@
 # PA23 fixtures
 
-The manifest owns 551 course-authored LowIR fixtures. Of these, 346 accept and 205 reject.
+The manifest owns 555 course-authored LowIR fixtures. Of these, 348 accept and 207 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 159 native execution controls and 187 explicit
+oracles. Accepted inputs include 161 native execution controls and 187 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
 | Family | Cases | Responsibility |
 | --- | ---: | --- |
 | annotations | 59 | Dyn compatibility, associated bindings, quantified principals and default binding time |
-| conversions | 64 | Concrete implementations, equalities and object coercion proof |
+| conversions | 68 | Concrete implementations, equalities and object coercion proof |
 | members | 78 | Intrinsic object evidence, method selection and scoped requirements |
 | markers | 167 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
@@ -18,6 +18,12 @@ claiming to execute those bodies.
 | upcasts | 29 | Supertrait conversions, raw metadata and inherited associated equalities |
 | storage | 18 | Nested dynamic tails, alignment, constants and promotion |
 | nominal-reference-casts | 5 | Selected object-tail casts, real shared/mutable dispatch and borrowed object extents |
+
+The [implementor inputs](spec/conversions/implementor-input/) select
+`usize` for two literals and `&u8` for a borrowed method result. The
+method can feed the call directly or through a local. Adding a second
+candidate leaves the method ambiguous. When the integer falls back
+to `i32`, that type must implement the trait too.
 
 The `lifetimes/wrapped-result` cases compare inferred and explicit
 conversion targets when a wrapper contains a trait object. The

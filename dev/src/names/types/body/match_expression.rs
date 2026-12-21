@@ -146,6 +146,9 @@ impl Body<'_, '_> {
             let joining = infer_result && self.scratch.join_operands.len() != join_mark;
             let arm_hint = if joining { hint } else { result.or(hint) };
             let value = self.expression(arm.value, arm_hint, reachable)?;
+            if index + 1 < end && selected_through != start {
+                self.infer_match_write(site, value.term)?;
+            }
             if self.checker.listing.types {
                 self.record(arm.source, value.term, None, None);
             }

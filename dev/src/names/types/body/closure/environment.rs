@@ -58,6 +58,13 @@ struct View {
     exact: bool,
 }
 
+#[derive(Clone, Copy)]
+struct CaptureWrite {
+    rhs: Site,
+    owner: Site,
+    storage: Term,
+}
+
 #[derive(Default)]
 struct FormationTypes {
     mapped: HashMap<Term, Term>,
@@ -99,6 +106,7 @@ pub(in crate::names::types::body) struct Uses {
     formations: HashMap<(Site, u32), u32>,
     next_use: usize,
     place_reads: HashMap<Site, (View, ReadType, usize)>,
+    pending_write: Option<CaptureWrite>,
     pending_moves: Option<Box<PendingMoves>>,
     pub(super) borrows: Option<Box<Borrows>>,
     pub(super) moving: bool,
@@ -1425,22 +1433,69 @@ impl Body<'_, '_> {
         };
         // The RHS may supply the first reference stored in this nominal.
         // Infer it before equating the shared storage term with its type.
-        let value = self.expression(right, None, reachable)?;
+        let write = CaptureWrite {
+            rhs: self.transparent(right),
+            owner,
+            storage: target,
+        };
+        let previous = self.capture_uses().pending_write.replace(write);
+        let value = self.expression(right, None, reachable);
+        let pending = std::mem::replace(&mut self.capture_uses().pending_write, previous);
+        let value = value?;
+        if let Some(write) = pending {
+            self.infer_capture_write(write, value.term)?;
+        }
+        self.coerce(value.term, expected, right, right)?;
+        Ok(Some(value))
+    }
+
+    fn infer_capture_write(&mut self, write: CaptureWrite, value: Term) -> Result<()> {
         let next = self.regions.next;
         let regions = self.signature_regions(
-            value.term,
+            value,
             |region| matches!(region, Region::Pending(id) if id < next),
         );
         self.infer_captured_storage_type(
-            owner,
-            right,
-            value.term,
-            expected,
+            write.owner,
+            write.rhs,
+            value,
+            write.storage,
             regions,
             StorageDirection::Write,
-        )?;
-        self.coerce(value.term, expected, right, right)?;
-        Ok(Some(value))
+        )
+    }
+
+    // A match writing back a captured enum can also read it. Use the
+    // first fully determined arm of that enum to infer its element type
+    // before a later arm calls a method on the element. Name any stored
+    // loans in the owner's scope, just as for a direct assignment.
+    pub(in crate::names::types::body) fn infer_match_write(
+        &mut self,
+        site: Site,
+        value: Term,
+    ) -> Result<()> {
+        if let Some(write) = self
+            .scratch
+            .capture_uses
+            .as_ref()
+            .and_then(|uses| uses.pending_write)
+            && write.rhs == site
+            && let Some(Shape::Aggregate(def, ..)) = self.shape(value).1
+            && matches!(self.shape(write.storage).1, Some(Shape::Aggregate(target, ..)) if target == def)
+            && let Some(ty) = self
+                .scratch
+                .terms
+                .finish_known(&mut self.checker.typed.types, value)
+                .map_err(|failure| self.checker.error(site, failure.message()))?
+        {
+            if self.checker.typed.types.has_regions(ty) {
+                self.infer_capture_write(write, value)?;
+            } else {
+                self.relate(ty.into(), write.storage, Relation::Equal, site)?;
+            }
+            self.capture_uses().pending_write = None;
+        }
+        Ok(())
     }
 
     fn capture_storage_owner(&self, root: DefId) -> Option<Site> {
@@ -1734,9 +1789,6 @@ impl Body<'_, '_> {
         ty: Term,
         pattern: bool,
     ) -> Result<()> {
-        if pattern && !self.checker.graph.has_source_sysroot() {
-            return self.require_capture(site, view, ty, Access::Consume);
-        }
         let path = self
             .scratch
             .capture_uses

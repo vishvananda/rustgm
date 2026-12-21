@@ -226,6 +226,12 @@ values for unused inputs and outputs, then call a present reader. The
 its concrete identity. `hosted-box-markers-raw.json` changes the leaf
 to a raw pointer, which fails the required marker bounds.
 
+The [pinned box](hosted-pinned-box.json) checks a virtual call on
+a generic result and the length and contents of a pinned slice.
+The [marker case](hosted-pinned-box-marker.json) changes the payload
+to one containing a raw pointer. It implements the principal trait
+but fails the required `Send` bound.
+
 `hosted-scoped-tasks.json` starts two scoped threads through a reusable
 callback. The `explicit` configuration names the shared borrow before
 moving it into the thread. The `borrow_task` configuration tries to

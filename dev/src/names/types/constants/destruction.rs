@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use super::control::SlotBinding;
 use super::places::{Place, StorageProjection};
 use super::{AggregateOp, DefId, Evaluation, Missing, Result, Shape, Site, TypeId, Value, query};
 use crate::names::source_bindings::Role;
@@ -71,16 +72,20 @@ impl Evaluation<'_, '_> {
             self.restore_pattern_bindings(mark);
             return Ok(());
         }
-        while let Some((def, next)) = self.control.as_ref().and_then(|control| {
+        while let Some((slot, ty, next)) = self.control.as_ref().and_then(|control| {
             let count = control.bindings.len();
-            (count > mark).then(|| (control.bindings[count - 1].0, count - 1))
+            if count <= mark {
+                return None;
+            }
+            let (slot, ty) = match control.bindings[count - 1] {
+                SlotBinding::Named(def, _) => (
+                    control.locals[&def],
+                    self.checker.typed.definitions[def.index()],
+                ),
+                SlotBinding::Parameter { slot, ty } => (slot, Some(ty)),
+            };
+            Some((slot, ty, count - 1))
         }) {
-            let slot = self
-                .control
-                .as_ref()
-                .ok_or(Missing("constant evaluation control state"))?
-                .locals[&def];
-            let ty = self.checker.typed.definitions[def.index()];
             if let Some(ty) = ty {
                 self.drop_const_slot(source, slot, ty)?;
             }

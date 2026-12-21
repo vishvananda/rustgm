@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-pinned-box-marker/main.rs",
+  "source_sha256": "b53f3042092811cb7d29f4f655199672cc0e016f2436db9c5b512ff7ba28d161",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0277",
+    "rustgm": "incompatible types"
+  }
+}

@@ -21,6 +21,13 @@ LowIR instances.
   whether capturing that access conflicts with an existing loan.
 - Give each closure expression a distinct anonymous identity. Infer its inputs
   and result from annotations, calls and contextual callable requirements.
+  A [match assigned back to a capture](tests/spec/match-write/write-back.rs)
+  can determine its element type one arm at a time. Use the first
+  determined result to check a later method call on that element.
+  Decide whether a binding copies or moves once its type is available.
+  A [stored borrow](tests/spec/match-write/borrowed-value.rs) must live
+  long enough for the captured variable in the enclosing function.
+  A borrow valid only for one callback invocation cannot escape this way.
   A callback promised for every input lifetime may write a
   [partial result](tests/spec/closures-with-borrowed-results/loader.rs)
   such as `Result<_, E>` or `Result<View<'_>, E>`. Use the promised

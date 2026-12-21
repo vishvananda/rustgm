@@ -1173,7 +1173,9 @@ impl Provenance {
             // A raw access creates a reference independently of other
             // accesses through the pointer. Track safe reborrows from
             // that reference using the reference value's identity.
-            let root = places.intern(Place::Temporary(value));
+            // The first dereference can go through a local rather than
+            // directly through the result. Register its indirect uses too.
+            let root = places.opaque_result(value);
             let referent = places.project(root, Step::Deref(borrow.mutable()));
             output.push(resolve_suffix(places, referent, &query));
         } else {

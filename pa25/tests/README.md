@@ -1,11 +1,21 @@
 # PA25 fixture ownership
 
-The 527 cases belong to three released units. The
-[constant evaluator](units/const-machine.json) owns 142 cases,
+The 530 cases belong to three released units. The
+[constant evaluator](units/const-machine.json) owns 145 cases,
 [constant memory](units/const-memory.json) owns 86 and
 [constant calls](units/const-callables.json) owns 299. The
 [original release record](../../docs/pa25-const-machine-release.md)
 describes the first evaluator cases.
+
+The [parameter patterns](spec/const-machine/native/parameter-patterns.rs)
+combine a tuple struct, a tuple and a wildcard. As the two recursive
+calls return they add the saved 5 and 2 to 13. A second function
+borrows a field from its own parameter. Compare both constant results
+with the calls made at runtime.
+The [generic transfer](spec/const-machine/destruction/pattern-transfer.rs)
+and [copy](spec/const-machine/destruction/pattern-copy.rs) cases use
+the same `u8` argument. Only the latter has the bound needed to
+destructure `Envelope<T>` for every permitted `T`.
 
 PA25 is closed at its finite contract: `manifest.json` is exactly the union of
 the released unit manifests, written by

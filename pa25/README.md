@@ -16,6 +16,18 @@ evaluating checked constant bodies, and inspecting the resulting values.
   direct const calls, selected inherent calls, eligible constructors and
   recursion with determined arguments. Support ordinary runtime calls to
   const functions through the existing lowering pipeline.
+  Evaluate the arguments in caller order before introducing any
+  [parameter bindings](tests/spec/const-machine/native/parameter-patterns.rs).
+  Apply each checked irrefutable pattern in the callee, including nested
+  fields, ignored values and `ref` bindings. A borrowed field must have
+  storage for the duration of that call. Recursive calls need separate
+  bindings and storage.
+  Moving a whole parameter to the caller transfers its cleanup.
+  Moving [one field](tests/spec/const-machine/destruction/pattern-transfer.rs)
+  still leaves a drop check on the parameter, even when that field was
+  the only one. Check a generic declaration for every permitted type.
+  A [`Copy` bound](tests/spec/const-machine/destruction/pattern-copy.rs)
+  can establish that the field needs no destructor.
   In a const or static initializer, a call can borrow an array constructed
   by const functions for `'static`. Validate and evaluate the promoted
   array, preserving the entries and backing storage. An ordinary const

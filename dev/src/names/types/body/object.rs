@@ -1,6 +1,6 @@
 use super::{
-    Body, Capability, CapabilityCause, DefId, Missing, NodeLink, Predicate, Region, RegionOrigin,
-    Relation, Result, Shape, Site, Term, TypeId, UNIT, declarations, store,
+    Body, Capability, CapabilityCause, Class, DefId, Missing, NodeLink, Predicate, Region,
+    RegionOrigin, Relation, Result, Shape, Site, Term, TypeId, UNIT, declarations, store,
 };
 use crate::names::types::declarations::generics::Argument;
 use crate::names::types::declarations::traits::{
@@ -299,9 +299,17 @@ impl Body<'_, '_> {
         {
             self.constrain_object_closure(source, concrete, bounds, signature)?;
         }
+        // The principal can identify the implementor even without trait
+        // arguments. Solve before numeric fallback or completing the
+        // referent of a borrowed method result. The finished storage must
+        // still satisfy every object bound below.
         if self.checker.for_lowir
             && concrete.concrete().is_none()
-            && matches!(shape, Some(Shape::Aggregate(..)))
+            && (matches!(shape, Some(Shape::Aggregate(..) | Shape::Reference(..)))
+                || matches!(
+                    self.scratch.terms.variable_class(concrete),
+                    Some(Class::Integer | Class::Float)
+                ))
         {
             self.infer_object_storage_inputs(source, concrete, bounds)?;
         }

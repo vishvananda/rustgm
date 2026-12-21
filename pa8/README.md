@@ -26,6 +26,13 @@ crate identity. Honor macro exports, aliases, `macro_use`, local-inner rewriting
 shadowing and scope restoration. Diagnose unresolved calls, ambiguity, invalid
 output syntax and recursion limits without repeatedly scanning the whole crate.
 
+When one macro defines another, keep the context in which each
+[captured identifier](tests/spec/hygiene/nested-captured.rs) entered the
+outer invocation. A local introduced by the inner macro can have the
+[same spelling](tests/spec/hygiene/nested-same-spelling.rs). Resolve each
+use through its own expansion history. A local first declared after the
+outer invocation cannot supply a missing binding.
+
 A module can expose a local `macro_rules!` definition within the crate
 using `pub(crate) use`. A private alias stays private. A public re-export
 across the crate boundary requires `#[macro_export]`. A captured `path`

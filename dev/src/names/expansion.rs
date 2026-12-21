@@ -164,6 +164,17 @@ struct Origin {
     include: Option<NonZeroU32>,
 }
 
+impl Origin {
+    fn source_at(self, offset: Offset) -> Location {
+        let delta = offset - self.span.start;
+        let length = self.source.end - self.source.start;
+        Location {
+            file: self.file,
+            offset: self.source.start + delta.min(length.saturating_sub(1)),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 pub(super) struct MacroAttributes {
     pub(super) exported: bool,
@@ -398,29 +409,24 @@ impl Expanded {
         let mut context = None;
         while let Some(origin) = self.origin(location) {
             context = context.or(origin.context);
-            let delta = location.offset - origin.span.start;
-            let source_len = origin.source.end - origin.source.start;
-            location = Location {
-                file: origin.file,
-                offset: origin.source.start + delta.min(source_len.saturating_sub(1)),
-            };
+            location = origin.source_at(location.offset);
         }
         (location, context.map_or(0, NonZeroU32::get))
     }
 
-    fn context_at(&self, mut location: Location) -> Context {
+    fn marked_origin(&self, mut location: Location) -> Option<(Context, Location)> {
         while let Some(origin) = self.origin(location) {
+            location = origin.source_at(location.offset);
             if let Some(context) = origin.context {
-                return context.get();
+                return Some((context.get(), location));
             }
-            let delta = location.offset - origin.span.start;
-            location = Location {
-                file: origin.file,
-                offset: origin.source.start
-                    + delta.min((origin.source.end - origin.source.start).saturating_sub(1)),
-            };
         }
-        0
+        None
+    }
+
+    fn context_at(&self, location: Location) -> Context {
+        self.marked_origin(location)
+            .map_or(0, |(context, _)| context)
     }
 
     pub(super) fn outer_call_site(&self, mut file: FileId, mut offset: Offset) -> (FileId, Offset) {

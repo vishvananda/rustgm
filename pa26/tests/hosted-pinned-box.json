@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-pinned-box/main.rs",
+  "source_sha256": "65cfc133ce1ad421e65297ddab78615651d1a6f303eea707a34d64346e058563",
+  "stdout": ""
+}

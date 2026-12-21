@@ -441,7 +441,8 @@ impl Planner {
         self.select(graph, typed, layouts, model, recipes, paths)
             .map_err(|message| graph.type_diagnostic(source, message))?;
         let plans = &model.destruction;
-        if first_op != plans.operations.len() || first_part != plans.partials.len() {
+        let emits_drop = first_op != plans.operations.len() || first_part != plans.partials.len();
+        if emits_drop || !self.projected.is_empty() {
             let body = model.current_body()?;
             let initializer = matches!(body.kind, BodyKind::Initializer(_));
             let closure = typed.is_const_closure(body.def);
@@ -454,16 +455,41 @@ impl Planner {
                             && typed.can_eval_function(graph, body.def, function.source)
                 })
             {
+                // A parameter that lost a field still has a scope-end
+                // drop in the source program. Unless precise live drops
+                // are enabled, qualify the parameter before optimizing
+                // away empty cleanup steps. Moving it whole clears FULL.
+                let mut parameters = model
+                    .locals(body)
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, local)| {
+                        (matches!(local.role, LocalRole::Parameter(_))
+                            && self.parts.contains(LocalId::new(index))
+                            && self.slot[index]
+                                .is_some_and(|slot| self.planned[slot.get() as usize - 1])
+                            && model.storage_needs_drop(&typed.types, local.ty))
+                        .then_some(local.ty)
+                    })
+                    .peekable();
+                let check_parameters = !self.projected.is_empty()
+                    && parameters.peek().is_some()
+                    && !graph.requests_feature("const_precise_live_drops");
+                if !emits_drop && !check_parameters {
+                    return Ok(());
+                }
                 let allowed = !initializer
                     && destruct.is_some_and(|destruct| {
-                        self.const_cleanup.get_or_insert_with(Box::default).check(
+                        let cleanup = self.const_cleanup.get_or_insert_with(Box::default);
+                        cleanup.check(
                             typed,
                             recipes,
                             (body, destruct),
                             model,
                             (first_op, first_part),
                             graph.source_options.unwind,
-                        )
+                        ) && (!check_parameters
+                            || parameters.all(|ty| cleanup.premises.contains(&ty)))
                     });
                 if !allowed {
                     return Err(graph.type_diagnostic(

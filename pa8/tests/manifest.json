@@ -195,6 +195,39 @@
       }
     },
     {
+      "path": "tests/spec/hygiene/nested-captured.rs",
+      "exit_status": 0,
+      "features": [
+        "pa8.hygiene"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/hygiene/nested-same-spelling.rs",
+      "exit_status": 0,
+      "features": [
+        "pa8.hygiene"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/hygiene/nested-late.rs",
+      "exit_status": 1,
+      "features": [
+        "pa8.hygiene"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
       "path": "tests/spec/hygiene/template-local-hidden.rs",
       "exit_status": 1,
       "features": [

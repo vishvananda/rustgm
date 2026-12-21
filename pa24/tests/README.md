@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1,653 source files, with 1,074 accepted
-and 579 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1,657 source files, with 1,076 accepted
+and 581 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 973 runtime comparisons, five
+The accepted native classifications comprise 975 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -13,6 +13,10 @@ rule rather than an unrelated unsupported-feature diagnostic.
 The inventory covers these families:
 
 - Anonymous identity, contextual inference, generic inputs and nested closures.
+  In [match-write](spec/match-write/), the first call fills an empty
+  enum and the second reads the stored value or borrow. A different
+  enum used as the input still needs its own element type. A reference
+  guaranteed valid only for one invocation cannot be retained across calls.
   The [returned signatures](spec/returned-signatures/) keep named
   input lifetimes distinct from each invocation's borrow. They include
   an inferred error type, captured data and invalid lifetime extensions.

@@ -7539,6 +7539,74 @@
       }
     },
     {
+      "path": "tests/spec/conversions/implementor-input/numeric-input.rs",
+      "source_sha256": "f342ef71c75d03b5089d46adf9b57b5c2835b643028fd9e4724b6f7bc32f34d9",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.conversions"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/implementor-input/numeric-ambiguous.rs",
+      "source_sha256": "1f7a2de519f7e7b8bd20718a4e0437f38a22e8a6baca5d686253ea4a8741c252",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.conversions"
+      ]
+    },
+    {
+      "path": "tests/spec/conversions/implementor-input/borrowed-implementor.rs",
+      "source_sha256": "e35eeda19d671ace0080f00c373aa5ca4b92eb8a4b2d749bf229a05999010825",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.conversions"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/implementor-input/borrowed-ambiguous.rs",
+      "source_sha256": "b58e464ec4e597727318ed33ddb26313ba4f0d4a8e4cd5b59aa2013315dbda13",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.conversions"
+      ]
+    },
+    {
       "path": "tests/spec/conversions/borrowed-result/view-concrete.rs",
       "source_sha256": "bcc6b8fbb3cb5f63b4feade81483b584e585cb96f532361fa5e444815b5ac354",
       "exit_status": 0,

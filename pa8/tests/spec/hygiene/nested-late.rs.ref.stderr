@@ -1,0 +1,2 @@
+ERROR: file 0: 160: unresolved value name
+  in macro read at file 0: 189; defined at file 0: 54

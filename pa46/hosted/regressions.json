@@ -568,6 +568,8 @@
     "pa26/tests/hosted-pending-children.json",
     "pa26/tests/hosted-pending-view-escape.json",
     "pa26/tests/hosted-pending-view.json",
+    "pa26/tests/hosted-pinned-box-marker.json",
+    "pa26/tests/hosted-pinned-box.json",
     "pa26/tests/hosted-pointer-result.json",
     "pa26/tests/hosted-predicate-inputs-find-ambiguous-reject.json",
     "pa26/tests/hosted-predicate-inputs-find-bad-reject.json",

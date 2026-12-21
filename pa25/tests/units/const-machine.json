@@ -906,6 +906,44 @@
       }
     },
     {
+      "path": "tests/spec/const-machine/destruction/pattern-transfer.rs",
+      "source_sha256": "596e8383f3158a2c6b426981be9f18b6e1e8cb009b3fb4446b6525cf22ba4420",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa25.const-machine"
+      ],
+      "work_units": [
+        "const-machine"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/const-machine/destruction/pattern-copy.rs",
+      "source_sha256": "30a1945d5a23ce1daecde28474c277112eaa23a37bec71090e024a0ba4d47060",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa25.const-machine"
+      ],
+      "work_units": [
+        "const-machine"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/const-machine/initializers/const-divide.rs",
       "source_sha256": "5e735939f8e48287abf5ececbad16c7e77766fe7a079eb1612e95c5afa9d8419",
       "exit_status": 1,
@@ -1406,6 +1444,27 @@
     {
       "path": "tests/spec/const-machine/native/recursive-constant.rs",
       "source_sha256": "0741205ab2f8b98eec0a3ab5bfc8a1f0519f72f4b565accea0892ac20b7cd2be",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa25.const-machine"
+      ],
+      "work_units": [
+        "const-machine"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/const-machine/native/parameter-patterns.rs",
+      "source_sha256": "3f476da592acf2fcb421235471ab58da784482afcb81d2047ad2e0ebda63c735",
       "exit_status": 0,
       "input": "file",
       "features": [

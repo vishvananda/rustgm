@@ -40,6 +40,14 @@ A plain raw address creates no reference loan or reference alignment promise.
 The direct `&raw const *p` and `&raw mut *p` forms can preserve the pointer
 without reading its referent.
 
+When a [loop borrows through a raw pointer](tests/spec/native/fresh-raw-borrow.rs),
+each evaluation produces a new reference. Follow any reborrows through
+locals and pattern bindings. A reference saved from an earlier iteration
+can remain live while the next iteration borrows another element. It is
+the unsafe code's responsibility to choose disjoint elements. If the loop
+instead reuses [one safe reference](tests/spec/native/repeated-safe-borrow.rs),
+ordinary loan conflicts apply across iterations and within each iteration.
+
 A slice or `str` built from a data pointer and a length has that length, even
 when the pointer starts a longer allocation. Indexing, patterns and later
 reborrows use it, as in the

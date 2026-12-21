@@ -475,6 +475,14 @@ type. Repeated fields of one type share the same obligations, even
 when a coercion triggers the search. A raw pointer in a nested field
 still prevents the conversion.
 
+A [pinned box](tests/spec/hosted-pinned-box/main.rs) can widen from
+`Pin<Box<T>>` to `Pin<Box<dyn Width + Send + Sync>>`. Infer the concrete
+`T` from the input to `Box::pin`. Check the coercion through both
+wrappers even though the inner box already has a known size. The
+same rule permits an array to become a slice inside a pinned box.
+Each wrapper must support the conversion and the concrete type must
+meet every requested marker bound.
+
 A [worker borrowing a map](tests/spec/hosted-scoped-map/main.rs)
 can share `&Mutex<BTreeMap<u8, u64>>` across threads. A previous
 `Send` or `Sync` check in another function must leave all field

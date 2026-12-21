@@ -4,12 +4,20 @@ For a [macro invoked through `self::super`](spec/resolution/self-parents.rs),
 start in the module selected by hygiene and climb one level per `super`
 before resolving the macro name.
 
-The manifest declares 188 complete-program cases and every auxiliary source or
+The manifest declares 191 complete-program cases and every auxiliary source or
 resource. `expansion/` covers generated syntax and worklist completion;
 `hygiene/` covers definition/call-site identity; `resolution/` covers macro scopes,
 exports and imports; `builtins/` covers typed and eager builtin values;
 `include/` covers cached source insertion, directory ownership and byte resources.
 Every case owns a committed `.ref`, `.ref.stderr` and `.ref.exit_status`.
+
+In [nested-captured](spec/hygiene/nested-captured.rs), the generated
+assignment changes the outer `count` from 3 to 5. The shadowing `count`
+stays 10. In [nested-same-spelling](spec/hygiene/nested-same-spelling.rs),
+the tuple uses two different definitions of `item` and would return
+`(4, 9)`. Check the resolved definitions in the expansion listing.
+[nested-late](spec/hygiene/nested-late.rs) has no visible definition
+at the capture site.
 
 [Conditional attributes](spec/expansion/cfg-crate-root/) check generated
 `$crate` path segments, including a nested `cfg_attr`. A disabled branch

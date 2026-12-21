@@ -80,6 +80,20 @@ impl Body<'_, '_> {
         if !self.checker.for_lowir || self.checker.graph.role(Role::CoerceUnsized).is_none() {
             return Ok(false);
         }
+        self.widening_result(site, result, hint, &mut 128)
+    }
+
+    fn widening_result(
+        &mut self,
+        site: Site,
+        result: Term,
+        hint: Term,
+        remaining: &mut u32,
+    ) -> Result<bool> {
+        if *remaining == 0 {
+            return Ok(false);
+        }
+        *remaining -= 1;
         let (result, from) = self.shape(result);
         let (target, to) = self.shape(hint);
         let (
@@ -111,6 +125,23 @@ impl Body<'_, '_> {
             };
             let (from, to) = (terms.find_root(from), terms.find_root(to));
             if from == to {
+                continue;
+            }
+            // Pin<Box<T>> can widen even though Box<dyn Trait> is sized.
+            // Follow matching wrappers before using a result hint to
+            // infer the producer's inputs. Every layer must support
+            // CoerceUnsized, and the final coercion still needs a proof.
+            if to.concrete().is_some_and(|ty| types.sized(ty))
+                && matches!(
+                    (terms.shape(types, from), terms.shape(types, to)),
+                    (Some(Shape::Aggregate(_, a, ..)), Some(Shape::Aggregate(_, b, ..))) if a == b
+                )
+            {
+                if self.widening_result(site, from, to, remaining)?
+                    && self.result_can_widen(site, owner)?
+                {
+                    return Ok(true);
+                }
                 continue;
             }
             if let Some(to) = to.concrete() {

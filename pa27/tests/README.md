@@ -1,5 +1,12 @@
 # PA27 fixture ownership
 
+The [raw borrow loop](spec/native/fresh-raw-borrow.rs) stores references
+to distinct enum payloads. Both remain usable after the loop. Moving the
+[raw dereference outside the loop](spec/native/repeated-safe-borrow.rs)
+makes both indexed borrows use one safe reference. The
+[single-iteration case](spec/native/same-raw-borrow.rs) keeps a second
+mutable borrow of the same value alive across the pattern. Both must fail.
+
 The [empty slice fixture](hosted-empty-slice-storage.json) checks
 the 64-byte alignment of an empty array, a present empty slice alongside
 an absent one, and a nonempty field. The zero-length field in `Table`
