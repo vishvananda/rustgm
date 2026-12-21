@@ -2450,14 +2450,12 @@ impl LocalProjections {
     ) -> Result<Option<ProjectionProof>> {
         let request = &self.requests[index as usize];
         let executable = checker.for_lowir && !checker.inspect_traits;
+        let needs_result = |types: &Types, terms: &Terms, request: &Request| {
+            Self::needs_result_proof(types, terms, request.selected.as_ref(), request.result)
+                || preview_selected && Self::open_callback_result(types, terms, request)
+        };
         let known_inputs = executable
-            && (request.selected.is_none()
-                || Self::needs_result_proof(
-                    &checker.typed.types,
-                    terms,
-                    request.selected.as_ref(),
-                    request.result,
-                ))
+            && (request.selected.is_none() || needs_result(&checker.typed.types, terms, request))
             && request
                 .goal
                 .resolve(&mut checker.typed.types, terms)
@@ -2484,12 +2482,7 @@ impl LocalProjections {
         let preview = preview_selected
             && executable
             && request.nesting <= 1
-            && Self::needs_result_proof(
-                &checker.typed.types,
-                terms,
-                request.selected.as_ref(),
-                request.result,
-            );
+            && needs_result(&checker.typed.types, terms, request);
         if !eager && !known_inputs && !ready_receiver && !preview {
             return Ok(None);
         }
@@ -2500,12 +2493,7 @@ impl LocalProjections {
             if !known_inputs
                 && executable
                 && request.nesting <= 1
-                && Self::needs_result_proof(
-                    &checker.typed.types,
-                    terms,
-                    request.selected.as_ref(),
-                    request.result,
-                )
+                && needs_result(&checker.typed.types, terms, request)
                 && let Some(Selected::Implemented(selected)) = &request.selected
             {
                 let closure_argument =
@@ -2521,12 +2509,7 @@ impl LocalProjections {
             }
             if known_inputs
                 && !checker.inspect_traits
-                && Self::needs_result_proof(
-                    &checker.typed.types,
-                    terms,
-                    request.selected.as_ref(),
-                    request.result,
-                )
+                && needs_result(&checker.typed.types, terms, request)
                 && let Some(proof) = self.complete(
                     checker,
                     terms,

@@ -539,6 +539,12 @@ can become a boxed `Display` object without cloning the string.
 The caller must keep the original string alive for as long as it
 uses the object. Reject a [longer object lifetime](tests/spec/hosted-mapped-long/main.rs).
 
+When a [collection of mapped values](tests/spec/hosted-collected-callback/main.rs)
+has type `Result<Vec<_>, E>`, its element can itself be an
+`Option<T>`. Use the callback's output to determine `T` before looking
+up a method on the borrowed value in a `Some` pattern. A later
+annotation must agree with the same element type.
+
 An [iterator adapter](tests/spec/hosted-mapped-entry/main.rs)
 can require a common error type for both halves of a mapped pair.
 When the surrounding call fixes that type, apply it to both

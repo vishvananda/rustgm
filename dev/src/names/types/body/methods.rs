@@ -2709,7 +2709,7 @@ impl Body<'_, '_> {
                     target = referent;
                 }
                 None if !advanced && self.checker.has_trait_predicates() => {
-                    self.advance_callable_traits()?;
+                    self.advance_receiver_projections(site, target)?;
                     advanced = true;
                 }
                 _ => break,

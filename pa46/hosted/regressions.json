@@ -168,6 +168,8 @@
     "pa26/tests/hosted-chain-wrong-item.json",
     "pa26/tests/hosted-chunk-mask-noncopy.json",
     "pa26/tests/hosted-chunk-mask.json",
+    "pa26/tests/hosted-collected-callback-wrong.json",
+    "pa26/tests/hosted-collected-callback.json",
     "pa26/tests/hosted-collected-error-wrong.json",
     "pa26/tests/hosted-collected-error.json",
     "pa26/tests/hosted-collected-fields-move-reject.json",

@@ -1,5 +1,11 @@
 # PA26 fixture development
 
+When a [collection of mapped values](spec/hosted-collected-callback/main.rs)
+has type `Result<Vec<_>, E>`, its element can itself be an
+`Option<T>`. Use the callback's output to determine `T` before looking
+up a method on the borrowed value in a `Some` pattern. A later
+annotation must agree with the same element type.
+
 In [a transposed parse](spec/hosted-transposed-parse/main.rs),
 `Option<u32>` after `transpose()?` determines the target of
 `s.parse()` inside `map`. Resolve that target's `FromStr::Err`

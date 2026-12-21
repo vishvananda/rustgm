@@ -1567,11 +1567,14 @@ impl Body<'_, '_> {
         // whose inputs may depend on later statements in this body.
         let mut end = self.local_projection_count();
         while let Some(work) = self.scratch.local_projections.pending.as_deref()
-            && let Some(index) = work.field_projection(
-                &self.scratch.terms,
-                self.scratch.terms.find_root(owner),
-                end,
-            )
+            && let Some(index) = work
+                .field_projection(
+                    &self.checker.typed.types,
+                    &mut self.scratch.terms,
+                    owner,
+                    end,
+                )
+                .map_err(|failure| self.checker.error(site, failure.message()))?
         {
             self.settle_selected_projections(site, [u32::try_from(index)?], true)?;
             if self.shape(owner).1.is_some() {

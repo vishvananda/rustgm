@@ -30,17 +30,42 @@ impl LocalProjections {
     // may have become the representative after the map was selected.
     pub(in crate::names::types) fn field_projection(
         &self,
-        terms: &Terms,
+        types: &Types,
+        terms: &mut Terms,
         owner: Term,
         end: usize,
-    ) -> Option<usize> {
-        self.requests[..end].iter().rposition(|request| {
-            terms.find_root(request.result) == owner
-                && (matches!(request.selected, Some(super::Selected::Implemented(_)))
+    ) -> std::result::Result<Option<usize>, Failure> {
+        let owner = terms.find_root(owner);
+        for (index, request) in self.requests[..end].iter().enumerate().rev() {
+            if terms.find_root(request.result) == owner {
+                if matches!(request.selected, Some(super::Selected::Implemented(_)))
                     || request.selected.is_none()
                         && request.nesting == 0
-                        && terms.find_root(request.goal.subject).concrete().is_some())
-        })
+                        && terms.find_root(request.goal.subject).concrete().is_some()
+                {
+                    return Ok(Some(index));
+                }
+            } else if Self::open_callback_result(types, terms, request)
+                && terms.mentions(types, owner, request.result)?
+            {
+                return Ok(Some(index));
+            }
+        }
+        Ok(None)
+    }
+
+    // Collection may have supplied the outer constructors of an item
+    // before the callback's output was proved. A pattern can then ask
+    // for a method on a still unknown type inside those constructors.
+    pub(super) fn open_callback_result(
+        types: &Types,
+        terms: &Terms,
+        request: &super::Request,
+    ) -> bool {
+        request.nesting == 0
+            && terms.find_root(request.result).concrete().is_none()
+            && matches!(&request.selected, Some(super::Selected::Implemented(selected))
+                if Self::has_closure_argument(types, terms, &selected.applied))
     }
 
     pub(super) fn has_closure_argument(
