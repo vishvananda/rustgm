@@ -1,16 +1,16 @@
 {
   "schema": 1,
   "repository": "https://github.com/urustc/urustc",
-  "release": "v0.15.4",
-  "commit": "67c4f755bdfafb2123ecdc66548685c944a38ce4",
+  "release": "v0.15.5",
+  "commit": "42e918baec98e52dd1c54dca7a403805d4b6403a",
   "target": "x86_64-linux",
   "sha256": {
-    "lowir": "07fe6c10a4e1c91e486f5e74b4dcfef0d390d1e3d0069d2093c9c72ea619a153",
-    "lowir2native": "4d0524d669f9753531295d9a5329abde6aefdfdd9af62dd4efb62800a96936ca"
+    "lowir": "6d4c2e290ddebd1e3e5000f9df3cfa324cd8a27b03b426d94de7adc03c7570b7",
+    "lowir2native": "2e9de2f968e5053dc4d625e2e0c3f4a3dd2f48e6ebe55894267c878869966151"
   },
   "optional": {
     "object": {
-      "commit": "67c4f755bdfafb2123ecdc66548685c944a38ce4",
+      "commit": "42e918baec98e52dd1c54dca7a403805d4b6403a",
       "target": "x86_64-linux",
       "object_format": "elf64-x86-64",
       "capabilities": [
@@ -18,11 +18,11 @@
         "assembly"
       ],
       "sha256": {
-        "cppgm": "3999ecaef1dda749df11239445c4a01f12caaf89c3472d3dec1f58bbdacc1055"
+        "cppgm": "564d6e3abee401c232a9b2dc5ce26436b0be78748e5595ca3db18eb78fb6a2c3"
       }
     },
     "library": {
-      "commit": "67c4f755bdfafb2123ecdc66548685c944a38ce4",
+      "commit": "42e918baec98e52dd1c54dca7a403805d4b6403a",
       "target": "x86_64-linux",
       "abi_version": 6,
       "sha256": {
@@ -33,8 +33,8 @@
         "lowir_local_model.h": "c86e297feb696a680fb5a71cd660a616dbdcd35f2240b7940aa24b51ab76fa0b",
         "lowir_model.h": "6b837fee4b987ad3a5eed88f191e12805bcda89db7cc51d3c19166c5230ba467",
         "lowir_records.h": "2510c117cadadaec532c0e6265c41296377e1811d85e8b7e889aafdcfcd543a0",
-        "liburc_c_api.a": "b54ec6f0d278933c7032fe4e21f1b82dcc6a2c3433845fa7dd9748b13f41fd65",
-        "liburc_c_api.so": "b522a5149a24da59c7bda5b935f8cdedd557664b08dc55a7e6b71e8d0d480a8f"
+        "liburc_c_api.a": "07853b522a3c3e3a240938ff42fc983e55f0acce23d20bfa419b164d1a16c4b2",
+        "liburc_c_api.so": "a894bd2cb534b7eb59d37b39aa473e7d68f11bcc2179da2155cfaa5c944b7844"
       }
     }
   }

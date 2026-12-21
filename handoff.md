@@ -8,7 +8,7 @@ declare outcomes and compare them with pinned Rust.
 
 Use `make toolchain` to install a matching compiler and sysroot.
 Rebuild dependent crates after changing the calling convention.
-The [backend pin](backend.lock.json) selects urustc v0.15.4, ABI 6.
+The [backend pin](backend.lock.json) selects urustc v0.15.5, ABI 6.
 
 For a compiler regression, reduce the failing Cargo unit, check the
 outcomes with pinned Rust and add the smallest example to the earliest
