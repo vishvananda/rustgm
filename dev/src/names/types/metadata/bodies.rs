@@ -97,6 +97,23 @@ impl ExportTraits {
 
 type LocalImplementations = HashMap<DefId, Vec<u32>>;
 
+// A one-line wrapper can instantiate a generic helper and a whole tree
+// of closures. Its own fact ranges do not include those other bodies.
+// Use the existing native entry unless the author requested inlining.
+fn simple_call(typed: &TypedCrate, signature: TypeId) -> bool {
+    let Shape::Function { parameters, .. } = typed.types.get(signature) else {
+        return false;
+    };
+    let inputs = typed.types.lists.get(parameters);
+    inputs.len() <= 8
+        && inputs.iter().all(|&ty| {
+            !matches!(
+                typed.types.get(ty),
+                Shape::Closure(..) | Shape::Item(..) | Shape::Function { .. }
+            )
+        })
+}
+
 // Estimate the cost from the checked facts already delimited for this body.
 // A short statement list alone can hide a large table of literals or calls.
 fn small_portable_body(
@@ -151,19 +168,23 @@ fn small_portable_body(
     {
         return false;
     }
-    !typed.operations[start.operations as usize..end.operations as usize]
+    typed.operations[start.operations as usize..end.operations as usize]
         .iter()
-        .any(|(_, op)| {
-            matches!(
-                op,
-                Operation::For(_)
-                    | Operation::Await(_)
-                    | Operation::Generator
-                    | Operation::AsyncBlock
-                    | Operation::Coroutine
-                    | Operation::ClosureMention
-                    | Operation::AssemblySymbol(_)
-            )
+        .all(|&(_, op)| match op {
+            Operation::For(_)
+            | Operation::Await(_)
+            | Operation::Generator
+            | Operation::AsyncBlock
+            | Operation::Coroutine
+            | Operation::ClosureMention
+            | Operation::AssemblySymbol(_) => false,
+            Operation::Call(signature)
+            | Operation::CallDeref(signature, ..)
+            | Operation::CallBorrow(signature, ..)
+            | Operation::CallDerefChain(signature, ..)
+            | Operation::CallBorrowDerefChain(signature, ..)
+            | Operation::MethodDeref(signature, ..) => simple_call(typed, signature),
+            _ => true,
         })
 }
 

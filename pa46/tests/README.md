@@ -72,7 +72,13 @@ failing case keeps its folders for diagnosis.
     inline hint and link without the unused foreign fallback. A
     [second client](direct/compiled/accessor_external.rs)
     defines the fallback and calls `Table::lookup` through a function
-    pointer at levels 0 and 3.
+    pointer at levels 0 and 3. Check `read_first`, `record` and
+    `record_choice` as well. The first two can use the provider's
+    native entries even in an optimized build. In the first client the
+    log must contain `[17, 17]`. The second must record `[10, 17, 99, 17]`.
+    To check repeated work, inspect the first client's lowered functions
+    before optimization. Check that the two unannotated wrappers are
+    external calls and that the hinted choice is available to inline.
   - `compiled-boxed-receiver` removes the library source and instantiates
     a closure for two element types. It copies the payload through a
     temporary box, checks both returned pointers and observes one guard

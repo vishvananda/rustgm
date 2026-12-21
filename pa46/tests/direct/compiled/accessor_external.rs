@@ -7,6 +7,14 @@ pub extern "C" fn optional_fallback() -> u64 {
 
 fn main() {
     let table = Table::new(10);
+    let read: fn(&Table) -> u64 = accessor::read_first;
+    let record: fn(&mut Vec<u64>) = accessor::record;
+    let choose: fn(&mut Vec<u64>, bool) = accessor::record_choice;
+    let mut log = vec![read(&table)];
+    record(&mut log);
+    choose(&mut log, true);
+    choose(&mut log, false);
+    assert_eq!(log, [10, 17, 99, 17]);
     let contains: fn(usize) -> bool = Table::contains_index;
     assert!(contains(3));
     assert!(!contains(4));

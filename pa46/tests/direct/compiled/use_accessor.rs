@@ -12,6 +12,11 @@ fn main() {
         missing_entry();
     }
     let table = Table::new(10);
+    assert_eq!(accessor::read_first(&table), 10);
+    let mut log = Vec::new();
+    accessor::record(&mut log);
+    accessor::record_choice(&mut log, false);
+    assert_eq!(log, [17, 17]);
     let get = accessor::entry_fn();
     let cloner = accessor::clone_fn();
     for i in 0..4 {

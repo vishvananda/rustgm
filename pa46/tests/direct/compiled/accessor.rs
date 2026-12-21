@@ -60,3 +60,36 @@ pub fn entry_fn() -> fn(&Table, usize) -> &Entry {
 pub fn clone_fn() -> fn(&Entry) -> Entry {
     Entry::clone
 }
+
+fn read_once(f: impl FnOnce() -> u64) -> u64 {
+    f()
+}
+
+pub fn read_first(table: &Table) -> u64 {
+    read_once(|| table.entry(0).words[0])
+}
+
+fn push_with<T>(items: &mut Vec<T>, make: fn() -> T) {
+    items.push(make());
+}
+
+fn initial() -> u64 {
+    17
+}
+
+pub fn record(items: &mut Vec<u64>) {
+    push_with(items, initial);
+}
+
+#[inline]
+pub fn record_choice(items: &mut Vec<u64>, external: bool) {
+    if external {
+        push_with(items, fallback);
+    } else {
+        push_with(items, initial);
+    }
+}
+
+fn fallback() -> u64 {
+    optional_fallback()
+}

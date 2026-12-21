@@ -64,6 +64,11 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    client's optimizer for direct calls. Also publish a native entry for
    function pointers and vtables. The optimizer can decide which calls
    to inline.
+   Estimate the work a client would repeat. A short call that passes
+   a closure or function to a generic helper can bring that helper and
+   its callees into every client. For a concrete wrapper without an
+   inline hint, reuse the provider's native entry in this case. Keep
+   explicit inline hints and bodies needed for constant evaluation.
 3. **Load on demand.** For `--extern`, admit each compiled crate once per
    invocation. Check its identity and dependency mapping. Read a generic
    template when the client needs it. Generate the client's own instances
@@ -106,6 +111,11 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    fallback in the inlined `Table::lookup`. A [client
    that defines the fallback](tests/direct/compiled/accessor_external.rs)
    must still be able to call it through a pointer at levels 0 and 3.
+   In the same example, `read_first` passes a capturing closure and
+   `record` passes a function pointer. Both should work from the compiled
+   library alone. The explicit `#[inline]` on `record_choice` lets the
+   first client eliminate the unused foreign call. The second client
+   calls both branches through a function pointer.
    Preserve the cleanup of a [temporary box](tests/direct/compiled/boxed_receiver.rs)
    in a generic closure. Its type may first appear behind a pointer
    in a field. When a client instantiates the closure, copying the
