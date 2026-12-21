@@ -25,7 +25,10 @@ reified calls must select the same typed operation.
   as counted transfers. Evaluate their operands once, preserve source
   bytes when the regions overlap in `copy`, and leave overwritten storage
   undropped. A transfer of zero bytes performs no load or store. Preserve
-  the address and alignment rules for the selected operation.
+  the address and alignment rules for the selected operation. The
+  [union copy](tests/overlapping-memory-native/nonoverlap-invalid-bool-control.rs)
+  copies a byte through pointers to `bool` and inspects the result as a
+  byte. Loading it as a Boolean would lose bits.
 - For supported constant transfers, use symbolic storage. Check the selected
   range, lifetime, write permission, and const context. Preserve initialized
   byte masks and symbolic provenance on raw transfers. A typed load checks

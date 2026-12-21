@@ -41,8 +41,8 @@ function @rg.intrinsic.copy_nonoverlapping.t0(%p0 : ptr, %p1 : ptr, %p2 : i64) -
     %t4 = binary mul i64 %t2, 1
     %t5 = index u8 %p0, %t4
     %t6 = index u8 %p1, %t4
-    %t7 = load i1 %t5
-    store i1 %t7, %t6
+    %t7 = load u8 %t5
+    store u8 %t7, %t6
     %t8 = binary add i64 %t2, 1
     store i64 %t8, $s0
     jump ^b3

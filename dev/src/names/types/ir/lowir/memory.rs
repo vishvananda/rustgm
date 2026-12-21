@@ -405,8 +405,15 @@ impl Lower<'_> {
                 Shape::Tuple(_) if element == UNIT => Layout::scalar(0),
                 _ => unreachable!(),
             });
-        let scalar = (!self.indirect(element) && self.exact_abi_size(element))
-            .then(|| self.abi_type(element));
+        // Raw copies and swaps preserve storage even when the bits are
+        // not a valid value of the pointee type. An i1 load would discard
+        // the upper seven bits of a byte viewed through a bool pointer.
+        let scalar = (!self.indirect(element) && self.exact_abi_size(element)).then(|| match self
+            .abi_type(element)
+        {
+            Ty::I1 => Ty::U8,
+            ty => ty,
+        });
         let mut build = Builder::new(1);
         let signature = self.signature(signature)?;
         if layout.size == 0 {
