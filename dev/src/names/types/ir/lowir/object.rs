@@ -1,5 +1,6 @@
 use super::Slot;
 use super::aggregates::Address;
+use super::model::Inst;
 use super::{
     BlockId, Body, BodyCrate, Builder, Callee, Cast, DefId, End, HashMap, Instruction, Lower,
     Memory, Operand, Place, Procedure, Rvalue, Shape, SignatureId, Symbol, Ty, TypeId, VecDeque,
@@ -825,17 +826,28 @@ impl Lower<'_> {
                 Argument::Object(slot) => build.memory_address(Memory::Slot(slot)),
             }))
             .collect::<Vec<_>>();
+        // An FnOnce adapter owns the environment even though the Fn or
+        // FnMut body only borrows it. Drop it on either exit from that body.
+        let recipe = match target.receiver {
+            CallableReceiver::Owned { recipe, .. } => recipe,
+            _ => None,
+        };
+        let cleanup = recipe.filter(|_| self.unwind).map(|recipe| {
+            let landing = build.allocate_block();
+            build.body.insts.push(Inst::EhCleanup(landing));
+            (landing, recipe)
+        });
         let value = build.call(
             Callee::Direct(Symbol::Rust(def)),
             signature,
             result_ty,
             operands,
         );
+        if cleanup.is_some() {
+            build.end_unwind_region();
+        }
         if result != super::NEVER
-            && let CallableReceiver::Owned {
-                recipe: Some(recipe),
-                ..
-            } = target.receiver
+            && let Some(recipe) = recipe
         {
             self.call_drop(build, recipe, receiver_address)?;
         }
@@ -852,6 +864,21 @@ impl Lower<'_> {
         } else {
             End::Return(value)
         });
+        if let Some((landing, recipe)) = cleanup {
+            build.current = landing;
+            let exception = build.exception();
+            build.end_unwind_region();
+            let stop = build.allocate_block();
+            build.body.insts.push(Inst::EhTry(stop));
+            self.call_drop(build, recipe, receiver_address)?;
+            build.end_unwind_region();
+            self.resume_unwind(build, exception)?;
+            build.end(End::Unreachable);
+            build.current = stop;
+            build.exception_for_termination();
+            self.terminate_unwind(build, true)?;
+            build.end(End::Unreachable);
+        }
         Ok(())
     }
 
