@@ -1,5 +1,11 @@
 # PA26 fixture development
 
+When a program [collects two segments](spec/hosted-cloned-segments/main.rs)
+of one vector, the destination types can determine the source element
+type. Follow the item type through both `cloned().take(n)` and
+`copied().skip(n)`. The borrow of the source can be known before the
+element type. Reject a later annotation that conflicts with it.
+
 When a [collection of mapped values](spec/hosted-collected-callback/main.rs)
 has type `Result<Vec<_>, E>`, its element can itself be an
 `Option<T>`. Use the callback's output to determine `T` before looking

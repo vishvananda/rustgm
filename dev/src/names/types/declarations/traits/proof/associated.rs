@@ -691,6 +691,7 @@ impl TraitProof {
         assumptions: &Assumptions,
         owner: DefId,
         arguments: &[Argument],
+        preview: bool,
         lifetimes: &mut [Option<Region>],
     ) -> Result<()> {
         let select = checker.graph.has_source_sysroot();
@@ -729,6 +730,21 @@ impl TraitProof {
                 .finish_known(&mut checker.typed.types, subject)
                 .map_err(|failure| checker.error(source, failure.message()))?
             else {
+                if preview
+                    && select
+                    && terms
+                        .shape(&checker.typed.types, terms.find_root(subject))
+                        .is_some()
+                {
+                    *slot = Self::preview_reference_region(
+                        (checker, source, terms),
+                        assumptions,
+                        left,
+                        member,
+                        subject,
+                        mutable,
+                    )?;
+                }
                 continue;
             };
             let types = &mut checker.typed.types;
@@ -746,6 +762,54 @@ impl TraitProof {
             }
         }
         Ok(())
+    }
+
+    // For Cloned<I> with I::Item = &'a T, the reference can already
+    // identify 'a even while T is unknown. Only carry the region back
+    // to the header. The full proof still owns the item equality.
+    fn preview_reference_region(
+        (checker, source, terms): ProofContext<'_, '_>,
+        assumptions: &Assumptions,
+        original: TypeId,
+        member: DefId,
+        subject: Term,
+        mutable: bool,
+    ) -> Result<Option<Region>> {
+        let checkpoint = terms.checkpoint();
+        let types = checker.typed.types.checkpoint();
+        let revision = checker.type_publication_revision();
+        let result = terms.variable(Class::Any);
+        let request = DeferredProjection {
+            member,
+            original,
+            depth: 0,
+            subject,
+            regions: List::EMPTY,
+            arguments: Vec::new(),
+            result,
+            family: None,
+        };
+        let preview = projections::LocalProjections::preview_projection_shapes(
+            (&mut Self::default(), false),
+            checker,
+            (source, 0),
+            terms,
+            Some(assumptions),
+            vec![request],
+        );
+        let region = match terms.shape(&checker.typed.types, terms.find_root(result)) {
+            Some(Shape::Reference(actual, region, _))
+                if mutable == actual && terms.preserves_bindings(&checkpoint) =>
+            {
+                Some(region)
+            }
+            _ => None,
+        };
+        terms.resolve_checkpoint(checkpoint, false);
+        if revision == checker.type_publication_revision() {
+            checker.typed.types.rewind(types);
+        }
+        Ok(if preview? { region } else { None })
     }
 
     fn probe_lifetime_result(

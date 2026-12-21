@@ -1106,6 +1106,12 @@ Use the empty arm to infer the collection type. Then use the iterator's
 item type to check where the borrowed elements come from. They may
 borrow from the input but cannot outlive a local collection.
 
+When a program [collects two segments](tests/spec/hosted-cloned-segments/main.rs)
+of one vector, the destination types can determine the source element
+type. Follow the item type through both `cloned().take(n)` and
+`copied().skip(n)`. The borrow of the source can be known before the
+element type. Reject a later annotation that conflicts with it.
+
 For [chained copies](tests/spec/hosted-chain-copied/main.rs), each
 `copied` adapter infers a referent and the lifetime of its borrow.
 Each `chain` requires the two item types to agree. Reuse a proof within

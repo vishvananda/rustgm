@@ -2456,6 +2456,7 @@ impl TraitProof {
                 assumptions,
                 owner,
                 &arguments,
+                inputs.mode == HeaderMode::Shape,
                 &mut mappings,
             )?;
         }
