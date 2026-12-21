@@ -444,6 +444,12 @@ type. Repeated fields of one type share the same obligations, even
 when a coercion triggers the search. A raw pointer in a nested field
 still prevents the conversion.
 
+A [worker borrowing a map](tests/spec/hosted-scoped-map/main.rs)
+can share `&Mutex<BTreeMap<u8, u64>>` across threads. A previous
+`Send` or `Sync` check in another function must leave all field
+types available for this check. Reject the same borrow when the
+map stores raw pointers.
+
 A [scoped worker](tests/spec/hosted-scoped-tasks/main.rs) can own
 each task while borrowing a shared function from outside the scope.
 A callback that starts workers may return before a worker finishes.

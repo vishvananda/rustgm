@@ -687,6 +687,8 @@
     "pa26/tests/hosted-row-loans-slice.json",
     "pa26/tests/hosted-row-loans-vec.json",
     "pa26/tests/hosted-row-loans-written.json",
+    "pa26/tests/hosted-scoped-map-wrong.json",
+    "pa26/tests/hosted-scoped-map.json",
     "pa26/tests/hosted-scoped-tasks-borrow.json",
     "pa26/tests/hosted-scoped-tasks-explicit.json",
     "pa26/tests/hosted-scoped-tasks.json",

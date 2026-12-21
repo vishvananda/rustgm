@@ -1,5 +1,11 @@
 # PA26 fixture development
 
+A [worker borrowing a map](spec/hosted-scoped-map/main.rs)
+can share `&Mutex<BTreeMap<u8, u64>>` across threads. A previous
+`Send` or `Sync` check in another function must leave all field
+types available for this check. Reject the same borrow when the
+map stores raw pointers.
+
 When a program [collects two segments](spec/hosted-cloned-segments/main.rs)
 of one vector, the destination types can determine the source element
 type. Follow the item type through both `cloned().take(n)` and

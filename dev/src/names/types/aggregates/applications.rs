@@ -264,6 +264,10 @@ impl ApplicationWork {
             };
             aggregates.field_types.push(applied);
         }
+        // A trait probe can demand fields before the next batch of
+        // applications. The table keeps both the owner and its field
+        // types, even if the surrounding candidate is discarded.
+        crate_data.types.publication_revision += 1;
         aggregates.applied_fields.insert(ty, start);
         Ok(())
     }
@@ -729,6 +733,8 @@ impl Checker<'_> {
             }
             substitute.apply(declared)?.resolved_type()?
         };
+        // Filling a deferred slot also publishes a canonical type.
+        types.publication_revision += 1;
         aggregates.cache_field_type(owner, field, ty)?;
         Ok(Some(ty))
     }
