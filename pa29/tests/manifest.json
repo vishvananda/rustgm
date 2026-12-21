@@ -37,6 +37,7 @@
   "tests/spec/imported-products",
   "tests/spec/borrowed-slice-fields",
   "tests/spec/nested-slices",
+  "tests/spec/numeric-slice-constants",
   "tests/spec/provided-profile",
   "tests/spec/language-roles/provider.rs",
   "tests/spec/language-roles/bump-in-range.rs",
@@ -3722,6 +3723,70 @@
    "native": {
     "kind": "execute",
     "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/numeric-slice-constants/client.rs",
+   "source_sha256": "810144780b35c0e8c72fe56dfdf0ab40032e61fecb5d16b65ab941daa1934335",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa29.array-storage"
+   ],
+   "work_units": [
+    "value-metadata"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "crates": [
+    {
+     "name": "views",
+     "path": "tests/spec/numeric-slice-constants/views.rs",
+     "crate_name": "views",
+     "disambiguator": "vm_views",
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "views": "views"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/numeric-slice-constants/mutable.rs",
+   "source_sha256": "c1e4328ab05a5db777b1dc1e495c23924c803462eac928689f7a46ab5b4205af",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa29.array-storage"
+   ],
+   "work_units": [
+    "value-metadata"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "crates": [
+    {
+     "name": "views",
+     "path": "tests/spec/numeric-slice-constants/views.rs",
+     "crate_name": "views",
+     "disambiguator": "vm_views",
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "views": "views"
    }
   },
   {

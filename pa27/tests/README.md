@@ -10,6 +10,16 @@ separate `&[]` expressions with `readelf -rW`. The table grows by
 16 bytes per slice on this target. The number of relocations for the
 empty arrays can stay constant.
 
+The [numeric slice fixture](hosted-numeric-slices.json) keeps five distinct
+addresses. Check the length during constant evaluation and again when the
+program runs. Compare the empty slice of `Never` with the
+[one-element rejection](hosted-numeric-slices-element.json).
+The other cases reject a [null pointer](hosted-numeric-slices-null.json),
+[bad alignment](hosted-numeric-slices-alignment.json) and
+[two bytes with no allocation](hosted-numeric-slices-bytes.json).
+The [thin reference fixture](hosted-numeric-empty-reborrow.json) checks
+the same rule for a 16-byte-aligned empty struct.
+
 A [returned record](spec/hosted-result-places/main.rs) can initialize
 a new field directly when its storage has the required alignment. A packed
 field can have weaker alignment. An assignment to an existing value must

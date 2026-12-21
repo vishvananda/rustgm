@@ -88,6 +88,8 @@ pub(super) enum RawPlace {
     Misaligned,
     // The length can be inspected before a data element is selected.
     Slice,
+    // An address and optional length with no readable backing storage.
+    Numeric,
 }
 
 #[derive(Clone, Copy)]
@@ -859,18 +861,18 @@ impl Evaluation<'_, '_> {
 
     pub(super) fn const_slice_length(&mut self, site: Site) -> Result<()> {
         let value = pop_value(&mut self.values)?;
+        if let Value::Pointer(id) = value {
+            let length = self.products.pointer(id).metadata;
+            self.values.push(Value::scalar(length.into()));
+            return Ok(());
+        }
         let place = self.dereference_place(site, value)?;
-        let length = match value {
-            Value::Pointer(id) => Some(self.products.pointer(id).metadata),
-            _ => place
-                .ty
-                .and_then(|ty| match self.checker.typed.types.get(ty) {
-                    Shape::Array(_, length) => {
-                        Some(crate::names::types::store::array_length(length))
-                    }
-                    _ => None,
-                }),
-        };
+        let length = place
+            .ty
+            .and_then(|ty| match self.checker.typed.types.get(ty) {
+                Shape::Array(_, length) => Some(store::array_length(length)),
+                _ => None,
+            });
         if let Some(length) = length {
             self.values.push(Value::scalar(length.into()));
         } else {
@@ -1170,8 +1172,10 @@ impl Evaluation<'_, '_> {
         value: Value,
         raw: Option<(TypeId, bool)>,
     ) -> Result<Place> {
-        let mut place = self.dereference_place(source, value)?;
-        if let Some((ty, aligned)) = raw {
+        let mut place = self.reference_place(source, value, raw.map(|(ty, _)| ty))?;
+        if let Some((ty, aligned)) = raw
+            && place.raw != RawPlace::Numeric
+        {
             self.view_raw_place(&mut place, ty);
             if let Value::Pointer(pointer) = value
                 && place.slice.is_none()
@@ -1326,6 +1330,9 @@ impl Evaluation<'_, '_> {
         mut place: Place,
         writable: bool,
     ) -> Result<Value> {
+        if place.raw == RawPlace::Numeric {
+            return Ok(place.value);
+        }
         place.materialize_index(&mut self.products, &self.checker.typed.types)?;
         if place.raw != RawPlace::None {
             place.raw = RawPlace::Derived;
@@ -1580,7 +1587,7 @@ impl Evaluation<'_, '_> {
             }
             Task::Reborrow(site, mutable, target) => {
                 let pointer = self.inspect_pointer_place(site)?;
-                let referent = self.dereference_place(site, pointer)?;
+                let referent = self.reference_place(site, pointer, None)?;
                 self.checked_borrow(site, referent, mutable, root)?;
                 let value = pop_value(&mut self.values)?;
                 let value = self.reborrow_pointer_metadata(pointer, value);
@@ -1601,11 +1608,17 @@ impl Evaluation<'_, '_> {
                 } else {
                     site
                 };
-                let mut place = self.dereference_place(diagnostic, value)?;
+                let target = raw
+                    .then(|| self.specialized_constant_type(site))
+                    .transpose()?;
+                let mut place = self.reference_place(diagnostic, value, target)?;
                 // An implicit dereference uses the reference's retained
                 // pointee. The site may describe a later field or index.
-                if raw || explicit && place.byte_addressed {
-                    let ty = self.specialized_constant_type(site)?;
+                if place.raw != RawPlace::Numeric && (raw || explicit && place.byte_addressed) {
+                    let ty = match target {
+                        Some(ty) => ty,
+                        None => self.specialized_constant_type(site)?,
+                    };
                     self.view_raw_place(&mut place, ty);
                     if raw {
                         place.raw = if self.checker.typed.types.sized(ty) {

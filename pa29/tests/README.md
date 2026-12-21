@@ -14,10 +14,11 @@ the provider identity, so the name becomes ambiguous.
   executables): `provided-contracts-v1` encoded provided-method transport,
   renamed alias, provider impl override, type/arity/trait/lifetime rejections,
   mismatched provider owner, and corrupt version envelope.
-- `value-metadata` (`units/value-metadata.json`, 65 cases, 35 native
+- `value-metadata` (`units/value-metadata.json`, 67 cases, 36 native
   executables, 3 objects): `storage-metadata`, `object-references`,
   [borrowed slice fields](spec/borrowed-slice-fields/client.rs),
   [nested slices](spec/nested-slices/read.rs),
+  [numeric addresses of zero-byte slices](spec/numeric-slice-constants/client.rs),
   `array-storage`, `closed-records`, `borrowed-interfaces` (excluding the
   documented unsupported `early-bound.rs` and `output-only.rs`), and
   `spec/foreign-value-metadata/` C-ABI callables, aggregates, extern statics,

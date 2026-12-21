@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-numeric-slices/main.rs",
+  "source_sha256": "c13074b4e8cd7ecdb0563d2c4bc34a3c815cbc14224d1ef986fccdb78a88d397",
+  "cfg": [
+    "reject_alignment"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0080]",
+    "rustgm": "constant reference is unaligned"
+  }
+}

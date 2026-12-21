@@ -395,7 +395,13 @@ impl TypedCrate {
                     .ok_or("missing constant data")?
                     .pointer(id);
                 match pointer.address {
-                    PointerAddress::Absolute(_) if portable_absolute(self, value.ty) => {
+                    PointerAddress::Absolute(_)
+                        if portable_absolute(self, value.ty)
+                            || matches!(
+                                self.types.get(self.types.storage_base(value.ty)),
+                                Shape::Reference(..)
+                            ) =>
+                    {
                         Absolute(pointer)
                     }
                     PointerAddress::TypeIdentity { reflected, bits }
@@ -932,13 +938,7 @@ impl ValueGraph {
                         ValueNode::AllocationText(range)
                     }
                 }
-                7 => {
-                    // The little-endian pointer frame stores the address first.
-                    ValueNode::Absolute(ConstantPointer {
-                        address: PointerAddress::Absolute(input.row.wide()?),
-                        metadata: input.row.wide()?,
-                    })
-                }
+                7 => ValueNode::Absolute(read_absolute(ty, input, typed)?),
                 8..=10 | 12..=14 => {
                     let (root, tag) = if tag < 12 {
                         (Root::Static(input.next_item(Kind::Static)?), tag)
@@ -1169,12 +1169,7 @@ impl ValueGraph {
                     }
                     storage.owned_reference(ty, values[child as usize])
                 }
-                ValueNode::Absolute(pointer) => {
-                    if !portable_absolute(typed, ty) {
-                        return Err("invalid metadata pointer type");
-                    }
-                    storage.pointer(pointer)
-                }
+                ValueNode::Absolute(pointer) => storage.pointer(pointer),
                 ValueNode::TypeIdentity { reflected, bits } => storage.pointer(ConstantPointer {
                     address: PointerAddress::TypeIdentity { reflected, bits },
                     metadata: 0,
@@ -1315,6 +1310,36 @@ fn str_reference(types: &Types, ty: TypeId) -> bool {
 
 fn identity_pointer(types: &Types, ty: TypeId) -> bool {
     matches!(types.get(types.storage_base(ty)), Shape::Pointer(_, target) if types.thin_pointee(target))
+}
+
+fn read_absolute(
+    ty: TypeId,
+    input: &mut DeclarationReader<'_, '_>,
+    typed: &TypedCrate,
+) -> WireResult<ConstantPointer> {
+    // Absolute raw pointers need no backing. Only a zero-byte view may
+    // cross the same boundary as a reference. Check it once on import.
+    let pointer = ConstantPointer {
+        address: PointerAddress::Absolute(input.row.wide()?),
+        metadata: input.row.wide()?,
+    };
+    if let Shape::Reference(_, _, target) = typed.types.get(typed.types.storage_base(ty)) {
+        let (element, count) = pointer.reference_extent(&typed.types, target)?;
+        let work = input
+            .work
+            .reference_layouts
+            .get_or_insert_with(Box::default);
+        work.prepare_roots(typed, input.graph, std::iter::once(element))
+            .map_err(|_| "invalid metadata reference layout")?;
+        let layout = work
+            .layouts
+            .get(element)
+            .ok_or("missing metadata reference layout")?;
+        pointer.check_numeric_reference(layout, count)?;
+    } else if !portable_absolute(typed, ty) {
+        return Err("invalid metadata pointer type");
+    }
+    Ok(pointer)
 }
 
 fn portable_absolute(typed: &TypedCrate, ty: TypeId) -> bool {

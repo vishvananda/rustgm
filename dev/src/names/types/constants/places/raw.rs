@@ -1,6 +1,6 @@
 use super::{
-    AggregateOp, Evaluation, IntType, LocationRoot, Operation, Place, Primitive, RawPlace, Result,
-    Shape, Site, Syntax, Task, TypeId, UnaryOp, Value,
+    AggregateOp, Evaluation, IntType, LocationRoot, Operation, Place, PointerAddress, Primitive,
+    RawPlace, Result, Shape, Site, Syntax, Task, TypeId, UnaryOp, Value,
 };
 
 impl Evaluation<'_, '_> {
@@ -148,6 +148,39 @@ impl Evaluation<'_, '_> {
         self.borrow_const_place(operand, place, mutable)
     }
 
+    // A raw pointer can form a reference without an allocation only when
+    // the view covers no bytes. A reborrow through a typed reference has
+    // already passed this check. Keep its address and length together.
+    pub(super) fn reference_place(
+        &mut self,
+        source: Site,
+        value: Value,
+        raw_target: Option<TypeId>,
+    ) -> Result<Place> {
+        if let Value::Pointer(id) = value
+            && matches!(
+                self.products.pointer(id).address,
+                PointerAddress::Absolute(_)
+            )
+        {
+            if let Some(target) = raw_target {
+                let pointer = self.products.pointer(id);
+                let (element, count) = pointer
+                    .reference_extent(&self.checker.typed.types, target)
+                    .map_err(|message| self.checker.error(source, message))?;
+                let layout = self.transfer_layout(element)?;
+                pointer
+                    .check_numeric_reference(layout, count)
+                    .map_err(|message| self.checker.error(source, message))?;
+            }
+            return Ok(Place {
+                raw: RawPlace::Numeric,
+                ..Place::owned(value)
+            });
+        }
+        self.dereference_place(source, value)
+    }
+
     fn check_local_address_initialized(&self, place: Place, site: Site) -> Result<()> {
         if let Some(origin) = place.origin
             && let LocationRoot::Local(slot) = self.products.location(origin).root
@@ -274,6 +307,11 @@ impl Evaluation<'_, '_> {
         site: Site,
         message: &'static str,
     ) -> Result<()> {
+        if place.raw == RawPlace::Numeric {
+            return Err(self
+                .checker
+                .error(site, "constant pointer has no allocation provenance"));
+        }
         if place.raw == RawPlace::Misaligned
             || place.raw == RawPlace::Direct && !self.raw_place_is_aligned(place)?
         {

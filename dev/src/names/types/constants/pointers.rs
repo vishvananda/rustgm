@@ -1,6 +1,9 @@
-use super::{Evaluation, Operation, Shape, Site, Syntax, TypeId, UnaryOp, Value};
+use super::{
+    Evaluation, IntType, Operation, Primitive, Shape, Site, Syntax, TypeId, Types, UnaryOp, Value,
+};
 use crate::names::types::FactResult;
 use crate::names::types::constants::pop_value;
+use crate::names::types::layout::Layout;
 use crate::source::Missing;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -31,6 +34,47 @@ pub(in crate::names::types) struct ConstantPointer {
 
 #[cfg(test)]
 const _: () = assert!(std::mem::size_of::<ConstantPointer>() == 24);
+
+impl ConstantPointer {
+    /// A slice stores an element count, even when it occupies zero bytes.
+    pub(in crate::names::types) fn reference_extent(
+        self,
+        types: &Types,
+        target: TypeId,
+    ) -> Result<(TypeId, u64), &'static str> {
+        match types.get(target) {
+            Shape::Slice(element) => Ok((element, self.metadata)),
+            Shape::Primitive(Primitive::Str) => {
+                Ok((Primitive::Integer(IntType::U8).ty(), self.metadata))
+            }
+            _ if types.sized(target) => Ok((target, 1)),
+            _ => Err("constant pointer has no allocation provenance"),
+        }
+    }
+
+    pub(in crate::names::types) fn check_numeric_reference(
+        self,
+        element: Layout,
+        count: u64,
+    ) -> Result<(), &'static str> {
+        let PointerAddress::Absolute(address) = self.address else {
+            return Err("constant reference requires a numeric address");
+        };
+        if count != 0 && element.size != 0 {
+            return Err("constant pointer has no allocation provenance");
+        }
+        if address == 0 {
+            return Err("constant reference is null");
+        }
+        if !address.is_multiple_of(u64::from(element.align())) {
+            return Err("constant reference is unaligned");
+        }
+        if count != 0 && !element.inhabited() {
+            return Err("constant reference requires inhabited storage");
+        }
+        Ok(())
+    }
+}
 
 impl Evaluation<'_, '_> {
     pub(super) fn readdressed_pointer(&self, site: Site, mut operand: Site) -> Option<Site> {
@@ -70,6 +114,18 @@ impl Evaluation<'_, '_> {
     fn push_pointer(&mut self, address: ConstantPointer) {
         let value = self.constant_pointer(address);
         self.values.push(value);
+    }
+
+    pub(super) fn coerce_pointer(&mut self, source: TypeId, target: TypeId) -> FactResult<()> {
+        // An owned array reference retains the allocation type, so its
+        // length can be recovered later. A numeric pointer has no such
+        // backing. Record the count when the array becomes a slice.
+        if matches!(self.checker.typed.types.get(target), Shape::Pointer(..))
+            || matches!(self.values.last(), Some(Value::Pointer(_)))
+        {
+            self.convert_pointer(source, target)?;
+        }
+        Ok(())
     }
 
     pub(super) fn convert_pointer(&mut self, source: TypeId, target: TypeId) -> FactResult<()> {

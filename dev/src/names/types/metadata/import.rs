@@ -32,6 +32,7 @@ pub(in crate::names::types) struct ImportWork<'a> {
     pub(super) object_shapes: Vec<TypeId>,
     pub(super) argument_defaults: Vec<(DefId, ValueGraph)>,
     pub(super) layouts: layout::DependencyOrder,
+    pub(super) reference_layouts: Option<Box<layout::LayoutWork>>,
     pub(super) generated_blocks: Option<Box<HashMap<DefId, (DefId, TypeId)>>>,
     pub(super) generated_contracts: u8,
 }
@@ -91,6 +92,7 @@ impl<'a> ImportWork<'a> {
             object_shapes: Vec::new(),
             argument_defaults: Vec::new(),
             layouts: layout::DependencyOrder::default(),
+            reference_layouts: None,
             generated_blocks: None,
             generated_contracts: 0,
         }

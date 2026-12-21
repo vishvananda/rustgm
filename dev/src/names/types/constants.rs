@@ -725,7 +725,9 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 Task::Unary(site) => self.unary(site)?,
                 Task::Binary(site) => self.binary(site, discriminant)?,
                 Task::Cast(site) => self.cast(site)?,
-                Task::ConvertPointer(source, target) => self.convert_pointer(source, target)?,
+                Task::ConvertPointer(source, target) => {
+                    self.coerce_pointer(source, target)?;
+                }
                 Task::UnsizeValue(site, target, path) => {
                     self.unsize_wrapper_value(site, target, path)?;
                 }
@@ -908,6 +910,10 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             if let Some(&(site, _, target)) = group
                 .iter()
                 .find(|entry| matches!(entry.1, Adjustment::RawPointer))
+            {
+                self.pointer_coercions.insert(site, target);
+            } else if let (site, Adjustment::Reborrow(_, ReborrowKind::Unsize), target) = group[0]
+                && !self.mutable_reference_operand(site)
             {
                 self.pointer_coercions.insert(site, target);
             }
@@ -2071,16 +2077,13 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         let (from, to) = self
             .instance
             .map_or((from, to), |instance| (instance.ty(from), instance.ty(to)));
-        if matches!(kind, Cast::RawPointer) {
-            self.convert_pointer(from, to)?;
+        if matches!(kind, Cast::RawPointer | Cast::ReferenceUnsize) {
+            self.coerce_pointer(from, to)?;
             return Ok(());
         }
         if matches!(
             kind,
-            Cast::FunctionPointer
-                | Cast::FunctionToPointer
-                | Cast::ReferenceUnsize
-                | Cast::Identity
+            Cast::FunctionPointer | Cast::FunctionToPointer | Cast::Identity
         ) {
             return Ok(());
         }

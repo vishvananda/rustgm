@@ -59,6 +59,13 @@ consume the original `core` crate.
   constant's allocations. A reference to a trait object keeps its referent's
   concrete type, and a client that copies the value emits the virtual tables
   it points to ([tests](tests/spec/object-references/)).
+  A [zero-byte reference](tests/spec/numeric-slice-constants/views.rs)
+  can have an integer address and no backing allocation. Preserve that
+  address and the count when an array becomes a slice. The
+  [client](tests/spec/numeric-slice-constants/client.rs) checks the count
+  during constant evaluation and again at run time. Validate the imported
+  address, alignment and extent under the same rules as in PA27. A shared
+  reference still [cannot become mutable](tests/spec/numeric-slice-constants/mutable.rs).
   In a [constant table](tests/spec/borrowed-slice-fields/rows.rs),
   a borrowed slice may contain records with the enclosing record's
   lifetime. Preserve its backing array and length when exporting the
