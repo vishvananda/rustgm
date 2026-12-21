@@ -1104,6 +1104,11 @@ impl Graph {
         })
     }
 
+    pub(super) fn permits_const_destruct(&self, body: Option<DefId>, site: Site) -> bool {
+        self.requests_feature("const_destruct")
+            || self.const_body_permits(body, site, "const_destruct")
+    }
+
     fn const_body_permits(&self, body: Option<DefId>, site: Site, feature: &str) -> bool {
         if body
             .and_then(|def| self.const_body_allowances.as_ref()?.get(&def))

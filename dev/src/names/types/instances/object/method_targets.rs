@@ -202,7 +202,7 @@ impl Selection {
         )))
     }
 
-    pub(super) fn callable_table_entry(
+    pub(in crate::names::types::instances) fn callable_table_entry(
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,

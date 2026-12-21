@@ -35,6 +35,12 @@
       "strategy": "whole-graph-alloc",
       "outcomes": "tests/spec/caller-lifetime-collect/cases.json",
       "programs_dir": "tests/spec/caller-lifetime-collect"
+    },
+    {
+      "unit": "const-destruction",
+      "strategy": "whole-graph-alloc",
+      "outcomes": "tests/spec/const-destruction/cases.json",
+      "programs_dir": "tests/spec/const-destruction"
     }
   ]
 }

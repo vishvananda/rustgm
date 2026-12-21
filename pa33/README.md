@@ -12,6 +12,11 @@ Build the original Rust 1.98.0 `alloc` crate against the
 revision and target configuration. Compile every selected target Rust
 dependency with RustGM.
 
+Compare [the constant destruction cases](tests/spec/const-destruction/cases.json)
+using the original `alloc`. A constant function can return its vector.
+Dropping the vector at the function exit requires permission in the client.
+Repeat inside a generic inline constant with and without `forget`.
+
 ## Allocator boundary
 
 Connect the library to an explicitly selected native allocator provider.

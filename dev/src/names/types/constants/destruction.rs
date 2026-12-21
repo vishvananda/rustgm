@@ -318,6 +318,10 @@ impl Evaluation<'_, '_> {
                 .checker
                 .error(source, "constant evaluation cannot run destructors"));
         };
+        if checker.graph.has_source_sysroot() && !checker.graph.permits_const_destruct(None, source)
+        {
+            return Err(checker.error(source, "constant evaluation cannot run destructors"));
+        }
         let Some(item) = checker.typed.const_drop_item(ty, method) else {
             return Err(checker.error(source, "constant evaluation cannot run destructors"));
         };

@@ -195,6 +195,15 @@ with the [left](tests/grading/transport/instance-linkage/left.rs) and
 exports must return 11, 22 and 33 respectively. Inspect the global symbol
 table when a client exports a provider specialization.
 
+Distinguish a bound from a qualified path. With `fn_traits`, a client can
+take [the method item](tests/spec/hosted-call-trait-valid/main.rs)
+`<F as Fn<(u32,)>>::call` and call it with a receiver and tuple. Spelling
+the bound itself as `F: Fn<(u32,)>` needs `unboxed_closures`. Check the
+client's own feature permissions in each case. Also preserve
+`#[track_caller]` inherited from a trait declaration. An
+[imported implementation](tests/grading/transport/caller-site-transport/inherited.rs)
+must see the line of its caller.
+
 ## Check your implementation
 
 Start with small source providers. Exercise valid and invalid language-item

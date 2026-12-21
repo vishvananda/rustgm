@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "name": "vector-const-valid",
+      "path": "tests/spec/const-destruction/vector-const-valid.rs",
+      "source_sha256": "9de69b53898538d2aca257fa5b5143bde6f805957b795e563dc91f5a06e056ef",
+      "args": [],
+      "env": {},
+      "stdin": "",
+      "status": 0,
+      "stderr": "",
+      "stdout": "tests/spec/const-destruction/empty.stdout",
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "vector-const-reject",
+      "path": "tests/spec/const-destruction/vector-const-reject.rs",
+      "source_sha256": "8583d34f38b225d6aa88c989fb4e694cecea283cb08a188f38939ada9934a256",
+      "compile_rejection": "constant evaluation cannot run destructors"
+    },
+    {
+      "name": "vector-inline-valid",
+      "path": "tests/spec/const-destruction/vector-inline-valid.rs",
+      "source_sha256": "ba5604573e8bb21acc4010f49ea98a54ff7a67247d2f385583d9ff8e996b134f",
+      "args": [],
+      "env": {},
+      "stdin": "",
+      "status": 0,
+      "stderr": "",
+      "stdout": "tests/spec/const-destruction/empty.stdout",
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "vector-inline-reject",
+      "path": "tests/spec/const-destruction/vector-inline-reject.rs",
+      "source_sha256": "acc3fce05f2eee634bedb02e898dfe870c3cc7420ca1ff2610348a6f1d975c3d",
+      "compile_rejection": "constant evaluation cannot run destructors"
+    }
+  ]
+}

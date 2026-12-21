@@ -661,6 +661,7 @@ impl Body<'_, '_> {
                 self.checker
                     .error(site, "qualified trait has no such method")
             })?;
+        self.check_method_availability(method, declaration)?;
         let receiver = self.prepare_header_result_receiver(self_source, definition)?;
         let mut subject = self.annotation(self_source)?;
         if let Some((written, applied)) = receiver

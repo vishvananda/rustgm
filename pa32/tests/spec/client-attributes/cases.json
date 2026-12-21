@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "name": "sized-parameter-valid",
+      "path": "tests/spec/client-attributes/sized-parameter-valid.rs",
+      "source_sha256": "7382a1ae24a2cdf8a3662e1511bea639a4e3ac4d17603dfa60ac5c4d823f270a",
+      "args": [],
+      "env": {},
+      "stdin": "",
+      "status": 0,
+      "stderr": "",
+      "stdout": "tests/spec/client-attributes/empty.stdout",
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "sized-parameter-reject",
+      "path": "tests/spec/client-attributes/sized-parameter-reject.rs",
+      "source_sha256": "5a0b0c0c7170c80c2c961de11120349f9bd6a8246d692422d16a03b83d3f8861",
+      "compile_rejection": "function parameters and result must be sized"
+    },
+    {
+      "name": "macro-limit-valid",
+      "path": "tests/spec/client-attributes/macro-limit-valid.rs",
+      "source_sha256": "3c995b4ce407c7281f6cd29e8fe9ebc54d85605fea1a49b56c092a6504b2ab21",
+      "args": [],
+      "env": {},
+      "stdin": "",
+      "status": 0,
+      "stderr": "",
+      "stdout": "tests/spec/client-attributes/empty.stdout",
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "macro-limit-reject",
+      "path": "tests/spec/client-attributes/macro-limit-reject.rs",
+      "source_sha256": "d700b18f014d7872364d01300e0881c7a76371742dff11a679719a331ff613be",
+      "compile_rejection": "macro expansion recursion exceeds 8"
+    }
+  ]
+}

@@ -208,6 +208,13 @@ impl Checker<'_> {
                 {
                     self.prepare_storage_use(bound.subject)?;
                     if let Some(method) = self.typed.custom_drop(bound.subject) {
+                        // A const implementation in a dependency grants no
+                        // permission to run its destructor in a client.
+                        if self.graph.has_source_sysroot()
+                            && !self.graph.permits_const_destruct(scope, site)
+                        {
+                            return Err(self.error(site, UNSATISFIED));
+                        }
                         let item = self
                             .typed
                             .const_drop_item(bound.subject, method)

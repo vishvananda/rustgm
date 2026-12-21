@@ -181,6 +181,40 @@ impl Selection {
         Ok((signature, call.borrow.map(specialize)))
     }
 
+    // A qualified Fn::call or FnMut::call on a builtin callable has
+    // no written impl body. Its Rust-call ABI takes a borrowed receiver
+    // and expands the tuple, just like the corresponding table entry.
+    pub(super) fn borrowed_call_target(
+        &mut self,
+        checker: &mut Checker<'_>,
+        site: Site,
+        definition: DefId,
+        arguments: List,
+    ) -> Result<Option<DefId>> {
+        let Some(kind @ (CallTrait::Shared | CallTrait::Mutable)) =
+            checker.graph.source_call_kind(definition)
+        else {
+            return Ok(None);
+        };
+        let types = &mut checker.typed.types;
+        let &[Argument::Type(subject), tuple] = types.arguments.get(arguments) else {
+            return Ok(None);
+        };
+        let subject = subject.resolved_type()?;
+        if !matches!(
+            types.get(types.callable_leaf(subject)),
+            Shape::Closure(..) | Shape::Item(..) | Shape::Function { .. }
+        ) {
+            return Ok(None);
+        }
+        let inputs = store::ObjectInputs {
+            arguments: types.arguments.intern(&[tuple]),
+            lifetimes: List::EMPTY,
+            binders: 0,
+        };
+        self.callable_table_entry(checker, site, subject, kind, inputs)
+    }
+
     pub(super) fn select_written_call(
         &mut self,
         checker: &mut Checker<'_>,

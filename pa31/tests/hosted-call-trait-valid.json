@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-call-trait-valid/main.rs",
+  "source_sha256": "2f80e0211f49f72f6079597cff76839a5dc54636bb76e992fb124f8b56c88cdd",
+  "rustc_bootstrap": true,
+  "stdout": ""
+}

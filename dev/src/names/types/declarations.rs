@@ -2263,6 +2263,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 && self.checker.trait_bound_identity(definition)
             {
                 if self.advanced_bounds() {
+                    self.check_call_bound_syntax(name, definition)?;
                     let source_output = self.source_call_bound_output(name, definition);
                     if source_output.is_some()
                         || self.checker.graph.call_trait(definition).is_some()

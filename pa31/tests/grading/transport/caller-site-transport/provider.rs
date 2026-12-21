@@ -157,3 +157,14 @@ impl Locate for UntrackedImpl {
 pub fn call_locate<L: Locate>() -> &'static Location<'static> {
     L::locate()
 }
+
+pub trait Inherited {
+    #[track_caller]
+    fn location() -> &'static Location<'static>;
+}
+
+impl Inherited for TrackedImpl {
+    fn location() -> &'static Location<'static> {
+        Location::caller()
+    }
+}

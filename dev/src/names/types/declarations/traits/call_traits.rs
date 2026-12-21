@@ -430,6 +430,41 @@ impl TypedCrate {
 }
 
 impl Annotation<'_, '_> {
+    // Only a bound spells the unstable angle-bracket form. In a
+    // qualified path the tuple names the trait whose item is selected.
+    pub(in crate::names::types::declarations) fn check_call_bound_syntax(
+        &self,
+        path: Site,
+        definition: DefId,
+    ) -> Result<()> {
+        use crate::syntax::configuration::ABI_RUST_CALL;
+        if self.checker.graph.source_call_trait(definition)
+            && matches!(
+                self.checker.syntax(self.call_trait_segment(path)),
+                Syntax::Applied(_, _, _, false)
+            )
+            && self.checker.features.callable_abis & ABI_RUST_CALL == 0
+            && !self
+                .checker
+                .graph
+                .expansion
+                .as_ref()
+                .is_some_and(|expansion| {
+                    expansion.allows_callable_abi_at(
+                        path.file,
+                        self.checker.span(path).start,
+                        ABI_RUST_CALL,
+                    )
+                })
+        {
+            return Err(self.checker.error(
+                path,
+                "angle-bracket call trait bounds require unboxed_closures",
+            ));
+        }
+        Ok(())
+    }
+
     pub(in crate::names::types::declarations) fn source_call_bound_output(
         &self,
         site: Site,

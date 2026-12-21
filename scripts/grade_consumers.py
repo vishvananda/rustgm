@@ -62,7 +62,6 @@ def load_group_outcomes(folder, stage, group):
         if "compile_rejection" in case:
             diagnostic = case["compile_rejection"]
             if (not isinstance(diagnostic, str) or not diagnostic.strip()
-                    or group["strategy"] == "standalone-core"
                     or group.get("reproducibility_case") == case["name"]
                     or any(key in case for key in ("stdout", "stdout_sha256", "status"))):
                 raise ValueError(f"{stage}: invalid compile rejection for {case['name']}")
@@ -455,12 +454,8 @@ def run_consumer_case(strategy, app, folder, case, work_root, tools, repeats, *,
                 "--native-links-output", links,
                 "-o", lowir, source,
             ]
-            compile_s = run_compiler(
-                cmd, cwd=folder, env={**ENVIRONMENT},
-                stdout_path=case_dir / "compile.stdout", stderr_path=case_dir / "compile.stderr",
-            )
-            backend.emit_object(lowir, obj, tools)
-            link_executable([obj, core_ctx["core_obj"]], links, exe, tools)
+            env = dict(ENVIRONMENT)
+            objects = [obj, core_ctx["core_obj"]]
         else:
             cfgs, guests, guest_cfgs, env = whole_graph_guests(strategy, library, vendor, script_outputs)
             cmd = [
@@ -476,18 +471,19 @@ def run_consumer_case(strategy, app, folder, case, work_root, tools, repeats, *,
                 "-o", lowir,
                 library / "core/src/lib.rs",
             ]
-            rejection = case.get("compile_rejection")
-            compile_s = run_compiler(
-                cmd, cwd=folder, env=env, rejection=rejection,
-                stdout_path=case_dir / "compile.stdout", stderr_path=case_dir / "compile.stderr",
-            )
-            if rejection is not None:
-                return {
-                    "name": name, "passed": True, "compile_seconds": compile_s,
-                    "compile_rejection": rejection, "runs": [],
-                }
-            backend.emit_object(lowir, obj, tools)
-            link_executable([obj], links, exe, tools)
+            objects = [obj]
+        rejection = case.get("compile_rejection")
+        compile_s = run_compiler(
+            cmd, cwd=folder, env=env, rejection=rejection,
+            stdout_path=case_dir / "compile.stdout", stderr_path=case_dir / "compile.stderr",
+        )
+        if rejection is not None:
+            return {
+                "name": name, "passed": True, "compile_seconds": compile_s,
+                "compile_rejection": rejection, "runs": [],
+            }
+        backend.emit_object(lowir, obj, tools)
+        link_executable(objects, links, exe, tools)
         lowir_sha = sha256_file(lowir)
         links_sha = sha256_file(links) if links.is_file() else None
         runs = verify_execution(exe, case, {"folder": folder, "work": case_dir}, repeats)
@@ -606,7 +602,7 @@ def run_stage(root, stage, app, *, jobs=2, repeats=3, selected=None, unit=None, 
             group_work = out if len(groups) == 1 else (out / f"group-{group_index}-{group_label}")
             group_work.mkdir(parents=True, exist_ok=True)
             script_outputs = prepare_script_outputs(strategy, app, vendor, group_work / "build-scripts")
-            if strategy == "standalone-core":
+            if strategy == "standalone-core" and core_ctx is None:
                 print(f"{stage}: building standalone core ({'2x reproducibility' if not skip_repro else '1x'})...", flush=True)
                 core_ctx = build_standalone_core(
                     app, library, group_work / "core", tools, check_reproducibility=not skip_repro

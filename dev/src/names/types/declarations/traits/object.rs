@@ -246,6 +246,7 @@ impl Annotation<'_, '_> {
                         .ok_or(Missing("callable output member"))?,
                 )
             } else {
+                self.check_call_bound_syntax(path, definition)?;
                 self.source_call_bound_output(path, definition)
             };
             if let Some(output) = output {

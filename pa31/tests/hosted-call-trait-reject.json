@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-call-trait-reject/main.rs",
+  "source_sha256": "8738d64276e5c739ffefc1ee0041f26ff8bb96e007a296d937f2407f87ff9ac5",
+  "rustc_bootstrap": true,
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0658",
+    "rustgm": "angle-bracket call trait bounds require unboxed_closures"
+  }
+}

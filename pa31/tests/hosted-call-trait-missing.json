@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-call-trait-missing/main.rs",
+  "source_sha256": "a024c4d174018694cf156f59850ca09173325e7aaa270694303625d9996eab26",
+  "rustc_bootstrap": true,
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0658",
+    "rustgm": "use of unstable library API requires feature `fn_traits`"
+  }
+}

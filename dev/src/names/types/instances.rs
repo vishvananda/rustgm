@@ -1480,6 +1480,10 @@ impl Selection {
         }
         let symbol = if let Some(symbol) = virtual_method {
             symbol
+        } else if let Some(definition) = trait_def
+            && let Some(target) = self.borrowed_call_target(checker, site, definition, arguments)?
+        {
+            target
         } else if let Some(frame) = checker
             .typed
             .future_poll_receiver(checker.graph, def, signature)

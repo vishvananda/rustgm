@@ -10,6 +10,11 @@ Build the complete upstream `core` crate for Rust 1.98.0 on Linux x86-64
 with aborting panics. Use the original sources at
 `88d9e12ae178fab0fb5cc050a94da85685d449ea`.
 
+Check [the client attributes](tests/spec/client-attributes/cases.json)
+against the same standalone core. A reference to `str` can be a parameter.
+A bare `str` parameter is unsized. Expand the same recursive macro with the
+client limit set to 32 and 8. Only the larger limit permits this invocation.
+
 ## Before starting core
 
 Complete the following parts of the bootstrap path.
