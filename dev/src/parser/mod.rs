@@ -139,15 +139,26 @@ impl<'source, const CRATE_MODE: bool, const CLASSIFIED: bool>
 
     #[inline]
     fn next_significant(&mut self) -> Result<Option<Lexed>> {
-        if CLASSIFIED {
+        let next = if CLASSIFIED {
             let input = self.classified.as_mut().ok_or(Diagnostic {
                 offset: self.end,
                 message: "missing classified token stream",
             })?;
-            Ok(input.next())
+            input.next()
         } else {
-            self.lexer.next_significant()
+            self.lexer.next_significant()?
+        };
+        // The lexer already applied the source edition. Diagnose the token
+        // even in a group that a macro can consume without parsing a fragment.
+        if let Some(lexed) = next
+            && lexed.token.kind == Kind::UnknownPrefix
+        {
+            return Err(Diagnostic {
+                offset: lexed.token.span.start,
+                message: "reserved prefix",
+            });
         }
+        Ok(next)
     }
 
     fn peek(&mut self) -> Result<Option<Lexed>> {

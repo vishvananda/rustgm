@@ -45,6 +45,9 @@ The grammar includes:
 - Delimited macro invocations with opaque input. Invocation syntax is recorded;
   expansion is PA7/PA8. PA4 intentionally does not validate escapes or arbitrary
   suffixes inside opaque captures, even where rustc diagnoses them eagerly.
+  Reject a reserved prefix at its source offset, including in a captured
+  group. Compare [adjacent tokens](tests/spec/macros/reserved-joint.rs)
+  with [the same tokens separated by a space](tests/spec/macros/reserved-spaced.rs).
 
 Calls through a named method and through a field have different syntax facts:
 `x.f(1)` is a method call, `(x.f)(1)` is a call of a grouped field expression,

@@ -47,6 +47,11 @@ opaque parsed fragments by identity; only `ident`, `lifetime` and `tt` remain
 transparent. An empty visibility capture requires a following eligible token;
 `($v:vis)` alone does not match an empty invocation.
 
+Reject reserved prefixes before trying rules. A `tt` fragment or repetition
+can consume arbitrary valid tokens. It cannot make `word"text"` legal in
+Rust 2024. Compare [the repetition case](tests/spec/rules/reserved-hash-joint.rs)
+with [its spaced counterpart](tests/spec/rules/reserved-hash-spaced.rs).
+
 Try rules in order. After an eligible fragment parser reports an error, do not
 try later rules. Diagnose local ambiguity before speculative parsing. Memoize a
 fragment by kind and input position across failed rule alternatives. Use a

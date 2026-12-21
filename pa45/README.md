@@ -74,6 +74,11 @@ For quick feedback, `make -C pa45 test-text` runs the ten text cases
 independently. The ordinary grade above and the self-hosting gate below
 are both required for PA45.
 
+Before a full run, try the [PA38 token checks](../pa38/README.md#check-token-origins)
+with the stage 1 executable. A checked arithmetic error in expansion can
+abort the host before it returns a diagnostic. Compare the first failing
+invocation under both compilers.
+
 Run the complete PA45 self-hosting gate (`pa45/tests/suite.json` and
 `pa45/configuration.json`) with:
 

@@ -70,6 +70,22 @@ compare edition-dependent results. The pinned Rust Reference describes
 
 ## Check your implementation
 
+Compare a warning with the corresponding `#[expect]`. Check which source
+location triggered the lint and whether the expectation was fulfilled.
+If the typed listings differ, compare the receiver type, selected method,
+dereferences and borrow at the first differing expression. Recheck a
+method on a captured receiver as a control.
+
+Repeat the lint check on a declaration imported from metadata. Its
+definition may have no span in the local file. Rebuild a small PA38 host
+and check that each reported span names the right input file.
+
+Compare the [2018 token pair](tests/spec/edition-tokens/reserved-string-2018-joint.rs)
+with [2021](tests/spec/edition-tokens/reserved-string-2021-joint.rs). The
+source edition determines when an unknown prefix is reserved. Diagnose
+it before choosing a macro rule, even when the matcher accepts either
+token. Inserting a space keeps the two tokens separate in both editions.
+
 Use paired programs that differ only in edition or attribute placement.
 Cover capture, drop scope, macro fragments, inherited lint levels,
 and expected diagnostics. Check cases with disabled syntax, imported

@@ -56,6 +56,11 @@ qualified for execution.
 
 ## Check your implementation
 
+Check the [unavailable RTM intrinsic](tests/hosted-unavailable-rtm.json)
+at compile time. The pinned rustc accepts the source. The course compiler
+must diagnose the unsupported intrinsic before linking. This case does
+not require a CPU with transactional memory.
+
 Run `make -C pa42 test-text`, `test-targets` and `test-hosted` separately
 to isolate the text, target profile and hosted checks. The full `test`
 target requires all three.

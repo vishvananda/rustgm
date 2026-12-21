@@ -2031,6 +2031,50 @@
         "--cfg",
         "test"
       ]
+    },
+    {
+      "path": "tests/spec/rules/reserved-hash-joint.rs",
+      "exit_status": 1,
+      "features": [
+        "pa7.rules"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/rules/reserved-hash-spaced.rs",
+      "exit_status": 0,
+      "features": [
+        "pa7.rules"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/rules/reserved-string-joint.rs",
+      "exit_status": 1,
+      "features": [
+        "pa7.rules"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/rules/reserved-string-spaced.rs",
+      "exit_status": 0,
+      "features": [
+        "pa7.rules"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
     }
   ]
 }

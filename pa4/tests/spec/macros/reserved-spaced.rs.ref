@@ -1,0 +1,5 @@
+node 0 0 9 name "stringify"
+node 1 0 23 macro 0 0
+capture 0 10 23 3 "(word \"text\")"
+root 1
+eof 24

@@ -9294,6 +9294,91 @@
       "diagnostic_excludes": [
         "the ticket moved"
       ]
+    },
+    {
+      "path": "tests/spec/edition-tokens/reserved-hash-2018-joint.rs",
+      "source_sha256": "2daa66d07ed676ac4f0a7defa9744660109ff42f3d48c1d9a56646393ea52c45",
+      "edition": "2018",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/reserved-hash-2021-joint.rs",
+      "source_sha256": "2daa66d07ed676ac4f0a7defa9744660109ff42f3d48c1d9a56646393ea52c45",
+      "edition": "2021",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/reserved-string-2018-joint.rs",
+      "source_sha256": "72a802a281709bd9fe61fbf3158dbca2126403e39238464e8efbb686ea598c02",
+      "edition": "2018",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/reserved-string-2021-joint.rs",
+      "source_sha256": "72a802a281709bd9fe61fbf3158dbca2126403e39238464e8efbb686ea598c02",
+      "edition": "2021",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/reserved-string-2021-spaced.rs",
+      "source_sha256": "d901b1064c9698ab91349df8c9fe89618011b1ff5bbfdd89fbf4448489608ea2",
+      "edition": "2021",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
     }
   ],
   "additional_modes": [

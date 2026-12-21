@@ -28,6 +28,12 @@ releases the borrow and leaves the caller's value in its last written state.
 
 ## Cancellation and destruction
 
+Pair the [PA43 loop](../pa43/tests/spec/hosted-pending-drop/main.rs)
+with a future that owns a guard across `Pending`. Record the trace before
+dropping the future and again afterward. Only the second example has
+a live guard to destroy on cancellation. Compare with unwinding from a
+poll after resumption and check that each guard is dropped once.
+
 Use the actual source `AsyncDrop` declarations and checked Pin receiver.
 Implement the compiler-generated operation for `async_drop_in_place`.
 Retain its suspension and cleanup behavior, including recursive cleanup

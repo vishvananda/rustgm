@@ -21,8 +21,10 @@ and completion.
 Exercise the state after `Ready` with one additional poll in a separate
 process. A poll after completion may panic, but safe code must remain
 memory-safe. Track body effects and destruction so a repeated move or drop
-is visible. Separately check cancellation while pending and unwinding from
-a poll that has already resumed.
+is visible. For ordinary loans, check where each borrow ends relative to
+the next suspension. A borrow used up before `Pending` needs no saved
+reference. [PA44](../pa44/README.md) covers loans that remain live across
+suspension and the destruction of values still owned by a cancelled future.
 
 In the [job loop](tests/spec/hosted-pending-drop/main.rs), each poll
 result can own a ticket with a destructor. With unwinding enabled,
@@ -30,6 +32,11 @@ cleanup can split the pending path into several blocks. Associate the
 resume state with the actual suspension. The next poll must retry the
 same child before starting another job. Verify one drop per completed
 ticket in both panic strategies.
+
+When stopping the loop at the second `Pending`, account for which tickets
+have actually been constructed. The first has already been dropped and the
+second does not exist yet. This trace alone cannot show that cancelling
+a future releases a live ticket.
 
 Compiler-generated coroutines preserve their resume input, yielded item,
 and returned value, with the actual `Coroutine` associated items and

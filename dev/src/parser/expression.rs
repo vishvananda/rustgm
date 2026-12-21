@@ -330,7 +330,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             "builtin" if CRATE_MODE && self.next_text()? == "#" => self.builtin_projection(false),
             "<" | "<<" | "<-" if CRATE_MODE => self.path_expression(context),
             _ => match lexed.token.kind {
-                Kind::Identifier | Kind::RawIdentifier | Kind::UnknownPrefix | Kind::CrateRoot => {
+                Kind::Identifier | Kind::RawIdentifier | Kind::CrateRoot => {
                     self.path_expression(context)
                 }
                 Kind::Lifetime | Kind::RawLifetime => self.label(),

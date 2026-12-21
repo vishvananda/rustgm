@@ -1,0 +1,1 @@
+stringify!(word "text")

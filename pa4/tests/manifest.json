@@ -2248,6 +2248,28 @@
         "kind": "expression",
         "status": 1
       }
+    },
+    {
+      "path": "tests/spec/macros/reserved-joint.rs",
+      "exit_status": 1,
+      "features": [
+        "pa4.macros"
+      ],
+      "rustc": {
+        "kind": "expression",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/macros/reserved-spaced.rs",
+      "exit_status": 0,
+      "features": [
+        "pa4.macros"
+      ],
+      "rustc": {
+        "kind": "expression",
+        "status": 0
+      }
     }
   ]
 }
