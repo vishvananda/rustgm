@@ -8267,6 +8267,12 @@ runtime. The native paths retain the actual exception payload. The whole-graph
 ELF link plan binds the original Rust personality without changing other
 objects' bindings.
 
+When a consuming `FnOnce` adapter calls an `Fn` or `FnMut` body, the
+adapter owns the environment and the body borrows it. Drop the environment
+once on either exit from the body. On an exceptional exit, resume the
+original exception after cleanup. A panic from the normal drop must not
+enter the same cleanup a second time.
+
 Use the shared LowIR model contract. Validate an in-process module through
 the library API. The text compatibility adapter accepts and validates
 serialized LowIR. PA37 assesses the resulting native artifacts, not the

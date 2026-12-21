@@ -53,8 +53,12 @@ through the original bridge.
 
 Exercise the runtime arm of `const_eval_select` through both a return and
 a panic. The constant arm must still produce the declared compile-time
-value. Also invoke a captured `Fn` through a consuming `FnOnce` call and
-count the capture's destructor on each exit.
+value. Also invoke a captured `Fn` through a consuming `FnOnce` call.
+The adapter owns the closure while the body borrows it. Count one drop
+on return and one in a separate run that panics. In the
+[capture test](tests/spec/native-unwind/workloads/unwinding.rs), calling
+the guard's method captures the whole guard. Reading just its reference
+field would leave the guard in the caller.
 
 ## Check your implementation
 
