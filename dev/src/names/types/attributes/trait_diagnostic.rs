@@ -1,4 +1,5 @@
 use crate::lexer::Kind;
+use crate::names::metadata::{Reader, WireResult, Writer};
 use crate::syntax::configuration::Directive;
 use crate::syntax::items::GenericKind;
 use crate::token_tree::{Delimiter, Siblings, Tree, TreeId, TreeKind};
@@ -23,8 +24,8 @@ pub(super) struct Contract {
     conditional: Vec<(Vec<(usize, String)>, Options)>,
 }
 
-#[derive(Default)]
-pub(super) struct Options {
+#[derive(Clone, Default)]
+pub(in crate::names::types) struct Options {
     message: Option<Template>,
     label: Option<Template>,
     notes: Vec<Template>,
@@ -75,8 +76,10 @@ impl MoveDiagnostics {
     }
 }
 
+#[derive(Clone)]
 struct Template(Vec<Part>);
 
+#[derive(Clone)]
 enum Part {
     Text(String),
     Argument(usize),
@@ -237,6 +240,15 @@ impl Attributes {
             Directive::UnmatchedArgs => {}
         }
         Ok(())
+    }
+
+    pub(in crate::names::types) fn exported_trait_diagnostic(
+        &self,
+        site: Site,
+    ) -> Option<&Options> {
+        // Stable directives have no rustc-private conditional branches.
+        let contract = self.trait_diagnostics.get(&site)?;
+        (!contract.internal).then_some(&contract.options)
     }
 
     pub(super) fn trait_diagnostic(
@@ -406,6 +418,41 @@ fn string(source: &crate::source::Source, tree: &Tree) -> Option<String> {
 }
 
 impl Options {
+    // Transport the checked placeholders, so a consumer need not parse
+    // provider syntax or recover the names of its generic parameters.
+    pub(in crate::names::types) fn write(&self, out: &mut Writer) -> WireResult<()> {
+        for slot in [&self.message, &self.label] {
+            out.byte(slot.is_some().into());
+            if let Some(template) = slot {
+                template.write(out)?;
+            }
+        }
+        out.count(self.notes.len())?;
+        for note in &self.notes {
+            note.write(out)?;
+        }
+        Ok(())
+    }
+
+    pub(in crate::names::types) fn read(input: &mut Reader<'_>, arity: usize) -> WireResult<Self> {
+        let mut slot = || {
+            input
+                .boolean()?
+                .then(|| Template::read(input, arity))
+                .transpose()
+        };
+        let message = slot()?;
+        let label = slot()?;
+        let notes = (0..input.count(4)?)
+            .map(|_| Template::read(input, arity))
+            .collect::<WireResult<_>>()?;
+        Ok(Self {
+            message,
+            label,
+            notes,
+        })
+    }
+
     fn render(&self, base: &Self, arguments: &[String], fallback: &str) -> String {
         let mut message = String::new();
         if let Some(template) = self.message.as_ref().or(base.message.as_ref()) {
@@ -459,6 +506,40 @@ impl Options {
 }
 
 impl Template {
+    fn write(&self, out: &mut Writer) -> WireResult<()> {
+        out.count(self.0.len())?;
+        for part in &self.0 {
+            match part {
+                Part::Text(text) => {
+                    out.byte(0);
+                    out.string(text)?;
+                }
+                Part::Argument(index) => {
+                    out.byte(1);
+                    out.count(*index)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn read(input: &mut Reader<'_>, arity: usize) -> WireResult<Self> {
+        let count = input.count(5)?;
+        let mut parts = Vec::with_capacity(count);
+        for _ in 0..count {
+            parts.push(if input.boolean()? {
+                let index = input.word()? as usize;
+                if index >= arity {
+                    return Err("invalid metadata trait diagnostic parameter");
+                }
+                Part::Argument(index)
+            } else {
+                Part::Text(input.string()?.to_owned())
+            });
+        }
+        Ok(Self(parts))
+    }
+
     fn parse(mut input: &str, argument: impl Fn(&str) -> Option<usize>) -> (Self, bool) {
         let mut parts = Vec::new();
         let mut text = String::new();
@@ -516,9 +597,16 @@ impl Checker<'_> {
         terms: &mut Terms,
         fallback: &'static str,
     ) -> ExpansionError {
-        let Some(contract) = self.attributes.as_ref().and_then(|attrs| {
+        let contract = self.attributes.as_ref().and_then(|attrs| {
             let trait_source = self.graph.def(goal.definition).site?;
             attrs.trait_diagnostics.get(&trait_source)
+        });
+        let Some(base) = contract.map(|local| &local.options).or_else(|| {
+            self.typed
+                .traits
+                .diagnostics
+                .as_ref()?
+                .get(&goal.definition)
         }) else {
             return self.error(source, fallback);
         };
@@ -542,10 +630,9 @@ impl Checker<'_> {
             }
             arguments.push(text);
         }
-        let base = &contract.options;
         let selected = contract
-            .conditional
-            .iter()
+            .into_iter()
+            .flat_map(|local| &local.conditional)
             .find(|(conditions, _)| {
                 conditions
                     .iter()

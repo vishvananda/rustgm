@@ -322,6 +322,8 @@ impl TraitTable {
 
 #[derive(Default)]
 pub(in crate::names::types) struct TraitTable {
+    pub(in crate::names::types) diagnostics:
+        Option<Box<HashMap<DefId, crate::names::types::attributes::TraitDiagnostic>>>,
     pub(in crate::names::types) specialization: Option<Box<Specializations>>,
     pub(in crate::names::types) const_qualifications: Option<Box<ConstQualifications>>,
     pub(in crate::names::types) results: Option<Box<results::AssociatedResults>>,

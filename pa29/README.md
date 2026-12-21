@@ -202,6 +202,14 @@ can need the initializer even when its type and size are already known.
 When deciding whether to promote the borrow, load the selected initializer
 and check the same conditions as for a local constant.
 
+Preserve a trait's stable `diagnostic::on_unimplemented` message, label
+and notes through export. Resolve placeholders against the client's
+actual type and const arguments. The [missing implementation](tests/spec/imported-requirements/missing.rs)
+must report `STABLE u32`, just as the [local case](../pa19/tests/spec/trait-diagnostics/diagnostic-stable-selected.rs)
+does. Check the [satisfying client](tests/spec/imported-requirements/satisfied.rs)
+and read the same provider's promoted nonzero constant and union-derived
+array length in fresh clients.
+
 ## Build and run a crate graph
 
 The [scalar client](tests/spec/scalar/client.rs) links two providers named

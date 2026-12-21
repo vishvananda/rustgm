@@ -408,6 +408,7 @@ impl TypedCrate {
             if generated_blocks.blocks.contains_key(&def) {
                 continue;
             }
+            self.publish_trait_diagnostic(graph, attributes, def);
             let declaration = graph.def(def);
             if matches!(declaration.kind, Kind::AsyncBlock | Kind::GeneratorBlock) {
                 continue;
@@ -702,6 +703,24 @@ impl TypedCrate {
             self.types.get(result),
             Shape::Future(..) | Shape::Generator(..) | Shape::Coroutine(..)
         ))
+    }
+
+    fn publish_trait_diagnostic(
+        &mut self,
+        graph: &Graph,
+        attributes: Option<&attributes::Attributes>,
+        def: DefId,
+    ) {
+        if graph.def(def).kind == Kind::Trait
+            && let Some(site) = graph.def(def).site
+            && let Some(diagnostic) =
+                attributes.and_then(|attrs| attrs.exported_trait_diagnostic(site))
+        {
+            self.traits
+                .diagnostics
+                .get_or_insert_with(Box::default)
+                .insert(def, diagnostic.clone());
+        }
     }
 
     fn plan_trait_exports(

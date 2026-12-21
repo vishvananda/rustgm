@@ -157,7 +157,9 @@
   "tests/spec/closure-places/generic-receivers/drop-once.rs",
   "tests/spec/operators/ord-helpers/drop-min.rs",
   "tests/spec/operators/ord-helpers/drop-max.rs",
-  "tests/spec/operators/ord-helpers/drop-clamp.rs"
+  "tests/spec/operators/ord-helpers/drop-clamp.rs",
+  "tests/spec/union-borrows/length-byte-valid.rs",
+  "tests/spec/union-borrows/length-byte-reject.rs"
  ],
  "cases": [
   {
@@ -6069,6 +6071,46 @@
     "outcome": "pass"
    },
    "prelude": "tests/prelude/check.rs"
+  },
+  {
+   "path": "tests/spec/union-borrows/length-byte-valid.rs",
+   "source_sha256": "cdafd8f74781e7c20d78689462791fadfbfb122e170ea748fe268e34a829c8d2",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.unions"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/union-borrows/length-byte-reject.rs",
+   "source_sha256": "522c2945c0dd467b214498cd9f2b7c2b6bb5f6eecb16fceb6677ace5be1c4707",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.unions"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   }
   }
  ]
 }

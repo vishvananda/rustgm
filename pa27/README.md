@@ -100,6 +100,11 @@ the original allocation when publishing a constant reference, even if the
 program never reads its fields. See the [cast](tests/spec/raw-shared-reference/packet-cast.rs)
 and [union](tests/spec/union-reference-views/packet-union.rs) examples.
 
+Use the [union length check](tests/spec/union-borrows/length-byte-valid.rs)
+to test constant evaluation. On the target, writing `0xab` to byte 1 of a
+zero word makes its high byte 171. Use that byte as an array length and
+repeat with a different expected length.
+
 ## Run the tests
 
 Use the PA11 `rustgm --emit-lowir` interface. Run the PA27 test target from

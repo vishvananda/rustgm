@@ -15,8 +15,8 @@ use super::{
 mod documentation;
 mod public_items;
 mod trait_diagnostic;
-pub(super) use trait_diagnostic::MoveDiagnostics;
 pub(super) use trait_diagnostic::describe_type;
+pub(super) use trait_diagnostic::{MoveDiagnostics, Options as TraitDiagnostic};
 mod lint_levels;
 mod opaque_marks;
 

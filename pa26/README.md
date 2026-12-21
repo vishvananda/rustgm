@@ -64,6 +64,14 @@ arguments, associated output, and ordinary method requirements.
   parameter-bound lookup used for user traits. Retain the usual orphan and
   overlap checks, and verify normal call and reification requirements.
 
+When an operator implementation uses the same type for both operands,
+infer a common lifetime for covariant borrows in their fields. Try
+[swapping the operands](tests/spec/operators/result-borrow-reverse.rs).
+The result still cannot promise a static borrow of caller data. For an
+indexed closure, check whether the call needs a mutable receiver before
+choosing between `Index` and `IndexMut`. Exercise manual `Copy` implementations
+against the hosted declarations as in [the wrapper test](tests/spec/hosted-copy-u8/main.rs).
+
 ## Comparisons and library values
 
 Support the graded `PartialEq`, `Eq`, `PartialOrd`, and `Ord` cases.

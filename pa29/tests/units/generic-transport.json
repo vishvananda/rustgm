@@ -287,7 +287,8 @@
     "tests/spec/qualified-pattern/client.rs",
     "tests/spec/qualified-pattern/generic.rs",
     "tests/spec/qualified-pattern/wrong.rs",
-    "tests/spec/qualified-pattern/argument.rs"
+    "tests/spec/qualified-pattern/argument.rs",
+    "tests/spec/imported-requirements"
   ],
   "cases": [
     {
@@ -9268,6 +9269,181 @@
         "emit": "obj"
       },
       "source_sha256": "b9e91b43f3bdec2e2ee7081212f2b12ba3095965a9101ad1ae72df808e0c3e62"
+    },
+    {
+      "path": "tests/spec/imported-requirements/satisfied.rs",
+      "exit_status": 0,
+      "features": [
+        "pa29.generic-transport",
+        "pa19.traits"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "library": {
+        "crate_name": "client",
+        "disambiguator": "imported_requirement_0"
+      },
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/imported-requirements/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "pa29_requirements",
+          "externs": {},
+          "source_core": true,
+          "source_profile": "module-body-operations-v14",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "source_client": "base",
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "driver": "tests/spec/generic-transport-drivers/driver42.c"
+      },
+      "work_units": [
+        "generic-transport"
+      ],
+      "input": "file"
+    },
+    {
+      "path": "tests/spec/imported-requirements/missing.rs",
+      "exit_status": 1,
+      "features": [
+        "pa29.generic-transport",
+        "pa19.traits"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "library": {
+        "crate_name": "client",
+        "disambiguator": "imported_requirement_1"
+      },
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/imported-requirements/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "pa29_requirements",
+          "externs": {},
+          "source_core": true,
+          "source_profile": "module-body-operations-v14",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "source_client": "base",
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "obj"
+      },
+      "work_units": [
+        "generic-transport"
+      ],
+      "input": "file"
+    },
+    {
+      "path": "tests/spec/imported-requirements/promotion.rs",
+      "exit_status": 0,
+      "features": [
+        "pa29.generic-transport",
+        "pa25.const-machine"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "library": {
+        "crate_name": "client",
+        "disambiguator": "imported_requirement_2"
+      },
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/imported-requirements/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "pa29_requirements",
+          "externs": {},
+          "source_core": true,
+          "source_profile": "module-body-operations-v14",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "source_client": "base",
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "driver": "tests/spec/generic-transport-drivers/driver42.c"
+      },
+      "work_units": [
+        "generic-transport"
+      ],
+      "input": "file"
+    },
+    {
+      "path": "tests/spec/imported-requirements/union-byte.rs",
+      "exit_status": 0,
+      "features": [
+        "pa29.generic-transport",
+        "pa27.unions"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "library": {
+        "crate_name": "client",
+        "disambiguator": "imported_requirement_3"
+      },
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/imported-requirements/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "pa29_requirements",
+          "externs": {},
+          "source_core": true,
+          "source_profile": "module-body-operations-v14",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "source_client": "base",
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "driver": "tests/spec/generic-transport-drivers/driver42.c"
+      },
+      "work_units": [
+        "generic-transport"
+      ],
+      "input": "file"
     }
   ]
 }

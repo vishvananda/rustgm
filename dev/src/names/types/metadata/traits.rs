@@ -12,6 +12,7 @@ use declarations::receivers::{Member, Owner, OwnerKind};
 use declarations::traits::{Application, Dispatch, Schema};
 
 const QUALIFIED_PARENTS: u32 = u32::MAX;
+const TRAIT_DIAGNOSTIC: u32 = u32::MAX - 1;
 // Existing implementation rows have only a binder count at this position.
 const SPECIALIZING_IMPL: u32 = 1 << 31;
 // Aggregate arguments use the value graph codec before the impl's predicates.
@@ -218,6 +219,15 @@ impl TypedCrate {
             .const_qualifications
             .as_ref()
             .is_some_and(|qualifications| qualifications.parents.contains_key(&def));
+        if let Some(options) = self
+            .traits
+            .diagnostics
+            .as_ref()
+            .and_then(|map| map.get(&def))
+        {
+            out.word(TRAIT_DIAGNOSTIC);
+            options.write(out)?;
+        }
         if has_qualified_parents {
             out.word(QUALIFIED_PARENTS);
         }
@@ -542,7 +552,17 @@ impl<'g> Checker<'g> {
         subject: TypeId,
         input: &mut DeclarationReader<'_, '_>,
     ) -> WireResult<Vec<(Site, Application)>> {
-        let count = input.row.word()?;
+        let mut count = input.row.word()?;
+        if count == TRAIT_DIAGNOSTIC {
+            let arity = 1 + self.generics.range(def).len();
+            let options = super::super::attributes::TraitDiagnostic::read(&mut input.row, arity)?;
+            self.typed
+                .traits
+                .diagnostics
+                .get_or_insert_with(Box::default)
+                .insert(def, options);
+            count = input.row.word()?;
+        }
         let has_qualified_parents = count == QUALIFIED_PARENTS;
         let count = if has_qualified_parents {
             input.row.count(21)?

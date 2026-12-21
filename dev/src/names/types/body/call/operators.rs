@@ -110,10 +110,38 @@ impl Body<'_, '_> {
             }
             _ => rhs.map(|(_, rhs)| rhs.term),
         };
+        let (left, input) = if !diverges
+            && let (Some(right), Syntax::Binary(_, lhs, rhs)) = (input, self.checker.syntax(site))
+            && matches!(self.shape(subject.term).1, Some(Shape::Aggregate(def, ..))
+                if matches!(self.shape(right).1, Some(Shape::Aggregate(peer,..)) if def == peer))
+            && let Some(actual) = self
+                .scratch
+                .terms
+                .finish_known(&mut self.checker.typed.types, subject.term)
+                .map_err(|failure| self.checker.error(site, failure.message()))?
+            && let Some(other) = self
+                .scratch
+                .terms
+                .finish_known(&mut self.checker.typed.types, right)
+                .map_err(|failure| self.checker.error(site, failure.message()))?
+            && actual != other
+            && self.checker.typed.types.has_regions(actual)
+        {
+            // An impl may require both by-value operands to have the
+            // same type. Let each operand shorten its borrows before
+            // selection equates the impl's type parameters.
+            let left = self.fresh_operand_regions(site.child(lhs), actual)?;
+            let view = self.fresh_operand_regions(site.child(rhs), other)?;
+            self.coerce(subject.term, left.into(), site.child(lhs), site)?;
+            self.coerce(right, view.into(), site.child(rhs), site)?;
+            (left.into(), Some(view.into()))
+        } else {
+            (subject.term, input)
+        };
         let (item, signature, result) = self.select_operator_call(
             site,
             (operator, definition, method),
-            subject.term,
+            left,
             input,
             reachable && !diverges,
         )?;

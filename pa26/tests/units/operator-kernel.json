@@ -15647,6 +15647,68 @@
     "kind": "execute",
     "outcome": "pass"
    }
+  },
+  {
+   "path": "tests/spec/operators/result-borrow-valid.rs",
+   "source_sha256": "d1a15b786775c890c2026fa1007bd14fdb9c0fa43bbe66a220a8aefe06a3cff9",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.operators"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/result-borrow-reject.rs",
+   "source_sha256": "597cf76634aae66aa8db05d93e2b321fddb7f8970910f7780738c3e5aa2ab998",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.operators"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   }
+  },
+  {
+   "path": "tests/spec/operators/result-borrow-reverse.rs",
+   "source_sha256": "13090678224f6e27a52bacd37e1c1fff696e4d8ab4c55e27fb299c9a4e90dca3",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.operators"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
   }
  ]
 }
