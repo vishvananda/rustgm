@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-deref-item-valid/main.rs",
+  "source_sha256": "63ea8a825f6c2081a369a78fd220a0b7aa9d698f26d8ffc11b6db7727231ca2d",
+  "stdout": ""
+}

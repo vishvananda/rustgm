@@ -121,8 +121,9 @@ def original_runtime(app, source, cases):
     folder = ROOT / "obj/pa40-unwind/stdlib"
     folder.mkdir(parents=True, exist_ok=True)
     oracle = folder / "oracle"
-    command(["rustc", "--edition=2024", "-Cpanic=unwind", "-Coverflow-checks=yes",
-             str(source), "-o", str(oracle)], folder, "rustc")
+    # Only this oracle needs the pinned const_eval_select intrinsic.
+    command(["env", "RUSTC_BOOTSTRAP=1", "rustc", "--edition=2024", "-Cpanic=unwind",
+             "-Coverflow-checks=yes", str(source), "-o", str(oracle)], folder, "rustc")
     candidate = host_tools.build(
         "pa40-unwinding",
         [{"name": "app", "edition": "2024", "path": "unwinding.rs", "cfg": []}],

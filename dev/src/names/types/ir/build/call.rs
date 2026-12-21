@@ -329,10 +329,15 @@ impl Builder<'_> {
         start: u32,
         captured: bool,
     ) -> BuildResult<()> {
+        // Bound calls omit the receiver from the written arguments. Here
+        // the closure is already known and the frame is built immediately,
+        // so no later call specialization will supply its environment.
+        let callee_ty = self.model.value(&self.body, callee).ty;
+        let receiver = !captured && self.typed.types.captured_callable(callee_ty);
         let frame = self.model.async_closure_frame(
             self.typed,
             self.body.values.first(),
-            None,
+            receiver.then_some(callee),
             start as usize..self.model.arguments.len(),
         )?;
         self.eval(source, ty, frame);

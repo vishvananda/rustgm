@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-indexed-callback-reject/main.rs",
+  "source_sha256": "f1065d23bb3ddbec5a3905085ba504f0b6ae6c2561cdd3199917d9ba5152943d",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0596",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}

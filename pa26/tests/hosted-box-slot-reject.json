@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-box-slot-reject/main.rs",
+  "source_sha256": "b99ce521e6c6fbe25f076c8b56da45731540cfdf0ae480bc40503fd5c5ee4444",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0506",
+    "rustgm": "access conflicts with a live reference loan"
+  }
+}

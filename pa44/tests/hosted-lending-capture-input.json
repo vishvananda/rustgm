@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-lending-capture-input/main.rs",
+  "source_sha256": "4ceb2b2586b637238fa2a9a12aaafe70b840b8e93328547aa7cdcb121686cad9",
+  "stdout": ""
+}

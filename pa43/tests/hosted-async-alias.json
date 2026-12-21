@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async-alias/main.rs",
+  "source_sha256": "1ee893453b8384a6cab6b5fad2c9a03f563710516c55a75dc7882b3f16dc872f",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0499",
+    "rustgm": "access conflicts with a live reference loan"
+  }
+}

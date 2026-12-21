@@ -150,6 +150,7 @@
         "tests/spec/hosted-cancel-partial-product/main.rs": "b141b25e27a1de122099cae2676298fdaa5fd90b1a67d7ca3f85f9eb94b272d5",
         "tests/spec/hosted-consuming-lending/main.rs": "6d0d9aad51e34318d167896f2105c0bc9edae4bc6498484df919be92c4792ae9",
         "tests/spec/hosted-lending-async/main.rs": "2cfd305a94c0e5fa5147e6991ef885ff56e31650f87ca17993d722126fb8a5ab",
+        "tests/spec/hosted-lending-capture-input/main.rs": "4ceb2b2586b637238fa2a9a12aaafe70b840b8e93328547aa7cdcb121686cad9",
         "tests/spec/hosted-overlapping-lending/main.rs": "3811fb7b59aeeccd48a56b223a2b5dd75b7a84853fe0f325dc52e96625d79f62",
         "tests/spec/hosted-owning-async-closure/main.rs": "aeb2104a5bb4ca21ad91a94e0f8f98d1541268da38ca552260097adc10b28cd4",
         "tests/spec/hosted-pinned-guard/main.rs": "92028604243f492b24ea68efe3796e26ff58773d77d2896ec9b0a7a16deef1a4",

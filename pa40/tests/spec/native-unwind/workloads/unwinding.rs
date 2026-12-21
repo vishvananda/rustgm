@@ -1,3 +1,6 @@
+#![feature(core_intrinsics, const_eval_select)]
+#![allow(internal_features)]
+
 use std::{
     cell::Cell,
     hint::black_box,
@@ -113,10 +116,57 @@ fn payload_and_guards() {
     println!("payload 43, cleanup {}", trace.get());
 }
 
+const fn compile_time(_: bool) -> u8 { 17 }
+fn runtime(fail: bool) -> u8 {
+    if fail { panic!("stop") }
+    29
+}
+struct ArmGuard;
+impl Drop for ArmGuard {
+    fn drop(&mut self) { println!("drop"); }
+}
+const fn select_arm(fail: bool) -> u8 {
+    core::intrinsics::const_eval_select((fail,), compile_time, runtime)
+}
+fn guarded(fail: bool) -> u8 {
+    let _guard = ArmGuard;
+    select_arm(fail)
+}
+fn selected_arm() {
+    const N: u8 = select_arm(false);
+    println!("const {N}");
+    println!("runtime {}", guarded(false));
+    println!("caught {}", std::panic::catch_unwind(|| guarded(true)).is_err());
+}
+
+struct CaptureGuard<'a>(&'a Cell<u8>);
+impl Drop for CaptureGuard<'_> {
+    fn drop(&mut self) { self.0.set(self.0.get() + 1); }
+}
+fn by_ref<F: Fn()>(_: &F) {}
+fn run<F: FnOnce()>(f: F) { f() }
+fn once_adapter() {
+    for fail in [false, true] {
+        let drops = Cell::new(0);
+        let guard = CaptureGuard(&drops);
+        let read = move || {
+            assert_eq!(guard.0.get(), 0);
+            if fail { panic!("stop") }
+        };
+        by_ref(&read);
+        let result = catch_unwind(AssertUnwindSafe(|| run(read)));
+        println!("{} {}", result.is_err(), drops.get());
+    }
+}
+
 fn main() {
     set_hook(Box::new(|_| {}));
     let mode = std::env::args().nth(1).unwrap();
-    if mode == "payload-and-guards" {
+    if mode == "selected-arm" {
+        selected_arm();
+    } else if mode == "once-adapter" {
+        once_adapter();
+    } else if mode == "payload-and-guards" {
         payload_and_guards();
     } else if mode == "assign" {
         let mut item = Parent {
