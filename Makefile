@@ -239,6 +239,9 @@ test-rustc: all test-layouts
 	$(GUARDED) $(PYTHON) scripts/check_syntax.py pa31 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_syntax.py pa34 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_syntax.py pa45 --app "$(RUSTGM_TEST_APP)"
+.PHONY: perf-codegen
+perf-codegen:
+	$(PYTHON) scripts/codegen_bench.py $(CODEGEN_ARGS)
 perf: all
 	$(GUARDED) $(PYTHON) scripts/measure_lexer.py
 perf-literals: all

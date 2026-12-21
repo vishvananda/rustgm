@@ -529,6 +529,11 @@ edits, prefer bounded-work and scaling invariants. Run the broad performance
 matrix at assignment release or to investigate a regression; preserve every
 observation and avoid repeating profile/release builds for related edits.
 
+For quick checks of a prebuilt compiler, [`make perf-codegen`](tests/codegen/README.md)
+compares compilation, execution and linked sizes on small native programs.
+Select individual operations and use the same library installation when
+isolating a client-only change.
+
 After checks pass, repeat only what later source changes or failures invalidate.
 Documentation-only changes do not require rebuilding an unchanged compiler.
 The existing `make test`, `make test-maintainer`, `make test-debug` and independent
