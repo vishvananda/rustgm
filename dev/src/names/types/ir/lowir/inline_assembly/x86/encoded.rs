@@ -1,8 +1,8 @@
 use super::{
     ASM_NOMEM, ASM_NOSTACK, ASM_PRESERVES_FLAGS, ASM_PURE, ASM_RAW, ASM_READONLY, Arc, Argument,
-    Assembly, AssemblyRegister, Builder, End, FixedOperands, Inst, Lower, Memory, Operand,
-    OperandClass, OperandType, Primitive, Procedure, SignatureId, Symbol, Template, Ty, TypeId,
-    UNIT, fixed_register, register_class,
+    Assembly, AssemblyRegister, Builder, End, FixedOperands, Inst, Lower, Operand, OperandClass,
+    OperandType, Primitive, Procedure, SignatureId, Symbol, Template, Ty, TypeId, UNIT,
+    fixed_register, register_class,
 };
 use crate::names::types::ir::lowir::LowerResult;
 use crate::names::types::x86_intrinsics::{
@@ -33,8 +33,7 @@ impl Lower<'_> {
         let mask_pair = matches!(instruction.result, OperandType::MaskPair(_));
         let half = matches!(instruction.result, OperandType::Float(FloatType::F16));
         let result_ty = self.ty(result).0;
-        let hidden = u32::from(self.object_layout(result).is_some());
-        let scalar = (hidden == 0 && result != UNIT).then(|| build.slot(result_ty));
+        let (hidden, direct, base) = self.x86_output(&mut build, result);
         let mut operands = FixedOperands {
             constraints: Vec::with_capacity(5),
             carriers: Vec::with_capacity(5),
@@ -44,7 +43,6 @@ impl Lower<'_> {
             let scalar = self.ty(ty).0;
             for index in 0..2 {
                 let offset = self.layouts.tuple_offset(result, output_index(index)?);
-                let base = Operand::parameter(0);
                 let pointer = if offset == 0 {
                     base
                 } else {
@@ -64,7 +62,7 @@ impl Lower<'_> {
                 operands.push(self, fixed_register(register)?, None, false, true);
             }
         } else if result != UNIT {
-            let class = if scalar.is_some()
+            let class = if direct.is_some()
                 && !matches!(
                     instruction.result,
                     OperandType::Float(FloatType::F32 | FloatType::F64)
@@ -81,11 +79,7 @@ impl Lower<'_> {
                         hidden + u32::from(tied),
                     )));
             }
-            let output = scalar.map_or_else(
-                || Operand::parameter(0),
-                |slot| build.memory_address(Memory::Slot(slot)),
-            );
-            self.program.inline_arguments.push(Argument::Value(output));
+            self.program.inline_arguments.push(Argument::Value(base));
         }
 
         let mut assembly = String::new();
@@ -245,7 +239,8 @@ impl Lower<'_> {
             first,
         });
         build.body.insts.push(Inst::InlineAssembly(index));
-        let value = scalar.map(|slot| build.load(result_ty, slot));
+        let value =
+            direct.map(|slot| self.abi_load_slot(&mut build, result, self.abi_type(result), slot));
         build.end(End::Return(value));
         Ok(Procedure {
             symbol,

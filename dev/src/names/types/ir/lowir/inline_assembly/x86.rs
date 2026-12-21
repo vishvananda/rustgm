@@ -1,8 +1,8 @@
 use super::{
     ASM_NOMEM, ASM_NOSTACK, ASM_PRESERVES_FLAGS, ASM_PURE, ASM_READONLY, Arc, Argument, Assembly,
     AssemblyRegister, Builder, Carrier, Constraint, Convert, End, HashMap, Inst, Layout, Lower,
-    Memory, Operand, OperandClass, Primitive, Procedure, Shape, SignatureId, Symbol, Template, Ty,
-    TypeId, UNIT, model,
+    Memory, Operand, OperandClass, Primitive, Procedure, Shape, SignatureId, Slot, Symbol,
+    Template, Ty, TypeId, UNIT, model,
 };
 use crate::assembly::{ASM_RAW, ExplicitRegister};
 use crate::names::types::ir::lowir::LowerResult;
@@ -28,6 +28,28 @@ pub(in crate::names::types::ir::lowir) struct X86Immediates {
 }
 
 impl Lower<'_> {
+    fn x86_output(&self, build: &mut Builder, result: TypeId) -> (u32, Option<Slot>, Operand) {
+        let hidden = u32::from(self.indirect(result));
+        // A multi-register intrinsic may return a compact tuple by value.
+        // Give its outputs their actual field offsets before packing it.
+        let direct = (hidden == 0 && result != UNIT).then(|| {
+            if let Some(layout) = self.object_layout(result) {
+                let slot = build.object(layout.size, layout.align());
+                if self.needs_abi_zero(result) {
+                    Self::zero_abi_slot(build, slot, layout, None);
+                }
+                slot
+            } else {
+                build.slot(self.ty(result).0)
+            }
+        });
+        let base = direct.map_or_else(
+            || Operand::parameter(0),
+            |slot| build.memory_address(Memory::Slot(slot)),
+        );
+        (hidden, direct, base)
+    }
+
     pub(in crate::names::types::ir::lowir) fn demand_x86_immediate(
         &mut self,
         operation: Operation,

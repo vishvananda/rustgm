@@ -1,7 +1,7 @@
 use super::{
     ASM_NOSTACK, ASM_RAW, Arc, Argument, Assembly, Builder, Carrier, End, FixedOperands, Inst,
-    Layout, Lower, Memory, Operand, Procedure, Shape, SignatureId, Symbol, Template, Ty, TypeId,
-    UNIT, fixed_register,
+    Layout, Lower, Operand, Procedure, Shape, SignatureId, Symbol, Template, Ty, TypeId,
+    fixed_register,
 };
 use crate::names::types::ir::lowir::LowerResult;
 use crate::names::types::x86_intrinsics::Fixed;
@@ -19,24 +19,7 @@ impl Lower<'_> {
     ) -> LowerResult<Procedure> {
         let mut build = Builder::new(1);
         let first = output_index(self.program.inline_arguments.len())?;
-        let hidden = u32::from(self.indirect(result));
-        // A multi-register intrinsic may return a compact tuple by value.
-        // Give its outputs their actual field offsets before packing it.
-        let direct = (hidden == 0 && result != UNIT).then(|| {
-            if let Some(layout) = self.object_layout(result) {
-                let slot = build.object(layout.size, layout.align());
-                if self.needs_abi_zero(result) {
-                    Self::zero_abi_slot(&mut build, slot, layout, None);
-                }
-                slot
-            } else {
-                build.slot(self.ty(result).0)
-            }
-        });
-        let base = direct.map_or_else(
-            || Operand::parameter(0),
-            |slot| build.memory_address(Memory::Slot(slot)),
-        );
+        let (hidden, direct, base) = self.x86_output(&mut build, result);
         let mut operands = FixedOperands {
             constraints: Vec::new(),
             carriers: Vec::new(),

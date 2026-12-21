@@ -75,6 +75,13 @@ Preserve both outputs when the wrapper is called through a function
 pointer. Each register writes its own field before the pair is passed
 back to the caller.
 
+The [AVX-512 intersection cases](tests/spec/hosted-avx512-intersection/main.rs)
+produce two masks. Check the pair of 8-bit masks and the pair of 16-bit
+masks. If the pair travels in a single return register, write the masks
+at their field offsets and pack the result. Only an indirect return adds
+an output pointer before the vector arguments. Compile all six forms even
+when the host CPU cannot execute them.
+
 A [packed multiply-add](tests/spec/hosted-avx-packed-fma/main.rs)
 uses three explicit YMM registers. Read the old destination before the
 write. Compute the product with the second operand and add the third
