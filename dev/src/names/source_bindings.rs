@@ -582,6 +582,8 @@ impl Role {
     fn owner_error(self) -> &'static str {
         if self == Self::Debug {
             "Debug diagnostic identity requires its actual module trait"
+        } else if self == Self::Send {
+            "Send requires its actual unsafe module auto trait"
         } else if self.unwind_safety() {
             "unwind safety diagnostic identity requires its actual safe module auto trait"
         } else if matches!(
@@ -1108,8 +1110,9 @@ impl Graph {
                 && (!rustc_attrs
                     || !matches!(
                         self.item_kind_at(site),
-                        Some(ItemKind::Trait { unsafe_: false, auto, .. })
-                            if *auto == role.unwind_safety()
+                        Some(ItemKind::Trait { unsafe_, auto, .. })
+                            if *unsafe_ == (role == Role::Send)
+                                && *auto == (role != Role::Debug)
                     )
                     || def.is_some_and(|def| {
                         self.scope(self.def(def).scope)
@@ -1271,9 +1274,19 @@ impl Graph {
                         NameAttribute::DiagnosticValue { start, end }
                             if provider && end == start + 1 =>
                         {
-                            let Some(role) =
-                                role_word(file, start).filter(|role| role.diagnostic())
-                            else {
+                            // Core declares Send as a diagnostic item. Older
+                            // source providers use the same role via lang = "send".
+                            let Some(name) = string_bytes(file, start) else {
+                                continue;
+                            };
+                            let role = match name.as_ref() {
+                                b"Send" => Some(Role::Send),
+                                _ => std::str::from_utf8(&name)
+                                    .ok()
+                                    .and_then(Role::named)
+                                    .filter(|role| role.diagnostic()),
+                            };
+                            let Some(role) = role else {
                                 continue;
                             };
                             SourceMark::Diagnostic(role)

@@ -61,13 +61,30 @@ impl Body<'_, '_> {
         Some((signature, shape))
     }
 
-    pub(super) fn callable_requirement_failure(
+    pub(super) fn unsatisfied_obligation(
         &mut self,
-        source: Site,
+        site: Site,
         goal: &Goal,
-        fallback: &'static str,
+        first_negative: bool,
+        first_opaque: bool,
     ) -> ExpansionError {
-        self.diagnose_callable_requirement(source, goal, fallback, false)
+        let message = if first_negative {
+            "negative implementation cannot become positive trait evidence"
+        } else if first_opaque && matches!(goal.origin, Some(GoalOrigin::Dispatch { .. })) {
+            Failure::OpaqueProjection.message()
+        } else if matches!(
+            goal.origin,
+            Some(
+                GoalOrigin::Annotation
+                    | GoalOrigin::Callable { .. }
+                    | GoalOrigin::EarlyConstantType
+            )
+        ) {
+            "user trait obligation requires a matching assumption or implementation"
+        } else {
+            UNSATISFIED
+        };
+        self.diagnose_callable_requirement(site, goal, message, false)
     }
 
     fn diagnose_callable_requirement(

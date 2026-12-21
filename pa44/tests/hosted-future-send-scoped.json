@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-future-send-scoped/main.rs",
+  "source_sha256": "e1c295fbd44bfbc12e7dfa1ba7d11955875a8c19f828aa4d52fc7e1821fe4167",
+  "stdout": ""
+}

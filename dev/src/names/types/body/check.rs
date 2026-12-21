@@ -188,6 +188,7 @@ impl Checker<'_> {
             }
             self.typed
                 .prepare_generator_frames(self.graph, self.for_lowir)?;
+            self.check_future_markers()?;
         }
         if self.listing.types
             && (!self.typed.initializers.is_empty()

@@ -51,6 +51,11 @@ with unwinding, even if a PA38 host is cached for the same sources.
 Macros can catch their own panic payloads. Unhandled panics report
 through the original bridge.
 
+Exercise the runtime arm of `const_eval_select` through both a return and
+a panic. The constant arm must still produce the declared compile-time
+value. Also invoke a captured `Fn` through a consuming `FnOnce` call and
+count the capture's destructor on each exit.
+
 ## Check your implementation
 
 Test a panic with ownership cleanup, a destructor that panics during

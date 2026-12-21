@@ -54,6 +54,38 @@ impl Suspension {
 }
 
 impl Body<'_, '_> {
+    // Only the completed frame tells us which locals cross a suspension.
+    // Keep these obligations until liveness has selected the frame fields.
+    pub(super) fn defer_future_marker(
+        &mut self,
+        site: Site,
+        goal: &super::declarations::traits::Goal,
+    ) -> bool {
+        use crate::names::external::AutoMarker;
+        if !self.checker.for_lowir
+            || self.checker.listing.types
+            || !self.checker.requests.bodies
+            || goal.assumption_only
+            || self.scratch.trait_work.proof.evidence.rejected_negative
+            || !matches!(
+                self.checker.graph.auto_marker(goal.definition),
+                Some(AutoMarker::Send | AutoMarker::Sync)
+            )
+        {
+            return false;
+        }
+        let Some(subject) = self.scratch.terms.root(goal.subject).concrete() else {
+            return false;
+        };
+        if !matches!(self.checker.typed.types.get(subject), Shape::Future(..)) {
+            return false;
+        }
+        self.checker
+            .future_markers
+            .push((site, goal.definition, subject));
+        true
+    }
+
     pub(super) fn async_function_output(&self, owner: DefId, result: TypeId) -> Option<TypeId> {
         if let Shape::Opaque(id, ..) = self.checker.typed.types.get(result)
             && id.owner == owner

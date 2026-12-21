@@ -90,6 +90,36 @@ impl AutoTraitHead {
 }
 
 impl Checker<'_> {
+    pub(in crate::names::types) fn check_future_markers(&mut self) -> Result<()> {
+        for (source, definition, subject) in std::mem::take(&mut self.future_markers) {
+            let goal = Goal::from_application(
+                &self.typed.types,
+                Application {
+                    definition,
+                    subject,
+                    lifetimes: List::EMPTY,
+                    arguments: List::EMPTY,
+                },
+            );
+            let mut proof = TraitProof::default();
+            let result = proof.prove(
+                self,
+                source,
+                &mut Terms::default(),
+                &Assumptions::default(),
+                &goal,
+                None,
+            )?;
+            if !matches!(result, Outcome::Proven(_))
+                || !proof.requirements.is_empty()
+                || !proof.equalities.is_empty()
+            {
+                return Err(self.error(source, super::UNSATISFIED));
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::names::types) fn reserve_auto_trait_cache(&mut self) {
         self.typed
             .traits
@@ -372,6 +402,12 @@ impl TraitProof {
                 }
             }
             match shape {
+                Shape::Future(..)
+                    if matches!(trait_.marker(), Some(AutoMarker::Send | AutoMarker::Sync))
+                        && let Some(storage) = checker.typed.types.frame_storage(subject) =>
+                {
+                    pending.push(Obligation::Prove(trait_, storage));
+                }
                 Shape::Foreign(_)
                 | Shape::Future(..)
                 | Shape::Generator(..)

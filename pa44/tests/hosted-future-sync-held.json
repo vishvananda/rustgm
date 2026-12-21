@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-future-sync-held/main.rs",
+  "source_sha256": "ecbc416204cb6730e5bfe584db506dd13300fe4e757e11fd6dca03d0f3b7b74a",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "future cannot be shared between threads safely",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-future-send-held/main.rs",
+  "source_sha256": "3aac41a3ff39a3c5254059e1b0e959bcd6b03578e4db123ed82b6f3c7b9e6b4c",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "future cannot be sent between threads safely",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}

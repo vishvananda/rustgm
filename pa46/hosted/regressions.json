@@ -775,6 +775,9 @@
     "pa27/tests/hosted-static-sync.json",
     "pa28/tests/hosted-compact-bytes.json",
     "pa28/tests/hosted-interior-transfers.json",
+    "pa31/tests/hosted-call-trait-missing.json",
+    "pa31/tests/hosted-call-trait-reject.json",
+    "pa31/tests/hosted-call-trait-valid.json",
     "pa31/tests/hosted-compact-receivers.json",
     "pa31/tests/hosted-explicit-slice-drop.json",
     "pa31/tests/hosted-forward-object-header-ambiguous.json",
@@ -822,6 +825,10 @@
     "pa43/tests/hosted-pending-drop-abort.json",
     "pa43/tests/hosted-pending-drop-unwind.json",
     "pa43/tests/hosted-pin-macro.json",
+    "pa44/tests/hosted-future-send-held.json",
+    "pa44/tests/hosted-future-send-scoped.json",
+    "pa44/tests/hosted-future-send-value.json",
+    "pa44/tests/hosted-future-sync-held.json",
     "pa44/tests/hosted-lending-async.json",
     "pa44/tests/hosted-lending-capture-input.json"
   ]

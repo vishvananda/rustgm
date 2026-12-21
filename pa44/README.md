@@ -58,6 +58,14 @@ and [PA37](../pa37/README.md)'s whole-graph build path. Keep the existing
 LowIR text output for diagnostics and execution by the student grader. Do not use a
 LowIR text round trip as your compiler's normal object-generation path.
 
+Check `Send` and `Sync` against the initial captures and the values live
+at each suspension. A [scoped reference counter](tests/spec/hosted-future-send-scoped/main.rs)
+dies before the await. [Keeping it across the await](tests/spec/hosted-future-send-held/main.rs)
+prevents the future from implementing `Send`. In a
+[bound lending call](tests/spec/hosted-lending-capture-input/main.rs)
+the saved receiver precedes the written arguments. A first poll must
+recover both the captured total and the increment.
+
 ## Check your implementation
 
 Cancel at each suspension state and observe the actual cleanup order.

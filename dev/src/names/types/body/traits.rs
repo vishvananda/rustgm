@@ -2233,6 +2233,9 @@ impl Body<'_, '_> {
                         }
                         progress = true;
                     }
+                    Outcome::Missing if self.defer_future_marker(obligation.0, &obligation.1) => {
+                        progress = true;
+                    }
                     outcome => {
                         if self.scratch.trait_work.deferred.is_empty() {
                             first_deferred = matches!(outcome, Outcome::Deferred);
@@ -2289,23 +2292,7 @@ impl Body<'_, '_> {
                 {
                     return Err(self.checker.error(source, UNSATISFIED));
                 }
-                let message = if first_negative {
-                    "negative implementation cannot become positive trait evidence"
-                } else if first_opaque && matches!(goal.origin, Some(GoalOrigin::Dispatch { .. })) {
-                    Failure::OpaqueProjection.message()
-                } else if matches!(
-                    goal.origin,
-                    Some(
-                        GoalOrigin::Annotation
-                            | GoalOrigin::Callable { .. }
-                            | GoalOrigin::EarlyConstantType
-                    )
-                ) {
-                    "user trait obligation requires a matching assumption or implementation"
-                } else {
-                    UNSATISFIED
-                };
-                return Err(self.callable_requirement_failure(*site, goal, message));
+                return Err(self.unsatisfied_obligation(*site, goal, first_negative, first_opaque));
             }
             if self.checker.for_lowir && !self.scratch.pending_closures.is_empty() {
                 self.advance_returned_projections()?;
