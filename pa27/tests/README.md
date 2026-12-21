@@ -1,5 +1,15 @@
 # PA27 fixture ownership
 
+The [empty slice fixture](hosted-empty-slice-storage.json) checks
+the 64-byte alignment of an empty array, a present empty slice alongside
+an absent one, and a nonempty field. The zero-length field in `Table`
+and the slice starting after the last word have known offsets in the
+same static. Check those offsets even when an anonymous empty array
+needs no storage. To check scaling, compare tables of 64 and 1,024
+separate `&[]` expressions with `readelf -rW`. The table grows by
+16 bytes per slice on this target. The number of relocations for the
+empty arrays can stay constant.
+
 A [returned record](spec/hosted-result-places/main.rs) can initialize
 a new field directly when its storage has the required alignment. A packed
 field can have weaker alignment. An assignment to an existing value must

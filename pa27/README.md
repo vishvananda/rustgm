@@ -43,8 +43,19 @@ without reading its referent.
 A slice or `str` built from a data pointer and a length has that length, even
 when the pointer starts a longer allocation. Indexing, patterns and later
 reborrows use it, as in the
-[raw-parts constants](tests/spec/hosted-raw-slice-length/main.rs). A
-published constant reference must lie inside its allocation.
+[raw-parts constants](tests/spec/hosted-raw-slice-length/main.rs).
+For a pointer into an allocation, all bytes of a published reference
+must lie inside that allocation. A zero-length view can start one past
+the last element.
+
+In [a table with empty slices](tests/spec/hosted-empty-slice-storage/main.rs),
+an empty slice still has a nonnull data pointer aligned for its element
+type. For an anonymous zero-length array, the element alignment itself
+can serve as the address. This avoids a separate object and relocation
+for each empty field in a large constant table. Decide this from the
+backing array. A view of a static field or the end of an existing array
+must keep its original address. A slice of five zero-sized elements
+still has length five.
 
 Access to mutable statics requires unsafe permission. Under edition 2024's
 default lint settings, forming an explicit or implicit reference to one is

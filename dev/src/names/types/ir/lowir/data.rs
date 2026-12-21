@@ -60,6 +60,28 @@ struct DataBuilder {
     steps: u64,
 }
 
+#[derive(Clone, Copy)]
+enum DataAddress {
+    Global(u32, u64),
+    Absolute(u64),
+}
+
+impl DataAddress {
+    fn global(address: Address) -> Self {
+        let Memory::Global(index) = address.memory else {
+            unreachable!()
+        };
+        Self::Global(index, 0)
+    }
+
+    fn offset(self, bytes: u64) -> Self {
+        match self {
+            Self::Global(index, base) => Self::Global(index, base.wrapping_add(bytes)),
+            Self::Absolute(base) => Self::Absolute(base.wrapping_add(bytes)),
+        }
+    }
+}
+
 enum Task {
     Value(u64, u32, TypedValue),
     Repeat {
@@ -679,8 +701,8 @@ impl Lower<'_> {
                 plan.relocate(offset, align, Relocation::Rust(def));
             }
             Value::Reference(id) => {
-                let target = self.reference_target(id)?;
-                plan.relocate(offset, align, target.0);
+                let (target, length) = self.reference_target(id)?;
+                plan.address(offset, align, target);
                 if size == 16
                     && let Some(referent) = self.source.pointer_target(ty)
                     && let Some((_, bounds)) = self.source.object_tail(referent)
@@ -708,7 +730,7 @@ impl Lower<'_> {
                         offset + 8,
                         align,
                         Ty::I64,
-                        target.1.ok_or(Missing("wide reference metadata"))?.into(),
+                        length.ok_or(Missing("wide reference metadata"))?.into(),
                     );
                 }
             }
@@ -738,14 +760,10 @@ impl Lower<'_> {
                         plan.relocate(offset, align, Relocation::Vtable(table));
                     }
                     PointerAddress::Referent(id) => {
-                        plan.relocate(offset, align, self.reference_target(id)?.0);
+                        plan.address(offset, align, self.reference_target(id)?.0);
                     }
                     PointerAddress::Subslice { referent, first } => {
-                        let (Relocation::Global(global, start), _) =
-                            self.reference_target(referent)?
-                        else {
-                            unreachable!();
-                        };
+                        let (target, _) = self.reference_target(referent)?;
                         let displacement = if first == 0 {
                             0
                         } else {
@@ -771,11 +789,7 @@ impl Lower<'_> {
                                     .ok_or(Missing("constant layout"))?
                                     .size
                         };
-                        plan.relocate(
-                            offset,
-                            align,
-                            Relocation::Global(global, start + displacement),
-                        );
+                        plan.address(offset, align, target.offset(displacement));
                     }
                 }
                 if size == 16
@@ -973,32 +987,27 @@ impl Lower<'_> {
         Ok(())
     }
 
-    fn reference_target(&mut self, id: u32) -> Result<(Relocation, Option<u64>)> {
+    fn reference_target(&mut self, id: u32) -> Result<(DataAddress, Option<u64>)> {
         let data = self
             .source
             .data
             .as_ref()
             .ok_or(Missing("constant storage"))?;
-        let (memory, offset, ty) = match data.reference(id)? {
+        let (target, ty) = match data.reference(id)? {
             Reference::Located(path, ty) => {
                 let (root, offset) = self.location_offset(path)?;
-                match root {
+                let target = match root {
                     LocationRoot::Static(index) => {
                         let def = data.initializer_definition(index as usize);
-                        (self.static_address(def)?.memory, offset, ty)
+                        DataAddress::global(self.static_address(def)?)
                     }
                     LocationRoot::ImportedStatic(def) => {
-                        (self.static_address(def)?.memory, offset, ty)
+                        DataAddress::global(self.static_address(def)?)
                     }
                     LocationRoot::Local(_) => unreachable!("constant local escaped evaluation"),
-                    LocationRoot::Referent(root) => {
-                        let (Relocation::Global(index, base), _) = self.reference_target(root)?
-                        else {
-                            unreachable!()
-                        };
-                        (Memory::Global(index), base.wrapping_add(offset), ty)
-                    }
-                }
+                    LocationRoot::Referent(root) => self.reference_target(root)?.0,
+                };
+                (target.offset(offset), ty)
             }
             Reference::Owned {
                 value: Value::Text(text),
@@ -1006,22 +1015,30 @@ impl Lower<'_> {
             } => {
                 let bytes = data.bytes(text);
                 let index = self.text_storage(bytes)?;
-                return Ok((Relocation::Global(index, 0), Some(bytes.len() as u64)));
+                return Ok((DataAddress::Global(index, 0), Some(bytes.len() as u64)));
             }
             Reference::Owned { ty, value } => {
                 let ty = ty.ok_or(Missing("constant referent type"))?;
+                // An anonymous [] has no bytes. Its alignment is a nonnull
+                // dangling address. Decide at the root so empty views into a
+                // real allocation still carry its address and displacement.
+                if self.program.hosted()
+                    && matches!(value, Value::Product(_))
+                    && matches!(self.source.types.get(ty), Shape::Array(_, [0, 0]))
+                    && data.heap_alignment(id).is_none()
+                {
+                    let layout = self.layouts.get(ty).ok_or(Missing("constant layout"))?;
+                    return Ok((DataAddress::Absolute(layout.align().into()), Some(0)));
+                }
                 let address = self.data_address(Owner::Referent(id), TypedValue { ty, value })?;
-                (address.memory, 0, ty)
+                (DataAddress::global(address), ty)
             }
-        };
-        let Memory::Global(index) = memory else {
-            unreachable!()
         };
         let length = self
             .source
             .aggregates
             .tail_array_length(&self.source.types, ty);
-        Ok((Relocation::Global(index, offset), length))
+        Ok((target, length))
     }
 
     fn byte_array(&self, ty: TypeId) -> bool {
@@ -1175,6 +1192,15 @@ impl DataBuilder {
                     });
                 }
             }
+        }
+    }
+
+    fn address(&mut self, offset: u64, align: u32, target: DataAddress) {
+        match target {
+            DataAddress::Global(index, addend) => {
+                self.relocate(offset, align, Relocation::Global(index, addend));
+            }
+            DataAddress::Absolute(bits) => self.scalar(offset, align, Ty::I64, bits.into()),
         }
     }
 

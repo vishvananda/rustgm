@@ -274,7 +274,9 @@ pinned Rust, including the expected failures. For a manifest with
 `also_test_installed_o3`, repeat the comparison with both compilers
 at `-Copt-level=3`. Keep the panic and overflow settings unchanged.
 The [PA30 aggregate example](../pa30/tests/hosted-aggregate-slots.json)
-checks the storage of the C return value in both builds.
+checks the storage of the C return value in both builds. The
+[PA27 slice example](../pa27/tests/hosted-empty-slice-storage.json)
+checks alignment and the addresses of empty views into a static.
 
 To work on one case, build your compiler and run the following command
 with its path and the manifest you want to check.
