@@ -254,7 +254,7 @@ features. Register every input in `manifest.json`; no undiscovered fixtures.
 
 All sources are original RustGM controls; `maintainer_origin` records promoted
 tests. Positive programs have separate semantic and LowIR identities so each
-mode has its own exact text oracle. The native suite executes 803 programs
+mode has its own exact text oracle. The native suite executes 813 programs
 and checks code generation for 27 cases with unused bodies. Three unused-fault fixtures explicitly allow
 `unconditional_panic`, preserving their original maintainer wrapper policy while
 keeping other default lints enabled. Two originally identically named selection
@@ -263,8 +263,8 @@ appears in every family named by its manifest features.
 
 | Family | Semantic | LowIR | Native executions |
 | --- | ---: | ---: | ---: |
-| associated-bound-constraints | 17 | 33 | 21 |
-| associated-types | 23 | 1 | 0 |
+| associated-bound-constraints | 17 | 39 | 24 |
+| associated-types | 23 | 3 | 1 |
 | coherence | 18 | 24 | 10 |
 | constants | 170 | 333 | 200 |
 | contracts | 144 | 184 | 104 |
@@ -274,7 +274,7 @@ appears in every family named by its manifest features.
 | impl-lifetimes | 0 | 1 | 0 |
 | integration | 41 | 57 | 39 |
 | late-method-properties | 0 | 4 | 0 |
-| projections | 106 | 431 | 250 |
+| projections | 106 | 444 | 257 |
 | recursion | 27 | 44 | 25 |
 | selection | 112 | 251 | 164 |
 

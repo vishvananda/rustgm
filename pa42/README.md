@@ -56,6 +56,13 @@ qualified for execution.
 
 ## Check your implementation
 
+In the [SIMD arithmetic tests](tests/spec/simd-arithmetic/arithmetic.rs),
+check unequal lanes for both `simd_minimum_number_nsz` and
+`simd_maximum_number_nsz`. If the operands are `-0.0` and `+0.0`, either
+sign is valid for these two intrinsics. Compare the numeric result on
+that tie. Keep bitwise checks for instructions that specify which operand
+wins, such as x86 `MINPS`.
+
 Check the [unavailable RTM intrinsic](tests/hosted-unavailable-rtm.json)
 at compile time. The pinned rustc accepts the source. The course compiler
 must diagnose the unsupported intrinsic before linking. This case does

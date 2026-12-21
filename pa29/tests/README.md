@@ -22,7 +22,7 @@ the provider identity, so the name becomes ambiguous.
   documented unsupported `early-bound.rs` and `output-only.rs`), and
   `spec/foreign-value-metadata/` C-ABI callables, aggregates, extern statics,
   variadics, ABI/const-eval rejections, and corrupt version envelope.
-- `generic-transport` (`units/generic-transport.json`, 227 cases, 142 native
+- `generic-transport` (`units/generic-transport.json`, 231 cases, 145 native
   executables, 7 objects): 14 `module-bodies-v13` generic/body/const/nominal/
   callable/macro/guard transport packets (`language-roles`, `associated-results`,
   `callable-roles`, `enum-match`, `inherent-methods`, `const-methods`,

@@ -49,12 +49,20 @@ Each example lives in the assignment that owns its language features.
 The separate Cargo suite checks interactions that depend on the driver or
 on how libraries are packaged.
 
+The 830 hosted examples include a [PA26 pair](../pa26/tests/spec/hosted-box-slot-valid/main.rs)
+that replaces one of two boxes while the first box's contents are borrowed.
+Replacing the second box is legal. [Replacing the first](../pa26/tests/spec/hosted-box-slot-reject/main.rs)
+would invalidate a later read. Other examples check [permission to call
+function traits explicitly](../pa31/tests/spec/hosted-call-trait-valid/main.rs)
+and [a lending async closure](../pa44/tests/spec/hosted-lending-capture-input/main.rs)
+whose first poll needs both a capture and an argument.
+
 ## Qualification
 
-All 129 Cargo cases passed with fresh Rust 1.98.0 results. The packaged
-reference passed the same 129 cases from a clean student export. With the
-installed standard library, RustGM and rustc ran 503 hosted examples and
-rejected 305 as declared.
+The Cargo suite requires all 129 outcomes to match fresh Rust 1.98.0
+results. Run it again with the packaged reference from a clean student
+export. With the installed standard library, 515 hosted examples must
+run successfully and 315 must be rejected as declared.
 
 Use the [pinned backend](../backend.lock.json) and a release build for
 both suites. The Cargo suite regenerates its independent results with the

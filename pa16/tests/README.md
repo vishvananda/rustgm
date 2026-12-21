@@ -9,7 +9,7 @@ records their source. No upstream reference text is copied.
 storage, guards and persistent provenance. `thin-native/`, `wide-native/`,
 `pattern-native/` and `persistent-native/` run declared executable outcomes through
 rustc and CPPGM. `former-boundaries/` preserves the earlier executable boundary
-inputs under their owning proof stage. The 457 cases include 159 native
+inputs under their owning proof stage. The 460 cases include 159 native
 executions. The other cases check loan reports and diagnostics.
 
 [Wildcard initializers](spec/mentions/) distinguish place mentions from

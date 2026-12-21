@@ -1,9 +1,11 @@
 # PA25 fixture ownership
 
-The released `const-machine` component publishes `units/const-machine.json` and
-the reference sidecars of its 113 cases; see the
-[release record](../../docs/pa25-const-machine-release.md). Every other family
-here is unpublished.
+The 527 cases belong to three released units. The
+[constant evaluator](units/const-machine.json) owns 142 cases,
+[constant memory](units/const-memory.json) owns 86 and
+[constant calls](units/const-callables.json) owns 299. The
+[original release record](../../docs/pa25-const-machine-release.md)
+describes the first evaluator cases.
 
 PA25 is closed at its finite contract: `manifest.json` is exactly the union of
 the released unit manifests, written by
