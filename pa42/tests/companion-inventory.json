@@ -131,6 +131,7 @@
         "tests/spec/hosted-sse41/main.rs": "a5ecf8551e0fbeb1e4f36ba207c3cd12fc5c834f66230b608cd8756919a21f88",
         "tests/spec/hosted-stdarch/main.rs": "46465cf3d3e9a75a2301941071e55c81f8ea7a40760a43f8ef7956ec9dc72aa9",
         "tests/spec/hosted-ternary-logic/main.rs": "1b145397361ad31ecf0540b9a77e309a0822643e7677869d86a67e573024d890",
+        "tests/spec/hosted-timestamp-pair/main.rs": "a04a1de4b5494ec92ba2d069371546efa91ef63cf6a52fda85c827bead23e1e7",
         "tests/spec/hosted-two-table-permute/main.rs": "dab6b9e8d23f9b5a6bae790e509eb7cebd81f655d25fb223bd8d2852870b60bd",
         "tests/spec/hosted-unavailable-rtm/main.rs": "d1e8731527949ef2c9c7539b2f02e770bdd06ce1ba9d2fe13e69814c2ea00ede",
         "tests/spec/hosted-vaes/main.rs": "90c293c78cf687b69d81f6d8ad1cde95b7dd6c42e6b48a3b8974e37e649a1d3d",

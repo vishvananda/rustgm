@@ -364,6 +364,13 @@ use the expected `dyn Fn` signature to infer the function's type arguments.
 Check both its own bounds and the object's marker bounds. For example,
 `Vec<Score>` satisfies `IntoIterator<Item = Score>` and `Vec<u32>` fails it.
 
+A [borrowed callback](tests/spec/hosted-forwarded-callback/main.rs)
+can be called directly and passed to `Iterator::any` in the same program.
+The direct call uses the data pointer and virtual method table of the
+trait object. The iterator can borrow the callback again, so its call
+receives a pointer to that pair. Preserve the receiver type when sharing
+call adapters.
+
 Use the same information when a [visitor](tests/spec/hosted-dyn-visitor/main.rs)
 is passed by mutable reference. A parameter of type `&mut dyn FnMut(u32)`
 can determine the element type of a vector captured by the visitor.

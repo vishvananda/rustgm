@@ -210,7 +210,11 @@ impl Evaluation<'_, '_> {
                         continue;
                     };
                     actions.push(Action::Elements(place, ty, elements));
-                    let element = self.index_const_place(place, index, source)?;
+                    let element = if self.element_backed_slice(place) {
+                        self.slice_element(place, index, ty, source)?
+                    } else {
+                        self.index_const_place(place, index, source)?
+                    };
                     actions.push(Action::Drop(element, ty));
                 }
             }
@@ -251,7 +255,11 @@ impl Evaluation<'_, '_> {
             return Ok(());
         }
         let method = typed.custom_drop(ty);
-        if !self.const_drop_initialized(source, place)? {
+        // A slice's data pointer can be one past the allocation for an
+        // empty view. Check initialization on each selected element only.
+        if !matches!(typed.types.get(ty), Shape::Slice(_))
+            && !self.const_drop_initialized(source, place)?
+        {
             return Ok(());
         }
         if let Some(method) = method {

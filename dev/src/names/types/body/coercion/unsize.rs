@@ -136,6 +136,12 @@ impl Body<'_, '_> {
                         Ok(true)
                     };
                 }
+            } else if matches!(terms.shape(types, to), Some(Shape::Slice(_)))
+                && !matches!(terms.shape(types, from), Some(Shape::Slice(_)))
+            {
+                // A slice can have an unknown element while its unsized
+                // shape is already known. Infer the producer's array first.
+                return self.result_can_widen(site, owner);
             } else if terms.has_deferred_objects() && self.deferred_object_tail(site, to)? {
                 // Keep the producer's operands sized while the enclosing
                 // coercion supplies the target object's pending bounds.

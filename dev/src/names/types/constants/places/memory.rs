@@ -518,6 +518,83 @@ impl Evaluation<'_, '_> {
         Ok(())
     }
 
+    /// Shared storage permits a write inside an `UnsafeCell`. Check the full
+    /// byte interval in the allocation, since a cast or pointer offset can
+    /// leave the original field without changing the pointer's permission.
+    fn in_cell_storage(&self, extent: Extent, bytes: u64) -> bool {
+        let typed = &self.checker.typed;
+        let Some(cell) = typed.aggregates.unsafe_cell else {
+            return false;
+        };
+        let Some(memory) = &self.memory_layout else {
+            return false;
+        };
+        let layouts = &memory.layouts;
+        let mut ty = extent.ty;
+        let mut offset = extent.offset;
+        loop {
+            let Some(layout) = layouts.get(ty) else {
+                return false;
+            };
+            if offset >= layout.size || bytes > layout.size - offset {
+                return false;
+            }
+            let count = match typed.types.get(ty) {
+                Shape::Aggregate(def, ..) if def == cell => return true,
+                Shape::Aggregate(_, id, ..) => {
+                    let nominal = &typed.aggregates.nominals[id as usize];
+                    if nominal.is_enum || nominal.is_union {
+                        return false;
+                    }
+                    typed.aggregates.variants[nominal.variants.start as usize]
+                        .fields
+                        .len()
+                }
+                Shape::Tuple(list) => typed.types.lists.get(list).len(),
+                Shape::Array(element, _) => {
+                    let Some(stride) = layouts.get(element).map(|item| item.size) else {
+                        return false;
+                    };
+                    if stride == 0 {
+                        return false;
+                    }
+                    offset %= stride;
+                    ty = element;
+                    continue;
+                }
+                _ => return false,
+            };
+            let Some((field, relative)) = (0..count).find_map(|index| {
+                use crate::names::types::{field_reflection::FieldIndex, layout::OffsetStep};
+                let step = OffsetStep {
+                    variant: 0,
+                    field: u32::try_from(index).ok()?,
+                };
+                let (selection, field) = typed.aggregates.field_at(&typed.types, ty, step)?;
+                let start = match selection {
+                    FieldIndex::Nominal(index) => layouts.field_offset(ty, index),
+                    FieldIndex::Tuple(index) => layouts.tuple_offset(ty, index),
+                };
+                let relative = offset.checked_sub(start)?;
+                (relative < layouts.get(field)?.size).then_some((field, relative))
+            }) else {
+                return false;
+            };
+            ty = field;
+            offset = relative;
+        }
+    }
+
+    pub(super) fn raw_write_inside_cell(&mut self, place: Place) -> Result<bool> {
+        if place.ty.is_none() || self.checker.typed.aggregates.unsafe_cell.is_none() {
+            return Ok(false);
+        }
+        let ty = self.byte_place_type(place)?;
+        let size = self.transfer_layout(ty)?.size;
+        let extent = self.pointer_extent(place, ty)?;
+        Ok(self.in_cell_storage(extent, size))
+    }
+
     fn check_transfer_storage(
         &mut self,
         place: Place,
@@ -543,7 +620,7 @@ impl Evaluation<'_, '_> {
                     .checker
                     .error(source, "constant execution cannot write static storage"));
             }
-            if !place.writable {
+            if !place.writable && !self.in_cell_storage(extent, bytes) {
                 return Err(self.checker.error(
                     source,
                     "constant raw pointer write is derived from a shared reference",

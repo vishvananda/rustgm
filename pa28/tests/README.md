@@ -1,5 +1,11 @@
 # PA28 fixture ownership
 
+- In a [constant transfer](spec/hosted-interior-transfers/main.rs)
+  through a shared borrow, check the destination against the original
+  allocation. A write inside an `UnsafeCell` can update its contents.
+  The bytes before and after the cell remain protected. Check the whole
+  range again after a pointer cast or offset.
+
 - Exercise [ordinary and volatile transfers](spec/hosted-compact-bytes/main.rs)
   on a record containing a byte array. Keep both neighboring bytes intact.
   Passing the record to a function through a pointer must preserve the same

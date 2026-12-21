@@ -501,7 +501,9 @@ impl Lower<'_> {
             (data, table, target)
         } else {
             let mut object = Operand::parameter(receiver);
-            for _ in 0..method.callable_layers.unwrap_or(0) {
+            // The innermost reference is the pair. Its first outer
+            // reference, or the indirect ABI, already addresses that pair.
+            for _ in 2..method.callable_layers.unwrap_or(0) {
                 object = build.load_memory(Ty::Ptr, Memory::Pointer(object));
             }
             let mut data = build.load_memory(Ty::Ptr, Memory::Pointer(object));

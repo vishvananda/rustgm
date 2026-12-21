@@ -136,7 +136,24 @@ impl Body<'_, '_> {
                 }
             };
         }
-        self.scratch.sized.push((site, owner, true));
+        match self.shape(owner).1 {
+            Some(Shape::Slice(element)) => {
+                if !self.offset_feature(site, "offset_of_slice") {
+                    return Err(self.checker.error(
+                        site,
+                        "offset of a slice field requires the crate's offset_of_slice feature",
+                    ));
+                }
+                // The slice length does not affect the start of the field.
+                self.scratch.sized.push((site, element, true));
+            }
+            Some(Shape::Object(..)) => {
+                return Err(self
+                    .checker
+                    .error(site, "offset field requires a statically known alignment"));
+            }
+            _ => self.scratch.sized.push((site, owner, true)),
+        }
         self.checker
             .typed
             .layout_offsets

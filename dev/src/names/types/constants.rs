@@ -375,7 +375,7 @@ impl Checker<'_> {
             evaluation.validate(Key::Function(def), function.body)?;
         }
         let mut seen = HashSet::default();
-        let mut cache = evaluation.checker.typed.aggregates.discriminants.clone();
+        let mut local_discriminants = Vec::new();
         let mut starts = Vec::new();
         for id in 0..evaluation.checker.typed.aggregates.nominals.len() {
             let nominal = &evaluation.checker.typed.aggregates.nominals[id];
@@ -383,7 +383,7 @@ impl Checker<'_> {
                 continue;
             }
             seen.clear();
-            starts.push((id, table_slot(u32::try_from(cache.len())?)?));
+            starts.push((id, local_discriminants.len()));
             for index in nominal.variants.clone() {
                 let source = evaluation.checker.typed.aggregates.variants[index as usize].source;
                 let bits = evaluation
@@ -393,7 +393,7 @@ impl Checker<'_> {
                 if !seen.insert(bits) {
                     return Err(graph.type_diagnostic(source, "duplicate enum discriminant"));
                 }
-                cache.push(bits);
+                local_discriminants.push(bits);
             }
         }
         let (ranges, expansions) = evaluation.complete_constant_patterns()?;
@@ -413,10 +413,17 @@ impl Checker<'_> {
             self.typed.patterns.ranges[id as usize] = range;
         }
         self.typed.patterns.deferred_ranges = Vec::new();
-        for (id, start) in starts {
+        // Initializers can demand more imported enums. Retain their entries
+        // and place the local discriminants after the final imported range.
+        let base = self.typed.aggregates.discriminants.len();
+        for (id, offset) in starts {
+            let start = table_slot(u32::try_from(base + offset)?)?;
             self.typed.aggregates.nominals[id].discriminants.discr_start = Some(start);
         }
-        self.typed.aggregates.discriminants = cache;
+        self.typed
+            .aggregates
+            .discriminants
+            .extend(local_discriminants);
         self.complete_ordering_intrinsic()?;
         if retain {
             let mut data = Data::new(named, products, associated);

@@ -308,7 +308,7 @@ impl Evaluation<'_, '_> {
                 .checker
                 .error(site, "constant execution cannot write static storage"));
         }
-        if !place.writable {
+        if !place.writable && !self.raw_write_inside_cell(place)? {
             return Err(self.checker.error(
                 site,
                 "constant raw pointer write is derived from a shared reference",

@@ -73,9 +73,9 @@ impl Selection {
         if borrow.is_none() && layers == 0 {
             return Err(checker.error(source, "cannot move a non-Copy value out of a reference"));
         }
-        // A fat reference is passed by address. Its first outer reference
-        // already points directly to the pair, just as the indirect ABI does.
-        let layers = (layers + u32::from(borrow.is_some())).saturating_sub(2);
+        // Keep a wide receiver distinct from a pointer to the pair. They
+        // can select the same method but use different call signatures.
+        let layers = layers + u32::from(borrow.is_some());
         let Some((runtime_key, slot)) =
             self.callable_object_slot(checker, source, bounds, kind, signature)?
         else {
@@ -188,16 +188,17 @@ impl Selection {
         let Shape::Function { binders, .. } = types.get(signature) else {
             return Err(Missing("callable object function").into());
         };
+        // A table entry receives the address of the concrete reference,
+        // even when a direct call passes that reference in registers.
+        let receiver = types.intern(Shape::Reference(false, Region::Erased, concrete));
         let signature = super::super::super::body::closure::prepend_receiver(
-            types, signature, concrete, binders,
+            types, signature, receiver, binders,
         );
-        // The table's data pointer addresses the reference value.
-        // Its innermost reference already has the fat pair layout.
         Ok(Some(self.intern_virtual_method(
             key,
             slot,
             signature,
-            Some(layers - 1),
+            Some(layers + 1),
         )))
     }
 

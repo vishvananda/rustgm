@@ -1,5 +1,12 @@
 # PA26 fixture development
 
+A [borrowed callback](spec/hosted-forwarded-callback/main.rs)
+can be called directly and passed to `Iterator::any` in the same program.
+The direct call uses the data pointer and virtual method table of the
+trait object. The iterator can borrow the callback again, so its call
+receives a pointer to that pair. Preserve the receiver type when sharing
+call adapters.
+
 The [item of an empty iterator](spec/hosted-static-iterator-item/main.rs)
 can be inferred from a parameter bound such as
 `impl IntoIterator<Item = &'static u32>`. The same rule applies to

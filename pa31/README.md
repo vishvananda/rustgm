@@ -107,6 +107,18 @@ actual source signatures and selected bodies.
   bounds on the completed slice type. A slice satisfies `PointeeSized`
   and `MetaSized` while remaining unsized.
 
+- For a [boxed array assigned to a boxed slice](tests/spec/hosted-wide-drop/main.rs),
+  infer the array from the constructor argument before converting the
+  result. When the slice drops, run each destructor once in index order.
+  [Dropping a subslice in a constant](tests/spec/hosted-explicit-slice-drop/main.rs)
+  must start at the selected element, use the length from the pointer
+  and leave the other elements alone.
+
+- A [slice at the end of a record](tests/spec/source-offset-of/hosted/selected-slice-field.rs)
+  has the alignment of its elements. With `offset_of_slice`, use that
+  alignment to compute its offset without a length. Reject a trait
+  object field whose alignment depends on its vtable.
+
 - Pass a [pair of machine words](tests/spec/hosted-compact-receivers/main.rs)
   through a trait object, a capturing closure and a function pointer.
   The caller and callee must agree on the receiver and result at each step.

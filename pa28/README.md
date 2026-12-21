@@ -30,6 +30,12 @@ reified calls must select the same typed operation.
   range, lifetime, write permission, and const context. Preserve initialized
   byte masks and symbolic provenance on raw transfers. A typed load checks
   that the selected bytes are initialized and form a valid value.
+- In a [constant transfer](tests/spec/hosted-interior-transfers/main.rs)
+  through a shared borrow, check the destination against the original
+  allocation. A write inside an `UnsafeCell` can update its contents.
+  The bytes before and after the cell remain protected. Check the whole
+  range again after a pointer cast or offset.
+
 - Exercise [ordinary and volatile transfers](tests/spec/hosted-compact-bytes/main.rs)
   on a record containing a byte array. Keep both neighboring bytes intact.
   Passing the record to a function through a pointer must preserve the same
