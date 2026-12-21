@@ -201,9 +201,6 @@ impl Checker<'_> {
         source: Site,
         id: OpaqueId,
     ) -> Result<bool> {
-        let Some(readiness) = &mut self.opaque_readiness else {
-            return Ok(false);
-        };
         let returns = self
             .typed
             .opaque_returns
@@ -212,6 +209,12 @@ impl Checker<'_> {
         if returns.get(id).trait_result {
             return Ok(false);
         }
+        // Method selection and associated storage can still need a
+        // callback's auto traits after body checking has closed its
+        // queue. Only use a hidden type the producer already supplied.
+        let Some(readiness) = &mut self.opaque_readiness else {
+            return Ok(returns.get(id).hidden.is_some());
+        };
         let owners = readiness.owners.get_or_insert_with(|| {
             let mut owners = HashMap::default();
             for (index, function) in self.typed.functions.iter().enumerate() {

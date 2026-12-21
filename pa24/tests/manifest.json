@@ -18314,6 +18314,59 @@
       "input": "file"
     },
     {
+      "path": "tests/spec/hidden-callback/send.rs",
+      "source_sha256": "b3c5b9de27d34edbf29f5ad4fdba187cc4dad005164e9a521ec1a33030c46332",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/hidden-callback/associated.rs",
+      "source_sha256": "fa5c9c2df2d459fde54c7295d768bcaf0c0121e73a679c5535f15d1eeddf4ac8",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/hidden-callback/raw.rs",
+      "source_sha256": "a4512dcaf78d443bb34f6788a5a8c5af3a71a615e1ba55bb94cd0cfe54fbfa8f",
+      "exit_status": 1,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
+    },
+    {
       "path": "tests/spec/item-binders/inferred.rs",
       "source_sha256": "eb6c001a5ac462c33d431843d4dde5d8d745ae92c83898de3de51488ce4a6055",
       "exit_status": 0,

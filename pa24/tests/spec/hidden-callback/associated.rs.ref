@@ -1,0 +1,81 @@
+function @rg.25() -> void {
+  slot $s0 : u32
+  block ^b0:
+    %t0 = call u32 @rg.24.i2()
+    store u32 %t0, $s0
+    %t1 = load u32 $s0
+    %t2 = cmp eq u32 %t1, 7
+    %t3 = convert trunc i1 i64 %t2
+    %t4 = convert zext u32 i1 %t3
+    %t5 = cmp eq u32 %t4, 0
+    branch %t5, ^b1, ^b2
+  block ^b2:
+    %t6 = binary udiv u32 1, %t4
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.24.i2() -> u32 {
+  block ^b0:
+    call void @rg.22.i3()
+    call void @rg.14.i4()
+    %t0 = call u32 @rg.23.i5()
+    return u32 %t0
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.22.i3() -> void {
+  block ^b0:
+    return void
+}
+function @rg.14.i4() -> void {
+  block ^b0:
+    return void
+}
+function @rg.23.i5() -> u32 {
+  block ^b0:
+    %t0 = call u32 @rg.21.i6()
+    return u32 %t0
+}
+function @rg.21.i6() -> u32 {
+  block ^b0:
+    %t0 = call u32 @rg.closure.0.i7(1)
+    return u32 %t0
+}
+function @rg.closure.0.i7(%p0 : i1) -> u32 {
+  slot $s0 : i1
+  slot $s1 : u32
+  block ^b0:
+    store i1 %p0, $s0
+    %t0 = load i1 $s0
+    branch %t0, ^b1, ^b2
+  block ^b2:
+    store u32 0, $s1
+    jump ^b3
+  block ^b1:
+    store u32 4, $s1
+    jump ^b3
+  block ^b3:
+    %t1 = load u32 $s1
+    %t2 = call u32 @rg.closure.1(%t1)
+    return u32 %t2
+}
+function @rg.closure.1(%p0 : u32) -> u32 {
+  slot $s0 : u32
+  block ^b0:
+    store u32 %p0, $s0
+    %t0 = load u32 $s0
+    %t1 = binary add u32 %t0, 3
+    %t2 = cmp ult u32 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u32 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.25()
+    return i64 0
+}

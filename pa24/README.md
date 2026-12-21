@@ -110,6 +110,13 @@ LowIR instances.
   [recursive structure](tests/spec/recursive-captures/ring.rs) into a
   callback requires proving those bounds on every reachable field unless
   an explicit implementation supplies the proof.
+  A [job holding a returned callback](tests/spec/hidden-callback/send.rs)
+  can require `Send` even if the function only promises `impl FnOnce`.
+  Check the hidden closure's actual captures when selecting the job's
+  method. A [captured raw pointer](tests/spec/hidden-callback/raw.rs)
+  prevents that selection. Apply the same check when determining
+  the [associated result](tests/spec/hidden-callback/associated.rs)
+  of a generic call.
 - Collect typed capture paths and the required shared, unique immutable,
   mutable or by-value permission. Merge overlapping prefixes using the
   strongest required permission. Respect explicit `move` and the difference
@@ -378,6 +385,9 @@ LowIR instances.
   the receiver's error argument from the enclosing result through the
   mapping implementation's `Error = E` bound. Check the callback
   against the receiver's original output and the mapped result.
+  If the public output is `u8`, diagnose a [conflicting annotation](tests/spec/mapped-opaque-receiver/wrong-closure.rs)
+  at the closure parameter `x: u16`. The output is already known there,
+  even while the error argument is still being inferred.
   An [opaque operand](tests/spec/opaque-primitive-results/mapped.rs)
   may fix one element of the callback's input tuple with a public
   `Output = u8` equation. Infer that element even if the producer's

@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1635 source files, with 1063 accepted
-and 572 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1638 source files, with 1065 accepted
+and 573 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 962 runtime comparisons, five
+The accepted native classifications comprise 964 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -32,6 +32,9 @@ The inventory covers these families:
   field before the next call determines the other field's associated type.
   [Mapped references](spec/mapped-references/) retain a nested borrow
   through a cast with an inferred or explicit result type.
+  A [wrong closure input](spec/mapped-opaque-receiver/wrong-closure.rs)
+  contradicts the receiver's public output. Report the incompatible
+  type at the parameter that states it.
   The [parser callbacks](spec/parser-callbacks/) infer a closure input
   from a function item or from a wrapper in a public bound. They
   check named input lifetimes and three ways a borrow could escape.
@@ -233,6 +236,10 @@ The inventory covers these families:
 - Environment Copy/Clone/auto-trait obligations, partial moves and destruction.
   The [recursive capture](spec/recursive-captures/) cases move a whole value
   into a callback. An unprotected raw pointer breaks the cycle's proof.
+  The [returned callbacks](spec/hidden-callback/) test a job that requires
+  `Send` through a hidden capture. A raw pointer in that environment
+  must disqualify the job's implementation. Check both direct method
+  selection and the associated result of a generic call.
 - Fn/FnMut/FnOnce selection, generic and nested reference receivers, call
   permissions and noncapturing function-pointer conversion.
   The [item input lifetimes](spec/item-input-lifetimes/) check that
