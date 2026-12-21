@@ -11,6 +11,6 @@
   "compile_error": {
     "rustc_status": 1,
     "rustc": "error[E0277]",
-    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+    "rustgm": "`closure` cannot be sent between threads safely"
   }
 }

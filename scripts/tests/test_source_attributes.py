@@ -29,6 +29,14 @@ class SourceAttributeHarness(unittest.TestCase):
             with patch('crate_qualification.subprocess.run', return_value=empty):
                 self.assertEqual(gate.run('plain', ['tool']).stdout, b'lowir')
 
+    def test_expected_rejection_identifies_missing_diagnostic(self):
+        with tempfile.TemporaryDirectory() as temp:
+            check = Check(Path(sys.executable), Path(temp) / 'commands')
+            result = subprocess.CompletedProcess([], 1, b'', b'error: wrong bound')
+            with patch('crate_qualification.subprocess.run', return_value=result):
+                with self.assertRaisesRegex(ValueError, "missing diagnostic 'Send'"):
+                    check.run('guest', ['tool'], expected=1, codes=('error', 'Send'))
+
     def test_shared_command_boundary_retains_overrides_without_inherited_environment(self):
         with tempfile.TemporaryDirectory() as temp:
             check = Check(Path(sys.executable), Path(temp) / 'commands')

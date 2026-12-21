@@ -35,8 +35,12 @@ class Check:
                           'timeout': timeout, 'environment': environment,
                           'stdout_sha256': sha(stdout), 'stderr_sha256': sha(stderr)})
         (self.folder / 'runs.json').write_text(json.dumps(self.rows, indent=2) + '\n')
-        if result.returncode != expected or any(code.encode() not in result.stderr for code in codes):
+        if result.returncode != expected:
             raise ValueError(f'{name}: expected {expected}, got {result.returncode}\n'
                              + result.stderr.decode(errors='replace'))
+        for code in codes:
+            if code.encode() not in result.stderr:
+                raise ValueError(f'{name}: missing diagnostic {code!r}\n'
+                                 + result.stderr.decode(errors='replace'))
         return result
 
