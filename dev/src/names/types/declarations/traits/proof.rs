@@ -321,6 +321,9 @@ pub(in crate::names::types) struct TraitProof {
     inductive_depth: u16,
     opaque_depth: u16,
     cycle_hits: u32,
+    // While checking a marker's fields, the shallowest active goal
+    // that this proof has used to close a cycle.
+    cycle_depth: u16,
     pub(in crate::names::types) alias_equalities: u32,
     pub(in crate::names::types) callable_lifetime_mismatch: bool,
     /// A method's dispatch is selected before its arguments, so the
@@ -1031,6 +1034,7 @@ impl TraitProof {
                 Entry::Occupied(slot) => {
                     self.cycle_hits += 1;
                     let &(depth, opaque_depth) = slot.get();
+                    self.cycle_depth = self.cycle_depth.min(depth);
                     if auto && !goal.assumption_only && opaque_depth != self.opaque_depth {
                         return Err(
                             checker.error(source, "cycle in opaque hidden-type proof dependencies")

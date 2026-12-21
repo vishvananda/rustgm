@@ -180,6 +180,9 @@ impl TraitProof {
             self.next_witness,
             self.witness_mode,
         );
+        let mut state = self.scoped_selection_state();
+        let previous_depth = std::mem::replace(&mut self.cycle_depth, u16::MAX);
+        let revision = checker.type_publication_revision();
         let opaque_depth = self.opaque_depth;
         // Fields can fork the proof even when every explicit impl
         // (for a container, for instance) has just one premise.
@@ -200,6 +203,13 @@ impl TraitProof {
             assumptions,
             (root_trait, root.subject),
         );
+        // A cycle back to this root or one of its children is
+        // discharged when all fields succeed. A cycle through an
+        // enclosing marker is still provisional until its proof ends.
+        if self.cycle_depth >= self.depth {
+            state.3 = self.cycle_hits;
+        }
+        self.cycle_depth = previous_depth.min(self.cycle_depth);
         self.opaque_depth = opaque_depth;
         if saved.is_some() {
             self.closed_subgoals = saved;
@@ -211,6 +221,26 @@ impl TraitProof {
             self.equalities.truncate(effects.1);
             self.next_witness = effects.2;
             self.witness_mode = effects.3;
+        } else if self
+            .instance_scope
+            .as_ref()
+            .is_some_and(|(scope, _)| *scope == std::ptr::from_ref(assumptions).addr())
+            && state == self.scoped_selection_state()
+            && revision == checker.type_publication_revision()
+            && effects.0 == self.requirements.len()
+            && effects.1 == self.equalities.len()
+            && !root.has_regions(&checker.typed.types)
+            && root.has_concrete_inputs(&checker.typed.types)
+            && !root.contains_projection(&checker.typed.types)
+            && let Some(cache) = &mut checker.typed.traits.auto_trait_cache
+            && root.subject.index() < cache.stable_types
+            && cache.proven.len() < 65_536
+        {
+            // A concrete capture can reach explicit impls through its
+            // fields. Only the root has a complete proof. Reuse it after
+            // instance selection with no caller premises, outstanding
+            // region requirements or provisional cycle assumptions.
+            cache.proven.insert((root_trait, root.subject));
         }
         result
     }

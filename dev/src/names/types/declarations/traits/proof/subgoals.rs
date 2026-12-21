@@ -722,7 +722,7 @@ impl TraitProof {
         Ok(result)
     }
 
-    fn scoped_selection_state(
+    pub(super) fn scoped_selection_state(
         &self,
     ) -> (
         Option<NonZeroU32>,
@@ -850,6 +850,7 @@ impl TraitProof {
             if auto_chain && memo.provisional.contains(&key) {
                 // Parent goals also inherit this dependency on a cycle.
                 self.cycle_hits += 1;
+                self.cycle_depth = self.cycle_depth.min(self.inductive_depth + 1);
                 return Ok(Some(true));
             }
         }
