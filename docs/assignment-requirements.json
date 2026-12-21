@@ -607,7 +607,7 @@
       "id": "27.2",
       "contract": "Runtime raw places and mutable statics",
       "implementation": "implemented_component",
-      "implemented": "Raw/reference capabilities, const-pointer writes, direct raw cancellation, actual static cleanup and permission. Raw pointer captures prove Copy while their referent type is still inferred.",
+      "implemented": "Raw/reference capabilities, const-pointer writes, direct raw cancellation, actual static cleanup and permission. Raw pointer captures prove Copy while their referent type is still inferred. A scalar whose address escapes remains in memory through partial writes, branches and loops.",
       "remaining": "Not all symbolic raw reference/reinterpretation profiles are complete",
       "source": [
         "dev/src/names/types/body/raw_pointer.rs",
@@ -616,6 +616,7 @@
       "tests": [
         "pa27/tests/spec/capture-native/raw-inferred-capture.rs",
         "pa27/tests/spec/projected-places/pointer-join.rs",
+        "pa27/tests/hosted-scalar-slots.json",
         "pa27/tests/spec/operators/index-mut/raw-deref-shared.rs",
         "pa27/tests/spec/operators/ord-helpers/drop-clamp.rs",
         "pa27/tests/spec/closure-places/generic-captures/cleanup.rs",
@@ -1191,7 +1192,7 @@
       "id": "30.3",
       "contract": "Aligned repr(C) aggregate/nested-array call ABI",
       "implementation": "implemented_component",
-      "implemented": "Qualified SysV INTEGER/SSE/MEMORY classes, rollback, callbacks, values and Drop for supported graph",
+      "implemented": "Qualified SysV INTEGER/SSE/MEMORY classes, rollback, callbacks, values and Drop for the supported graph. By-value C calls preserve the storage of arguments and results, including single-word aggregates.",
       "remaining": "Top-level arrays, packed/union/enum/Rust-layout/empty/other scalar/ABI forms not all accepted",
       "source": [
         "dev/src/names/types/layout.rs",
@@ -1199,6 +1200,7 @@
       ],
       "tests": [
         "pa30/tests/composite-outcomes.json",
+        "pa30/tests/hosted-aggregate-slots.json",
         "pa30/tests/units/c-abi.json"
       ],
       "evidence": [

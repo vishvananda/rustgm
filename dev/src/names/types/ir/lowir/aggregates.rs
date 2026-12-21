@@ -684,6 +684,48 @@ impl Lower<'_> {
             }
             return Ok(());
         };
+        let range = self.source.aggregates.variants[variant as usize]
+            .fields
+            .clone();
+        self.field_values.clear();
+        self.field_values.resize(range.len(), None);
+        for &(field, value) in fields {
+            self.field_values[(field - range.start) as usize] = Some(value);
+        }
+        self.write_variant(ty, variant, slot, layout, build)
+    }
+
+    /// A tuple constructor's arguments are already evaluated in field order.
+    /// Use the same layout, tag and niche rules as a named aggregate.
+    pub(super) fn construct_variant(
+        &mut self,
+        (id, ty): (ValueId, TypeId),
+        variant: u32,
+        arguments: &[ValueId],
+        build: &mut Builder,
+    ) -> Result<()> {
+        let Some(layout) = self.object_layout(ty) else {
+            return Ok(());
+        };
+        let slot = *self
+            .objects
+            .entry(id)
+            .or_insert_with(|| build.object(layout.size, layout.align()));
+        self.field_values.clear();
+        self.field_values
+            .extend(arguments.iter().copied().map(Some));
+        self.write_variant(ty, variant, slot, layout, build)
+    }
+
+    fn write_variant(
+        &mut self,
+        ty: TypeId,
+        variant: u32,
+        slot: Slot,
+        layout: Layout,
+        build: &mut Builder,
+    ) -> Result<()> {
+        let target = Address::slot(slot, layout.align());
         let _carrier = self.store_tag(build, slot, ty, layout, variant);
         let nonnull_niche = self.layouts.nullable.get(&ty).is_some_and(|niche| {
             variant == niche.primary
@@ -693,11 +735,6 @@ impl Lower<'_> {
         let range = self.source.aggregates.variants[variant as usize]
             .fields
             .clone();
-        self.field_values.clear();
-        self.field_values.resize(range.len(), None);
-        for &(field, value) in fields {
-            self.field_values[(field - range.start) as usize] = Some(value);
-        }
         for (ordinal, field) in range.enumerate() {
             let offset = self.layouts.field_offset(ty, field);
             let ty = self.source.aggregates.field_type(ty, field);

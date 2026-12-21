@@ -1316,7 +1316,8 @@ impl Lower<'_> {
         let order = generator
             .as_ref()
             .map_or(order, |generator| generator.order.as_slice());
-        let mut exceptions = unwind::Exceptions::collect(blocks, order);
+        let direct_unwind = self.unwind && self.program.hosted() && frame.is_none();
+        let mut exceptions = unwind::Exceptions::collect(model, blocks, order, direct_unwind);
         let mut unwind_layout = std::mem::take(&mut self.unwind_layout);
         if self.unwind {
             exceptions.layout(blocks, &mut unwind_layout);
@@ -1341,34 +1342,18 @@ impl Lower<'_> {
                     frame.ok_or(Missing("generator frame"))?,
                 )?;
             }
-            let drop_scope = matches!(block.terminator, Terminator::DropScope(..));
-            let has_drops = (drop_scope || exceptions.is_cleanup(id))
-                && model.statements(block).iter().any(|statement| {
-                    matches!(
-                        statement.kind,
-                        Instruction::Destroy(_) | Instruction::DestroyParts(_)
-                    )
-                });
-            if drop_scope && has_drops {
-                exceptions.begin_drop_scope(&mut build);
-            }
-            let cleanup = if has_drops {
-                exceptions.begin_cleanup(id, &mut build)
-            } else {
-                None
-            };
+            let cleanup = exceptions.begin_drops(model, block, id, &mut build);
             for statement in model.statements(block) {
                 match statement.kind {
                     Instruction::Eval(id) => {
-                        let invoke = match block.terminator {
-                            Terminator::Invoke(value, _, cleanup) if value == id => Some(cleanup),
-                            _ => None,
+                        let protected = match block.terminator {
+                            Terminator::Invoke(value, _, cleanup) if value == id => {
+                                exceptions.begin_invoke(&mut build, cleanup)?
+                            }
+                            _ => false,
                         };
-                        if let Some(target) = invoke {
-                            exceptions.begin_invoke(&mut build, target)?;
-                        }
                         let mut value = self.value(body, statement.source, id, &mut build)?;
-                        if invoke.is_some() {
+                        if protected {
                             build.end_unwind_region();
                         }
                         if let Some(operand) = value
@@ -1426,17 +1411,14 @@ impl Lower<'_> {
                         }
                     }
                     Instruction::Project(id) => {
-                        let cleanup = match block.terminator {
+                        let protected = match block.terminator {
                             Terminator::CheckBounds(projection, _, cleanup) if projection == id => {
-                                Some(cleanup)
+                                exceptions.begin_invoke(&mut build, cleanup)?
                             }
-                            _ => None,
+                            _ => false,
                         };
-                        if let Some(target) = cleanup {
-                            exceptions.begin_invoke(&mut build, target)?;
-                        }
                         self.checked_projection(body, statement.source, id, &mut build)?;
-                        if cleanup.is_some() {
+                        if protected {
                             build.end_unwind_region();
                         }
                     }

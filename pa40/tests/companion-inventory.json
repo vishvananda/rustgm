@@ -9,6 +9,12 @@
       }
     },
     {
+      "id": "hosted-resume",
+      "files": {
+        "tests/spec/hosted-resume/main.rs": "fdce9dbb948c2f44aca301eb592d02236d8825e381e6e47c82543d6e4219993d"
+      }
+    },
+    {
       "id": "hosted-stack-cleanup",
       "files": {
         "tests/spec/hosted-stack-cleanup/main.rs": "6d6a8824f90a2d166382c878363f8d4d26346dcf5e533b009b86fa89de618c17"

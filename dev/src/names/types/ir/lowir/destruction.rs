@@ -270,7 +270,7 @@ impl Lower<'_> {
                 .metadata
                 .ok_or(Missing("unsized destruction metadata"))?;
             let signature = self.dynamic_drop_signature(ty)?;
-            Self::drop_call(
+            self.drop_call(
                 build,
                 Callee::Direct(Symbol::Drop(recipe)),
                 signature,
@@ -294,7 +294,7 @@ impl Lower<'_> {
         self.demand_drop(recipe);
         let pointer = build.memory_address(address.memory);
         let signature = self.drop_signature()?;
-        Self::drop_call(
+        self.drop_call(
             build,
             Callee::Direct(Symbol::Drop(recipe)),
             signature,
@@ -440,7 +440,7 @@ impl Lower<'_> {
                 (pointer, self.drop_signature()?)
             };
             let method = self.addressable_callable(method)?;
-            Self::drop_call(
+            self.drop_call(
                 build,
                 Callee::Direct(Symbol::Rust(method)),
                 signature,

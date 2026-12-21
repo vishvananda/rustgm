@@ -1,3 +1,4 @@
+use super::super::{Block, Instruction, Model};
 use super::model::Inst;
 use super::{
     BlockId, Body, BodyKind, Builder, Callee, DefId, End, HashMap, Lower, Operand, SignatureId,
@@ -25,9 +26,14 @@ impl RuntimeCall {
     }
 }
 
+enum Landing {
+    Propagate,
+    Local(Option<BlockId>),
+}
+
 #[derive(Default)]
 pub(super) struct Exceptions {
-    cleanups: HashMap<BlockId, Option<BlockId>>,
+    cleanups: HashMap<BlockId, Landing>,
     landings: Vec<(BlockId, BlockId)>,
     resume: Option<Slot>,
     propagates: bool,
@@ -41,15 +47,147 @@ pub(super) struct BlockLayout {
     traversal: super::super::flow::Traversal,
 }
 
+fn bookkeeping(instruction: Instruction) -> bool {
+    matches!(
+        instruction,
+        Instruction::Live(_)
+            | Instruction::Dead(_)
+            | Instruction::EndStorage { .. }
+            | Instruction::TransferTemporary(_)
+            | Instruction::EndBorrowedTemporary(_)
+            | Instruction::RequireDestruction(_)
+    )
+}
+
+// A generic owner may have required an unwind edge before drop elaboration.
+// The builder points it either at the shared exit or at a storage cleanup
+// that jumps there. Only bypass bookkeeping that emits no code. In particular
+// a terminating ABI boundary and a partial drop both need their handlers.
+fn resumes_without_cleanup(model: &Model, blocks: &[Block], id: BlockId) -> bool {
+    let inert = |block: &Block| {
+        model
+            .statements(block)
+            .iter()
+            .all(|statement| bookkeeping(statement.kind))
+    };
+    let cleanup = &blocks[id.index()];
+    let exit = match cleanup.terminator {
+        Terminator::Jump(next) if inert(cleanup) => &blocks[next.index()],
+        _ => cleanup,
+    };
+    matches!(exit.terminator, Terminator::Resume) && inert(exit)
+}
+
+// One whole-value drop emits one call. It can propagate directly if it
+// is the only operation in the scope and the exceptional exit is empty.
+// A partial drop can emit multiple calls. A replacement store may have to
+// complete even when dropping the old value panics.
+fn needs_drop_region(steps: impl Iterator<Item = Instruction>, direct: bool) -> bool {
+    let mut actions = steps.filter(|&step| !bookkeeping(step));
+    match actions.next() {
+        Some(Instruction::Destroy(_)) => !direct || actions.next().is_some(),
+        Some(Instruction::DestroyParts(_)) => true,
+        _ => actions
+            .any(|step| matches!(step, Instruction::Destroy(_) | Instruction::DestroyParts(_))),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn single_drop_can_propagate_only_when_no_work_remains() {
+    use super::super::LocalId;
+
+    let dead = Instruction::Dead(LocalId::new(0));
+    let drop = Instruction::Destroy(0);
+    let parts = Instruction::DestroyParts(0);
+    let flag = Instruction::DropFlag(0, false);
+    assert!(!needs_drop_region([dead].into_iter(), false));
+    assert!(!needs_drop_region([dead, drop, dead].into_iter(), true));
+    assert!(needs_drop_region([drop].into_iter(), false));
+    assert!(needs_drop_region([parts].into_iter(), true));
+    assert!(needs_drop_region([drop, dead, drop].into_iter(), true));
+    assert!(needs_drop_region([drop, flag].into_iter(), true));
+    assert!(needs_drop_region([flag, drop].into_iter(), true));
+}
+
+#[cfg(test)]
+#[test]
+fn hosted_invoke_skips_only_empty_unwind_paths() {
+    use super::super::{LocalId, NodeId, ProjectionId, Statement};
+
+    // A runtime catch cannot distinguish direct propagation from catching
+    // and resuming the same payload. Check the emitted region here.
+    let source = NodeId::new(0);
+    let entry = BlockId::new(0);
+    let cleanup = BlockId::new(1);
+    let exit = BlockId::new(2);
+    let bounds = BlockId::new(3);
+    let normal = BlockId::new(4);
+    let block = |statements, terminator| Block {
+        statements,
+        terminator,
+        source,
+    };
+    let protected = |direct, action, end| {
+        let mut model = Model::default();
+        model.statements.push(Statement {
+            source,
+            kind: action,
+        });
+        let blocks = [
+            block(0..0, Terminator::Invoke(ValueId::new(0), bounds, cleanup)),
+            block(0..1, Terminator::Jump(exit)),
+            block(1..1, end),
+            block(
+                1..1,
+                Terminator::CheckBounds(ProjectionId::new(0), normal, cleanup),
+            ),
+            block(1..1, Terminator::Return(ValueId::new(0))),
+        ];
+        let mut exceptions = Exceptions::collect(
+            &model,
+            &blocks,
+            &[entry, bounds, normal, cleanup, exit],
+            direct,
+        );
+        let mut build = Builder::new(blocks.len());
+        let result = exceptions.begin_invoke(&mut build, cleanup);
+        assert!(matches!(result, Ok(active) if active == build.unwind_protected));
+        assert_eq!(build.unwind_protected, !build.body.insts.is_empty());
+        build.unwind_protected
+    };
+    let dead = Instruction::Dead(LocalId::new(0));
+    assert!(!protected(true, dead, Terminator::Resume));
+    assert!(protected(false, dead, Terminator::Resume));
+    assert!(protected(true, dead, Terminator::TerminateUnwind));
+    assert!(protected(true, Instruction::Destroy(0), Terminator::Resume));
+    assert!(protected(
+        true,
+        Instruction::DestroyParts(0),
+        Terminator::Resume
+    ));
+}
+
 impl Exceptions {
-    pub(super) fn collect(blocks: &[super::super::Block], order: &[BlockId]) -> Self {
+    pub(super) fn collect(
+        model: &Model,
+        blocks: &[Block],
+        order: &[BlockId],
+        direct_unwind: bool,
+    ) -> Self {
         let mut exceptions = Self::default();
         for &id in order {
             match blocks[id.index()].terminator {
                 Terminator::Invoke(_, _, cleanup)
                 | Terminator::CheckBounds(_, _, cleanup)
                 | Terminator::DropScope(_, cleanup) => {
-                    exceptions.cleanups.insert(cleanup, None);
+                    exceptions.cleanups.entry(cleanup).or_insert_with(|| {
+                        if direct_unwind && resumes_without_cleanup(model, blocks, cleanup) {
+                            Landing::Propagate
+                        } else {
+                            Landing::Local(None)
+                        }
+                    });
                 }
                 Terminator::Resume => {
                     exceptions.propagates = true;
@@ -62,7 +200,7 @@ impl Exceptions {
         exceptions
     }
 
-    pub(super) fn layout(&self, blocks: &[super::super::Block], layout: &mut BlockLayout) {
+    pub(super) fn layout(&self, blocks: &[Block], layout: &mut BlockLayout) {
         let BlockLayout {
             order,
             numbers,
@@ -101,27 +239,53 @@ impl Exceptions {
         &mut self,
         build: &mut Builder,
         cleanup: BlockId,
-    ) -> LowerResult<()> {
-        let landing = *self
+    ) -> LowerResult<bool> {
+        let Landing::Local(slot) = self
             .cleanups
             .get_mut(&cleanup)
             .ok_or(Missing("exception cleanup block"))?
-            .get_or_insert_with(|| {
-                let landing = build.allocate_block();
-                self.landings.push((landing, cleanup));
-                landing
-            });
+        else {
+            return Ok(false);
+        };
+        let landing = *slot.get_or_insert_with(|| {
+            let landing = build.allocate_block();
+            self.landings.push((landing, cleanup));
+            landing
+        });
         build.body.insts.push(if self.propagates {
             Inst::EhCleanup(landing)
         } else {
             Inst::EhTry(landing)
         });
         build.unwind_protected = true;
-        Ok(())
+        Ok(true)
     }
 
-    pub(super) fn begin_cleanup(&self, block: BlockId, build: &mut Builder) -> Option<BlockId> {
-        if !self.is_cleanup(block) {
+    pub(super) fn begin_drops(
+        &self,
+        model: &Model,
+        block: &Block,
+        id: BlockId,
+        build: &mut Builder,
+    ) -> Option<BlockId> {
+        let cleanup = self.is_cleanup(id);
+        if !cleanup && !matches!(block.terminator, Terminator::DropScope(..)) {
+            return None;
+        }
+        let direct = !cleanup
+            && matches!(block.terminator, Terminator::DropScope(_, target)
+            if matches!(self.cleanups.get(&target), Some(Landing::Propagate)));
+        let steps = model
+            .statements(block)
+            .iter()
+            .map(|statement| statement.kind);
+        if !needs_drop_region(steps, direct) {
+            return None;
+        }
+        if matches!(block.terminator, Terminator::DropScope(..)) {
+            build.begin_drop_sequence(self.propagates);
+        }
+        if !cleanup {
             return None;
         }
         let landing = build.allocate_block();
@@ -130,16 +294,12 @@ impl Exceptions {
         Some(landing)
     }
 
-    pub(super) fn is_cleanup(&self, id: BlockId) -> bool {
+    fn is_cleanup(&self, id: BlockId) -> bool {
         self.cleanups.contains_key(&id)
     }
 
     pub(super) fn abort_exit(&self) -> Option<BlockId> {
         self.exit.filter(|_| !self.propagates)
-    }
-
-    pub(super) fn begin_drop_scope(&self, build: &mut Builder) {
-        build.begin_drop_sequence(self.propagates);
     }
 
     pub(super) fn end_drop_scope(
@@ -213,7 +373,7 @@ impl Exceptions {
 #[derive(Clone, Copy)]
 pub(super) struct DropHandler {
     save: BlockId,
-    stop: BlockId,
+    stop: Option<BlockId>,
     done: BlockId,
 }
 
@@ -257,6 +417,24 @@ impl Builder {
         };
         self.store(Ty::Ptr, Operand::NULL, slot);
         self.drop_unwind = Some(propagate);
+        self.drop_entry = Some(self.current);
+    }
+
+    fn pending_drop_path(&mut self, hosted: bool) -> LowerResult<Option<BlockId>> {
+        // In the block that just cleared the slot the first destructor
+        // cannot be unwinding yet. Even the first *emitted* call in a
+        // different block can be a loop body or an async cleanup.
+        if hosted && self.drop_entry.take() == Some(self.current) {
+            return Ok(None);
+        }
+        let slot = self.pending_unwind.ok_or(Missing("pending unwind slot"))?;
+        let exception = self.load(Ty::Ptr, slot);
+        let pending = self.cmp(model::Cmp::Ne, Ty::Ptr, exception, Operand::NULL);
+        let normal = self.allocate_block();
+        let cleanup = self.allocate_block();
+        self.end(End::Branch(pending, cleanup, normal));
+        self.current = normal;
+        Ok(Some(cleanup))
     }
 
     pub(super) fn end_drop_sequence(&mut self) -> LowerResult<Option<(Operand, Operand)>> {
@@ -274,6 +452,7 @@ impl Builder {
 
 impl Lower<'_> {
     pub(super) fn drop_call<const N: usize>(
+        &self,
         build: &mut Builder,
         target: Callee,
         signature: SignatureId,
@@ -283,16 +462,9 @@ impl Lower<'_> {
             build.call(target, signature, Ty::Void, arguments);
             return Ok(());
         };
-        let slot = build.pending_unwind.ok_or(Missing("pending unwind slot"))?;
-        let exception = build.load(Ty::Ptr, slot);
-        let pending = build.cmp(model::Cmp::Ne, Ty::Ptr, exception, Operand::NULL);
-        let normal = build.allocate_block();
-        let cleanup = build.allocate_block();
+        let cleanup = build.pending_drop_path(self.program.hosted())?;
         let save = build.allocate_block();
         let done = build.allocate_block();
-        let stop = build.allocate_block();
-        build.end(End::Branch(pending, cleanup, normal));
-        build.current = normal;
         build.body.insts.push(if propagate {
             Inst::EhCleanup(save)
         } else {
@@ -301,11 +473,22 @@ impl Lower<'_> {
         build.call(target, signature, Ty::Void, arguments);
         build.body.insts.push(Inst::EhEnd);
         build.end(End::Jump(done));
-        build.current = cleanup;
-        build.body.insts.push(Inst::EhTry(stop));
-        build.call(target, signature, Ty::Void, arguments);
-        build.body.insts.push(Inst::EhEnd);
-        build.end(End::Jump(done));
+        let stop = cleanup.map(|cleanup| {
+            // A second panic always terminates. Unlike a saved exception
+            // it needs no continuation specific to the call site.
+            let shared = build
+                .drop_handlers
+                .last()
+                .and_then(|handler| handler.stop)
+                .filter(|_| self.program.hosted());
+            let stop = shared.unwrap_or_else(|| build.allocate_block());
+            build.current = cleanup;
+            build.body.insts.push(Inst::EhTry(stop));
+            build.call(target, signature, Ty::Void, arguments);
+            build.body.insts.push(Inst::EhEnd);
+            build.end(End::Jump(done));
+            stop
+        });
         build.drop_handlers.push(DropHandler { save, stop, done });
         build.current = done;
         Ok(())
@@ -321,7 +504,8 @@ impl Lower<'_> {
             build.drop_handlers = handlers;
             return Ok(());
         }
-        let abort = build.allocate_block();
+        let mut emitted = None;
+        let mut abort = None;
         let slot = build.pending_unwind.ok_or(Missing("pending unwind slot"))?;
         for DropHandler { save, stop, done } in handlers.drain(..) {
             build.current = save;
@@ -334,13 +518,21 @@ impl Lower<'_> {
             };
             build.store(Ty::Ptr, exception, slot);
             build.end(End::Jump(done));
-            build.current = stop;
-            build.exception_for_termination();
-            build.end(End::Jump(abort));
+            if stop != emitted
+                && let Some(stop) = stop
+            {
+                let abort = *abort.get_or_insert_with(|| build.allocate_block());
+                build.current = stop;
+                build.exception_for_termination();
+                build.end(End::Jump(abort));
+                emitted = Some(stop);
+            }
         }
-        build.current = abort;
-        self.terminate_unwind(build, true)?;
-        build.end(End::Unreachable);
+        if let Some(abort) = abort {
+            build.current = abort;
+            self.terminate_unwind(build, true)?;
+            build.end(End::Unreachable);
+        }
         build.drop_handlers = handlers;
         Ok(())
     }

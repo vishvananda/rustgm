@@ -71,6 +71,17 @@ a new field directly when its storage has the required alignment. A packed
 field can have weaker alignment. An assignment to an existing value must
 allow the call to read the old value before replacing it.
 
+A scalar can stay in a temporary when each read follows a write in
+the same block or uses the same incoming parameter on every path.
+Account for every use of its storage first. In
+[the byte replacement loop](tests/spec/hosted-scalar-slots/main.rs),
+a helper writes just one byte of a word through a pointer. Preserve
+the other bytes and use the updated word on the next iteration.
+A loop can run zero times, and either branch can produce the next
+value for the loop. In `copies`, take each snapshot at the point
+of the copy. A later write through the pointer changes the live record
+and leaves both earlier snapshots intact.
+
 ## Unions
 
 Lay out each union field at offset zero. Initialize exactly the selected field

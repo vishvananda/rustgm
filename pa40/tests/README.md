@@ -16,6 +16,19 @@ foreign unwinding.
   bounds and overflow guards, normal destruction, compound and array
   cleanup, interrupted expression results, replacing an owned value and
   double panic.
+- [The generic reader](spec/hosted-resume/main.rs) runs a successful read,
+  an out-of-bounds access and a panic carrying `37u32` for each of two
+  owner types. The caller records `1` for the integer owner and `21` for
+  the guard. Check the [hosted fixture](hosted-resume.json) and inspect
+  the two instances before backend optimization. Only the guard needs
+  a local cleanup on the call and bounds-check paths. A final pair
+  of calls makes a destructor panic with `53u32`. Check the same traces
+  when that destructor runs alone and when another drop must follow it.
+  In `check_sequence`, a nested tuple and array always drop in order
+  `123456`. Each of the six destructors takes a turn panicking. Check
+  that the caller receives its number after all six drops finish.
+  The byte strings spelling the old personality and its COMDAT cell
+  must retain their leading underscores after the object is linked.
 - `drop-branch` replaces a value through a branch-selected reference on each
   path. Its C++ observer sees the original row drop before the replacement.
   `drop-branch-conflict` overwrites the owner before that reference's

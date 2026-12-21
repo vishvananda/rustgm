@@ -2434,6 +2434,25 @@
       }
     },
     {
+      "path": "tests/spec/constructors/direct-and-pointer.rs",
+      "source_sha256": "d8e1fe2a91450b780c2c186f289905c59480e4f50a5df9c59f0463687a32aee3",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa18.constructors"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/constructors/declared-lifetime.rs",
       "exit_status": 0,
       "features": [

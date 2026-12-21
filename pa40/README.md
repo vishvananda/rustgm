@@ -29,6 +29,30 @@ When a [record construction fails](tests/spec/hosted-partial-record/main.rs),
 clean up only the fields whose initialization completed. When the call
 on the right of an assignment unwinds, the old value must still be usable.
 
+Decide which cleanup actions remain after substituting the concrete types
+and elaborating drops. In the [generic reader](tests/spec/hosted-resume/main.rs),
+both a call and a bounds check can panic. With a `u32` owner the hosted
+runtime can unwind straight through the reader. Avoid installing a local
+handler just to resume the same exception. With a `Mark` owner, run its
+destructor before the caller's guard. Preserve the panic payload in both
+instances. When the only remaining action is a single destructor call,
+its panic can also propagate directly. If another value still needs
+destruction or a replacement still needs storing, complete that work
+before resuming. Protect a boundary that must terminate unwinding even
+when there are no local destructors.
+
+At the start of a drop sequence the pending exception is empty. The
+first drop in that same block needs just one call. A loop over array
+elements can reach the same call again with a panic pending. In that
+case keep dropping the remaining elements in order. On a second panic
+terminate immediately. The calls in one sequence can share the handler
+for that second panic, but each first panic must resume cleanup at the
+correct next element or field.
+
+Bind the unwind personality and its COMDAT cell to Rust in hosted
+objects. Change only the exact symbol names. The reader also stores
+those spellings in byte strings. They must remain ordinary user data.
+
 Implement `C-unwind` interoperability and enforce the selected caller
 and callee's unwind boundary. Extend [PA32's `ffi_unwind_calls` check](../pa32/README.md#diagnostics-used-by-core)
 to foreign calls that can propagate an unwind through their enclosing
@@ -74,3 +98,15 @@ native comparisons with a prebuilt compiler, use
 `make -C pa40 test-native RUSTGM_TEST_APP=/absolute/path/to/rustgm`.
 The [hosted workload manifest](tests/spec/native-unwind/stdlib-unwind.json)
 lists the expected output, status and signals.
+
+Run the generic reader separately against the original standard library
+sources. Substitute the path to your optimized compiler if needed.
+
+```sh
+python3 scripts/storage.py run --prune-under obj/hosted-fixtures -- \
+    python3 scripts/check_hosted_fixture.py --app obj/student/release/rustgm \
+    --manifest pa40/tests/hosted-resume.json
+```
+
+The same [fixture](tests/hosted-resume.json) runs with the installed
+standard library in [PA46](../pa46/README.md#reproduce-a-crate-regression).

@@ -52,6 +52,15 @@ applicable. Keep the classification for imported calls, exports, and
 callbacks. Check source types, initialization, Copy and Move behavior,
 and lifetime constraints before using any ABI transfer.
 
+An aggregate can occupy a stack slot even when just one scalar
+fills the entire record. Keep every slot named as an argument or
+result of the C call available to the backend. A temporary that holds
+the same number does not itself provide the required address. In
+[the by-value example](tests/spec/hosted-aggregate-slots/main.rs),
+`bump` returns a one-word record and `update` takes a larger record
+and a pair. Changing the first result must leave the original input
+and the second result intact.
+
 ## Build and run a C interoperation example
 
 The [Rust fixture](tests/spec/aggregate-abi/interop.rs) calls a

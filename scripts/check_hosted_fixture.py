@@ -64,6 +64,9 @@ def fixture(manifest):
     abort = plan.get("expected_abort", False)
     if type(abort) is not bool or (abort and (panic != "abort" or "compile_error" in plan)):
         raise ValueError(f"invalid expected_abort in {manifest}")
+    optimized = plan.get("also_test_installed_o3", False)
+    if type(optimized) is not bool or (optimized and "compile_error" in plan):
+        raise ValueError(f"invalid also_test_installed_o3 in {manifest}")
     cfg = plan.get("cfg", [])
     if not isinstance(cfg, list) or any(not isinstance(flag, str) or not flag.isidentifier() for flag in cfg):
         raise ValueError(f"invalid cfg names in {manifest}")
@@ -75,9 +78,10 @@ def fixture(manifest):
     return name, plan, source
 
 
-def compile_options(plan):
+def compile_options(plan, *, optimized=False):
     return [*(f"--cfg={flag}" for flag in plan.get("cfg", [])),
             f"--edition={plan['edition']}", f"--target={plan['target']}",
+            *(["-Copt-level=3"] if optimized else []),
             f"-Cpanic={plan['panic_strategy']}", "-Coverflow-checks=yes", "-Cdebug-assertions=off"]
 
 
@@ -85,9 +89,9 @@ def bootstrap_env(plan):
     return {"RUSTC_BOOTSTRAP": "1"} if plan.get("rustc_bootstrap") else None
 
 
-def oracle(check, plan, source, *, execute=True):
+def oracle(check, plan, source, *, execute=True, optimized=False):
     oracle = check.folder / "oracle"
-    cfg = compile_options(plan)
+    cfg = compile_options(plan, optimized=optimized)
     if plan.get("rustc_oracle_cfg"):
         cfg.append("--cfg=rustc_oracle")
     rejection = plan.get("compile_error")
@@ -276,22 +280,27 @@ def qualify_installed(app, manifests, out, *, cpu_policy):
     supported = cpu_features()
     for manifest in manifests:
         name, plan, source = fixture(manifest)
-        check = Check(compiler, out / name)
         rejection = plan.get("compile_error")
         missing = [] if rejection else missing_features(plan, supported, cpu_policy)
-        binary = check.folder / "program"
+        modes = (False, True) if plan.get("also_test_installed_o3") else (False,)
         try:
-            oracle(check, plan, source, execute=not missing)
-            check.run("rustgm", [compiler, *compile_options(plan), source, "-o", binary],
-                      expected=1 if rejection else 0,
-                      codes=(rejection["rustgm"],) if rejection else (),
-                      environment=bootstrap_env(plan))
+            for optimized in modes:
+                folder = out / name
+                check = Check(compiler, folder / "optimized" if optimized else folder)
+                binary = check.folder / "program"
+                oracle(check, plan, source, execute=not missing, optimized=optimized)
+                options = compile_options(plan, optimized=optimized)
+                check.run("rustgm", [compiler, *options, source, "-o", binary],
+                          expected=1 if rejection else 0,
+                          codes=(rejection["rustgm"],) if rejection else (),
+                          environment=bootstrap_env(plan))
+                if not rejection and not missing:
+                    compare(check, "rustgm-run", binary, plan)
             if rejection:
                 coverage({"executed": [], "compile_only": {}, "rejected": [name]})
             elif missing:
                 coverage({"executed": [], "compile_only": {name: missing}})
             else:
-                compare(check, "rustgm-run", binary, plan)
                 coverage({"executed": [name], "compile_only": {}})
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             coverage({"failed": [name], "executed": [], "compile_only": {}})

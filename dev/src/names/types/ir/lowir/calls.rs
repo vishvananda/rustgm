@@ -58,6 +58,26 @@ impl Lower<'_> {
                 self.source
                     .call_adapter_in(body.def, body.source.child(source))
             });
+        // Only bypass a direct constructor item. Reification still demands
+        // its callable body, and calls through a pointer keep the Rust ABI.
+        let inputs = model.call_operands(args);
+        if self.program.hosted()
+            && adapter.is_none()
+            && !c_abi
+            && !variadic
+            && !unsized_parameters
+            && let Shape::Item(def, ..) = self.source.types.get(callee_type)
+            && let Shape::Aggregate(_, owner, ..) = self.source.types.get(result_ty)
+            && let Some(&(_, variant)) = self.source.aggregates.constructors.get(&def)
+            && self.source.aggregates.variants[variant as usize].owner == owner
+            && self.source.aggregates.variants[variant as usize]
+                .fields
+                .len()
+                == inputs.len()
+        {
+            self.construct_variant((id, result_ty), variant, inputs, build)?;
+            return Ok(None);
+        }
         let target = adapter.or_else(|| self.source.callable_in(body.def, operand_type));
         let intrinsic = target.and_then(|def| Intrinsic::get(&self.source.intrinsics, def));
         if let Some(intrinsic) = intrinsic
@@ -76,39 +96,13 @@ impl Lower<'_> {
         let caller = tracked
             .then(|| self.caller_operand(body, source, id, build))
             .transpose()?;
-        let call_target = match (target, intrinsic) {
-            (
-                Some(_),
-                Some(Intrinsic {
-                    operation: IntrinsicOp::X86(operation),
-                    signature,
-                }),
-            ) if operation.instruction().has_immediate() => {
-                let immediates::CheckedOperand::X86(immediates) = *self
-                    .intrinsic_operands
-                    .get(&(body.values.first() + id.index()))
-                    .ok_or(Missing("checked immediate operand"))?
-                else {
-                    return Err(Missing("validated x86 immediate").into());
-                };
-                Callee::Direct(self.demand_x86_immediate(operation, signature, immediates)?)
-            }
-            (Some(def), _) => Callee::Direct(Symbol::Rust(self.demand_rust(def)?)),
-            (None, _) => {
-                let mut pointer = self.operand(call_target)?;
-                let mut ty = callee_type;
-                while let Shape::Reference(_, _, referent) = self
-                    .source
-                    .types
-                    .get(self.source.types.callable_storage(ty))
-                {
-                    pointer = build.load_memory(Ty::Ptr, Memory::Pointer(pointer));
-                    ty = referent;
-                }
-                Callee::Indirect(pointer)
-            }
-        };
-        let inputs = model.call_operands(args);
+        let call_target = self.resolve_callee(
+            body,
+            id,
+            (call_target, callee_type),
+            (target, intrinsic),
+            build,
+        )?;
         let result = self.object_layout(result_ty);
         let has_tail = variadic && inputs.len() > fixed_arity;
         if !unsized_parameters
@@ -256,6 +250,48 @@ impl Lower<'_> {
                 value
             }
         }))
+    }
+
+    fn resolve_callee(
+        &mut self,
+        body: &Body,
+        id: ValueId,
+        (call_target, callee_type): (ValueId, TypeId),
+        (target, intrinsic): (Option<super::DefId>, Option<Intrinsic>),
+        build: &mut Builder,
+    ) -> Result<Callee> {
+        Ok(match (target, intrinsic) {
+            (
+                Some(_),
+                Some(Intrinsic {
+                    operation: IntrinsicOp::X86(operation),
+                    signature,
+                }),
+            ) if operation.instruction().has_immediate() => {
+                let immediates::CheckedOperand::X86(immediates) = *self
+                    .intrinsic_operands
+                    .get(&(body.values.first() + id.index()))
+                    .ok_or(Missing("checked immediate operand"))?
+                else {
+                    return Err(Missing("validated x86 immediate").into());
+                };
+                Callee::Direct(self.demand_x86_immediate(operation, signature, immediates)?)
+            }
+            (Some(def), _) => Callee::Direct(Symbol::Rust(self.demand_rust(def)?)),
+            (None, _) => {
+                let mut pointer = self.operand(call_target)?;
+                let mut ty = callee_type;
+                while let Shape::Reference(_, _, referent) = self
+                    .source
+                    .types
+                    .get(self.source.types.callable_storage(ty))
+                {
+                    pointer = build.load_memory(Ty::Ptr, Memory::Pointer(pointer));
+                    ty = referent;
+                }
+                Callee::Indirect(pointer)
+            }
+        })
     }
 
     fn lower_intrinsic_call(

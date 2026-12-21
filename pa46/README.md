@@ -259,7 +259,11 @@ the original standard library. Each entry names a test in the assignment
 that introduces the feature. These examples are separate from the graded
 Cargo workspaces. The runner prepares the hosted sysroot once and uses
 your PA46 command line for every case. It compares each program with
-pinned Rust, including the expected failures.
+pinned Rust, including the expected failures. For a manifest with
+`also_test_installed_o3`, repeat the comparison with both compilers
+at `-Copt-level=3`. Keep the panic and overflow settings unchanged.
+The [PA30 aggregate example](../pa30/tests/hosted-aggregate-slots.json)
+checks the storage of the C return value in both builds.
 
 To work on one case, build your compiler and run the following command
 with its path and the manifest you want to check.

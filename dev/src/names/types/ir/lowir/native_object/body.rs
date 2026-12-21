@@ -12,6 +12,11 @@ use super::super::model::{
     Operand, OperandKind, SignatureId, Symbol, Ty, VectorOp,
 };
 
+// Native operand kinds. A slot that stays in memory carries its compact
+// number. A forwarded slot holds the actual input, temporary or literal.
+const EMPTY: u8 = 0;
+const SLOT: u8 = 2;
+
 const VOLATILE: u8 = 1;
 const NONNULL: u8 = 128;
 const CALL_SIGNATURE: u8 = 2;
@@ -60,8 +65,10 @@ impl Opcode {
 struct Body<'a> {
     function: &'a Function,
     packed: abi::Body,
-    blocks: HashMap<BlockId, u32>,
-    temps: HashMap<Operand, u32>,
+    blocks: Vec<u32>,
+    temps: Vec<abi::Value>,
+    objects: Vec<abi::Value>,
+    locals: Vec<abi::Value>,
     small_literals: HashMap<u32, u32>,
     variadic: &'a [(u32, ObjectClasses)],
 }
@@ -101,13 +108,16 @@ impl Unit<'_> {
         let params = self
             .program
             .params(&self.program.signatures[signature.index()]);
-        let mut body = Body::new(function, abi::count(params.len())?)?;
+        let mut body = Body::new(function, abi::count(params.len())?, self.program.hosted())?;
         let result = result_type(self.program, signature);
         let mut start = 0;
         for (index, block) in function.blocks.iter().enumerate() {
             let index = crate::source::output_index(index)?;
             let end = block.end as usize;
             for inst in &function.insts[start..end] {
+                if !body.locals.is_empty() && body.forward(inst, index)? {
+                    continue;
+                }
                 let mut lowered = body.instruction(self, inst)?;
                 lowered.location = index;
                 body.packed.instructions.push(lowered);
@@ -122,25 +132,173 @@ impl Unit<'_> {
     }
 }
 
+/// Only forward a private scalar when every read follows a write in that
+/// same block, or the only write is a parameter store in the entry prologue.
+/// An object slot may hold one scalar too. All its reads and writes must
+/// agree on the type. Any use of its address, including a by-value ABI
+/// operand or a byte copy, rules out forwarding for the whole function.
+fn local_slots(function: &Function) -> Vec<abi::Value> {
+    #[derive(Clone, Copy)]
+    enum Access {
+        Unused,
+        Stored(Ty, BlockId),
+        Parameter(Ty),
+        Memory,
+    }
+    if function.slots.is_empty() {
+        return Vec::new();
+    }
+    let mut states = vec![Access::Unused; function.slots.len()];
+    let keep = |value: Operand, states: &mut [Access]| {
+        if let OperandKind::Slot(index) = value.kind() {
+            states[index as usize] = Access::Memory;
+        }
+    };
+    for &arg in &function.args {
+        keep(arg, &mut states);
+    }
+    let mut start = 0;
+    for (index, block) in function.blocks.iter().enumerate() {
+        let mut prologue = index == 0;
+        let end = block.end as usize;
+        for inst in &function.insts[start..end] {
+            let (slot, ty, store) = match *inst {
+                Inst::SlotAddr(_, slot) | Inst::IndirectAddr(_, slot) => {
+                    states[slot.index() as usize] = Access::Memory;
+                    prologue = false;
+                    continue;
+                }
+                Inst::CopyObj(index) => {
+                    let copy = &function.copies[index as usize];
+                    keep(copy.source, &mut states);
+                    keep(copy.target, &mut states);
+                    prologue = false;
+                    continue;
+                }
+                Inst::Load(_, ty, Memory::Slot(slot)) => (slot, ty, None),
+                Inst::Store(ty, src, Memory::Slot(slot)) => (slot, ty, Some(src)),
+                _ => {
+                    prologue = false;
+                    continue;
+                }
+            };
+            let id = slot.index() as usize;
+            prologue &= store.is_some_and(|src| matches!(src.kind(), OperandKind::Parameter(_)));
+            let state = &mut states[id];
+            let expected = match *state {
+                Access::Parameter(old) | Access::Stored(old, _) => old,
+                _ if function.slots[id] == Ty::Object => ty,
+                _ => function.slots[id],
+            };
+            if ty != expected || matches!(ty, Ty::Object | Ty::Void) {
+                *state = Access::Memory;
+                continue;
+            }
+            *state = match (*state, store) {
+                (Access::Memory, _) | (Access::Parameter(_), Some(_)) => Access::Memory,
+                (Access::Unused, Some(_)) if prologue => Access::Parameter(ty),
+                (_, Some(_)) => Access::Stored(ty, block.id),
+                (Access::Parameter(_), None) => Access::Parameter(ty),
+                (Access::Stored(_, at), None) if at == block.id => Access::Stored(ty, at),
+                _ => Access::Memory,
+            };
+        }
+        if let End::Return(Some(value)) = block.terminator {
+            keep(value, &mut states);
+        }
+        start = end;
+    }
+    states
+        .into_iter()
+        .map(|state| match state {
+            Access::Memory | Access::Unused => abi::value(SLOT, 0),
+            Access::Parameter(_) | Access::Stored(..) => abi::empty_value(),
+        })
+        .collect()
+}
+
 impl Body<'_> {
-    fn new(function: &Function, params: u32) -> io::Result<Body<'_>> {
-        let block_count = abi::count(function.blocks.len())?;
-        let mut objects = function.objects.iter();
-        let slots = function
-            .slots
-            .iter()
-            .map(|&ty| {
-                let ty = if ty == Ty::Object {
-                    let &(bytes, align) = objects
-                        .next()
-                        .ok_or(crate::source::Missing("native object slot layout"))?;
-                    object_type(bytes, align)
-                } else {
-                    scalar(ty)
+    fn slot(&self, index: u32) -> abi::Value {
+        self.locals
+            .get(index as usize)
+            .copied()
+            .unwrap_or_else(|| abi::value(SLOT, index))
+    }
+
+    fn forward(&mut self, inst: &Inst, block: u32) -> io::Result<bool> {
+        match *inst {
+            Inst::Store(_, source, Memory::Slot(slot)) => {
+                let id = slot.index() as usize;
+                if self.locals[id].kind == SLOT {
+                    return Ok(false);
+                }
+                let value = self.value(source)?;
+                debug_assert!(!matches!(value.kind, SLOT | EMPTY));
+                self.locals[id] = value;
+            }
+            Inst::Load(out, ty, Memory::Slot(slot)) => {
+                let value = self.locals[slot.index() as usize];
+                if value.kind == SLOT {
+                    return Ok(false);
+                }
+                let OperandKind::Temporary(index) = out.kind() else {
+                    return Err(io::Error::other("missing scalar load temporary"));
                 };
-                Ok(abi::local(ty))
-            })
-            .collect::<io::Result<_>>()?;
+                let entry = Self::temp_slot(&mut self.temps, index);
+                debug_assert_ne!(value.kind, EMPTY);
+                if entry.kind == EMPTY {
+                    *entry = value;
+                } else {
+                    // Layout need not follow dominance order. A use packed
+                    // earlier already names a temporary for this definition.
+                    let mut copy = Opcode::Copy.instruction(ty);
+                    copy.location = block;
+                    copy.result = entry.index;
+                    copy.ops[0] = value;
+                    self.packed.instructions.push(copy);
+                }
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    fn new(function: &Function, params: u32, hosted: bool) -> io::Result<Body<'_>> {
+        let block_count = abi::count(function.blocks.len())?;
+        let mut blocks = vec![0; function.blocks.len()];
+        for (block, i) in function.blocks.iter().zip(0..block_count) {
+            let index = block.id.index();
+            if index >= blocks.len() {
+                blocks.resize(index + 1, 0);
+            }
+            blocks[index] = i;
+        }
+        let mut objects = function.objects.iter();
+        let mut locals = if hosted {
+            local_slots(function)
+        } else {
+            Vec::new()
+        };
+        let mut slots = Vec::with_capacity(function.slots.len());
+        for (index, &ty) in function.slots.iter().enumerate() {
+            // Object layouts are dense in the original slot order, even
+            // when the corresponding slot has been forwarded.
+            let ty = if ty == Ty::Object {
+                let &(bytes, align) = objects
+                    .next()
+                    .ok_or(crate::source::Missing("native object slot layout"))?;
+                object_type(bytes, align)
+            } else {
+                scalar(ty)
+            };
+            if let Some(local) = locals.get_mut(index) {
+                if local.kind == EMPTY {
+                    continue;
+                }
+                *local = abi::value(SLOT, abi::count(slots.len())?);
+            }
+            slots.push(abi::local(ty));
+        }
         let literals = function
             .literals
             .iter()
@@ -156,35 +314,51 @@ impl Body<'_> {
                 instructions: Vec::with_capacity(function.insts.len() + function.blocks.len()),
                 ..abi::Body::default()
             },
-            blocks: function
-                .blocks
-                .iter()
-                .zip(0..block_count)
-                .map(|(block, i)| (block.id, i))
-                .collect(),
-            temps: HashMap::default(),
+            blocks,
+            temps: Vec::with_capacity(function.insts.len()),
+            locals,
+            objects: Vec::new(),
             small_literals: HashMap::default(),
             variadic: function.variadic_classes.as_slice(),
         })
     }
 
+    // The builder allocates ordinary and object temporaries in separate
+    // dense sequences. Preserve the shared native numbering by first use.
+    fn temp_slot(table: &mut Vec<abi::Value>, index: u32) -> &mut abi::Value {
+        let i = index as usize;
+        if i >= table.len() {
+            table.resize(i + 1, abi::empty_value());
+        }
+        &mut table[i]
+    }
+
+    fn packed_temp(
+        table: &mut Vec<abi::Value>,
+        index: u32,
+        count: &mut u32,
+    ) -> io::Result<abi::Value> {
+        let entry = Self::temp_slot(table, index);
+        if entry.kind == EMPTY {
+            let next = *count;
+            *count = next
+                .checked_add(1)
+                .ok_or_else(|| io::Error::other("native temporary index overflow"))?;
+            *entry = abi::value(1, next);
+        }
+        Ok(*entry)
+    }
+
     fn value(&mut self, operand: Operand) -> io::Result<abi::Value> {
         Ok(match operand.kind() {
             OperandKind::Parameter(index) => abi::value(1, index),
-            OperandKind::Temporary(_) | OperandKind::Object(_) => {
-                let index = match self.temps.entry(operand) {
-                    std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
-                    std::collections::hash_map::Entry::Vacant(entry) => {
-                        let index = self.packed.temps;
-                        self.packed.temps = index
-                            .checked_add(1)
-                            .ok_or_else(|| io::Error::other("native temporary index overflow"))?;
-                        *entry.insert(index)
-                    }
-                };
-                abi::value(1, index)
+            OperandKind::Temporary(index) => {
+                Self::packed_temp(&mut self.temps, index, &mut self.packed.temps)?
             }
-            OperandKind::Slot(index) => abi::value(2, index),
+            OperandKind::Object(index) => {
+                Self::packed_temp(&mut self.objects, index, &mut self.packed.temps)?
+            }
+            OperandKind::Slot(index) => self.slot(index),
             OperandKind::Null => self.small_literal(0)?,
             OperandKind::Small(value) => self.small_literal(value)?,
             OperandKind::Literal(index) => {
@@ -222,14 +396,14 @@ impl Body<'_> {
 
     fn memory(&mut self, unit: &mut Unit<'_>, memory: Memory) -> io::Result<abi::Value> {
         Ok(match memory {
-            Memory::Slot(slot) => abi::value(2, slot.index()),
+            Memory::Slot(slot) => self.slot(slot.index()),
             Memory::Pointer(pointer) => self.value(pointer)?,
             Memory::Global(index) => abi::value(3, unit.symbol(GeneratedSymbol::Data(index))?),
         })
     }
 
     fn block(&self, block: BlockId) -> abi::Value {
-        abi::value(4, self.blocks[&block])
+        abi::value(4, self.blocks[block.index()])
     }
 
     fn instruction(&mut self, unit: &mut Unit<'_>, inst: &Inst) -> io::Result<abi::Instruction> {
@@ -261,11 +435,9 @@ impl Body<'_> {
                 inst.ops[1] = self.value(address)?;
                 inst
             }
-            Inst::SlotAddr(result, slot) | Inst::IndirectAddr(result, slot) => self.define(
-                Addr.instruction(Ty::Ptr),
-                result,
-                [abi::value(2, slot.index())],
-            )?,
+            Inst::SlotAddr(result, slot) | Inst::IndirectAddr(result, slot) => {
+                self.define(Addr.instruction(Ty::Ptr), result, [self.slot(slot.index())])?
+            }
             Inst::GlobalAddr(result, index) => {
                 self.address(unit, result, GeneratedSymbol::Data(index))?
             }
@@ -671,4 +843,39 @@ impl Body<'_> {
             End::Unreachable => Opcode::Unreachable.instruction(Ty::Void),
         })
     }
+}
+
+#[cfg(test)]
+#[test]
+fn forwarded_load_preserves_preassigned_results() -> io::Result<()> {
+    let mut builder = model::Builder::new(1);
+    let slot = builder.slot(Ty::I64);
+    let parameter = Operand::parameter(0);
+    builder.store(Ty::I64, parameter, slot);
+    let result = builder.load(Ty::I64, slot);
+    builder.end(End::Return(Some(result)));
+    let function = &builder.body;
+    for early_use in [false, true] {
+        let mut body = Body::new(function, 1, true)?;
+        let prior = early_use.then(|| body.value(result)).transpose()?;
+        for inst in &function.insts {
+            assert!(body.forward(inst, 0)?);
+        }
+        let returned = body.value(result)?;
+        let input = body.value(parameter)?;
+        assert!(body.packed.slots.is_empty());
+        if let Some(prior) = prior {
+            let [copy] = body.packed.instructions.as_slice() else {
+                return Err(io::Error::other("expected one defining copy"));
+            };
+            assert_eq!(copy.op, Opcode::Copy as u8);
+            assert_eq!(copy.result, prior.index);
+            assert_eq!(returned.index, prior.index);
+            assert_eq!(copy.ops[0].index, input.index);
+        } else {
+            assert!(body.packed.instructions.is_empty());
+            assert_eq!(returned.index, input.index);
+        }
+    }
+    Ok(())
 }

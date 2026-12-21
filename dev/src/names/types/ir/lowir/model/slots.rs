@@ -17,8 +17,54 @@ impl Builder {
     ) -> Function {
         if compact {
             self.share_large_objects();
+            if self.mode == super::CodegenMode::Hosted {
+                self.coalesce_blocks();
+                self.body.forward_slot_copies();
+            }
         }
         self.body
+    }
+
+    // The CFG places normal continuations next to calls and drop sequences.
+    // Once a cleanup region has gone away, a sole jump into that continuation
+    // need not divide the native instructions into two blocks. Include EH
+    // labels even though those edges are not block terminators.
+    fn coalesce_blocks(&mut self) {
+        let body = &mut self.body;
+        if body.blocks.len() < 2 {
+            return;
+        }
+        let mut entries = vec![0u8; self.next_block];
+        let mut mark = |target: super::BlockId| {
+            let count = &mut entries[target.index()];
+            *count = count.saturating_add(1);
+        };
+        for block in &body.blocks {
+            match block.terminator {
+                End::Jump(to) => mark(to),
+                End::Branch(_, yes, no) => {
+                    mark(yes);
+                    mark(no);
+                }
+                End::Return(_) | End::Unreachable => {}
+            }
+        }
+        for inst in &body.insts {
+            if let Inst::EhCleanup(to) | Inst::EhTry(to) = *inst {
+                mark(to);
+            }
+        }
+        body.blocks.dedup_by(|next, prior| {
+            if entries[next.id.index()] == 1
+                && matches!(prior.terminator, End::Jump(to) if to == next.id)
+            {
+                prior.end = next.end;
+                std::mem::swap(&mut prior.terminator, &mut next.terminator);
+                true
+            } else {
+                false
+            }
+        });
     }
 
     fn share_large_objects(&mut self) {
@@ -93,8 +139,12 @@ impl Accesses {
     }
 
     fn origin(&self, address: Operand) -> Option<Slot> {
-        let OperandKind::Temporary(index) = address.kind() else {
-            return None;
+        let index = match address.kind() {
+            OperandKind::Temporary(index) => index,
+            OperandKind::Slot(index) => {
+                return Some(Slot(crate::arena_index::slot(index as usize)));
+            }
+            _ => return None,
         };
         match self.addresses[index as usize] {
             Address::None => None,
@@ -368,6 +418,67 @@ impl Function {
         Some(points)
     }
 
+    // In a chain of by-value transfers an exact word is often already
+    // available from an earlier store. Never load an aggregate as an
+    // integer to discover that word. Padding need not be initialized.
+    fn forward_slot_copies(&mut self) {
+        if self.copies.is_empty() {
+            return;
+        }
+        // Only trust observations of slots that cannot be written through
+        // an alias. A direct call argument can name an object without an
+        // explicit instruction taking its address.
+        let mut escaped = vec![false; self.slots.len()];
+        for arg in &self.args {
+            if let OperandKind::Slot(index) = arg.kind() {
+                escaped[index as usize] = true;
+            }
+        }
+        for inst in &self.insts {
+            if let Inst::SlotAddr(_, slot) | Inst::IndirectAddr(_, slot) = *inst {
+                escaped[slot.index() as usize] = true;
+            }
+        }
+        let mut stores = vec![None; self.slots.len()];
+        let mut start = 0;
+        for block in &self.blocks {
+            let end = block.end as usize;
+            for inst in &mut self.insts[start..end] {
+                match *inst {
+                    Inst::Store(ty, value, Memory::Slot(slot)) => {
+                        stores[slot.index() as usize] = Some((block.id, ty, value));
+                    }
+                    Inst::CopyObj(index) => {
+                        let copy = &self.copies[index as usize];
+                        let OperandKind::Slot(dst) = copy.target.kind() else {
+                            continue;
+                        };
+                        let dst = dst as usize;
+                        stores[dst] = if let OperandKind::Slot(src) = copy.source.kind()
+                            && !escaped[src as usize]
+                            && let Some((at, ty, value)) = stores[src as usize]
+                            && at == block.id
+                            && self.slots[dst] == Ty::Object
+                            && !ty.is_float()
+                            && ty != Ty::V128
+                            && copy.size != 0
+                            && copy.size == u64::from(ty.width() / 8)
+                            && copy.size.min(8) <= u64::from(copy.align)
+                        {
+                            let slot = Slot(crate::arena_index::slot(dst));
+                            *inst = Inst::Store(ty, value, Memory::Slot(slot));
+                            Some((at, ty, value))
+                        } else {
+                            None
+                        };
+                    }
+                    _ => {}
+                }
+            }
+            start = end;
+        }
+    }
+
     fn merge_objects(&mut self, aliases: &[usize]) {
         let mut index = 0;
         let mut source = 0;
@@ -391,16 +502,59 @@ impl Function {
             keep
         });
         self.objects.truncate(object);
+        let renamed = |index: u32| Slot(crate::arena_index::slot(numbers[aliases[index as usize]]));
+        for copy in &mut self.copies {
+            for address in [&mut copy.source, &mut copy.target] {
+                if let OperandKind::Slot(index) = address.kind() {
+                    *address = Operand::slot(renamed(index));
+                }
+            }
+        }
         for inst in &mut self.insts {
             if let Inst::SlotAddr(_, slot)
             | Inst::IndirectAddr(_, slot)
             | Inst::Load(_, _, Memory::Slot(slot))
             | Inst::Store(_, _, Memory::Slot(slot)) = inst
             {
-                *slot = Slot(crate::arena_index::slot(
-                    numbers[aliases[slot.index() as usize]],
-                ));
+                *slot = renamed(slot.index());
             }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn bulk_copies_follow_reused_storage() {
+    // Both ends of a copy must be alive, but a straight-line sequence
+    // of independent transfers should not require a growing frame.
+    let mut build = Builder::new(1);
+    build.mode = super::CodegenMode::Hosted;
+    let input = Memory::Pointer(Operand::parameter(0));
+    let output = Memory::Pointer(Operand::parameter(1));
+    for _ in 0..16 {
+        let first = Memory::Slot(build.object(4096, 8));
+        let second = Memory::Slot(build.object(4096, 8));
+        build.copy_object(4096, 8, input, first);
+        build.copy_object(4096, 8, first, second);
+        build.copy_object(4096, 8, second, output);
+        let next = build.allocate_block();
+        build.end(End::Jump(next));
+        build.current = next;
+    }
+    build.end(End::Return(None));
+    let body = build.finish_procedure(true);
+    assert!(body.objects.len() <= 2);
+    let (transfers, remainder) = body.copies.as_chunks::<3>();
+    assert!(!transfers.is_empty() && remainder.is_empty());
+    for [input, copy, output] in transfers {
+        let (first, second) = (copy.source, copy.target);
+        assert_eq!(input.target, first);
+        assert_eq!(output.source, second);
+        assert_ne!(first, second);
+        for address in [first, second] {
+            assert!(
+                matches!(address.kind(), OperandKind::Slot(i) if (i as usize) < body.slots.len())
+            );
         }
     }
 }

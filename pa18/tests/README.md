@@ -6,7 +6,7 @@ promoted from maintainer tests or authored for the public generic contract.
 `maintainer_origin` records that provenance. No upstream diagnostic or IR is
 used as a RustGM oracle.
 
-Of the 576 cases, 358 accept and 218 reject. Accepted cases include 345
+Of the 577 cases, 359 accept and 218 reject. Accepted cases include 346
 executed programs, six code-generation-only cases,
 four pattern inspections and three library object checks.
 The former method, associated-item and opaque boundaries belong to their later
@@ -21,6 +21,11 @@ The [shared helper](spec/demand/shared-leaf.rs) checks repeated calls
 in two different specializations. One specialization takes an argument
 with a destructor. The same program also runs with the
 [installed library](hosted-shared-leaf.json).
+The [constructor comparison](spec/constructors/direct-and-pointer.rs)
+builds the same nested value directly and through two function pointers.
+Each ticket must be dropped once. Check the tag, the fields around the
+zero-sized argument and the two drops in both the course program and
+the [hosted run](hosted-direct-and-pointer.json).
 The [repeated cleanup](spec/demand/repeated-cleanup.rs) case checks
 that both fields of a pair run their destructor on a return and after
 a move. Its [hosted run](hosted-repeated-cleanup.json) checks the same

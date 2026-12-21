@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-aggregate-slots/main.rs",
+  "source_sha256": "6d10f872a2f5f69289288e777d5bfa70f3bd5f5354bfbdb34184fb0a505c76dd",
+  "stdout": ""
+}

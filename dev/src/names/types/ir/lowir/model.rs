@@ -782,6 +782,7 @@ pub(super) struct Builder {
     pub(super) float_bridge: Option<Slot>,
     pub(super) pending_unwind: Option<Slot>,
     pub(super) drop_unwind: Option<bool>,
+    pub(super) drop_entry: Option<BlockId>,
     pub(super) drop_handlers: Vec<super::unwind::DropHandler>,
     pub(super) scalar_panics: [Option<super::unwind::RuntimeCall>; 2],
     pub(super) unwind_protected: bool,
@@ -804,6 +805,7 @@ impl Builder {
             float_bridge: None,
             pending_unwind: None,
             drop_unwind: None,
+            drop_entry: None,
             drop_handlers: Vec::new(),
             scalar_panics: [None; 2],
             unwind_protected: false,
@@ -956,8 +958,14 @@ impl Builder {
             self.store_memory(Ty::V128, value, target);
             return;
         }
-        let source = self.memory_address(source);
-        let target = self.memory_address(target);
+        // A hosted copy accepts stack objects as addresses. Materialize
+        // a temporary only for the other operand kinds that require one.
+        let mut address = |memory| match memory {
+            Memory::Slot(slot) if self.mode == CodegenMode::Hosted => Operand::slot(slot),
+            _ => self.memory_address(memory),
+        };
+        let source = address(source);
+        let target = address(target);
         self.body
             .insts
             .push(Inst::CopyObj(crate::arena_index::offset(

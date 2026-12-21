@@ -153,6 +153,15 @@ the existing aggregate ABI. Deduplicate a repeated complete instance identity;
 ordinary and mutual recursion can refer to an already reserved instance.
 Increasing recursion such as `f::<(T,)>()` requires a bounded diagnostic.
 
+For a [direct tuple constructor](tests/spec/constructors/direct-and-pointer.rs),
+evaluate the arguments once in source order. When lowering a hosted
+program you can write the fields of the concrete tuple struct or enum
+variant straight into the result. Use the same field offsets and tag as
+for an aggregate expression. A field of type `()` still has an argument
+even though it needs no storage. If the constructor is also used as a
+function pointer, keep a callable instance with the same result and
+ownership behavior.
+
 Generic structs and enums use PA12's layout rules for their actual field types,
 including zero-sized fields, const lengths, representations and conditional
 derives. Generic patterns, moves, borrows, references and function-pointer calls

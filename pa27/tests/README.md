@@ -5,6 +5,14 @@ a new field directly when its storage has the required alignment. A packed
 field can have weaker alignment. An assignment to an existing value must
 allow the call to read the old value before replacing it.
 
+[Byte replacement](hosted-scalar-slots.json) checks both the addressed
+word and the loop variable after zero through four iterations. The
+immutable seed has the same value in both branches. The loop variable
+depends on the previous iteration. On the target's little-endian layout
+the four writes change `0x11223344` into `0x07090708`. The same
+fixture takes two copies of a one-field record on either side of a
+byte write, then updates another byte. All three values must differ.
+
 The [unsafe places](units/unsafe-places.json) and
 [raw pointer validity](units/raw-validity.json) units own the reference
 files. The [unsafe places release record](../../docs/pa27-unsafe-places-release.md)

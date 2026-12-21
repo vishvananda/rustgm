@@ -5,6 +5,12 @@ sidecars of its 143 cases; see the
 [release record](../../docs/pa30-c-abi-release.md) for its deferred list. Every
 other family here is unpublished.
 
+The [hosted aggregate test](hosted-aggregate-slots.json) exercises
+a one-word C return and two successive by-value calls with a nested
+array. Check the named fields after a reference mutates one copy.
+The installed compiler runs this case at levels 0 and 3. A slot used
+only by a return can otherwise disappear during optimization.
+
 A program that imports C symbols names its host providers in
 `native.providers`. The native check compiles each one with
 `cc -std=c11 -O0 -c` and links the same objects into the rustc executable and

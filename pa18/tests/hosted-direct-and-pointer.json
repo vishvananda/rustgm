@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/constructors/direct-and-pointer.rs",
+  "source_sha256": "d8e1fe2a91450b780c2c186f289905c59480e4f50a5df9c59f0463687a32aee3",
+  "stdout": ""
+}
