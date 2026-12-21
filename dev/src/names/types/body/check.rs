@@ -324,10 +324,22 @@ impl Checker<'_> {
         body.start_function_assumptions(f, binders)?;
         body.retain_signature_projection_assumptions(f)?;
         body.check_privacy(f.source, f.signature)?;
+        let mut normalized_inputs = false;
         for index in f.parameters.0..f.parameters.1 {
             let parameter = body.checker.typed.parameters[index as usize];
             let pattern = f.body.child(parameter.source);
             let ty = body.normalize_parameter_type(pattern, parameter.ty)?;
+            if ty != parameter.ty
+                && body.checker.for_lowir
+                && !body.scratch.retain_template
+                && !body.checker.typed.types.has_parameters(ty)
+            {
+                // A default argument can project through a bound lifetime
+                // even in a monomorphic function. Use the body's proven
+                // type for both the native local and its signature.
+                body.checker.typed.parameters[index as usize].ty = ty;
+                normalized_inputs = true;
+            }
             if !body.direct_pattern(pattern) {
                 body.select_binding(pattern, ty.into(), false, None)?;
             } else if (body.checker.flow.loans || ty != parameter.ty)
@@ -351,16 +363,15 @@ impl Checker<'_> {
         body.retain_mutable_family_return(f.def, value.term, expected);
         body.finish()?;
         body.retain_source_resume_body_regions(f);
-        if !self.inspect_generics
-            && let Some(result) = self
-                .typed
-                .opaque_returns
-                .as_ref()
-                .and_then(|returns| returns.body_result(f.def))
-                .or(native_result)
-        {
+        let native_result = self
+            .typed
+            .opaque_returns
+            .as_ref()
+            .and_then(|returns| returns.body_result(f.def))
+            .or(native_result);
+        if !self.inspect_generics && (normalized_inputs || native_result.is_some()) {
             let Shape::Function {
-                parameters,
+                mut parameters,
                 unsafe_,
                 abi,
                 variadic,
@@ -369,6 +380,15 @@ impl Checker<'_> {
             else {
                 unreachable!()
             };
+            if normalized_inputs {
+                let inputs = self.typed.parameters
+                    [f.parameters.0 as usize..f.parameters.1 as usize]
+                    .iter()
+                    .map(|parameter| parameter.ty)
+                    .collect::<Vec<_>>();
+                parameters = self.typed.types.lists.intern(&inputs);
+            }
+            let result = native_result.unwrap_or(result);
             self.typed.functions[index].signature = self.typed.types.intern(Shape::Function {
                 binders,
                 parameters,

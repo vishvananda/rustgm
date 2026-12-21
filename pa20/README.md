@@ -123,7 +123,10 @@ An [input view](tests/spec/projections/view-inputs/) can have a
 default argument such as `<ViewRepr<&'a i64> as Storage>::Elem`. Resolve
 the associated type under the input lifetime when forwarding the view
 to a generic call. The element type can be concrete even while the
-reference has a lifetime bound by the signature.
+reference has a lifetime bound by the signature. When a method takes
+the view [by value](tests/spec/projections/view-inputs/by-value.rs),
+use that element type for both the parameter's storage and the call,
+even if the method has no type parameters.
 
 An [associated type bound](tests/spec/projections/member-inputs/)
 can use another associated type as an input. With
