@@ -140,6 +140,13 @@ fn selected_arm() {
 }
 
 struct CaptureGuard<'a>(&'a Cell<u8>);
+impl CaptureGuard<'_> {
+    // Borrow the whole guard inside the move closure. Reading the
+    // reference field directly would capture just that Copy field.
+    fn check(&self) {
+        assert_eq!(self.0.get(), 0);
+    }
+}
 impl Drop for CaptureGuard<'_> {
     fn drop(&mut self) { self.0.set(self.0.get() + 1); }
 }
@@ -150,7 +157,7 @@ fn once_adapter() {
         let drops = Cell::new(0);
         let guard = CaptureGuard(&drops);
         let read = move || {
-            assert_eq!(guard.0.get(), 0);
+            guard.check();
             if fail { panic!("stop") }
         };
         by_ref(&read);

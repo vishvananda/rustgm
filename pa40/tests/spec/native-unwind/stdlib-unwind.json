@@ -4,7 +4,7 @@
   "edition": "2024",
   "panic_strategy": "unwind",
   "path": "workloads/unwinding.rs",
-  "source_sha256": "b4397c88a3b409a3f3af1766850c87133927b2f29041d6f4d0f87018b135a702",
+  "source_sha256": "9977304613ef779018ad67f78e9e28f8b6cb0ab1b49ed36a3fc9ce603eb566fb",
   "cases": [
     {
       "case": "payload-and-guards",
