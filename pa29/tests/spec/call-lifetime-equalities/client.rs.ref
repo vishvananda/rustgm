@@ -148,9 +148,10 @@ function @rgc$6_636c69656e74$21_63616c6c5f726567696f6e735f636f6e73756d6572$inter
   block ^b0:
     store ptr %p0, $s0
     %t0 = load ptr $s0
-    store ptr %t0, $s1
-    %t1 = load ptr $s1
-    return ptr %t1
+    %t1 = copy nonnull ptr %t0
+    store ptr %t1, $s1
+    %t2 = load ptr $s1
+    return ptr %t2
 }
 function @rgc$6_636c69656e74$21_63616c6c5f726567696f6e735f636f6e73756d6572$internal$rg.18.i7(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>

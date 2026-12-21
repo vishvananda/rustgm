@@ -106,7 +106,7 @@ combines 76 course cases with native and original std checks. PA43 combines
 PA44 grades borrowed and pinned suspension state, cancellation, lending
 and consuming async closures, and async destruction. It covers both native
 original-std execution and separate source transport. PA45 is **implemented**:
-all 42 ordered work units in [assignment-plan.json](assignment-plan.json) and
+the first 42 ordered work units in [assignment-plan.json](assignment-plan.json) and
 all 46 audited PA25–PA30 requirement families in
 [docs/assignment-requirements.json](docs/assignment-requirements.json) are
 implemented and released, all 9 previously carried units across PA25–PA35 are
@@ -115,6 +115,10 @@ self-hosting gate passes with byte-identical `-O3` Stage 1 and Stage 2 binaries
 and `dev/backend-bridge` ([docs/pa45-complete-self-hosting-release.md](docs/pa45-complete-self-hosting-release.md)),
 and `pa45/frontend-acceptance` grades cross-feature text, native, and original-`std`
 abort/unwind acceptance ([docs/pa45-frontend-acceptance-release.md](docs/pa45-frontend-acceptance-release.md)).
+
+[PA46](pa46/README.md) adds the Cargo driver and installed toolchain.
+Its [release record](docs/pa46-cargo-builds-release.md) describes the
+Cargo suite and supported options. All 43 work units are released.
 
 The [wide constant product checkpoint](docs/pa25-wide-constant-products.md)
 qualifies98 new exact/classified results, real source Mul const calls and native
@@ -512,17 +516,17 @@ Assignments closed at a finite contract grade the union of their released units.
 | [22](pa22/README.md) | Unsized types | implemented |
 | [23](pa23/README.md) | Trait objects | implemented |
 | [24](pa24/README.md) | Closures | implemented |
-| [25](pa25/README.md) | Constant evaluation | implemented (finite contract) |
-| [26](pa26/README.md) | Language and library hooks | implemented (finite contract) |
-| [27](pa27/README.md) | Unsafe language | implemented (finite contract) |
-| [28](pa28/README.md) | Intrinsics and atomics | implemented (finite contract) |
-| [29](pa29/README.md) | Crates and metadata | implemented (finite contract) |
-| [30](pa30/README.md) | Foreign interfaces | implemented (finite contract) |
-| [31](pa31/README.md) | Compiler/library bindings | implemented (finite contract) |
+| [25](pa25/README.md) | Constant evaluation | implemented |
+| [26](pa26/README.md) | Language and library hooks | implemented |
+| [27](pa27/README.md) | Unsafe language | implemented |
+| [28](pa28/README.md) | Intrinsics and atomics | implemented |
+| [29](pa29/README.md) | Crates and metadata | implemented |
+| [30](pa30/README.md) | Foreign interfaces | implemented |
+| [31](pa31/README.md) | Compiler/library bindings | implemented |
 | [32](pa32/README.md) | Pinned core bootstrap | implemented |
 | [33](pa33/README.md) | Allocator and alloc bootstrap | implemented |
-| [34](pa34/README.md) | Edition and crate build integration | implemented (finite contract) |
-| [35](pa35/README.md) | Upstream crate acceptance | implemented (finite contract) |
+| [34](pa34/README.md) | Edition and crate build integration | implemented |
+| [35](pa35/README.md) | Upstream crate acceptance | implemented |
 | [36](pa36/README.md) | Std and platform bootstrap | implemented |
 | [37](pa37/README.md) | Reproducible self-hosting | implemented |
 | [38](pa38/README.md) | Host tools and procedural macros | implemented |
@@ -532,8 +536,8 @@ Assignments closed at a finite contract grade the union of their released units.
 | [42](pa42/README.md) | Target-specific closure | implemented |
 | [43](pa43/README.md) | Async lowering | implemented |
 | [44](pa44/README.md) | Async ownership | implemented |
-| [45](pa45/README.md) | Frontend acceptance | planned |
-| [46](pa46/README.md) | Cargo builds | implemented-draft |
+| [45](pa45/README.md) | Frontend acceptance | implemented |
+| [46](pa46/README.md) | Cargo builds | implemented |
 
 The goal remains all assignment requirements needed to build original pinned
 core, alloc and std and execute independent real-crate consumers. Actual active

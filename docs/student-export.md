@@ -1,47 +1,28 @@
 # RustGM student export
 
-The initial release for `rustgm-assignments` includes PA1–PA37, ending
-with self-hosting at PA37. PA38–PA45 are the follow-on track (host tools
-and procedural macros, unwinding, remaining edition/target/async closure, and
-final frontend acceptance with full self-hosting). Maintainer and student PA numbers match directly,
-with no renumbering during export. The [course order](../student/README.md#course-order)
-explains which parts of crate building and target support precede `core`.
+The complete export includes PA1–PA46. Maintainer and student assignment
+numbers match. The [course order](../student/README.md#course-order)
+explains which language features precede the original library builds.
+PA37 ends the initial self-hosting track. PA38–PA45 add host tools,
+procedural macros, unwinding, edition and target support, async and full
+self-hosting. PA46 adds the [Cargo suite](../pa46/README.md).
 
-PA38 and PA39, the first follow-on assignments, are active. Their host-tools
-suites (`scripts/grade_host_tools.py`) build build scripts, procedural-macro
-hosts and, in PA39, original serde_derive with the student's compiler. Export
-them with `--through pa39`; they need `make setup-rust-src`, which also
-extracts proc-macro2, quote, unicode-ident, syn, serde_core, serde and
-serde_derive.
-
-All 37 assignments on the self-hosting track (PA1–PA37) now have active
-grading suites: PA1–PA31 and PA34 use text/native oracle manifests (with PA34
-also running its host `build.rs` driver suite), PA32/PA33/PA35/PA36 run real
-upstream library and crate consumer suites via `scripts/grade_consumers.py`,
-and PA37 runs the reproducible self-hosting gate (`stage0` → `stage1` →
-PA1–PA24 ladder → `stage2` → byte-for-byte native compare at `-O3` and
-negative controls) via `scripts/pa37_self_host.py`. Exported student builds
-prefer the CPPGM library and can use the LowIR text adapter explicitly.
-
-Export the complete PA1–PA37 student repository from a committed revision:
+Export the complete student repository from a committed revision.
 
 ```sh
-python3 scripts/export_assignments.py --self-hosting obj/rustgm-assignments
-```
-
-`--self-hosting` (equivalent to `--through pa37`) requires every assignment on
-the track to have a grading suite and produces `"handouts_only": []` in
-`export.json`. `--include-pending-handouts` remains available only for
-previewing planned stages beyond PA39 (PA40–PA45). Choose `--through paN` to
-export a prefix.
-
-```sh
-python3 scripts/export_assignments.py --revision HEAD --self-hosting obj/student-preview
+python3 scripts/export_assignments.py --revision HEAD --through pa46 obj/student-preview
 make -C obj/student-preview
-make -C obj/student-preview setup-backend backend-example
-make -C obj/student-preview setup-rust-src
+make -C obj/student-preview setup-backend backend-example setup-rust-src
 make -C obj/student-preview/pa1 test RUSTGM_TEST_APP=/absolute/path/to/rustgm
+make -C obj/student-preview/pa46 test RUSTGM_TEST_APP=/absolute/path/to/rustgm
+make -C obj/student-preview/pa46 test-regressions RUSTGM_TEST_APP=/absolute/path/to/rustgm
 ```
+
+Use `--through paN` for a shorter prefix. The `--self-hosting` option
+selects PA1–PA37 and requires a grading suite for each assignment. A
+release export has an empty `handouts_only` list in `export.json`.
+For PA46 the export includes both the Cargo manifests and the hosted
+regressions in their earlier owning assignments.
 
 The exporter reads the selected commit through Git and creates a new directory.
 It includes the handouts and manifest-declared fixtures, supporting files and

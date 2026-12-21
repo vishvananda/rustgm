@@ -1,10 +1,10 @@
 # PA46 tests
 
-Run `make -C pa46 test`, or `make test-pa46` from the top. The grader is
-`scripts/grade_cargo.py`. It takes your compiler with `--app` (by default
-`dev/rustgm`) and lays out a sysroot beside it under `obj/pa46/toolchain`,
-in the same layout as `make toolchain`. Pass
-`PA46_ARGS='--family workspaces'` or `--case NAME` to run part of the suite.
+Run `make -C pa46 test` from the repository root. The Makefile builds your
+compiler and passes its path to `scripts/grade_cargo.py`. The grader
+prepares a sysroot under `obj/pa46/toolchain`. To use an existing compiler,
+pass `RUSTGM_TEST_APP=/absolute/path/to/rustgm`. To run part of the suite,
+pass `PA46_ARGS='--family workspaces'` or `PA46_ARGS='--case NAME'`.
 
 `outcomes.json` declares every case and its expected outcome before any
 oracle exists. For each case, the grader works in this order:
@@ -19,7 +19,7 @@ oracle exists. For each case, the grader works in this order:
 The pinned toolchain's results are saved under `obj/oracle-cache/pa46`. Each
 result's key hashes the pinned tools, the grader and the case's inputs, so
 the pinned toolchain runs again only after one of those changes. Pass
-`--fresh-oracle` to rerun it anyway.
+`PA46_ARGS=--fresh-oracle` to rerun it anyway.
 
 Results go to `obj/tests/pa46/<time>/results.json`, one row per case. A
 failing case keeps its folders for diagnosis.

@@ -135,13 +135,14 @@ function @rg.103.i4(%p0 : ptr) -> ptr {
     store i64 %t10, %t13
     %t14 = addr $s3
     copyobj 16x8 %t14, %t0
-    store ptr %t4, $s4
-    %t15 = load ptr $s4
-    return ptr %t15
+    %t15 = copy nonnull ptr %t4
+    store ptr %t15, $s4
+    %t16 = load ptr $s4
+    return ptr %t16
   block ^b1:
     store ptr nullptr, $s5
-    %t16 = load ptr $s5
-    return ptr %t16
+    %t17 = load ptr $s5
+    return ptr %t17
 }
 function @rg.13(%p0 : i1) -> void {
   slot $s0 : i1

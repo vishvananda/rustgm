@@ -183,9 +183,10 @@ function @rg.15(%p0 : ptr) -> ptr {
   block ^b0:
     store ptr %p0, $s0
     %t0 = load ptr $s0
-    store ptr %t0, $s1
-    %t1 = load ptr $s1
-    return ptr %t1
+    %t1 = copy nonnull ptr %t0
+    store ptr %t1, $s1
+    %t2 = load ptr $s1
+    return ptr %t2
 }
 function @main() -> i64 [role=entry] {
   block ^b0:

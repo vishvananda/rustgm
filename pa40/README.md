@@ -59,7 +59,8 @@ checked arithmetic, indexing or division: they must report through the
 runtime's panic functions and unwind into the caller. Observe the
 destructor sequence in the running program as well as its termination.
 
-Run `make test-pa40` from the repository root. With a prebuilt compiler,
-`scripts/check_pa40_unwind.py --app PATH` runs the native comparisons through
-the storage wrapper. The [fixture guide](tests/README.md) describes the
-declared outcomes.
+Run `make -C pa40 test` from the repository root. To run just the
+native comparisons with a prebuilt compiler, use
+`make -C pa40 test-native RUSTGM_TEST_APP=/absolute/path/to/rustgm`.
+The [hosted workload manifest](tests/spec/native-unwind/stdlib-unwind.json)
+lists the expected output, status and signals.

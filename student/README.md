@@ -15,8 +15,9 @@ make -C pa1 test
 
 Each assignment's `test` target builds your compiler and compares its output
 and exit status with the expected results. The initial compiler reports an
-unimplemented mode. Look in each assignment's `tests/manifest.json` for the
-case list and input options. Each fixture's `.ref`, `.ref.stderr`, and
+unimplemented mode. See each handout for the grading command and inputs.
+For text suites, `tests/manifest.json` gives the case list and options.
+Each text fixture's `.ref`, `.ref.stderr`, and
 `.ref.exit_status` files give reference output, diagnostics, and status.
 Diagnostics and status are checked exactly. The LowIR execution rule below
 determines how the grader checks successful program output.
@@ -144,7 +145,7 @@ step before interpreting the test count.
 1. Work through PA1–PA30 in order. PA29 establishes separate compilation,
    including the shared metadata for generic bodies used by fresh clients.
 2. Complete PA31's source bindings and runtime integration (`make -C pa31 test`).
-   Before running PA32–PA45, install the pinned Rust 1.98.0 library sources
+   Before running PA32–PA46, install the pinned Rust 1.98.0 library sources
    and locked PA35 crates once with `make setup-rust-src` (or set
    `RUSTGM_RUST_SRC` to an existing pinned checkout).
 3. In PA32 (`make -C pa32 test`), build standalone `core` and run all 18
@@ -166,8 +167,12 @@ step before interpreting the test count.
    entire PA1–PA45 course ladder (`make -C pa45 test` and
    `make -C pa45 test-self-hosting`). From PA38 on, your compiler builds the
    build scripts and procedural-macro crates as well as every target crate.
+7. Use your compiler as Cargo's Rust compiler in [PA46](pa46/README.md).
+   Run `make -C pa46 test` for command lines, diagnostics and offline
+   workspaces, then `make -C pa46 test-regressions` for the smaller cases
+   extracted from real builds.
 
-Every exported assignment folder (PA1–PA45) has a `README.md`, a grading suite
+Every exported assignment folder (PA1–PA46) has a `README.md`, a grading suite
 manifest, and a runnable `make -C paN test` target.
 
 ## LowIR backend

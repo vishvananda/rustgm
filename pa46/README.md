@@ -98,7 +98,7 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    even when a later build reused the same crate name and output paths.
    Reject incompatible or incomplete artifacts with a diagnostic.
 
-Run `make test-pa46 PA46_ARGS='--family direct'`. The `compiled-*`
+Run `make -C pa46 test PA46_ARGS='--family direct'`. The `compiled-*`
 cases include clients built after removing the provider sources.
 The [rebuild checks](tests/README.md#families) exercise Cargo's invalidation.
 
@@ -188,7 +188,7 @@ Extend the source-graph options of [PA34](../pa34/README.md):
 
 ## Grading
 
-Run `make test-pa46`. The grader, `scripts/grade_cargo.py`, runs every case
+Run `make -C pa46 test`. The grader, `scripts/grade_cargo.py`, runs every case
 twice: first with the pinned rustc 1.98.0 and its Cargo, then with your
 compiler as rustc, and compares the results. The pinned toolchain's results
 are saved, so it only runs again after its inputs change. See

@@ -82,7 +82,7 @@ function @rg.16.i5(%p0 : ptr) -> u8 {
   block ^b0:
     store ptr %p0, $s0
     %t0 = load ptr $s0
-    %t1 = call u8 @rg.callable.virtual.0(%t0, 7)
+    %t1 = call u8 @rg.callable.virtual.1(%t0, 7)
     return u8 %t1
 }
 function @rg.16.i6(%p0 : ptr) -> u8 {
@@ -90,7 +90,7 @@ function @rg.16.i6(%p0 : ptr) -> u8 {
   block ^b0:
     store ptr %p0, $s0
     %t0 = load ptr $s0
-    %t1 = call u8 @rg.callable.virtual.1(%t0, 7)
+    %t1 = call u8 @rg.callable.virtual.2(%t0, 7)
     return u8 %t1
 }
 function @rg.callable.virtual.0(%p0 : ptr, %p1 : u8) -> u8 {
@@ -118,6 +118,16 @@ function @rg.14(%p0 : u8) -> u8 {
     unreachable
 }
 function @rg.callable.virtual.1(%p0 : ptr, %p1 : u8) -> u8 {
+  block ^b0:
+    %t0 = load ptr %p0
+    %t1 = index u8 %p0, 8
+    %t2 = load ptr %t1
+    %t3 = index u8 %t2, 24
+    %t4 = load ptr %t3
+    %t5 = call u8 %t4(%t0, %p1) as (%p0 : ptr, %p1 : u8) -> u8
+    return u8 %t5
+}
+function @rg.callable.virtual.2(%p0 : ptr, %p1 : u8) -> u8 {
   block ^b0:
     %t0 = load ptr %p0
     %t1 = load ptr %t0

@@ -13,12 +13,13 @@ import verify_assignment as verify
 
 class AssignmentChecks(unittest.TestCase):
     def test_host_rows_and_derived_cases(self):
-        for stage, count in (("pa38", 54), ("pa39", 25)):
+        for stage, count in (("pa38", 55), ("pa39", 25)):
             ids = checks.expected(verify.ROOT, stage, "host-tools")
             self.assertEqual(len(ids), count)
             self.assertEqual(len(set(ids)), count)
             if stage == "pa38":
-                for case in ("scripts/pa34-driver-replay", "identity/host-keys", "scaling/echo"):
+                for case in ("scripts/pa34-driver-replay", "identity/host-keys", "scaling/echo",
+                             "programs/reexported-host"):
                     self.assertIn(case, ids)
             families = json.loads((verify.ROOT / stage / "tests/suite.json").read_text())["families"]
             rows = [dict(zip(("family", "name"), name.split("/", 1)), passed=True) for name in ids]

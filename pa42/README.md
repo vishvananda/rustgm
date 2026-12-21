@@ -3,9 +3,6 @@
 The [graded suite](tests/manifest.json) contains 76 course cases. Run
 `make -C pa42 test` from the repository root.
 
-The [SIMD ABI, target-feature and core assembly components](MAINTAINER.md#released-components)
-have published course suites.
-
 Implement the typed target-feature, vector layout, and assembly rules
 for the course's Linux x86-64 target. Use the pinned CPPGM backend and
 its verified capabilities. Complete the core prerequisite below before

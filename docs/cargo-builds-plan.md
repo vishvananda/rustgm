@@ -1,6 +1,7 @@
 # Cargo builds plan
 
-Status: proposed 2026-12-18. It adds PA46, *Cargo builds*, after PA45.
+PA46, *Cargo builds*, follows PA45. See the [release record](pa46-cargo-builds-release.md)
+for the graded scope and verification results.
 
 ## Goal
 
@@ -91,23 +92,16 @@ per-crate extern prelude in source graphs and deferred linking of library
 units. Folding that into a released assignment would reopen it, so PA46
 carries it instead.
 
-## What probing real projects found
+## Resolving Cargo dependencies
 
-`scripts/cargo_probe.py` records the pinned `cargo check` of a workspace and
-replays each target as a whole-graph session. On ironspark, vizier, cantrip
-and oracle-grammar (about 350 units in all), it found:
+A crate's identity and the name used to import it can differ.
+A Cargo graph can contain both a sysroot dependency and a registry
+crate named `libc` or `hashbrown`. Two versions can share a name, and
+a package can give its library and executable the same name. A consumer
+can also rename a dependency in its manifest with
+`common = { package = "crypto-common" }`.
 
-- compiler gaps, each fixed in its owning assignment with a student fixture
-  (re-exported procedural macros, reborrow loops, projection-bound impl
-  parameters, edition-2021 opaque captures, coherence over `Box`, and others)
-- graph gaps that only Cargo-shaped builds expose:
-  - std's private dependencies (`cfg_if`, `libc`, `hashbrown`) collide with
-    crates.io crates of the same name
-  - Cargo renames dependencies (`common = { package = "crypto-common" }`)
-  - one graph can hold two crates with one name: two versions, or a bin and
-    the lib it uses
-
-The second group is now supported by `--source-guest-crate-name KEY=NAME`
+RustGM records the names seen by each guest with `--source-guest-crate-name KEY=NAME`
 and `--source-guest-extern KEY[=ALIAS=TARGET]`. With an extern list, a guest
 reaches only the sysroot crates (`core`, `alloc`, `std`, `proc_macro`,
 `test`) and its own externs, as rustc does.
@@ -290,8 +284,8 @@ That would also require accounting for generic bodies the dependent used.
    `scripts/check_rustc_interface.py` runs the harness with libtest's options
    beside rustc's, and with `--cargo` compares `cargo test --lib --bins
    --tests`. Doc tests need rustdoc, which is outside this interface.
-9. The PA46 suite, done as a draft: `make test-pa46` runs
-   `scripts/grade_cargo.py`. Its families are:
+9. Run the [PA46 suite](pa46-cargo-builds-release.md) with `make test-pa46`.
+   The grader in `scripts/grade_cargo.py` checks each of the following.
    - options, direct and diagnostics cases, including `--test` harnesses
      run with libtest's options
    - offline workspaces, with rebuild and failure cases, and `cargo test`
@@ -302,17 +296,17 @@ That would also require accounting for generic bodies the dependent used.
    `obj/oracle-cache/pa46`. `make test-rustc-interface` remains as the
    maintainer probe that preceded the suite. PA45's full ladder runs the
    suite against the stage 1 compiler (`cargo:pa46`).
-10. Acceptance: ironsmith, ironspark, vizier, cantrip and oracle-grammar build
-    and pass their tests under Cargo once their compiler gaps are closed.
-    `scripts/cargo_acceptance.py NAME=PATH...` runs `cargo build
-    --keep-going` and `cargo test --lib --bins --tests --no-fail-fast` with
-    `RUSTC` naming RustGM and Cargo's target folder under
-    `obj/cargo-acceptance/`. Its report names each failed unit as Cargo does,
-    with its first error, and each test executable with its counts and
-    failing tests, then a table of the projects side by side. `--frozen`
-    leaves the projects unchanged, and a Git checkout's status is compared
-    before and after. With `--compare-rustc`, the runner compares counts
-    and failing test names per executable with pinned Rust. A shared test
-    failure still fails the command. These are measurements of the
-    projects outside the repository. `scripts/cargo_probe.py` stays the
-    fast replay of one crate graph.
+
+## Checking another workspace
+
+Run `python3 scripts/cargo_acceptance.py --compare-rustc NAME=PATH` to
+compare a workspace against pinned Rust. The runner sets `RUSTC` to the
+installed compiler and keeps Cargo's target directories under
+`obj/cargo-acceptance/`. It runs `cargo build --keep-going` and
+`cargo test --lib --bins --tests --no-fail-fast`. Both commands use `--frozen`, so
+prepare the lockfile and dependencies in advance. The runner compares
+Git status before and after a run.
+
+The report groups compiler errors by Cargo unit and compares test counts
+and failing test names for each executable. A test failure under both
+compilers still gives the command a failing status.

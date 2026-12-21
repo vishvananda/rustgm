@@ -572,7 +572,8 @@
       "rustc": {
         "kind": "program",
         "status": 1,
-        "emit": "obj"
+        "emit": "obj",
+        "default_lints": true
       }
     },
     {

@@ -1,10 +1,10 @@
 # Assignment order and completion review
 
-Adopted 2026-10-27. This replaces numeric implementation/release ordering for
-unreleased PA25–PA45. PA numbers remain stable ownership identifiers: fixtures,
-feature tags, historical receipts and student links keep their paths. The
+The assignments follow their dependencies for implementation and release.
+Assignment numbers identify feature ownership. Fixtures, feature tags,
+historical receipts and student links keep their paths. The
 machine-checked [work plan](../assignment-plan.json) supplies the actual order.
-[The requirement ledger](assignment-requirements.json) retains all46 audited
+[The requirement ledger](assignment-requirements.json) retains all 46 audited
 PA25–PA30 contract families, including every known missing/unsupported positive.
 The owning handouts remain the full assignment contracts. No requirement is
 deleted, converted to an expected Rust rejection or waived by this change.
@@ -167,14 +167,9 @@ and the proposed complete fixture census still require release qualification.
 
 ## Adopted work order
 
-The table is topological. Independent units can proceed in parallel; the
-resource policy stays three guarded jobs, unchanged150GiB reserve, one heavy
-job per worktree, bounded output and five-minute development checks. A component
-release does not activate a planned parent assignment; it joins a parent closed
-at a finite contract when that parent's manifest is recomposed. Every unpublished
-unit that PA25–PA30 own or their requirement rows name is deferred to PA45.
-Each unit's exact finite scope, predecessor IDs and executable exit are in
-assignment-plan.json.
+The table follows the dependency order in [the assignment plan](../assignment-plan.json).
+Each entry in the plan identifies prerequisites, scope and release evidence.
+See [the shared resource policy](parallel-work.md) for concurrent work.
 
 | Order | Owner | Work unit | Implementation | Publication |
 | --- | --- | --- | --- | --- |
@@ -182,43 +177,45 @@ assignment-plan.json.
 | 2 | PA26 | Canonical operator and indexing kernels (`operator-kernel`) | implemented | released |
 | 3 | PA27 | Unsafe permission and native places (`unsafe-places`) | implemented | released |
 | 4 | PA30 | Local C ABI and linkage (`c-abi`) | implemented | released |
-| 5 | PA31 | Local compiler declarations and attribute authority (`source-declarations`) | partial | unpublished |
+| 5 | PA31 | Local compiler declarations and attribute authority (`source-declarations`) | implemented | released |
 | 6 | PA25 | Typed constant machine and inspection (`const-machine`) | implemented | released |
 | 7 | PA28 | Runtime memory and scalar volatile kernels (`runtime-memory`) | implemented | released |
 | 8 | PA28 | Core AtomicU32 protocol (`atomic-u32`) | implemented | released |
 | 9 | PA26 | Core iteration and residual protocols (`iteration-kernel`) | implemented | released |
-| 10 | PA27 | Interior mutation and wide-value validity (`raw-validity`) | partial | unpublished |
-| 11 | PA25 | Symbolic constant storage and provenance (`const-memory`) | partial | unpublished |
-| 12 | PA25 | Advanced const queries and callables (`const-callables`) | partial | unpublished |
-| 13 | PA26 | Source operators, iteration and library hook closure (`hook-closure`) | partial | unpublished |
-| 14 | PA26 | Built-in derives, formatting and panic consumers (`format-derive`) | partial | unpublished |
-| 15 | PA28 | Source intrinsic and atomic family closure (`intrinsic-closure`) | partial | unpublished |
+| 10 | PA27 | Interior mutation and wide-value validity (`raw-validity`) | implemented | released |
+| 11 | PA25 | Symbolic constant storage and provenance (`const-memory`) | implemented | released |
+| 12 | PA25 | Advanced const queries and callables (`const-callables`) | implemented | released |
+| 13 | PA26 | Source operators, iteration and library hook closure (`hook-closure`) | implemented | released |
+| 14 | PA26 | Built-in derives, formatting and panic consumers (`format-derive`) | implemented | released |
+| 15 | PA28 | Source intrinsic and atomic family closure (`intrinsic-closure`) | implemented | released |
 | 16 | PA42 | Nominal SIMD copy layout and C128 ABI (`simd-abi`) | implemented | released |
 | 17 | PA42 | Typed target features and call permissions (`target-features`) | implemented | released |
 | 18 | PA42 | Required core assembly path (`assembly`) | implemented | released |
-| 19 | PA30 | Foreign representation and callable closure (`ffi-closure`) | partial | unpublished |
-| 20 | PA29 | Completed constant and foreign value metadata (`value-metadata`) | partial | unpublished |
-| 21 | PA29 | Provided-body public artifact profile (`provided-profile`) | implemented | unpublished |
-| 22 | PA29 | Generic and source body transport closure (`generic-transport`) | partial | unpublished |
-| 23 | PA34 | Edition and crate build pipeline (`build-editions`) | partial | unpublished |
-| 24 | PA31 | Compiler runtime and source callable integration (`source-runtime`) | partial | unpublished |
-| 25 | PA32 | Original core artifact and independent consumers (`core-artifact`) | missing | unpublished |
-| 26 | PA35 | Original core-only crate graph (`core-crates`) | missing | unpublished |
-| 27 | PA33 | Original alloc and allocator/runtime consumers (`alloc-artifact`) | missing | unpublished |
-| 28 | PA35 | Original alloc-only serde_json graph (`alloc-crates`) | missing | unpublished |
-| 29 | PA36 | Original std and platform consumers (`std-artifact`) | missing | unpublished |
-| 30 | PA37 | Reproducible self-hosting (`self-hosting`) | missing | unpublished |
-| 31 | PA38 | Build scripts compiled by RustGM (`host-tools`) | missing | unpublished |
-| 32 | PA38 | Procedural macro host (`proc-host`) | missing | unpublished |
-| 33 | PA39 | Original derives and attribute macros (`proc-derive`) | missing | unpublished |
-| 34 | PA45 | Full self-hosting (`complete-self-hosting`) | missing | unpublished |
-| 35 | PA40 | Unwinding and C-unwind (`unwind`) | implemented | released |
-| 36 | PA41 | Remaining edition and attribute closure (`edition-closure`) | implemented | released |
-| 37 | PA42 | Remaining target and assembly closure (`target-closure`) | partial | unpublished |
-| 38 | PA43 | Async lowering (`async`) | partial | unpublished |
-| 39 | PA44 | Async ownership and pinning (`async-ownership`) | missing | unpublished |
-| 40 | PA45 | Complete frontend acceptance (`frontend-acceptance`) | missing | unpublished |
-| 41 | PA46 | Cargo builds (`cargo-builds`) | partial | unpublished |
+| 19 | PA30 | Foreign representation and callable closure (`ffi-closure`) | implemented | released |
+| 20 | PA29 | Completed constant and foreign value metadata (`value-metadata`) | implemented | released |
+| 21 | PA29 | Provided-body public artifact profile (`provided-profile`) | implemented | released |
+| 22 | PA29 | Generic and source body transport closure (`generic-transport`) | implemented | released |
+| 23 | PA34 | Edition and crate build pipeline (`build-editions`) | implemented | released |
+| 24 | PA34 | Remaining host graph and workspace closure (`host-graph-closure`) | implemented | released |
+| 25 | PA31 | Compiler runtime and source callable integration (`source-runtime`) | implemented | released |
+| 26 | PA32 | Original core artifact and independent consumers (`core-artifact`) | implemented | released |
+| 27 | PA35 | Original core-only crate graph (`core-crates`) | implemented | released |
+| 28 | PA33 | Original alloc and allocator/runtime consumers (`alloc-artifact`) | implemented | released |
+| 29 | PA35 | Original alloc-only serde_json graph (`alloc-crates`) | implemented | released |
+| 30 | PA36 | Original std and platform consumers (`std-artifact`) | implemented | released |
+| 31 | PA35 | Original locked Unicode and tinyvec crate consumers (`unicode-crates`) | implemented | released |
+| 32 | PA37 | Reproducible self-hosting (`self-hosting`) | implemented | released |
+| 33 | PA38 | Build scripts compiled by RustGM (`host-tools`) | implemented | released |
+| 34 | PA38 | Procedural macro host (`proc-host`) | implemented | released |
+| 35 | PA39 | Original derives and attribute macros (`proc-derive`) | implemented | released |
+| 36 | PA45 | Full self-hosting (`complete-self-hosting`) | implemented | released |
+| 37 | PA40 | Unwinding and C-unwind (`unwind`) | implemented | released |
+| 38 | PA41 | Remaining edition and attribute closure (`edition-closure`) | implemented | released |
+| 39 | PA42 | Remaining target and assembly closure (`target-closure`) | implemented | released |
+| 40 | PA43 | Async lowering (`async`) | implemented | released |
+| 41 | PA44 | Async ownership and pinning (`async-ownership`) | implemented | released |
+| 42 | PA45 | Complete frontend acceptance (`frontend-acceptance`) | implemented | released |
+| 43 | PA46 | Cargo builds (`cargo-builds`) | implemented | released |
 
 A fixture can declare `work_units` selecting its actual owning unit(s). Feature
 owners are then checked against those units' transitive prerequisite graph and

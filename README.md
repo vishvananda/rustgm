@@ -19,7 +19,8 @@ The implementation in `dev/` comes from the Sol `opt` branch at
 `d8360009`, with frontend fixes through `00b4b4f4` on
 `urustc-integration`. It also includes the scalar rotation, derived enum
 comparison and constant pointer niche fixes from `5de67cbd`, `f4b21e58`
-and `aa2b5e11`.
+and `aa2b5e11`. The hosted compiler includes later Sol work on
+function attributes, argument passing and reuse of checked metadata.
 The command line, reference wrapper, object emitter
 and self-hosted stages use this implementation. The course retains its
 own dependency lock, proc-macro protocol and pinned CPPGM ABI 6 backend.
@@ -107,10 +108,11 @@ and [compiler regressions](tests/reductions/README.md) for scope.
   (PA40), Rust 2015–2024 edition closure (PA41), target features, SIMD and
   inline assembly (PA42), async state machines and async ownership/drop
   (PA43–PA44), and final frontend acceptance plus complete F1–F4 self-hosting
-  over all 45 assignments and `dev/backend-bridge` (PA45). All 45 assignments
-  (42/42 work units) are implemented and released.
-- PA46 (planned) adds a driver that can replace rustc, so Cargo builds real
-  workspaces with RustGM; see the [Cargo builds plan](docs/cargo-builds-plan.md).
+  through PA45, including `dev/backend-bridge`.
+- PA46 lets Cargo invoke RustGM to compile workspace dependencies, build
+  scripts and tests. See the [Cargo builds plan](docs/cargo-builds-plan.md) and its
+  [release record](docs/pa46-cargo-builds-release.md). All 46 assignments
+  (43/43 work units) are implemented and released.
 
 Read [ROADMAP.md](ROADMAP.md), [spec.md](spec.md),
 [TESTING_AND_REFERENCES.md](TESTING_AND_REFERENCES.md) and

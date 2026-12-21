@@ -10,9 +10,9 @@ global @rg.vtable.1 : obj<48x8> [storage=readonly] = {
   zero 8
   i64 16
   i64 8
-  ptr addr @rg.callable.virtual.0
-  ptr addr @rg.callable.virtual.0
-  ptr addr @rg.callable.virtual.0
+  ptr addr @rg.callable.virtual.1
+  ptr addr @rg.callable.virtual.1
+  ptr addr @rg.callable.virtual.1
 }
 function @rg.16() -> void {
   slot $s0 : u8
@@ -128,6 +128,16 @@ function @rg.closure.adapter.FnMut.i5(%p0 : ptr) -> u8 {
     %t0 = load ptr $s0
     %t1 = call u8 @rg.closure.0(%t0)
     return u8 %t1
+}
+function @rg.callable.virtual.1(%p0 : ptr) -> u8 {
+  block ^b0:
+    %t0 = load ptr %p0
+    %t1 = index u8 %p0, 8
+    %t2 = load ptr %t1
+    %t3 = index u8 %t2, 24
+    %t4 = load ptr %t3
+    %t5 = call u8 %t4(%t0) as (%p0 : ptr) -> u8
+    return u8 %t5
 }
 function @main() -> i64 [role=entry] {
   block ^b0:

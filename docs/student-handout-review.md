@@ -7,11 +7,8 @@ paths, reference generation and release procedures in maintainer documentation.
 Each assignment uses `README.md` for the student handout. Assignment-specific
 release notes and implementation history use `MAINTAINER.md`.
 
-The initial export track includes PA1–PA37, ending with self-hosting at
-PA37. Maintainer and student PA numbers match directly. PA1–PA30 have
-available grading suites. A check for PA31–PA45 records review of the
-instructions, requirements, and prerequisites. Their grading suites
-remain pending. PA38–PA45 are the follow-on track.
+The export includes PA1–PA46. The maintainer and student trees use the
+same assignment numbers and prerequisites.
 
 The [student course order](../student/README.md#course-order) places
 self-hosting after the library bootstrap and frontend acceptance after
@@ -49,9 +46,6 @@ the advanced feature assignments.
 - [x] [PA28](../pa28/README.md)
 - [x] [PA29](../pa29/README.md)
 - [x] [PA30](../pa30/README.md)
-
-## Handouts with grading suites pending
-
 - [x] [PA31](../pa31/README.md)
 - [x] [PA32](../pa32/README.md)
 - [x] [PA33](../pa33/README.md)
@@ -67,3 +61,4 @@ the advanced feature assignments.
 - [x] [PA43](../pa43/README.md)
 - [x] [PA44](../pa44/README.md)
 - [x] [PA45](../pa45/README.md)
+- [x] [PA46](../pa46/README.md)

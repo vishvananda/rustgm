@@ -31,7 +31,7 @@ consume the original `core` crate.
   name or fields accessible. A public unnamed re-export such as
   `pub use crate::Trait as _;` binds no name but is part of its module's
   namespace: a client's glob of that module brings the trait into scope for
-  method calls ([tests](tests/spec/anonymous-reexports/README.md)).
+  method calls ([tests](tests/spec/anonymous-reexports/)).
   Many client modules may privately import the same provider with
   `use provider::*;`. Share the published names across those modules.
   Each module still applies its own visibility and shadowing rules, and
@@ -58,7 +58,7 @@ consume the original `core` crate.
   A constant's value travels with the data it refers to, as rustc encodes a
   constant's allocations. A reference to a trait object keeps its referent's
   concrete type, and a client that copies the value emits the virtual tables
-  it points to ([tests](tests/spec/object-references/README.md)).
+  it points to ([tests](tests/spec/object-references/)).
   In a [constant table](tests/spec/borrowed-slice-fields/rows.rs),
   a borrowed slice may contain records with the enclosing record's
   lifetime. Preserve its backing array and length when exporting the
@@ -152,7 +152,7 @@ A client's method call infers them as it would for a local impl: normalize the
 client's `<G as Generator>::Output` and match it with `[W; N]`. Reading the
 impl must restore what that inference needs, even though the provider already
 proved the impl well formed
-([tests](tests/spec/projected-inherent-parameters/README.md)).
+([tests](tests/spec/projected-inherent-parameters/)).
 
 An imported alias can project from its own parameters, as crypto-common's
 `Block<B> = Array<u8, <B as BlockSizeUser>::BlockSize>`. Its provider cannot
@@ -168,7 +168,7 @@ provider cannot add an implementation for an existing type without a breaking
 change, so a missing `u8: Marker` or `&u8: Marker` separates a client's impl
 headers even though the client owns neither the type nor the trait; core's
 `Fn` traits are fundamental in the same way. An ordinary imported trait makes
-no such promise ([tests](tests/spec/fundamental-absence/README.md)).
+no such promise ([tests](tests/spec/fundamental-absence/)).
 
 Start with small crate graphs that combine features already implemented in
 earlier assignments. Check a generic call at multiple concrete types, a

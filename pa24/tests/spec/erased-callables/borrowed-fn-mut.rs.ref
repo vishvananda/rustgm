@@ -9,8 +9,8 @@ global @rg.vtable.1 : obj<40x8> [storage=readonly] = {
   zero 8
   i64 16
   i64 8
-  ptr addr @rg.callable.virtual.0
-  ptr addr @rg.callable.virtual.0
+  ptr addr @rg.callable.virtual.1
+  ptr addr @rg.callable.virtual.1
 }
 function @rg.16() -> void {
   slot $s0 : u8
@@ -166,6 +166,16 @@ function @rg.closure.0(%p0 : ptr, %p1 : ptr, %p2 : u8) -> void {
     store u8 %t4, %t6
     %t7 = addr $s2
     copyobj 2x1 %t7, %p0
+    return void
+}
+function @rg.callable.virtual.1(%p0 : ptr, %p1 : ptr, %p2 : u8) -> void {
+  block ^b0:
+    %t0 = load ptr %p1
+    %t1 = index u8 %p1, 8
+    %t2 = load ptr %t1
+    %t3 = index u8 %t2, 24
+    %t4 = load ptr %t3
+    call void %t4(%p0, %t0, %p2) as (%p0 : ptr, %p1 : ptr, %p2 : u8) -> void
     return void
 }
 function @rg.70.i5(%p0 : ptr, %p1 : u8) -> void {
