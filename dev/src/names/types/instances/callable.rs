@@ -18,6 +18,36 @@ pub(super) struct Regions {
 }
 
 impl Selection {
+    // Only reuse a concrete entry whose calling convention and arithmetic
+    // are independent of this application. A wrapping body explicitly does
+    // not inherit the client's overflow checks. Const evaluation can still
+    // read the checked body. Forced inline calls keep their own policy.
+    pub(super) fn can_use_inline_entry(checker: &Checker<'_>, def: DefId) -> bool {
+        let typed = &checker.typed;
+        typed.imported_symbols.contains_key(&def)
+            && typed
+                .templates
+                .get(&def)
+                .is_some_and(|frame| !frame.has_parameters())
+            && typed
+                .wrapping_bodies
+                .as_ref()
+                .is_some_and(|bodies| bodies.contains(&def))
+            && typed
+                .imported_bodies
+                .get(&def)
+                .is_some_and(|body| body.ordinary_inline_hint())
+            && !typed.tracks_caller(def)
+            && typed.target_features(def).is_empty()
+            && typed.async_function(def).is_none()
+            && !typed.has_resumable_templates(def)
+            && checker.graph.source_intrinsic(def).is_none()
+            && !typed
+                .opaque_returns
+                .as_ref()
+                .is_some_and(|returns| returns.contains_owner(def))
+    }
+
     pub(super) fn retains_imported_inherent_regions(
         &mut self,
         checker: &mut Checker<'_>,

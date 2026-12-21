@@ -47,6 +47,22 @@ failing case keeps its folders for diagnosis.
   - `compiled-std` uses a sysroot with installed artifacts and no library
     sources. Build ordinary programs with both panic strategies and run a
     test harness over the original `test` crate.
+  - `compiled-local-symbols` builds [one library](direct/compiled/twin.rs)
+    twice with distinct `-Cmetadata` values. Delete the source and link
+    [both versions](direct/compiled/use_twin.rs) under different aliases.
+    Each copy of the private helper must read its own byte string. The
+    explicit export that resembles a generated name must return `!`.
+  - `compiled-inline-reader` removes the [library source](direct/compiled/reader.rs)
+    before optimizing the [client](direct/compiled/use_reader.rs).
+    The program must link without a definition of `optional_input_byte`
+    because every call to `read` selects the slice. Direct calls, a
+    library-supplied function pointer and a trait object must agree
+    at each index. A [second client](direct/compiled/read_external.rs)
+    supplies the missing symbol and takes the address of `read`. At
+    levels 0 and 3 the pointer must return `!` from the external source
+    and `a` from the slice. Direct calls also check the end of the slice.
+    The library's `next_index` computes a constant in the client and
+    wraps at runtime even when the client enables overflow checks.
   - `compiled-boxed-receiver` removes the library source and instantiates
     a closure for two element types. It copies the payload through a
     temporary box, checks both returned pointers and observes one guard
@@ -141,7 +157,11 @@ failing case keeps its folders for diagnosis.
   - `mixed`: a crate-root invocation of `macro_rules!` generates the
     [derive entry](workspaces/mixed/derive_macros/src/lib.rs). A library
     re-exports it beside its trait under one name. Another package's
-    library and program share a crate name.
+    library and program share a crate name. The grader passes an installed
+    sysroot with neither library sources nor the procedural-macro server
+    sources. Both invocations of the derive must report that debug
+    assertions were on for the macro. The program reports that its own
+    debug assertions were off.
   - `tested`: `cargo test --lib --bins --tests --no-fail-fast --
     --test-threads=1` over a library's unit tests, a program's, and an
     integration test whose `#[should_panic]` expects the library's overflow

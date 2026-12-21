@@ -2,6 +2,8 @@
 //! the pinned CPPGM driver. Bind its unwind tables to Rust's personality.
 //! A program links that object, the compiled dependencies, the installed
 //! sysroot and the native libraries with the host linker.
+mod personality;
+
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -116,9 +118,17 @@ pub(super) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 
 /// Run one host tool; a failure carries its standard error.
 fn run(mut command: Process, what: &str) -> Result<(), Error> {
-    let program = command.get_program().to_string_lossy().into_owned();
-    let output = command
-        .output()
+    let output = command.output();
+    check_status(command.get_program(), what, output)
+}
+
+fn check_status(
+    program: &OsStr,
+    what: &str,
+    output: std::io::Result<std::process::Output>,
+) -> Result<(), Error> {
+    let program = program.to_string_lossy();
+    let output = output
         .map_err(|error| Error::usage(format!("could not run `{program}` for {what}: {error}")))?;
     if output.status.success() {
         return Ok(());
@@ -156,7 +166,7 @@ pub(super) fn object(
     let mut built = match files.open_backend() {
         Ok(backend) => {
             let mut writer = names::ObjectWriter::new(Ok(backend)).map_err(write_error)?;
-            let built = invocation
+            let mut built = invocation
                 .compile_source_graph(files, |program, identity| {
                     record(&program, identity);
                     writer
@@ -170,8 +180,27 @@ pub(super) fn object(
             let bytes = writer
                 .finish(level, crate::backend::SectionLayout::PerSymbol)
                 .map_err(write_error)?;
-            std::fs::write(object, bytes)
-                .map_err(|error| Error::io(format_args!("writing {}", object.display()), &error))?;
+            let native = if built.links.rust_personality() {
+                personality::Object::bind(bytes)
+            } else {
+                Some(personality::Object::plain(bytes))
+            };
+            let writing = |error| Error::io(format_args!("writing {}", object.display()), &error);
+            if let Some(native) = native {
+                if let Some(library) = &mut built.library {
+                    // The archive writer consumes these bytes directly.
+                    library.object = Vec::with_capacity(bytes.len());
+                    native.write(&mut library.object).map_err(writing)?;
+                    if shared {
+                        std::fs::write(object, &library.object).map_err(writing)?;
+                    }
+                } else {
+                    let out = File::create(object).map_err(writing)?;
+                    native.write(out).map_err(writing)?;
+                }
+                return Ok(built);
+            }
+            std::fs::write(object, bytes).map_err(writing)?;
             built
         }
         Err(bridge) => {
@@ -216,19 +245,14 @@ pub(super) fn object(
     if built.links.rust_personality() {
         // The pinned CPPGM writes GCC-compatible tables that name its C++
         // personality; bind them, and their COMDAT cell, to Rust's.
-        // The COMDAT cell that holds a personality's address, `DW.ref.NAME`.
-        let cell = |name: &str| format!("DW.{}.{name}", "ref");
+        use personality::{CPP, RUST, cell};
         let mut command = Process::new("objcopy");
         command
             .args([
                 "--redefine-sym".into(),
-                "__gxx_personality_v0=rust_eh_personality".into(),
+                format!("{CPP}={RUST}"),
                 "--redefine-sym".into(),
-                format!(
-                    "{}={}",
-                    cell("__gxx_personality_v0"),
-                    cell("rust_eh_personality")
-                ),
+                format!("{}={}", cell(CPP), cell(RUST)),
             ])
             .arg(object);
         run(command, "binding the unwind personality")?;
@@ -240,15 +264,43 @@ pub(super) fn object(
     Ok(built)
 }
 
-/// The C compiler that links: `-C linker`, else `RUSTGM_LINKER`, else `cc`.
-fn linker(settings: &[String]) -> OsString {
+/// Keep an explicit linker or its arguments completely under the caller's control.
+fn linker(settings: &[String]) -> Option<OsString> {
     settings
         .iter()
         .rev()
         .find_map(|setting| setting.strip_prefix("linker="))
         .map(OsString::from)
         .or_else(|| std::env::var_os("RUSTGM_LINKER"))
-        .unwrap_or_else(|| "cc".into())
+}
+
+/// The many independent sections in a hosted build are costly for BFD.
+/// Prefer the host's LLD when available, keeping one worker per Cargo job.
+/// A cc without LLD support can still use its usual linker.
+fn host_link(command: Process, default_linker: bool) -> Result<(), Error> {
+    if default_linker
+        && std::env::var_os("PATH").is_some_and(|path| {
+            std::env::split_paths(&path).any(|dir| dir.join("ld.lld").is_file())
+        })
+    {
+        let mut lld = Process::new(command.get_program());
+        lld.args(["-fuse-ld=lld", "-Wl,--threads=1"])
+            .args(command.get_args());
+        let output = lld.output();
+        // Retry only an unavailable tool or an unsupported option. Preserve
+        // ordinary link errors and abnormal exits from the selected linker.
+        let unavailable = output.as_ref().is_ok_and(|result| {
+            let message = String::from_utf8_lossy(&result.stderr);
+            result.status.code() == Some(1)
+                && (message.contains("-fuse-ld=lld")
+                    || message.contains("--threads=1")
+                    || message.contains("cannot find 'ld'"))
+        });
+        if !unavailable {
+            return check_status(lld.get_program(), "linking", output);
+        }
+    }
+    run(command, "linking")
 }
 
 fn link_arguments(settings: &[String]) -> Vec<OsString> {
@@ -305,7 +357,13 @@ pub(super) fn program(
     )?;
     image.natives.session(&built.links);
     let partial = with_suffix(image.output, ".rustgm-partial");
-    let mut command = Process::new(linker(image.settings));
+    let selected = linker(image.settings);
+    let default_linker = selected.is_none()
+        && image
+            .settings
+            .iter()
+            .all(|setting| setting.starts_with("strip="));
+    let mut command = Process::new(selected.as_deref().unwrap_or_else(|| OsStr::new("cc")));
     // Let the linker discard unreachable input sections, including
     // unused functions in a selected member of a native archive. Put
     // the default before the user's explicit linker arguments.
@@ -338,7 +396,7 @@ pub(super) fn program(
             .args(link_arguments(image.settings))
             .arg(OsStr::new("-o"))
             .arg(&partial);
-        run(command, "linking")
+        host_link(command, default_linker)
     })();
     for member in members {
         let _ = std::fs::remove_file(member);

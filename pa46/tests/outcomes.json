@@ -2167,6 +2167,135 @@
       ]
     },
     {
+      "name": "compiled-local-symbols",
+      "files": [
+        "compiled/twin.rs",
+        "compiled/use_twin.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/twin.rs",
+            "--crate-type=lib",
+            "-Cmetadata=left",
+            "--cfg",
+            "first",
+            "-o",
+            "libleft.rlib"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/twin.rs",
+            "--crate-type=lib",
+            "-Cmetadata=right",
+            "-o",
+            "libright.rlib"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_twin.rs",
+            "--extern",
+            "left=libleft.rlib",
+            "--extern",
+            "right=libright.rlib"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/twin.rs"
+          ]
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "use_twin",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "compiled-inline-reader",
+      "files": [
+        "compiled/reader.rs",
+        "compiled/use_reader.rs",
+        "compiled/read_external.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/reader.rs",
+            "--crate-type=lib",
+            "-Copt-level=3",
+            "-Coverflow-checks=no",
+            "-Cpanic=unwind"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_reader.rs",
+            "--extern",
+            "reader=libreader.rlib",
+            "-Copt-level=3",
+            "-Cpanic=unwind"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/reader.rs"
+          ]
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/read_external.rs",
+            "--extern",
+            "reader=libreader.rlib",
+            "-Copt-level=3",
+            "-Cpanic=unwind"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/read_external.rs",
+            "--extern",
+            "reader=libreader.rlib",
+            "-Copt-level=0",
+            "-Coverflow-checks=yes",
+            "-Cpanic=unwind",
+            "-o",
+            "read_unoptimized"
+          ],
+          "status": 0
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "use_reader",
+          "status": 0
+        },
+        {
+          "program": "read_external",
+          "status": 0
+        },
+        {
+          "program": "read_unoptimized",
+          "status": 0
+        }
+      ]
+    },
+    {
       "name": "compiled-boxed-receiver",
       "files": [
         "compiled/boxed_receiver.rs",
@@ -2692,6 +2821,7 @@
     {
       "name": "mixed",
       "path": "workspaces/mixed",
+      "installed_only": true,
       "command": [
         "build"
       ],

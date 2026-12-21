@@ -17,6 +17,7 @@ pub(super) struct Hosted {
 const ABORT: &str = "hosted-abort";
 const UNWIND: &str = "hosted-unwind";
 const TEST: &str = "hosted-unwind-test";
+const MACRO_HOST: &str = "hosted-unwind-macro";
 
 pub(super) struct Sysroot {
     root: PathBuf,
@@ -64,11 +65,9 @@ impl Sysroot {
         self.root.join("lib/rustlib/rustgm")
     }
 
-    /// The root of the procedural-macro server crate, which every macro
-    /// host links.
-    pub(super) fn macro_server(&self) -> PathBuf {
-        self.configuration()
-            .join("proc-macro-server/rustgm/proc-macro-server/src/lib.rs")
+    /// Only the generated macro harness needs the compiler's server.
+    pub(super) fn macro_host(&self) -> Result<Hosted, Error> {
+        self.load(MACRO_HOST)
     }
 
     /// The pinned CPPGM driver that turns serialized `LowIR` into an object
@@ -88,6 +87,10 @@ impl Sysroot {
             (Panic::Unwind, false) => UNWIND,
             (Panic::Unwind, true) => TEST,
         };
+        self.load(name)
+    }
+
+    fn load(&self, name: &str) -> Result<Hosted, Error> {
         let mut hosted = Hosted {
             arguments: self.options(name)?,
             libraries: Libraries::default(),
@@ -111,6 +114,20 @@ impl Sysroot {
     }
 
     fn options(&self, name: &str) -> Result<Vec<OsString>, Error> {
+        if name == MACRO_HOST {
+            let mut arguments = self.options(UNWIND)?;
+            let server = self
+                .configuration()
+                .join("proc-macro-server/rustgm/proc-macro-server/src/lib.rs");
+            let key = "rustgm_proc_macro_server";
+            arguments.extend([
+                "--source-guest".into(),
+                format!("{key}@2024={}", super::recipe::utf8(&server)?).into(),
+                "--source-guest-cfg".into(),
+                key.into(),
+            ]);
+            return Ok(arguments);
+        }
         let path = self.configuration().join(format!("{name}.args"));
         let arguments = std::fs::read_to_string(&path).map_err(|error| {
             Error::usage(format!(
@@ -124,7 +141,7 @@ impl Sysroot {
     }
 
     fn install(&self, libraries: &mut Libraries, name: &str) -> Result<(), Error> {
-        if name == TEST {
+        if matches!(name, TEST | MACRO_HOST) {
             self.install(libraries, UNWIND)?;
         }
         let root = self.target_libdir().join(name);
@@ -155,7 +172,7 @@ impl Sysroot {
         let mut arguments = Arguments::default();
         let options = self.options(name)?;
         let libraries = &mut arguments.source_graph.libraries;
-        if name == TEST {
+        if matches!(name, TEST | MACRO_HOST) {
             self.install(libraries, UNWIND)?;
         }
         let mut manifest = String::new();
@@ -181,11 +198,11 @@ impl Sysroot {
     }
 }
 
-/// Build the pinned sources once per panic strategy. The test harness
-/// extends the ordinary unwind sysroot with just its additional crates.
+/// Build the pinned sources once per panic strategy. The test harness and
+/// the procedural-macro server independently extend the unwind sysroot.
 pub(super) fn build(files: &dyn SourceFiles) -> Result<(), Error> {
     let sysroot = Sysroot::find(None)?;
-    for name in [UNWIND, TEST, ABORT] {
+    for name in [UNWIND, TEST, ABORT, MACRO_HOST] {
         sysroot.build(name, files)?;
     }
     Ok(())

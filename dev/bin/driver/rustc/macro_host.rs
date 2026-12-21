@@ -2,9 +2,8 @@
 //! (`scripts/proc_macro_host.py`, PA38 and PA39) but in this process. The
 //! interface comes from the crate's root, as the interface session reads
 //! it, together with the generated harness; a root that invokes an item
-//! macro is read expanded over the host's graph. The host is one session over
-//! the hosted std graph, the crate's recipe closure, the crate, the server
-//! half of the bridge and the harness, linked as a program.
+//! macro is read expanded over the host's graph. The host links the macro
+//! crate and generated harness with the installed server and its std graph.
 use super::Error;
 use super::codegen::Panic;
 use super::command::Command;
@@ -15,9 +14,6 @@ use super::session::{Added, Plan, Unit};
 use super::sysroot::Sysroot;
 use crate::driver::source_graph::Built;
 use crate::driver::{Failure, SourceFiles, procedural, read_input};
-
-/// The server crate's key, which the harness names.
-const SERVER: &str = "rustgm_proc_macro_server";
 
 /// Build the host of the macro crate `unit.recipe` beside `image.output`,
 /// the `.so` Cargo expects.
@@ -48,8 +44,8 @@ pub(super) fn build(
     // A macro host always unwinds, whatever the unit's panic strategy, as
     // the original `proc_macro` bridge catches a macro's panic.
     let hosted = sysroot.hosted(Panic::Unwind, false)?;
-    let plan = |unit, added, arguments| Plan {
-        hosted: hosted.clone(),
+    let plan = |hosted, unit, added, arguments| Plan {
+        hosted,
         closure,
         unit,
         added,
@@ -71,7 +67,7 @@ pub(super) fn build(
         &query::configuration(command)?,
         &recipe.crate_name,
         &options,
-        || match plan(interface_unit, Vec::new(), Vec::new()).invocation() {
+        || match plan(hosted, interface_unit, Vec::new(), Vec::new()).invocation(image.level) {
             Ok((invocation, _)) => invocation.expand_source_graph(files),
             Err(error) => {
                 planning = Some(error);
@@ -84,23 +80,18 @@ pub(super) fn build(
     }
     written.map_err(Error::Compile)?;
     let (invocation, _) = plan(
+        sysroot.macro_host()?,
         unit,
-        vec![
-            Added {
-                key: SERVER,
-                root: sysroot.macro_server(),
-            },
-            Added {
-                key: "app",
-                root: harness.clone(),
-            },
-        ],
+        vec![Added {
+            key: "app",
+            root: harness.clone(),
+        }],
         vec![
             "--proc-macro-crate".into(),
             recipe.crate_name.clone().into(),
         ],
     )
-    .invocation()?;
+    .invocation(image.level)?;
     let built = link::program(
         &invocation,
         files,

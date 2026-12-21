@@ -203,7 +203,7 @@ def fresh(folder):
 
 
 def installed_only(compiler, folder):
-    """Project the installed sysroot into a fresh tree with no library source.
+    """Project the installed sysroot without library or macro server source.
 
     The argument files name the original source locations absolutely. Point
     those names at the absent copy too. Leave the shared toolchain untouched.
@@ -218,6 +218,8 @@ def installed_only(compiler, folder):
     options = rustlib / 'rustgm'
     options.mkdir()
     for entry in (original / 'lib/rustlib/rustgm').iterdir():
+        if entry.name == 'proc-macro-server':
+            continue
         if entry.name in LAYOUT:
             (options / entry.name).write_text(entry.read_text().replace(str(original), str(mirror)))
         else:
@@ -508,10 +510,12 @@ class Grader:
                 (directory / '.complete').write_text('\n')
         return directory
 
-    def cargo(self, compiler, workspace, target, home, arguments, registry):
+    def cargo(self, compiler, workspace, target, home, arguments, registry, sysroot):
         environment = clean_environment({
             'RUSTC': str(compiler), 'CARGO_TARGET_DIR': str(target), 'CARGO_HOME': str(home),
             'CARGO_TERM_COLOR': 'never', 'CARGO_BUILD_JOBS': str(max(1, 8 // self.jobs))})
+        if sysroot is not None:
+            environment['CARGO_ENCODED_RUSTFLAGS'] = f'--sysroot={sysroot}'
         # Cargo's own options go before a `--` that passes the rest to test programs.
         split = arguments.index('--') if '--' in arguments else len(arguments)
         command = [self.cargo_tool, *arguments[:split], '--offline', '--locked',
@@ -544,7 +548,9 @@ class Grader:
             shutil.copyfile(TESTS / source, workspace / relative)
         target, home = folder / 'target', fresh(folder / 'cargo-home')
         command = case.get('command', ['build'])
-        result, messages, text = self.cargo(compiler, workspace, target, home, command, registry)
+        sysroot = (installed_only(compiler, folder)
+                   if case.get('installed_only') and compiler == self.rustgm else None)
+        result, messages, text = self.cargo(compiler, workspace, target, home, command, registry, sysroot)
         rendered = ''.join(ANSI.sub('', message['message'].get('rendered') or '')
                            for message in messages if message.get('reason') == 'compiler-message')
         observed = {'status': result.returncode,
@@ -562,12 +568,12 @@ class Grader:
             observed['programs'][program['name']] = program_output(
                 run([executable], workspace, timeout=RUN_TIMEOUT))
         if case.get('rebuilds'):
-            again, messages, _ = self.cargo(compiler, workspace, target, home, command, registry)
+            again, messages, _ = self.cargo(compiler, workspace, target, home, command, registry, sysroot)
             observed['second'] = [again.returncode, rebuilt(messages)]
             observed['touched'] = []
             for touch in case['rebuilds']:
                 bump(workspace / touch['touch'], target)
-                after, messages, _ = self.cargo(compiler, workspace, target, home, command, registry)
+                after, messages, _ = self.cargo(compiler, workspace, target, home, command, registry, sysroot)
                 observed['touched'].append([after.returncode, rebuilt(messages)])
         return observed
 

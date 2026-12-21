@@ -440,7 +440,7 @@ pub(super) fn compile(
                 library: kind == Kind::Cdylib,
                 arguments: Vec::new(),
             }
-            .invocation()?;
+            .invocation(command.codegen.object_level())?;
             (
                 link::program(&invocation, files, &sysroot, image(output))?,
                 None,
@@ -482,7 +482,7 @@ fn check(
         library: kind != Kind::Program,
         arguments: Vec::new(),
     }
-    .invocation()?;
+    .invocation(command.codegen.object_level())?;
     invocation.source_graph.libraries.lowir = command
         .emits()
         .iter()

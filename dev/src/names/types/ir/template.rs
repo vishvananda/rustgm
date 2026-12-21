@@ -291,6 +291,10 @@ impl Model {
 }
 
 impl ImportedBody {
+    pub(in crate::names::types) fn ordinary_inline_hint(&self) -> bool {
+        self.model.bodies[0].hints.0 == super::super::store::CodegenHints::INLINE
+    }
+
     pub(in crate::names::types) fn signature(&self) -> TypeId {
         let BodyKind::Function(signature) = self.model.bodies[0].kind else {
             unreachable!()

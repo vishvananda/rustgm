@@ -28,10 +28,11 @@ fn describe(input: TokenStream) -> TokenStream {
     format!(
         "impl ::facade::Describe for {name} {{ \
              fn describe() -> ::std::string::String {{ \
-                 ::std::format!(\"{name} ({{}} letters)\", {len}) \
+                 ::std::format!(\"{name} ({{}} letters, derive debug {debug})\", {len}) \
              }} \
          }}",
-        len = name.len()
+        len = name.len(),
+        debug = cfg!(debug_assertions)
     )
     .parse()
     .unwrap()

@@ -29,7 +29,7 @@ pub(super) struct Unit<'a> {
 }
 
 /// A crate the session compiles after the unit's own, which reaches every
-/// earlier crate by key: a macro host's server and generated harness.
+/// earlier crate by key, such as a macro host's generated harness.
 pub(super) struct Added {
     pub(super) key: &'static str,
     pub(super) root: PathBuf,
@@ -173,7 +173,7 @@ fn guest_arguments(
 
 impl Plan<'_> {
     /// The session's invocation and the unit crate's key.
-    pub(super) fn invocation(self) -> Result<(Invocation, String), Error> {
+    pub(super) fn invocation(self, level: u32) -> Result<(Invocation, String), Error> {
         let reserved = hosted_keys(&self.hosted.arguments, &self.added);
         let recipes: Vec<&Recipe> = self
             .closure
@@ -274,6 +274,11 @@ impl Plan<'_> {
         // rustc's sysroot is built without overflow checks; every unit's
         // crate takes its own setting from its profile.
         invocation.source_options.arithmetic = crate::names::Arithmetic::Wrapping;
+        // With no optimizer the caller cannot benefit from another copy
+        // of a concrete #[inline] body. Keep exporting it to future clients.
+        if level == 0 {
+            invocation.source_options.bodies.inline_calls = crate::names::InlineCalls::PreferNative;
+        }
         Ok((invocation, key))
     }
 }

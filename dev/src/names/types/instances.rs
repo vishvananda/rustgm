@@ -2025,6 +2025,17 @@ impl Selection {
         let (def, arguments, lifetimes) = identity;
         if checker.graph.metadata.is_some() {
             checker.demand_imported_body(def, site)?;
+            if checker.graph.source_options.bodies.inline_calls
+                == crate::names::InlineCalls::PreferNative
+                && arguments == List::EMPTY
+                && matches!(context, BodyContext::Concrete | BodyContext::Caller(_))
+                && Self::can_use_inline_entry(checker, def)
+            {
+                // The provider already compiled the entire dependency
+                // closure. Retain the symbol without queuing that work.
+                self.instances.ordinary.insert(def);
+                return Ok(def);
+            }
         }
         let graph = checker.graph;
         let typed = &mut checker.typed;

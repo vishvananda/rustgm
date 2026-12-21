@@ -27,10 +27,10 @@ call it directly (`RUSTC=obj/toolchain/bin/rustgm cargo check`):
                                         backend is not configured
     lib/rustlib/x86_64-unknown-linux-gnu/lib/
                                         compiled libraries and metadata for
-                                        unwind, its test extension and abort
+                                        unwind, test, macro hosts and abort
 
 The compiler builds these libraries whenever the compiler, backend pin,
-hosted arguments or library sources change. Configuration comes from the
+hosted arguments, server inputs or library sources change. Configuration comes from the
 recorded hosted configuration (`scripts/hosted_configuration.py`).
 """
 import argparse
@@ -164,6 +164,8 @@ def build_libraries(root):
     sources = rustlib / 'src/rust'
     inputs = [compiler, ROOT / 'backend.lock.json',
               *sorted((rustlib / 'rustgm').glob('hosted-*.args')),
+              *sorted(path for path in (rustlib / 'rustgm/proc-macro-server').rglob('*')
+                      if path.is_file()),
               *sorted(path for path in sources.rglob('*') if path.is_file())]
     identity = fingerprint(inputs)
     stamp = libraries / '.rustgm-inputs'

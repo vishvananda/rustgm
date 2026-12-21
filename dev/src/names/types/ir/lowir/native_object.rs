@@ -22,6 +22,7 @@ pub(crate) struct ObjectWriter {
     definitions: HashSet<u32>,
     object_names: BTreeMap<u32, Box<str>>,
     runtime: runtime::Runtime,
+    next_unit: usize,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -38,11 +39,62 @@ enum Declaration {
     },
 }
 
+/// Local ELF symbols need a unique name inside the joined object. Keep the
+/// crate name and the generated suffix for tools that inspect these symbols.
+/// The full crate identity is still required for every cross-object reference.
+struct LocalNames {
+    procedures: HashSet<Symbol>,
+    prefix: String,
+}
+
+impl LocalNames {
+    fn new(program: &Program, unit: usize, identity: &LibraryIdentity) -> Self {
+        let mut procedures = HashSet::default();
+        for procedure in &program.procedures {
+            let symbol = procedure.symbol;
+            if let Symbol::Rust(def) = symbol
+                && (program.is_weak_definition(def) || program.native_procedure_name(def).is_some())
+            {
+                continue;
+            }
+            if program.procedure_body(procedure).is_some()
+                && program.internal_procedure(symbol, true)
+            {
+                procedures.insert(symbol);
+            }
+        }
+        // Portable exact names starting with rg.elf. are encoded with a
+        // hexadecimal suffix. L cannot start one of those suffixes.
+        let prefix = format!("rg.elf.L{unit}.{}.", identity.crate_identity().name());
+        Self { procedures, prefix }
+    }
+
+    fn shorten(&self, program: &Program, symbol: GeneratedSymbol, name: &mut String) {
+        let private = match symbol {
+            GeneratedSymbol::Procedure(proc) => self.procedures.contains(&proc),
+            GeneratedSymbol::Data(index) => {
+                let object = &program.constants[index as usize];
+                !object.mutable
+                    && !object.needs_fixup
+                    && !program.named_globals.contains_key(&index)
+            }
+            GeneratedSymbol::Vtable(_) => false,
+        };
+        if private
+            && let Some(full) = program.library_prefix.as_deref()
+            && name.strip_prefix('@').is_some_and(|s| s.starts_with(full))
+        {
+            name.replace_range(1..=full.len(), &self.prefix);
+        }
+    }
+}
+
 struct Unit<'a> {
     context: &'a dyn abi::Backend,
     program: &'a Program,
     object_names: &'a mut BTreeMap<u32, Box<str>>,
     symbols: HashMap<GeneratedSymbol, u32>,
+    locals: Option<LocalNames>,
     signatures: HashMap<SignatureId, u32>,
     assemblies: HashMap<u32, u32>,
     black_box: Option<u32>,
@@ -59,6 +111,7 @@ impl ObjectWriter {
             definitions: HashSet::default(),
             object_names: BTreeMap::new(),
             runtime: runtime::Runtime::default(),
+            next_unit: 0,
         })
     }
 
@@ -67,20 +120,29 @@ impl ObjectWriter {
         mut program: Program,
         identity: &LibraryIdentity,
     ) -> io::Result<()> {
+        let portable = program.linkage.has_dependency_metadata || program.library_prefix.is_some();
         program.linkage.joined = true;
         if program.library_prefix.is_none() {
             program.library_prefix = Some(identity.prefix().into());
         }
-        self.write(&program)
+        let locals = (portable && program.hosted())
+            .then(|| LocalNames::new(&program, self.next_unit, identity));
+        self.next_unit += 1;
+        self.write_program(&program, locals)
     }
 
     pub(crate) fn write(&mut self, program: &Program) -> io::Result<()> {
+        self.write_program(program, None)
+    }
+
+    fn write_program(&mut self, program: &Program, locals: Option<LocalNames>) -> io::Result<()> {
         self.runtime.select(program);
         let mut unit = Unit {
             context: &*self.context,
             program,
             object_names: &mut self.object_names,
             symbols: HashMap::default(),
+            locals,
             signatures: HashMap::default(),
             assemblies: HashMap::default(),
             black_box: None,
@@ -196,7 +258,7 @@ impl Unit<'_> {
         if let Some(&id) = self.symbols.get(&symbol) {
             return Ok(id);
         }
-        let (name, def) = match symbol {
+        let (mut name, def) = match symbol {
             GeneratedSymbol::Procedure(proc) => {
                 let def = if let Symbol::Rust(def) = proc {
                     Some(def)
@@ -211,6 +273,9 @@ impl Unit<'_> {
             ),
             GeneratedSymbol::Vtable(index) => (VtableName(self.program, index).to_string(), None),
         };
+        if let Some(locals) = &self.locals {
+            locals.shorten(self.program, symbol, &mut name);
+        }
         let id = self.context.symbol(
             name.strip_prefix('@')
                 .ok_or(crate::source::Missing("generated symbol prefix"))?,

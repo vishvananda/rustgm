@@ -1,3 +1,10 @@
 [workspace]
 members = ["derive_macros", "facade", "tool"]
 resolver = "3"
+
+[profile.dev]
+debug-assertions = false
+
+[profile.dev.build-override]
+opt-level = 0
+debug-assertions = true

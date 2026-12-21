@@ -85,6 +85,15 @@ pub(crate) struct SourceBodies {
     pub(crate) portable: bool,
     pub(crate) generated: bool,
     pub(crate) provided_methods: bool,
+    pub(crate) inline_calls: InlineCalls,
+}
+
+/// How a client uses a concrete function published with an ordinary inline hint.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum InlineCalls {
+    #[default]
+    Specialize,
+    PreferNative,
 }
 
 #[derive(Clone, Default)]

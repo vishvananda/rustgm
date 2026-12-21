@@ -116,6 +116,10 @@ impl CrateIdentity {
         prefix
     }
 
+    pub(in crate::names) fn name(&self) -> &str {
+        &self.name
+    }
+
     fn read(input: &mut Reader<'_>) -> WireResult<Self> {
         let name = input.string()?;
         let disambiguator = input.string()?;
