@@ -76,6 +76,22 @@ class CodegenBench(unittest.TestCase):
         self.assertEqual(text.count('..Definition::EMPTY'), 64)
         self.assertEqual(text.count('weights: &[1, 2]'), 4)
 
+    def test_journal_clients_only_change_the_barrier_location(self):
+        direct, separate = map(bench.client, ('journal', 'journal-call'))
+        self.assertNotEqual(direct, separate)
+        self.assertEqual(bench.CASES[direct], bench.CASES[separate])
+        self.assertEqual(bench.source_args(separate), [*bench.source_args(direct), '--cfg', 'barrier_call'])
+
+        def mismatch(folder, program, args, env):
+            self.assertEqual(program, self.root / folder.name / 'program')
+            folder.mkdir()
+            (folder / 'stdout').write_bytes(b'1\n' if folder.name == direct else b'2\n')
+            return {}
+
+        with patch.object(bench, 'measured', side_effect=mismatch):
+            with self.assertRaisesRegex(ValueError, 'journal variants disagree'):
+                bench.execute(self.root, self.root, (direct, separate))
+
     def test_disassembly_uses_each_measured_image(self):
         images = {'base': self.root / '0-base', 'candidate': self.root / '1-candidate'}
         units = ('minimal', 'bench')

@@ -1,7 +1,7 @@
 # Native compiler performance checks
 
 Use `make perf-codegen` to compare a prebuilt RustGM with the pinned rustc.
-It builds one small Rust library and three clients. It needs Linux x86-64,
+It builds one small Rust library and five clients. It needs Linux x86-64,
 hardware instruction counters, the pinned Rust toolchain, GCC and GNU
 `size`. Inputs, linker arguments, raw measurements and the summary stay
 in `obj/codegen-bench/<run>/`. This is a maintainer tool. When the shared
@@ -22,6 +22,7 @@ make perf-codegen CODEGEN_ARGS='--level 0 --case minimal --also-metadata'
 make perf-codegen CODEGEN_ARGS='--case minimal --case active'
 make perf-codegen CODEGEN_ARGS='--case table --rows 1024'
 make perf-codegen CODEGEN_ARGS='--case active --run-only --assembly'
+make perf-codegen CODEGEN_ARGS='--case journal --case journal-call --run-only --assembly'
 ```
 
 For a change confined to the compiler, pass `--candidate PATH --sysroot DIR`
@@ -52,11 +53,13 @@ make perf-codegen CODEGEN_ARGS='--baseline obj/toolchain/bin/rustgm --candidate 
 | `snapshot` | Derived clone of large copyable entries, nested queues and a field with a manual clone |
 | `hash` | Hashing the fields of the same entries without copying the position |
 | `undo` | Saving a boxed record, matching the change and restoring the original value |
+| `journal`, `journal-call` | Copying a record before a generic update, saving it on change and rolling back, with the observation barrier in the caller or a separate function |
 | `table` | Lowering imported defaults into distinct static initializers with sparse nonempty overrides |
 
-Choose cases by the compiler path under investigation. Apart from `minimal`
-and `table`, all cases share the `bench` executable. Selecting one shortens
-execution and retains the same compiler input. Compare `table` at 64
+Choose cases by the compiler path under investigation. The `minimal`,
+`table`, `journal` and `journal-call` cases each have their own executable.
+The other cases share `bench`. Selecting one of those shortens execution
+and retains the same compiler input. Compare `table` at 64
 and 1,024 rows to see how much compiler work, static data, symbol space and
 relocation space each row adds. Its short execution checks the table contents.
 
@@ -66,6 +69,13 @@ A win in one can disappear in the other. Pair `snapshot` with `hash` to
 distinguish bulk copies from field access. Compare `empty` with `rows`
 to separate empty-vector handling from allocation and copying. Keep
 `control` in a focused run to catch unrelated changes in scalar code.
+
+Use both journal cases after changes to inlining, cleanup edges or stack
+slot sharing. Each compiles the same source and checks the restored state.
+`journal-call` adds a non-inlined wrapper around `black_box`. Both observe
+the updated record before restoring it. If only `journal` slows down,
+inspect the caller for new full-record copies after inlining. The simpler
+`undo` case boxes the old value immediately and can miss these copies.
 
 Use `--assembly` to inspect the exact linked programs after timing. This
 requires GNU `objdump`. For example, the `active` command above writes

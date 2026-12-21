@@ -28,11 +28,20 @@ CASES = {
     'minimal': 0, 'control': 2_500_000, 'scan': 30_000, 'lookup': 25_000, 'active': 25_000,
     'empty': 768, 'rows': 384, 'tree': 2_000,
     'snapshot': 1_200, 'hash': 96, 'undo': 90_000, 'table': 0,
+    'journal': 90_000, 'journal-call': 90_000,
 }
 
 
 def client(name):
-    return name if name in ('minimal', 'table') else 'bench'
+    return name if name in ('minimal', 'table', 'journal', 'journal-call') else 'bench'
+
+
+def source_args(unit):
+    # Keep distinct executables so inlining a barrier in one case cannot
+    # change the optimizer's view of the other caller.
+    if unit == 'journal-call':
+        return ['../../journal.rs', '--cfg', 'barrier_call']
+    return ['../../' + unit + '.rs']
 
 
 def tools():
@@ -160,12 +169,11 @@ def build(root, folder, app, sysroot, level, linker, units, metadata):
         records[name] = sample
 
     for unit in ['models', *units]:
-        src = '../../' + unit + '.rs'
         if unit == 'models':
-            args = ['--crate-type=rlib', src]
+            args = ['--crate-type=rlib', *source_args(unit)]
             compile_unit(unit, args, 'libmodels.rlib', False)
         else:
-            args = [src, '--extern', 'models=../models/libmodels.rlib']
+            args = [*source_args(unit), '--extern', 'models=../models/libmodels.rlib']
             compile_unit(unit, args, 'program', True)
         if metadata:
             compile_unit(unit + '.meta', [*args, '--emit=metadata'], 'only.rmeta', False)
@@ -183,6 +191,9 @@ def execute(folder, images, cases):
             raise ValueError(f'invalid checksum in {folder / name}')
         sample['checksum'] = answer.decode().strip()
         records[name] = sample
+    if 'journal' in records and 'journal-call' in records:
+        if records['journal']['checksum'] != records['journal-call']['checksum']:
+            raise ValueError(f'journal variants disagree in {folder}')
     return records
 
 

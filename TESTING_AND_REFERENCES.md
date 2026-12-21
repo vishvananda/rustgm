@@ -532,7 +532,9 @@ observation and avoid repeating profile/release builds for related edits.
 For quick checks of a prebuilt compiler, [`make perf-codegen`](tests/codegen/README.md)
 compares compilation, execution and linked sizes on small native programs.
 Select individual operations and use the same library installation when
-isolating a client-only change.
+isolating a client-only change. For changes to inlining or cleanup edges,
+include both `--case journal` and `--case journal-call` to expose extra
+record copies in the caller.
 
 After checks pass, repeat only what later source changes or failures invalidate.
 Documentation-only changes do not require rebuilding an unchanged compiler.
