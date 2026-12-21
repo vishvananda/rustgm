@@ -443,7 +443,15 @@ impl wire::Callbacks for Bridge<'_> {
                 let mut lexer = Lexer::fragment(&source);
                 let trees = wire::read_tokens(
                     &source,
-                    std::iter::from_fn(|| lexer.next_significant().transpose()),
+                    std::iter::from_fn(|| {
+                        // A literal must occupy the entire input. Keep trivia
+                        // visible to the token reader, including after a minus.
+                        if method == LITERAL_FROM_STR {
+                            lexer.next_with_suffix().transpose()
+                        } else {
+                            lexer.next_significant().transpose()
+                        }
+                    }),
                     |_| 1,
                 );
                 match trees.and_then(|mut trees| {

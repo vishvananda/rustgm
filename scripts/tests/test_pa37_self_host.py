@@ -27,6 +27,12 @@ class Pa37SelfHost(unittest.TestCase):
             root = Path(directory)
             src, dst = root / "src", root / "dst"
             (src / "sub").mkdir(parents=True)
+            (src / "Cargo.toml").write_text('[package]\nname = "example"\n')
+            (src / "src/target").mkdir(parents=True)
+            (src / "src/target/mod.rs").write_text("pub mod features;\n")
+            (src / "src/target/features.rs").write_text("pub const AVX: bool = true;\n")
+            (src / "build-cache").mkdir()
+            (src / "build-cache/out").write_text("scratch")
             (src / ".git").mkdir()
             (src / "target").mkdir()
             (src / "sub/a.rs").write_text("fn main() {}\n")
@@ -34,7 +40,10 @@ class Pa37SelfHost(unittest.TestCase):
             (src / "target/out").write_text("bin\n")
             (src / ".rustgm-verified-sha256").write_text("deadbeef\n")
             (src / "link.rs").symlink_to(src / "sub/a.rs")
-            pa37_self_host.copy_tree_regular(src, dst)
+            pa37_self_host.copy_tree_regular(src, dst, cargo_target=src / "build-cache")
+            self.assertFalse((dst / "build-cache").exists())
+            self.assertEqual((dst / "src/target/mod.rs").read_text(), "pub mod features;\n")
+            self.assertEqual((dst / "src/target/features.rs").read_text(), "pub const AVX: bool = true;\n")
             self.assertTrue((dst / "sub/a.rs").is_file())
             self.assertFalse((dst / ".git").exists())
             self.assertFalse((dst / "target").exists())
@@ -54,13 +63,22 @@ class Pa37SelfHost(unittest.TestCase):
             (root / "Cargo.lock").write_text(
                 'version = 4\n\n[[package]]\nname = "rustgm-student"\nversion = "0.1.0"\n'
             )
-            (root / "src/lib.rs").write_text("pub fn answer() -> u32 { 42 }\n")
+            (root / "src/target").mkdir()
+            (root / "src/lib.rs").write_text("mod target; pub use target::answer;\n")
+            module = root / "src/target/mod.rs"
+            module.write_text("pub fn answer() -> u32 { 42 }\n")
             (root / "src/main.rs").write_text("fn main() { let _ = rustgm::answer(); }\n")
             self.assertFalse(pa37_self_host.is_maintainer_repo(root))
             config = pa37_self_host.discover_student_configuration(root, sources)
             guest_names = [g["name"] for g in config["guests"]]
             self.assertEqual(guest_names[-2:], ["rustgm", "app"])
             self.assertTrue((sources / "src/main.rs").is_file())
+            self.assertEqual((sources / "src/target/mod.rs").read_bytes(), module.read_bytes())
+            previous = whole.fingerprint(whole.inventory(sources.resolve()))
+            module.write_text("pub fn answer() -> u32 { 43 }\n")
+            changed = root.parent / "changed"
+            pa37_self_host.discover_student_configuration(root, changed)
+            self.assertNotEqual(whole.fingerprint(whole.inventory(changed.resolve())), previous)
             # Validated by build_self_hosting's strict configuration checker.
             whole.source_arguments(config)
             (root / "pa37").mkdir()

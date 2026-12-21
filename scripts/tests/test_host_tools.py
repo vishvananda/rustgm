@@ -72,6 +72,19 @@ class Identity(unittest.TestCase):
                 lock.write_bytes(b"second backend pin")
                 self.assertNotEqual(first, host_tools.identity({}, {}, compiler))
 
+    def test_macro_hosts_with_different_panic_strategies_have_distinct_keys(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            compiler = root / "rustgm"
+            compiler.write_bytes(b"compiler")
+            (root / "backend.lock.json").write_bytes(b"backend pin")
+            with mock.patch.object(host_tools, "ROOT", root), \
+                    mock.patch.object(host_tools, "library", return_value=(root, "library")), \
+                    mock.patch.object(host_tools.whole, "unwind_objcopy", return_value=compiler):
+                first = host_tools.identity({"panic_strategy": "abort"}, {}, compiler)
+                second = host_tools.identity({"panic_strategy": "unwind"}, {}, compiler)
+                self.assertNotEqual(first, second)
+
     def test_inputs_digest_follows_content_and_place(self):
         with tempfile.TemporaryDirectory() as scratch:
             source = Path(scratch) / "src"
@@ -149,6 +162,16 @@ class Suite(unittest.TestCase):
         self.assertEqual(grade_host_tools.first_difference("a\n", "a\nb\n"),
                          "1 lines != 2 lines")
 
+    def test_pre_unwind_stages_request_abort_even_with_pa40_installed(self):
+        for _ in self.stages():
+            outcomes = grade_host_tools.load()
+            macro = next(item for item in outcomes["macros"] if "package" in item)
+            with tempfile.TemporaryDirectory() as scratch, \
+                    mock.patch.object(grade_host_tools.proc_macro_host, "build_graph") as build:
+                grader = grade_host_tools.Grader(sys.executable, outcomes, {}, Path(scratch), jobs=1)
+                grader.host(macro)
+                self.assertEqual(build.call_args.kwargs["panic_strategy"], "abort")
+
     def test_a_macro_crate_that_uses_macros_gets_their_hosts_first(self):
         """PA39's herald uses probe through relay: probe's host is built first
         and handed to herald's graph session for relay."""
@@ -159,7 +182,8 @@ class Suite(unittest.TestCase):
         self.assertEqual([macro["name"] for macro in fixtures], ["probe", "herald"])
         calls = []
 
-        def build_graph(graph, inputs, compiler, timeout, arguments=()):
+        def build_graph(graph, inputs, compiler, timeout, arguments=(), *, panic_strategy):
+            self.assertEqual(panic_strategy, "abort")
             name = graph["crate"]
             calls.append((name, [guest["name"] for guest in graph["guests"]], list(arguments)))
             return {"identity": name, "cached": False,

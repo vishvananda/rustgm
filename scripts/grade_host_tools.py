@@ -403,8 +403,10 @@ class Grader:
             'cfg': feature_cfgs(macro.get('features', [])),
             'env': crate_environment(macro, package, name)}]}
         inputs[f'macros/{name}/src'] = package / 'src'
+        # A checkout that also includes PA40 must still exercise the
+        # pre-unwind host and its panic hook in PA38 and PA39.
         return proc_macro_host.build_graph(graph, inputs, self.app, timeout=COMPILE_TIMEOUT,
-                                           arguments=arguments)
+                                           arguments=arguments, panic_strategy='abort')
 
     def run_hosts(self):
         def task(macro):

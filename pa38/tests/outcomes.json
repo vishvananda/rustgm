@@ -28,6 +28,7 @@
     {"name": "generator", "package": "tests/macros/generator", "edition": "2021"}
   ],
   "expansions": [
+    {"name": "literal-parsing", "macros": ["introspect"], "status": 0},
     {"name": "spacing", "macros": ["introspect"], "status": 0},
     {"name": "paths", "macros": ["introspect"], "status": 0},
     {"name": "macro-use", "macros": ["introspect"], "status": 0},

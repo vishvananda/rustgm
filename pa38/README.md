@@ -66,6 +66,13 @@ into a diagnostic at the invocation location:
 - a panic, abort or timeout
 - output that does not parse
 
+Use the abort profile for build scripts and macro hosts in PA38 and
+[PA39](../pa39/README.md). The host's panic hook can report a string
+payload before termination. A non-string payload still identifies a
+panic. A direct abort has no panic payload. Distinguish all three in
+the [isolation macro](tests/macros/isolation/src/lib.rs). A macro that
+catches its own panic and continues requires [PA40](../pa40/README.md).
+
 Preserve the selected host, target and dependency identities in the build
 graph.
 
@@ -89,6 +96,23 @@ describes [procedural macros](../doc/rust-reference/src/procedural-macros.md).
   - hygiene
   - failure diagnostics
 - **Native runs:** build and run target programs that use the generated syntax.
+
+### Check token origins
+
+Run the [span case](tests/expansion/spans.rs) with overflow checks enabled
+in your compiler. The first token comes directly from source and can have
+no parent expansion. Check its span and edition before following any parent
+link. Now trace the [nested invocation](tests/expansion/crate-root.rs)
+and the forwarded expressions in the [native client](tests/native/introspection.rs).
+The spelling of a token alone cannot tell you which expansion supplied it.
+
+From a student checkout, run these cases and their prerequisites with
+your prebuilt compiler.
+
+```sh
+make -C pa38 test-selected RUSTGM_TEST_APP=/absolute/path/to/rustgm \
+    PA38_ARGS='--family expansions --family programs --case spans --case crate-root --case introspection'
+```
 
 ## Grading
 

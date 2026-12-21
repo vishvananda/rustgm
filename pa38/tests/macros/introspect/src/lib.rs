@@ -77,6 +77,18 @@ pub fn describe_str(input: TokenStream) -> TokenStream {
     TokenTree::Literal(Literal::string(&describe_all(parsed))).into()
 }
 
+/// Compare parsing a single literal with parsing a stream containing trivia.
+#[proc_macro]
+pub fn literal_parsing(_input: TokenStream) -> TokenStream {
+    let mut result = String::new();
+    for text in ["1", "-1", "- 1", "/* leading */1", "1/* trailing */"] {
+        result.push_str(&format!("{text}: {}\n", text.parse::<Literal>().is_ok()));
+    }
+    let docs: TokenStream = "/// first\r\n/// second\r\nitem".parse().unwrap();
+    result.push_str(&docs.to_string());
+    TokenTree::Literal(Literal::string(&result)).into()
+}
+
 /// The input stream, whole.
 #[proc_macro]
 pub fn echo(input: TokenStream) -> TokenStream {

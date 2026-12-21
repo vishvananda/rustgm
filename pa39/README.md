@@ -4,6 +4,10 @@ Extend the [PA38 host interface](../pa38/README.md) to expand procedural
 derives and attribute macros. Use ordinary typed expansion and name
 resolution for their output.
 
+Keep PA38's abort profile when building the host and its dependencies,
+including a dependency that invokes another macro. Check that the panic
+strategy is part of the host's cache key before reusing a build in PA40.
+
 ## Required implementation
 
 Apply attribute macros in source order, replacing the attributed item

@@ -1,0 +1,8 @@
+1: true
+-1: true
+- 1: false
+/* leading */1: false
+1/* trailing */: false
+/// first
+/// second
+item

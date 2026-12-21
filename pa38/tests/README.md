@@ -31,3 +31,9 @@ A new case is declared in `outcomes.json` first. A failure case also declares
 `rustc_status`, which the oracle checks. It is null where rustc has no
 counterpart, such as a host that times out or cannot start. Attribute and
 derive entries are PA39 cases.
+
+The [literal parsing case](expansion/literal-parsing.rs) compares a
+negative literal with a separated minus sign and checks both positions
+of a block comment. A second parse preserves the doc text across CRLF
+line endings. The [native client](native/introspection.rs) also forwards
+an expression through a delimiter-free group.

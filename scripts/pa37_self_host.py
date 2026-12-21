@@ -91,13 +91,17 @@ def default_linker():
     return Path(linker).resolve(strict=True)
 
 
-def copy_tree_regular(src, dst):
-    """Copy a directory tree as regular files (rejecting or dereferencing symlinks cleanly)."""
+def copy_tree_regular(src, dst, *, cargo_target=None):
+    """Freeze regular files, including Rust modules named target."""
     src = Path(src).resolve(strict=True)
+    outputs = {src / "target"} if (src / "Cargo.toml").is_file() else set()
+    if cargo_target is not None:
+        outputs.add(Path(cargo_target).resolve())
     dst = Path(dst)
     dst.mkdir(parents=True, exist_ok=True)
     for directory, dirs, files in os.walk(src, followlinks=False):
-        dirs[:] = sorted(d for d in dirs if d not in (".git", "target", "__pycache__"))
+        dirs[:] = sorted(d for d in dirs if d not in (".git", "__pycache__")
+                         and Path(directory) / d not in outputs)
         rel = Path(directory).relative_to(src)
         target_dir = dst / rel
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -160,7 +164,7 @@ def discover_student_configuration(root, sources_dir):
             continue
         pkg_root = Path(pkg["manifest_path"]).parent
         folder_name = f"{pkg['name']}-{pkg['version']}"
-        copy_tree_regular(pkg_root, vendor_dst / folder_name)
+        copy_tree_regular(pkg_root, vendor_dst / folder_name, cargo_target=metadata["target_directory"])
         rel_src = Path(lib_target["src_path"]).relative_to(pkg_root).as_posix()
         features = sorted(nodes[pkg_id].get("features", []))
         guests.append({
@@ -171,7 +175,7 @@ def discover_student_configuration(root, sources_dir):
         })
     root_pkg = packages[root_id]
     root_features = [f'feature="{feat}"' for feat in sorted(nodes[root_id].get("features", []))]
-    copy_tree_regular(root / "src", sources_dir / "src")
+    copy_tree_regular(root / "src", sources_dir / "src", cargo_target=metadata["target_directory"])
     if custom.is_file():
         return json.loads(custom.read_text())
     lib_target = next(

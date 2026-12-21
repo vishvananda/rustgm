@@ -56,3 +56,9 @@ checked against their locked SHA-256s.
 
 A new case is declared in `outcomes.json` first. A failure case also declares
 `rustc_status`, which the oracle checks.
+
+The [returned module](native/returned-module.rs) tests a sibling's
+reference through an inline module that an attribute returned. Its
+disabled definition stays inactive. The [unresolved name](expansion/returned-unresolved.rs)
+inside a returned body must produce an ordinary name error. The
+[probes](native/probes.rs) also exercise a derive introduced by an attribute.

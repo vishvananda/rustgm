@@ -46,8 +46,9 @@ lint policy. A closure uses its own Rust calling convention.
 Preserve the strategy in callable and link information. Link and run
 unwinding programs through the configured runtime and the host ELF object
 backend. The whole-graph unwind profile compiles the original `std` and
-`panic_unwind` sources and links the host unwinder. Macro hosts use the same
-profile. Macros can catch their own panic payloads. Unhandled panics report
+`panic_unwind` sources and links the host unwinder. Build the PA40 macro host
+with unwinding, even if a PA38 host is cached for the same sources.
+Macros can catch their own panic payloads. Unhandled panics report
 through the original bridge.
 
 ## Check your implementation

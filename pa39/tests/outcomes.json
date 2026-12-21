@@ -310,6 +310,18 @@
       "stderr_contains": [
         "unresolved attribute macro is not in path scope"
       ]
+    },
+    {
+      "name": "returned-unresolved",
+      "macros": [
+        "probe"
+      ],
+      "status": 1,
+      "rustc_status": 1,
+      "mode": "--emit-lowir",
+      "stderr_contains": [
+        "unresolved value name"
+      ]
     }
   ],
   "programs": [
@@ -342,6 +354,13 @@
       "name": "reexported-macros",
       "crates": [
         "relay"
+      ],
+      "status": 0
+    },
+    {
+      "name": "returned-module",
+      "macros": [
+        "probe"
       ],
       "status": 0
     }

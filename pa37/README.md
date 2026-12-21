@@ -112,6 +112,11 @@ when using the text transport.
   your crate graph from `Cargo.toml` and `Cargo.lock` (resolving your locked
   dependencies plus `src/lib.rs` if present and `src/main.rs` as `app`). If you
   need custom crate settings, supply `pa37/student-configuration.json`.
+
+  The frozen inventory includes source modules such as `src/target/mod.rs`.
+  Cargo's build directory is excluded. If a module disappears during
+  self-hosting, compare the frozen paths with the original sources before
+  changing the module name.
 - Freeze the source inventory, configuration, compiler and linker identities,
   backend lock, selected transport and optimization level before both
   stages. Keep timestamps, machine paths and unordered traversal out of
