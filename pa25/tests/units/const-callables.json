@@ -6163,6 +6163,130 @@
     "kind": "execute",
     "outcome": "pass"
    }
+  },
+  {
+   "path": "tests/spec/inline/promoted-nonzero.rs",
+   "source_sha256": "f407bff6df11158acaf7ea059644e590fe7b78a3ab4c7f7e7110adba9aacb1f8",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/inline/empty-inline.rs",
+   "source_sha256": "edd86820844d9ec89b8af7e9de3c6e0b56c06f238ce8fd0df48a779a98990cbd",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/inline/static-cfg-valid.rs",
+   "source_sha256": "70585453e806a16accd76ea01c0e2960b50570c4d31f53ddc7ca3ced27c4708b",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-call-eligibility"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/inline/static-cfg-reject.rs",
+   "source_sha256": "338e36c3b7a8420129f978fa85a9b615fbbda32631bdbb9184dc73a90f2b73c5",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-call-eligibility"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   }
+  },
+  {
+   "path": "tests/spec/inline/const-cfg-valid.rs",
+   "source_sha256": "e9e5e603b5e71a1c57e5b8cafea78ec0521865158a6a21946d5ab8993c639397",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-call-eligibility"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/inline/const-cfg-reject.rs",
+   "source_sha256": "786335be5d4500966326f8a145a85f225991d4f459f0a62506b02dd2426052e8",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-call-eligibility"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   }
   }
  ]
 }

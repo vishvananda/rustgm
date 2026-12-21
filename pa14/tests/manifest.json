@@ -1546,6 +1546,36 @@
         "status": 1,
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/moves/discard-place-valid.rs",
+      "source_sha256": "06cc660a3a659764fbb1342d13e368bf29a03a9f99e856a800a99765ec613089",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa14.moves"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/moves/discard-place-reject.rs",
+      "source_sha256": "fbf6b2f3bdaa09f5ebc61f80e77ce9a5d9b96fbc12ec6aa8239910e74e3c2b6f",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa14.moves"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }

@@ -444,7 +444,20 @@ impl<'g> Body<'_, 'g> {
                 self.local_reference_input(value, mutable, referent, planned_borrow.is_some())?;
             return self.infer_local_input(value, ty, actual, expected, planned_borrow.is_some());
         }
-        self.coerce(actual.term, ty, value, value)?;
+        // A written mutable reference type requests a reborrow even
+        // when the initializer has exactly that lifetime already.
+        if !inferred && matches!(self.shape(ty).1, Some(Shape::Reference(true, ..))) {
+            self.coerce_to(
+                actual.term,
+                ty,
+                value,
+                value,
+                (None, None),
+                super::ReborrowTarget::AnnotatedLocal,
+            )?;
+        } else {
+            self.coerce(actual.term, ty, value, value)?;
+        }
         Ok(actual)
     }
 

@@ -367,10 +367,11 @@ impl Body<'_, '_> {
             source,
             (reborrow, input_regions),
         )?;
-        let projected_result = actual == expected
-            && reborrow == ReborrowTarget::Result
+        let reborrow_equal = actual == expected
             && matches!(to, Some(Shape::Reference(true, ..)))
-            && self.projected_reference_result(source, expected);
+            && (reborrow == ReborrowTarget::AnnotatedLocal
+                || reborrow == ReborrowTarget::Result
+                    && self.projected_reference_result(source, expected));
         match (from, to) {
             (Some(Shape::Never), _) => {
                 self.scratch.terms.bottom(expected);
@@ -488,7 +489,7 @@ impl Body<'_, '_> {
                 Some(Shape::Reference(want_mutable, br, b)),
             ) if (actual != expected
                 || join.is_some()
-                || projected_result
+                || reborrow_equal
                 || want_mutable && dereferences != 0)
                 && (!want_mutable || mutable) =>
             {
@@ -512,7 +513,7 @@ impl Body<'_, '_> {
                     self.require_predicate(source, Predicate::Region(from.region, common));
                     self.require_predicate(source, Predicate::Region(adjusted, common));
                 }
-                if actual != expected || projected_result || want_mutable && dereferences != 0 {
+                if actual != expected || reborrow_equal || want_mutable && dereferences != 0 {
                     let reborrow = if reborrow == ReborrowTarget::Result
                         && self.named_alias_reference(actual, br)
                     {
@@ -1041,7 +1042,7 @@ impl Body<'_, '_> {
                     && self.checker.for_lowir
                     && self.scratch.terms.variable_class(a) != Some(Class::Any) =>
             {
-                self.relate_object_storage(diagnostic, a, b.resolved_type()?)?;
+                self.relate_object_storage(diagnostic, a, b.resolved_type()?, !to.mutable)?;
                 return Ok(ReferenceRelation {
                     nested_regions: true,
                     unsize: true,
@@ -1255,7 +1256,10 @@ impl Body<'_, '_> {
             && !relation.nested_regions
             && !relation.unsize
             && target != ReborrowTarget::ReturnedCast
-            && !(target == ReborrowTarget::ExplicitCast && to.mutable)
+            && !(matches!(
+                target,
+                ReborrowTarget::ExplicitCast | ReborrowTarget::AnnotatedLocal
+            ) && to.mutable)
             && !(target == ReborrowTarget::Result
                 && to.mutable
                 && self.projected_reference_result(source, expected))

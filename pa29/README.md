@@ -233,6 +233,10 @@ the client's source checks. Their LowIR units are inputs to the native link.
 
 ## Run the tests
 
+When a constant contains a reference, compare a direct read in the
+provider with a read by a separately compiled client. Verify the
+referenced allocation's bytes and offset as well as the value's type.
+
 Run the PA29 test target from the repository root.
 
 ```sh

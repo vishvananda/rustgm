@@ -13,6 +13,11 @@ associated type families and opaque types while preserving those proofs.
 
 ### Higher-ranked trait bounds
 
+Check the parameter list of every `for<...>` before using the bound.
+As in [PA15](../pa15/README.md), a lifetime introduced here cannot itself
+have a bound. Compare the [trait](tests/spec/binders/trait-lifetime-reject.rs)
+and [where-clause](tests/spec/binders/where-lifetime-reject.rs) forms.
+
 Support trait-position binders (`T: for<'a> A<'a>`) and where-clause binders
 (`for<'a> &'a T: A`). Respect their different lexical scopes. Resolve named
 lifetimes once and retain canonical binder identities and complete subjects,
@@ -318,6 +323,12 @@ unsafe operations and trait-object destruction are separate responsibilities.
 Do not require them implicitly in the first safe generic controls. The existing
 [variance rules](../doc/rust-reference/src/subtyping.md) remain authoritative for
 the supported constructors.
+
+When an aggregate needs destruction, follow its owned fields through
+[nested tuples](tests/spec/dropck/opaque-tuple-nested.rs). A public
+opaque field can keep its captured lifetime live even when it promises
+`Copy`. Compare [the same borrow without a destructor](tests/spec/dropck/opaque-tuple-valid.rs)
+and [a plain reference](tests/spec/dropck/opaque-tuple-shared.rs).
 
 ## Command-line interface
 

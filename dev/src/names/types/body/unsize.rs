@@ -350,7 +350,7 @@ impl Body<'_, '_> {
                 }
             }
             if let Some(object) = object {
-                self.relate_object_storage_at(site, lifetime_site, left, object)?;
+                self.relate_object_storage_at(site, lifetime_site, left, object, false)?;
             } else if closed.is_some() {
                 self.scratch.last_unsizing = closed;
             }

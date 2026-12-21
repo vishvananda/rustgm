@@ -69,10 +69,11 @@ impl DropRegions {
                 && let Some(field) = dependency(&typed.types, &typed.aggregates, owner, *cursor)
             {
                 *cursor += 1;
-                if typed.types.has_regions(field)
-                    && typed.types.needs_drop(field)
-                    && !self.ranges.contains_key(&field)
-                {
+                // Once an aggregate needs destruction, drop checking
+                // visits its opaque fields even inside a Copy tuple.
+                // Follow owned fields only. A standalone Copy value
+                // never enters this traversal.
+                if typed.types.has_regions(field) && !self.ranges.contains_key(&field) {
                     self.pending.push((field, 0));
                 }
                 continue;

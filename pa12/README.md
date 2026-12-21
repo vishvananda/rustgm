@@ -97,6 +97,11 @@ short-circuit operators, conditional expressions and expression-only blocks.
 Named constants, immutable Copy statics and eligible field-less enum constructors
 can supply values. Integer arithmetic checks overflow/division/shift limits;
 numeric casts use Rust truncation, sign extension, rounding and saturation.
+
+Check both `f32` and `f64` at the signed `i128` limits with overflow checks
+enabled in your compiler. The minimum is representable even though its
+positive magnitude is one above the maximum. Include a finite value
+strictly inside the range and a value that must saturate.
 Const functions, statements, loops and allocations are PA25 responsibilities.
 Validate constant eligibility in both conditional branches, but evaluate only the
 selected branch. Reuse ordinary type inference and selected operation facts.

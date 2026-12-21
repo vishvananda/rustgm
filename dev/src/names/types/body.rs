@@ -176,6 +176,7 @@ struct AnnotationRoot {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ReborrowTarget {
+    AnnotatedLocal,
     Join,
     InferredJoin,
     OpaqueJoin,
@@ -1925,18 +1926,6 @@ impl<'a, 'g> Body<'a, 'g> {
         otherwise: Option<Site>,
         reachable: bool,
     ) -> Result<Value> {
-        if (self.closure_lexical.is_some() || self.suspension.block_capture().is_some())
-            && otherwise.is_none()
-            && let Some(initializer) = initializer
-            && matches!(
-                self.checker.syntax(self.transparent(pattern)),
-                Syntax::Wildcard
-            )
-            && let Some(value) =
-                self.capture_wildcard_mention(site, initializer, annotation, reachable)?
-        {
-            return Ok(value);
-        }
         let projections = self.scratch.local_projections.pending.as_deref().map_or(
             0,
             super::declarations::traits::projections::LocalProjections::request_count,
@@ -1951,6 +1940,18 @@ impl<'a, 'g> Body<'a, 'g> {
             && let Some(work) = &mut self.scratch.local_projections.pending
         {
             work.record_initializer(projections, initializer)?;
+        }
+        if (self.closure_lexical.is_some() || self.suspension.block_capture().is_some())
+            && otherwise.is_none()
+            && let Some(initializer) = initializer
+            && matches!(
+                self.checker.syntax(self.transparent(pattern)),
+                Syntax::Wildcard
+            )
+            && let Some(value) =
+                self.capture_wildcard_mention(site, initializer, annotation.map(|_| ty), reachable)?
+        {
+            return Ok(value);
         }
         let annotation_root =
             annotation.and_then(|_| self.scratch.annotation_roots.len().checked_sub(1));

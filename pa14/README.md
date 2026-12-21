@@ -44,6 +44,12 @@ PA13; a surviving tag does not validate a partially moved payload. Guard views
 are read-only, delay owning captures until success and cannot supply a non-Copy
 move. Their existing protected-place/liveness proof runs with initialization.
 
+A wildcard pattern does not bind the value. In
+[the place case](tests/spec/moves/discard-place-valid.rs), the local
+remains available. In [the call case](tests/spec/moves/discard-place-reject.rs),
+the argument has already moved by the time the pattern discards the
+return value.
+
 ## Copy and Clone obligations
 
 Cache closed-profile properties by canonical type. Scalars, function values,

@@ -10,6 +10,7 @@ body 0 source=0:37
   region g4 variable universe=0
   require g2:g3
   require g2:g3
+  require g2:g4
   require g3:g1
   require g4:g1
   require g4:g3
@@ -18,4 +19,4 @@ body 1 source=0:39
   region g0 static
   region g1 local
 end-body
-eof bodies=2 universals=1 variables=2 regions=7 assumptions=0 requirements=5
+eof bodies=2 universals=1 variables=2 regions=7 assumptions=0 requirements=6

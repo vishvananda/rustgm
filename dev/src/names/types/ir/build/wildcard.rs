@@ -1,7 +1,30 @@
-use super::{AggregateOp, Builder, Instruction, NodeId, Place, ProjectionKind, Shape};
+use super::{
+    Adjustment, AggregateOp, Builder, Instruction, NodeId, Place, ProjectionKind, Shape, Syntax,
+};
 use crate::names::types::ir::build::BuildResult;
 
 impl Builder<'_> {
+    // An unadjusted wildcard mentions a place without reading it. A
+    // coercion can borrow through that place before discarding the result.
+    pub(super) fn wildcard_reborrows(&self, mut source: NodeId) -> bool {
+        loop {
+            let mut cursor = self.scratch.facts.adjustments(source);
+            while let Some((adjustment, _)) =
+                self.scratch.facts.next_adjustment(self.typed, &mut cursor)
+            {
+                if matches!(adjustment, Adjustment::Reborrow(..)) {
+                    return true;
+                }
+            }
+            match self.syntax(source) {
+                Syntax::Group(inner)
+                | Syntax::Attributed(_, _, inner)
+                | Syntax::Expansion(_, Some(inner)) => source = inner,
+                _ => return false,
+            }
+        }
+    }
+
     pub(super) fn closure_mentions(&mut self, source: NodeId) -> BuildResult<()> {
         let site = self.body.source.child(source);
         let Some(mentions) = &self.typed.closure_mentions else {

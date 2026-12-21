@@ -3299,6 +3299,36 @@
       "features": [
         "pa15.contracts"
       ]
+    },
+    {
+      "path": "tests/spec/binders/late-binder-valid.rs",
+      "source_sha256": "8df58558287ef0db5b5b5e64f3b35fe4590e77416fee1418d8eca1c7b0faf429",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa15.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/binders/late-binder-reject.rs",
+      "source_sha256": "1489ed0b6427e2e5e661a425964c109fdb76d834355e041ae49b9167e9cab0c5",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa15.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }

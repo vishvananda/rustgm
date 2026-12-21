@@ -254,6 +254,14 @@ whole input type, infer that reference's lifetime from the call.
 Associated results arrive in
 PA20, callable bounds in PA24 and the library slice length method in PA26.
 
+Check what an implementation header determines before choosing a
+lifetime for the result. Compare the shared and mutable inputs in
+[the mapper](tests/spec/partial-inference/borrowed-mapper-valid.rs)
+and [its negative control](tests/spec/partial-inference/borrowed-mapper-reject.rs).
+Ordinary recursive implementation search must reach a finite proof.
+Test [an unsuffixed argument](tests/spec/impl-selection/recursive-literal.rs)
+as well as an explicitly typed one.
+
 ## Static dispatch and execution
 
 Check every source body, including unused generic/default bodies, with its own

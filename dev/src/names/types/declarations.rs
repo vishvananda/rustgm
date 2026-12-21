@@ -1130,9 +1130,13 @@ impl Checker<'_> {
             let Syntax::Generic(id) = self.syntax(generic) else {
                 unreachable!()
             };
-            let kind = self.graph.modules.file(generic.file).arena.items.generics[id as usize].kind;
-            if !matches!(kind, GenericKind::Lifetime) {
+            let parameter =
+                &self.graph.modules.file(generic.file).arena.items.generics[id as usize];
+            if !matches!(parameter.kind, GenericKind::Lifetime) {
                 continue;
+            }
+            if matches!(self.syntax(site), Syntax::Bound(..) | Syntax::Where(..)) {
+                self.check_quantified_lifetime(generic, parameter.bounds)?;
             }
             let index = binder.allocate();
             binder.names.insert(
@@ -1713,8 +1717,12 @@ impl<'a, 'g> Annotation<'a, 'g> {
             {
                 continue;
             }
+            if pointer && matches!(syntax.kind, GenericKind::Lifetime) {
+                self.checker
+                    .check_quantified_lifetime(generic, syntax.bounds)?;
+            }
             if !matches!(syntax.kind, GenericKind::Lifetime)
-                || ((!self.checker.flow.regions || pointer)
+                || (!self.checker.flow.regions
                     && self.checker.children(generic, syntax.bounds).len() != 0)
             {
                 return Err(self

@@ -20189,6 +20189,94 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/partial-inference/borrowed-mapper-valid.rs",
+      "source_sha256": "66771a3d04fdf09d8ee969003f260d2fcf3ffae21c5edbde916308b3a336aead",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa19.partial-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/partial-inference/borrowed-mapper-reject.rs",
+      "source_sha256": "36e7236ec6120575bf7f6fe3a4bbc646b67a68aa17044f846504e5b1196d2765",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa19.partial-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/impl-selection/recursive-literal.rs",
+      "source_sha256": "b44ab142459303de26208c3f43d68a4fbcb5cb18c09a8156a1775e3b60cbd247",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa19.impl-selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/impl-selection/recursive-typed.rs",
+      "source_sha256": "a42f0838bc962c97502edd5a332dfb58da5b9c5891c6747f9fe20d7fc4dcc18a",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa19.impl-selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/impl-selection/recursive-concrete.rs",
+      "source_sha256": "7c7f011799ef0f560c1344fc92d305a9c0877c91f4f6f3b0d10c30e4332dedbb",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa19.impl-selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

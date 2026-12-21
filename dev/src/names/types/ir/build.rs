@@ -2056,6 +2056,7 @@ impl<'a> Builder<'a> {
         self.push(Task::Bind(source, pattern));
         if let Some(value) = value {
             if matches!(self.syntax(pattern), Syntax::Wildcard)
+                && !self.wildcard_reborrows(value)
                 && let Some(place) = self.place_expression(value)
             {
                 if self.typed.loan_profile {

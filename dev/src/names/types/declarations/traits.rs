@@ -1190,7 +1190,7 @@ impl Checker<'_> {
         site: Site,
     ) -> Result<()> {
         let index = u32::try_from(self.typed.traits.implementations.len())?;
-        let head = selection::Head::of(&self.typed.types, goal.subject);
+        let head = selection::Head::implementation(&self.typed.types, goal.subject);
         let reserved = self
             .graph
             .policy_flag(owner, crate::names::api_policy::RESERVATION_IMPL);
@@ -1218,6 +1218,9 @@ impl Checker<'_> {
         });
         if let Some(results) = &mut self.typed.traits.results {
             results.register_impl(owner, goal, (!reserved).then_some(index));
+            if !reserved && let Shape::Projection(member, ..) = self.typed.types.get(goal.subject) {
+                results.projected_headers.insert((member, goal.definition));
+            }
         }
         if let Some(constants) = &mut self.typed.traits.constants {
             constants.register_header(owner, index);
@@ -1428,10 +1431,16 @@ impl Checker<'_> {
             proof.start(implementation.universals, 0, &[]);
             assumptions.clear();
             assumptions.extend_impl_header(self, implementation.owner, source)?;
+            // A projected self type has the promises of its associated
+            // declaration under the impl's own bounds. Elaborate these
+            // before proving the supertraits of the new implementation.
+            let goal = implementation.application;
+            if matches!(self.typed.types.get(goal.subject), Shape::Projection(..)) {
+                assumptions.extend_projection_contracts(self, source, goal.subject)?;
+            }
             for &(site, predicate) in &assumptions.implied {
                 proof.predicate(&self.typed, predicate, true, site);
             }
-            let goal = implementation.application;
             if self
                 .graph
                 .role(crate::names::source_bindings::Role::AsyncDrop)
@@ -2261,7 +2270,7 @@ impl HeaderChecks {
         let goal = implementation.application;
         let types = &checker.typed.types;
 
-        let head = Head::of(types, goal.subject);
+        let head = Head::implementation(types, goal.subject);
         let exact = selection::ArgumentKey::new(
             (goal.arguments != List::EMPTY && selection::exact_arguments(types, goal.arguments))
                 .then_some(goal.arguments),

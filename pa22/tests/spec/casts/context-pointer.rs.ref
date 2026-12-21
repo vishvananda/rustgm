@@ -1,0 +1,17 @@
+function @rg.13() -> void {
+  slot $s0 : u8
+  slot $s1 : ptr
+  slot $s2 : ptr
+  block ^b0:
+    store u8 7, $s0
+    %t0 = addr $s0
+    store ptr %t0, $s1
+    %t1 = load ptr $s1
+    store ptr %t1, $s2
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.13()
+    return i64 0
+}

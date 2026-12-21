@@ -79,6 +79,12 @@ participate in the same proof. Disjoint fields and selected pattern slices may
 be borrowed separately; arbitrary runtime indices remain conservative. Empty
 and zero-sized selections still require valid storage and permissions.
 
+A wildcard discards the result after any coercion. For a local
+`x: &mut u8`, [`let _ = x;`](tests/spec/mentions/discard-plain.rs)
+only mentions the place. [`let _: &mut u8 = x;`](tests/spec/mentions/discard-uninitialized.rs)
+reborrows through the pointer, so it must be initialized and available.
+Check the new loan against existing loans even if the result is unused.
+
 A shared-reference expectation can request a reborrow of the source place,
 for example when a call introduces a fresh expected lifetime or a local
 annotation leaves its pointee unresolved. Prove the fresh borrow's lifetime
@@ -110,6 +116,11 @@ Compare borrowing a field that holds a shared reference with copying that
 reference and reading through it. Identify the storage that each operation
 needs to keep live. In a loop, trace a loan across the back edge and check
 which iteration produced the reference used on the next pass.
+
+In [a loop passed to a slice parameter](tests/spec/loop-results/break-unsize.rs),
+each reachable `break` contributes a value to the same coercion site.
+The arrays may have different lengths. Both references must remain
+valid for the call.
 
 ## Reference execution
 

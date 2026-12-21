@@ -1,0 +1,18 @@
+ownership-crate 1
+body 0 source=0:8
+  path m0 type=21 root=l0 subtree=0..1
+  use v0 move
+  block b0 reachable=true
+end-body
+body 1 source=0:21
+  path m0 type=21 root=l0 subtree=0..1
+  path m1 type=21 root=l1 subtree=1..2
+  use v5 move
+  block b0 reachable=true
+end-body
+body 2 source=0:2
+  path m0 type=11 root=l0 subtree=0..1
+  use v0 copy
+  block b0 reachable=true
+end-body
+eof bodies=3 paths=4 copies=1 moves=2

@@ -774,15 +774,14 @@ impl Proof {
         {
             self.relate_regions(a, b, false, false, source);
             if from != to
-                && matches!(
-                    (typed.types.get(from), typed.types.get(to)),
-                    (Shape::Object(..), Shape::Object(..))
-                )
+                && let (Shape::Object(old, _), Shape::Object(new, _)) =
+                    (typed.types.get(from), typed.types.get(to))
             {
-                // Object reborrowing can shorten the object bound as well
-                // as the reference. Object trait arguments were checked
-                // during selection of the object coercion.
-                self.compare_types(typed, from, to, source, (Variance::Covariant, None));
+                // The upcast already related the principal's arguments,
+                // including any instantiated callable binder. Reopening
+                // the signature as an invariant input would require the
+                // destination lifetime to be universally quantified.
+                self.relate_regions(old, new, false, false, source);
                 return;
             }
             if from != to

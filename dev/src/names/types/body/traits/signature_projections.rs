@@ -96,6 +96,17 @@ impl Body<'_, '_> {
         let super::Evidence::Assumed(application) = evidence else {
             return matches!(evidence, super::Evidence::Implemented { .. });
         };
+        // A producer can promise Item = S::Item. Substitution alone
+        // then leaves the projection on its concrete input in the
+        // invocation and in the callable's ABI.
+        if self.checker.for_lowir
+            && matches!(
+                self.checker.typed.types.get(application.subject),
+                Shape::Opaque(..)
+            )
+        {
+            return true;
+        }
         let assumptions = &self.scratch.trait_work.assumptions;
         matches!(self.checker.typed.types.get(application.subject),
             Shape::Projection(member, ..) if self.checker.family(member).is_some())

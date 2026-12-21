@@ -12,6 +12,13 @@ precise environments and checked call adapters. Implement the source contract
 through typed capture facts, ordinary ownership/lifetime proof and demanded
 LowIR instances.
 
+- Check the binders of callable bounds, even in unused declarations.
+  The [same restriction](tests/spec/captures/callable-binder-reject.rs)
+  applies as for a function pointer in PA15.
+- Compare a [wildcard mention](tests/spec/captures/discard-mention.rs)
+  with an [annotated reborrow](tests/spec/captures/discard-reborrow.rs).
+  The reborrow needs access to the referent when the closure runs. Check
+  whether capturing that access conflicts with an existing loan.
 - Give each closure expression a distinct anonymous identity. Infer its inputs
   and result from annotations, calls and contextual callable requirements.
   A callback promised for every input lifetime may write a
@@ -746,6 +753,24 @@ For a closure that moves a captured mutable reference out of its environment,
 compare a single consuming call, a second call and a call through a shared
 reference. Repeat with a closure that only reborrows the referent.
 Check which value remains owned after each call.
+
+### Callback arguments and results
+
+A callback that accepts any input lifetime can be
+[passed for a particular borrow](tests/spec/reference-objects/callback-input.rs).
+A callback restricted to [static inputs](tests/spec/reference-objects/callback-static.rs)
+cannot do the same. A [nested callback](tests/spec/reference-objects/callback-nested.rs)
+can supply a promoted constant as its result. A reference to a
+[local variable](tests/spec/reference-objects/callback-local.rs) must
+still meet the caller's lifetime requirement.
+
+With [a mapping closure](tests/spec/opaque-callback-results/opaque-map.rs),
+use the producer's public associated equality to constrain the callback.
+When the caller supplies the concrete input, resolve its item type for
+both the expression and the call signature. Check the
+[annotated caller](tests/spec/opaque-callback-results/opaque-map-annotated.rs)
+and [a producer without a closure](tests/spec/opaque-callback-results/opaque-forward.rs)
+independently.
 
 ## Runtime and text contract
 

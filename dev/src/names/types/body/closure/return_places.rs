@@ -304,13 +304,14 @@ fn result_bound(
         return (target, true);
     }
     let bound = match incoming {
-        [] if from_static => contextual_reference
+        // A promoted constant may supply no incoming edge at all.
+        // Keep the caller's outer reference bound in either case.
+        [] if from_static || !allow_result_argument => contextual_reference
             .filter(|&(local, _)| local == target)
             .map_or(Region::Static, |(_, requested)| requested),
         // A raw-pointer borrow can use a caller-selected region if the
         // local place proof establishes that the source outlives it.
-        [] if allow_result_argument => captures.join(Vec::new()),
-        [] => Region::Static,
+        [] => captures.join(Vec::new()),
         [region] => *region,
         _ => captures.join(incoming.to_vec()),
     };
@@ -374,7 +375,7 @@ impl Body<'_, '_> {
             .then(|| self.borrowed_output_object(output))
             .flatten();
         let contextual_reference = expected
-            .filter(|_| source_context && scope.has_contextual_regions())
+            .filter(|_| contextual && self.checker.for_lowir && scope.has_contextual_regions())
             .and_then(|expected| self.contextual_reference_result(scope, expected, output));
         let targets = self.output_signature_regions(output, |region| {
             matches!(region, Region::Pending(_))

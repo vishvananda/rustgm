@@ -4,6 +4,18 @@ use super::{
     Site, TypeId, generics, regions,
 };
 
+impl super::Checker<'_> {
+    pub(super) fn check_quantified_lifetime(&self, generic: Site, bounds: Children) -> Result<()> {
+        if self.children(generic, bounds).len() != 0 {
+            return Err(self.error(
+                generic,
+                "bounds on a higher-ranked lifetime are not allowed",
+            ));
+        }
+        Ok(())
+    }
+}
+
 impl Annotation<'_, '_> {
     pub(super) fn advanced_bounds(&self) -> bool {
         self.checker.inspect_generics || self.checker.for_lowir

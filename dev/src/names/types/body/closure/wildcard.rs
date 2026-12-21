@@ -255,7 +255,7 @@ impl Body<'_, '_> {
         &mut self,
         statement: Site,
         initializer: Site,
-        annotation: Option<Site>,
+        annotation: Option<Term>,
         reachable: bool,
     ) -> Result<Option<Value>> {
         let Some((place, root)) = self.wildcard_root(initializer) else {
@@ -273,9 +273,16 @@ impl Body<'_, '_> {
         } else {
             return Ok(None);
         };
-        let annotation = annotation
-            .map(|site| self.mention_annotation(site, initializer))
-            .transpose()?;
+        // An annotated mutable reference is a reborrow. Route it through
+        // ordinary initializer coercion and capture the place it borrows.
+        if let Some(expected) = annotation
+            && matches!(
+                self.shape(expected).1,
+                Some(super::Shape::Reference(true, ..))
+            )
+        {
+            return Ok(None);
+        }
         let first = self.scratch.operations.len();
         let deref_steps = self.scratch.deref_steps.len();
         if source.is_some()
@@ -358,18 +365,6 @@ impl Body<'_, '_> {
                     .map(|ty| (ty.into(), lexical.source, slots));
             }
         }
-    }
-
-    fn mention_annotation(&mut self, site: Site, initializer: Site) -> Result<Term> {
-        let first = self.scratch.local_projections.pending.as_deref().map_or(
-            0,
-            crate::names::types::declarations::traits::projections::LocalProjections::request_count,
-        );
-        let ty = self.local_annotation(site)?;
-        if let Some(work) = &mut self.scratch.local_projections.pending {
-            work.record_initializer(first, initializer)?;
-        }
-        Ok(ty)
     }
 
     fn check_mention_annotation(

@@ -1114,7 +1114,7 @@ impl TraitProof {
             && checker.typed.types.has_object_types()
             && Self::object_evidence(&checker.typed.types, key)
         {
-            return Ok(Outcome::Proven(Evidence::Assumed(key)));
+            return self.select_object((checker, source, terms), assumptions, key);
         }
         let rigid_subject = root.concrete().is_some_and(|ty| {
             let types = &checker.typed.types;

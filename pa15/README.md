@@ -34,7 +34,16 @@ also be well-formed; merely mentioning a type in a where-clause does not supply
 its well-formedness assumptions. These predicates participate in early/late
 lifetime classification and are checked when naming a function item, even when
 the item is never called. Symbolic type parameters such as `T: 'a` remain PA18.
-A local annotation creates requirements, not new assumptions. Enforce nominal
+A function pointer may bind two independent lifetimes. A bound on
+a lifetime introduced by `for<...>`, as in [this example](tests/spec/binders/late-binder-reject.rs),
+is invalid even in a function that nobody calls.
+
+A local annotation creates requirements. It adds no assumptions. In
+[`let _: &mut T = x;`](tests/spec/binders/invariant-shared.rs), a reborrow
+of `x` still requires the source lifetime to outlive the fresh borrow.
+Discarding the result leaves that constraint in the listing.
+
+Enforce nominal
 bounds at uses; a type alias's own declared bounds are not enforced by the pinned
 language profile. Infer nominal lifetime variance from typed fields. Shared
 reference lifetimes can shorten; mutable referents are invariant. Function

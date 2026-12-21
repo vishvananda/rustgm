@@ -8,7 +8,7 @@ records their source. No upstream reference text is copied.
 `declarations/`, `contracts/` and `provenance/` cover lifetime identity,
 elision, explicit/implied bounds, variance, callable quantifiers and local versus
 referent storage. `former-boundaries/` preserves earlier lifetime cases under
-this assignment's actual contract proof. All 267 cases inspect `--emit-regions`
+this assignment's actual contract proof. These cases inspect `--emit-regions`
 and count only toward lifetime checks.
 
 The [constructor cases](spec/contracts/array-elements/join-constructor.rs)
@@ -47,3 +47,10 @@ bound, an invalid return, and incompatible mutable referents.
 Only the explicit `ref-test` target regenerates sidecars. Review exact output,
 diagnostics and status together with independent evidence before accepting a
 new reference. Missing cases, missing oracles and infrastructure failures fail.
+
+In `binders/invariant-shared.rs` and `binders/invariant-renamed.rs`,
+both mutable references are reborrowed. Each listing must retain the
+direct outlives requirement from the input to the fresh loan even when
+a wildcard discards its result. Renaming the bound lifetime leaves the
+constraints unchanged. The `late-binder` pair separates a legal function
+pointer from a lifetime parameter with a forbidden bound.

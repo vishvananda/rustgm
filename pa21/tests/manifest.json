@@ -17893,6 +17893,154 @@
         "pa21.opaque-results"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/trait-lifetime-valid.rs",
+      "source_sha256": "8857aad3f4986e46e2e8c9de2ed0fa261f0cff26a75b1c7decfd410620feda37",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/binders/where-lifetime-valid.rs",
+      "source_sha256": "61523b17ebd8a98d96472edb8f9a378bf7d304a53f4ec57e7b5b1856030e4365",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/binders/trait-lifetime-reject.rs",
+      "source_sha256": "f595b6d15d074537810e96732ec5839884c1c38dbf31a71f4bf4808c36d6bc79",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/binders/where-lifetime-reject.rs",
+      "source_sha256": "d852dab5300382034fe2c5880308b98c6d3c81272c0db8d904942ff00471cef5",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/dropck/opaque-tuple-valid.rs",
+      "source_sha256": "c4757ab86fb6bdcd2babecc93cc865bc2ed012d65c49390d9302f3a8a10ec95a",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa21.dropck"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/dropck/opaque-tuple-reject.rs",
+      "source_sha256": "c4e9eaa4b971390a690da62b06a0de94d610b23477d69d64acab7f9b84f88813",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.dropck"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/dropck/opaque-tuple-shared.rs",
+      "source_sha256": "b9465d3cfdb70ec0baa32b641233de5134a5ce29f8739437b1261ca23e9cc96a",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa21.dropck"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/dropck/opaque-tuple-nested.rs",
+      "source_sha256": "1d96b1bd3035252f4f3d00cd8bdc0815dac022849eda391be4a5be2335f089e5",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.dropck"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/dropck/opaque-tuple-reversed.rs",
+      "source_sha256": "ded621c086567916f4ee8be49020b14a0177c05d95c544a29a3efa77e6441efc",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.dropck"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

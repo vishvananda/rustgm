@@ -136,6 +136,14 @@ direct aligned struct field. Completed declaration checks authorize the same
 rule for sized and unsized layouts; a reference to an unaligned field still
 rejects, while its raw address can be formed.
 
+Carry type information into a partially specified raw pointer cast.
+[Matching structures](tests/spec/casts/nominal-placeholder.rs) and
+[an array widened to a slice](tests/spec/casts/slice-placeholder.rs)
+can determine the element type. Respect a result type supplied by
+[the surrounding expression](tests/spec/casts/context-pointer.rs).
+[An integer address alone](tests/spec/casts/unknown-pointer.rs)
+leaves the pointee unknown.
+
 ## Command-line interface
 
 Use PA11's `rustgm --emit-lowir` interface and input/output options.

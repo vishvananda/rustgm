@@ -24,6 +24,71 @@ enum ProjectionDeduction<'a> {
 }
 
 impl TraitProof {
+    // An object binding names a type. When the object supplies a trait
+    // implementation, check the declared bounds on that type in the
+    // caller's environment. Using the result itself as a premise would
+    // allow a generic caller to manufacture evidence such as T: Copy.
+    pub(super) fn select_object(
+        &mut self,
+        (checker, source, terms): ProofContext<'_, '_>,
+        assumptions: &Assumptions,
+        key: Application,
+    ) -> Result<Outcome> {
+        let proven = Outcome::Proven(Evidence::Assumed(key));
+        let types = &checker.typed.types;
+        let Shape::Object(_, bounds) = types.get(key.subject) else {
+            return Ok(proven);
+        };
+        let Some(results) = &checker.typed.traits.results else {
+            return Ok(proven);
+        };
+        let mut selected = Vec::new();
+        let mut requirements = Vec::new();
+        for &bound in types.object_bound_list(bounds) {
+            let store::ObjectBound::Equality(member, inputs, result) = bound else {
+                continue;
+            };
+            if inputs.binders != 0 {
+                continue;
+            }
+            // An equality can refer to a sibling declared by a supertrait.
+            selected.push((member, Argument::Type(result.into())));
+            if !results.written_contract(member).is_empty()
+                && types.declaring_trait(member) == key.definition
+                && inputs.lifetimes == key.lifetimes
+                && inputs.arguments == key.arguments
+            {
+                requirements.extend_from_slice(results.written_contract(member));
+            }
+        }
+        if requirements.is_empty() {
+            return Ok(proven);
+        }
+        let schema = checker.typed.traits.schemas[&key.definition];
+        let lifetimes = types.region_lists.get(key.lifetimes).to_vec();
+        let arguments = types.arguments.get(key.arguments).to_vec();
+        let mut env = super::TypeEnvironment::new(
+            checker,
+            source,
+            (schema.self_def, key.subject),
+            key.definition,
+            &lifetimes,
+            &arguments,
+        );
+        env.extra = &selected;
+        env.replace_associated = true;
+        let mut applied = Vec::with_capacity(requirements.len());
+        for (_, requirement) in requirements {
+            env.checker.spend_trait_work(source)?;
+            applied.push(env.predicate(requirement)?);
+        }
+        if self.check_result_conditions(checker, source, terms, assumptions, applied)? {
+            Ok(proven)
+        } else {
+            Ok(Outcome::Missing)
+        }
+    }
+
     // In an impl conditioned on P: Fn(&T), a caller's higher-ranked
     // bound on P can determine T. Supertraits can repeat an input tuple.
     // Distinct tuples need more information before we can select one.

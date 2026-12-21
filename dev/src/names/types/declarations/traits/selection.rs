@@ -654,6 +654,16 @@ pub(in crate::names::types::declarations) enum Head {
 }
 
 impl Head {
+    // A projected self type can normalize to any head after matching
+    // the trait arguments. Search it with blanket implementations and
+    // check the projection equation before accepting the candidate.
+    pub(super) fn implementation(types: &Types, subject: TypeId) -> Self {
+        match Self::of(types, subject) {
+            Self::Projection(_) => Self::Parameter,
+            head => head,
+        }
+    }
+
     pub(in crate::names::types::declarations) fn of(types: &Types, ty: TypeId) -> Self {
         Self::of_shape(types, ty.into(), types.get(ty).map_types())
     }

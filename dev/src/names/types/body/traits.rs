@@ -2491,11 +2491,17 @@ impl Body<'_, '_> {
         .then_some(self.checker.inspect_generics);
         let terms = proof_terms.unwrap_or(&mut self.scratch.terms);
         let mut prove = |checker: &mut Checker<'_>| {
+            // A callable object can be reborrowed at one input
+            // lifetime. Instantiate its late-bound signature with
+            // fresh witnesses even in the object's private scope.
+            let witnesses = (value_environment.is_none()
+                || goal.assumption_only && checker.graph.call_trait(goal.definition).is_some())
+            .then_some(witness_base);
             work.proof.prove_with_constant(
                 (checker, site, terms),
                 value_environment.unwrap_or(&work.assumptions),
                 goal,
-                value_environment.is_none().then_some(witness_base),
+                witnesses,
                 (
                     constant_witnesses
                         .as_ref()

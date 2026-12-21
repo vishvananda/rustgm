@@ -6791,6 +6791,97 @@
       "features": [
         "pa22.casts"
       ]
+    },
+    {
+      "path": "tests/spec/casts/nominal-placeholder.rs",
+      "source_sha256": "e6544113c8d0d56267d8198c10d4aa836d5ceb0f75313c1dbabc2cb5ecbe6db3",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa22.casts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/casts/array-placeholder.rs",
+      "source_sha256": "e48036d2fb06a5225bb8bcd5f03dc7f0ad75da7d22d25d15f5bbab11318e4e1a",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa22.casts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/casts/slice-placeholder.rs",
+      "source_sha256": "98a27fcd51bec6150bb5de1901de17da72fefb8afb81b902786494c8951fc465",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa22.casts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/casts/unknown-pointer.rs",
+      "source_sha256": "1f74404a522011165c0a379714b3d20b9731c51ceaab33fd635cb15bb6db116b",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa22.casts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/casts/context-pointer.rs",
+      "source_sha256": "60b43d5c275d29fe6cef9faf3006d7fc20bd7a211654b6b8626cfd768f0f204a",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa22.casts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

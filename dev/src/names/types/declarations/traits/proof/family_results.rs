@@ -156,6 +156,17 @@ impl TraitProof {
     ) -> Result<bool> {
         let mut prerequisites = Vec::new();
         checker.family_application_requirements(source, projection, &mut prerequisites)?;
+        self.check_result_conditions(checker, source, terms, assumptions, prerequisites)
+    }
+
+    pub(super) fn check_result_conditions(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        prerequisites: Vec<Predicate>,
+    ) -> Result<bool> {
         let mut substitution = regions::substitute::Substituter::default();
         for predicate in prerequisites {
             let status = if let Predicate::ForAll(id) = predicate {

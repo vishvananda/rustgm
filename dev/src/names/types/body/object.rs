@@ -220,13 +220,65 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    // A shared reborrow can shorten a covariant field before the
+    // concrete referent is unsized. Keep the destination trait's
+    // lifetime arguments invariant during implementation selection.
+    fn shared_object_storage(&mut self, site: Site, actual: Term, object: TypeId) -> Term {
+        let Some(ty) = actual.concrete() else {
+            return actual;
+        };
+        let types = &self.checker.typed.types;
+        let Shape::Aggregate(def, index, regions, args) = types.get(ty) else {
+            return actual;
+        };
+        let Shape::Object(_, bounds) = types.get(object) else {
+            return actual;
+        };
+        if regions == List::EMPTY
+            || !types.object_bound_list(bounds).iter().any(|bound| {
+                bound
+                    .inputs()
+                    .is_some_and(|inputs| inputs.binders == 0 && inputs.lifetimes != List::EMPTY)
+            })
+        {
+            return actual;
+        }
+        let mut inputs = types.region_lists.get(regions).to_vec();
+        for (i, region) in inputs.iter_mut().enumerate() {
+            if self
+                .checker
+                .typed
+                .contracts
+                .nominals
+                .get(&def)
+                .is_some_and(|nominal| nominal.covariant_lifetime(i))
+            {
+                let shorter = self.region_var(site, RegionOrigin::Inference);
+                self.require_predicate(site, Predicate::Region(*region, shorter));
+                *region = shorter;
+            }
+        }
+        let types = &mut self.checker.typed.types;
+        let shortened = types.region_lists.intern(&inputs);
+        types
+            .intern(Shape::Aggregate(def, index, shortened, args))
+            .into()
+    }
+
     pub(super) fn relate_object_storage(
         &mut self,
         source: Site,
         concrete: Term,
         object: TypeId,
+        shared: bool,
     ) -> Result<()> {
-        self.relate_object_storage_at(source, self.reborrow_source(source), concrete, object)
+        self.relate_object_storage_at(
+            source,
+            self.reborrow_source(source),
+            concrete,
+            object,
+            shared,
+        )
     }
 
     pub(super) fn relate_object_storage_at(
@@ -235,6 +287,7 @@ impl Body<'_, '_> {
         lifetime_site: Site,
         concrete: Term,
         object: TypeId,
+        shared: bool,
     ) -> Result<()> {
         let Shape::Object(lifetime, bounds) = self.checker.typed.types.get(object) else {
             unreachable!()
@@ -252,7 +305,13 @@ impl Body<'_, '_> {
         {
             self.infer_object_storage_inputs(source, concrete, bounds)?;
         }
-        let concrete = self.finish_term(concrete)?;
+        let storage = self.finish_term(concrete)?;
+        let concrete = if shared {
+            self.shared_object_storage(source, storage.into(), object)
+                .resolved_type()?
+        } else {
+            storage
+        };
         if let Shape::Object(previous, from) = self.checker.typed.types.get(concrete) {
             self.check_object_upcast(source, concrete, from, bounds)?;
             self.require_predicate(lifetime_site, Predicate::Region(previous, lifetime));
@@ -316,7 +375,8 @@ impl Body<'_, '_> {
                 .insert(concrete);
         }
         self.require_predicate(lifetime_site, Predicate::Type(concrete, lifetime));
-        self.record_object_conversion(source, concrete, object);
+        // Lowering looks up the table using the original place type.
+        self.record_object_conversion(source, storage, object);
         Ok(())
     }
 

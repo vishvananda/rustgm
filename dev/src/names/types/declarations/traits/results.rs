@@ -25,6 +25,7 @@ pub(in crate::names::types) struct AssociatedResults {
     definitions: HashMap<(DefId, DefId), DefId>,
     members: HashMap<DefId, Vec<(DefId, DefId)>>,
     projection_impls: HashMap<DefId, Vec<u32>>,
+    pub(super) projected_headers: HashSet<(DefId, DefId)>,
     impl_applications: HashMap<DefId, Application>,
     trait_scopes: HashMap<crate::names::ScopeId, DefId>,
     written_contracts: HashMap<DefId, Option<Vec<(Site, Predicate)>>>,
@@ -1646,6 +1647,23 @@ impl ResultFormation {
         let first_header_index = self.requirements.len();
         self.requirements
             .extend(first_header.into_iter().chain(header));
+        if !results.projected_headers.is_empty() {
+            for index in 0..self.requirements.len() {
+                if let Predicate::Trait(goal) = self.requirements[index]
+                    && goal.subject == formal
+                    && checker
+                        .typed
+                        .traits
+                        .results()?
+                        .projected_headers
+                        .contains(&(declaration, goal.definition))
+                {
+                    let parents = Assumptions::inherited_result_bounds(checker, site, goal)?;
+                    self.requirements
+                        .extend(parents.into_iter().map(|(_, predicate)| predicate));
+                }
+            }
+        }
         Ok(Some(first_header_index))
     }
 

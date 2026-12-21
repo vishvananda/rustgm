@@ -497,6 +497,13 @@ value. If `<u8 as Erase>::Repr` is `u8`, then
 subjects remain open, two different required values alone cannot establish
 disjointness (`tests/spec/coherence/member-conditions/`).
 
+Consider [two blanket implementations](../pa19/tests/spec/impl-selection/recursive-literal.rs)
+that require one another. Replacing the argument with an unsuffixed
+integer can introduce fresh inference variables on each turn. The
+obligation still needs a finite answer even if the variables make every
+query look different. Check the fully typed input and a concrete proof
+as controls. Preserve PA23's separate rules for auto traits.
+
 Traverse recursive obligations iteratively, with explicit pending, active and
 completed states and bounded work. An inductive cycle is not a proof. A cycle
 cutoff is also not a reusable negative answer for its ancestors. Cache only
@@ -511,6 +518,20 @@ call site. Compare [incompatible inherited equalities](tests/spec/contracts/equa
 with a diamond that repeats the same result. An inherited requirement can
 need a proof even without a call. Keep the assumptions and substitutions
 that justify a normalization with any result you reuse.
+
+### Where an associated bound applies
+
+A method's extra clause is local to that method. Check
+[its sibling](tests/spec/associated-types/sibling-copy-reject.rs) in the
+sibling's own environment. A bound on an associated type
+is a promise to every user of that projection.
+
+In [the projected implementation](tests/spec/assoc-bounds/projected-supertrait-valid.rs),
+the trait argument determines the owner of the projection. Check that
+the selected field satisfies the declared supertraits when validating
+the owner's definition. Assuming the promise at that point would let
+[the missing Copy bound](tests/spec/assoc-bounds/projected-supertrait-reject.rs)
+prove itself.
 
 ## Command-line interface
 

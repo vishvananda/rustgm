@@ -6261,6 +6261,179 @@
         "status": 1
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/mentions/discard-plain.rs",
+      "source_sha256": "d2cff79d2d25032c0ab9e26a2829bb147f4f9d3e2e6f54b4fd1a7723e4c14607",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.borrows"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-loans"
+    },
+    {
+      "path": "tests/spec/mentions/discard-same-shared.rs",
+      "source_sha256": "63b0a044d7eeaeb0e7ca3f7b4d4b09241cff678f16acd9c588e628952b60a2d1",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.borrows"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-loans"
+    },
+    {
+      "path": "tests/spec/mentions/discard-uninitialized.rs",
+      "source_sha256": "5ed8ad00769f3d27b552a1f6f91005592946357e7b2f58e4a9e4dc1064941db9",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.borrows"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-loans"
+    },
+    {
+      "path": "tests/spec/mentions/discard-moved.rs",
+      "source_sha256": "3d05fce7cd2b95973321cd3833ba93ae3210e46167496ddb2d7128579213260a",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.borrows"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-loans"
+    },
+    {
+      "path": "tests/spec/mentions/discard-shared.rs",
+      "source_sha256": "aa389f256dcb65819b2ed749e21e653f6f82328049bebed6627ae7a4217ad509",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.borrows"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-loans"
+    },
+    {
+      "path": "tests/spec/mentions/discard-caller.rs",
+      "source_sha256": "c4894d13b9552439338de8a96aff02f2232609a4aa4591cf7ddba646bf0decf5",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.borrows"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-loans"
+    },
+    {
+      "path": "tests/spec/mentions/discard-group.rs",
+      "source_sha256": "6e95230c099ca954a9a3cba493b5a70591e53af3514fdd5d376360ed355181e8",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.borrows"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-loans"
+    },
+    {
+      "path": "tests/spec/mentions/discard-unsized.rs",
+      "source_sha256": "b8ec6918bbab61dd16516038130829718cf3a2ec839c2913b2fa4f4961042c8d",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.borrows"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-loans"
+    },
+    {
+      "path": "tests/spec/loop-results/break-unsize.rs",
+      "source_sha256": "cf912d52f2a41cefce622ea29d95aacdced58e7538bb33e42f79b046fdcfef5c",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa16.loop-results"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/loans/move-reborrow-exclusive.rs",
+      "source_sha256": "6ed388035c27b137c0ed85945b5d28ac02847fc09c726ef251331a9552c21779",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/loans/move-reborrow-shared.rs",
+      "source_sha256": "ad121bf265e563498dfa603d2425e8d59f7dd843a1eb00a03530f1e5b5005488",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ],
   "additional_modes": [

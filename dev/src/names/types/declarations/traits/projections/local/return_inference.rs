@@ -467,7 +467,10 @@ impl LocalProjections {
         };
         let template = checker.complete_selected_type(source, definition)?;
         let types = &mut checker.typed.types;
-        if types.contains_projection(expected) {
+        if types.contains_projection(expected)
+            && !matches!(types.get(expected), Shape::Projection(_, receiver, ..)
+                if matches!(types.get(receiver), Shape::Parameter(..)))
+        {
             return Ok(false);
         }
         let (family_regions, family_arguments) = types.arguments.family_arguments(inputs);

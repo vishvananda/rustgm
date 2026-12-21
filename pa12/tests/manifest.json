@@ -2355,6 +2355,24 @@
         "status": 1,
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/representation/float-saturate.rs",
+      "source_sha256": "4a65bb8e909fa43e592b8e3d49a3534ccf193c0943276371dbb2ea52e4427aea",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa12.representation"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "outcome": "pass"
+      }
     }
   ]
 }

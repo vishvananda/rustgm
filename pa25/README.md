@@ -76,6 +76,14 @@ resolve `Tag`'s associated type to `u8` and evaluate the initializer through
 `T::V`. The program matches `*x` against the resulting constant and checks
 both a match and a mismatch at runtime.
 
+Remove configured-out fields and their initializers before checking
+[static](tests/spec/inline/static-cfg-valid.rs) and
+[constant](tests/spec/inline/const-cfg-valid.rs) expressions. The
+[same expression when enabled](tests/spec/inline/static-cfg-reject.rs)
+must satisfy constant-call rules. For destruction in an inline constant,
+check the value actually initialized. An [empty variant](tests/spec/inline/empty-inline.rs)
+holds no payload to drop.
+
 ## Command-line interface
 
 ```text
@@ -121,6 +129,12 @@ roots and a single backing allocation. The complete value and allocation
 spellings for other forms appear in the corresponding fixture outputs.
 
 ## Run the tests
+
+Compare a nonzero inline constant used directly with the same value
+read through a promoted reference. Check the bytes in a running program.
+If only the second read produces zero, trace the initializer into the
+promoted allocation and through emission. Repeat across a provider and
+a fresh client in [PA29](../pa29/README.md).
 
 Run the PA25 test target from the repository root.
 

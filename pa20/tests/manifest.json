@@ -33397,6 +33397,150 @@
         "pa20.projections"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/associated-types/sibling-copy-valid.rs",
+      "source_sha256": "531aa023fa379cefdb15925bb3110ac0a25398cd77d70fb4bbf5d47b159c12db",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.associated-types"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/associated-types/sibling-copy-reject.rs",
+      "source_sha256": "80e79c3db9b9eacec36ba01d9f2861a259dd728359b492fa2ffa86c6350e4398",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.associated-types"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/assoc-bounds/projected-supertrait-valid.rs",
+      "source_sha256": "2125a4bf015045b6dff117c4a968991a04729c9fe6cdffe0dae1a62e8a154cef",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.associated-bound-constraints"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/assoc-bounds/projected-supertrait-reject.rs",
+      "source_sha256": "35bd919df343088efc7838a7c4b18f00a83f420515c5208db35d92ac7dd86a80",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.associated-bound-constraints"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/assoc-bounds/projected-part-concrete.rs",
+      "source_sha256": "3c98ce803c17b421f6b92996c2bd6bffc841afad81749f0e9fdd51302e557d01",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.associated-bound-constraints"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/assoc-bounds/projected-part-concrete-negative.rs",
+      "source_sha256": "47a8be47d8926438d64e905966c0746833a5d2c6d1fb8aae637955343e21a1af",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.associated-bound-constraints"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/assoc-bounds/projected-part-no-parent.rs",
+      "source_sha256": "c9790669e83afd59916144cb3f92acd0637dbe57f72ed8e53990e864caccfe7b",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.associated-bound-constraints"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/assoc-bounds/projected-part-blanket-marker.rs",
+      "source_sha256": "40a2c683108ebd6dc697b8a8410e44bac92208c25f1aaf772dacaa31380b6f2b",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.associated-bound-constraints"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

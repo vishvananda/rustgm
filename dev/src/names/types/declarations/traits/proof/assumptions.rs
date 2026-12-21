@@ -809,6 +809,25 @@ impl Assumptions {
         self.expand(checker, source, pending, (None, order))
     }
 
+    // When the implementation itself is selected through a projection,
+    // its supertraits may have been proved from this very declaration.
+    // Collect the promises separately from the caller's assumptions.
+    pub(in crate::names::types::declarations::traits) fn inherited_result_bounds(
+        checker: &mut Checker<'_>,
+        site: Site,
+        goal: Application,
+    ) -> Result<Vec<(Site, Predicate)>> {
+        let mut trace = Elaboration::default();
+        trace.reset(&[(site, Predicate::Trait(goal))], ElaborationScope::Plain);
+        Self::default().expand(
+            checker,
+            site,
+            VecDeque::from([(site, goal)]),
+            (Some(&mut trace), ElaborationOrder::Proof),
+        )?;
+        Ok(trace.derived)
+    }
+
     pub(in crate::names::types::declarations::traits) fn extend_member(
         &mut self,
         checker: &mut Checker<'_>,

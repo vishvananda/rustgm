@@ -113,7 +113,7 @@ impl Body<'_, '_> {
                 && self.checker.for_lowir
                 && (to.is_none() && matches!(from, Some(Shape::Item(..) | Shape::Aggregate(..)))
                     || matches!(to, Some(Shape::Pointer(_, pointee))
-                            if self.scratch.terms.variable_class(self.scratch.terms.find_root(pointee)).is_some()))
+                            if self.scratch.terms.find_root(pointee).concrete().is_none()))
             {
                 let index = u32::try_from(self.scratch.operations.len())?;
                 self.scratch.inferred_casts.ensure().push(index);
@@ -227,15 +227,21 @@ impl Body<'_, '_> {
                 self.shape(source).1
             {
                 let (to, target_shape) = self.shape(to);
-                // Surrounding uses can choose the slice shape while leaving
-                // its element as an inference variable.
-                if self.scratch.terms.variable_class(to).is_some()
-                    || to.concrete().is_none()
-                        && matches!(target_shape, Some(Shape::Slice(_)))
-                        && matches!(self.shape(from).1, Some(Shape::Slice(_)))
-                        && !self.coercion_shapes_conflict(from, to, site)?
-                {
+                // Complete an open pointee only after contextual inference.
+                // An array-to-slice cast relates just the element types.
+                if self.scratch.terms.variable_class(to).is_some() {
                     self.unify(to, from, site)?;
+                } else if to.concrete().is_none() {
+                    let (left, right) = match (self.shape(from).1, target_shape) {
+                        (
+                            Some(Shape::Array(element, _) | Shape::DependentArray(element, _)),
+                            Some(Shape::Slice(target)),
+                        ) => (element, target),
+                        _ => (from, to),
+                    };
+                    if !self.coercion_shapes_conflict(left, right, site)? {
+                        self.unify(right, left, site)?;
+                    }
                 }
             }
         }

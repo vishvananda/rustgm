@@ -720,10 +720,20 @@ impl Transfer<'_, '_> {
                         {
                             self.places.place(place);
                         }
-                        let access = if kind == ReadKind::Move {
-                            Access::ShallowWrite
-                        } else {
+                        let access = if kind != ReadKind::Move {
                             Access::ShallowRead
+                        } else if matches!(self.cx.types.get(data.ty), Shape::Reference(true, ..))
+                            && self.places.existing(place).is_some_and(|path| {
+                                matches!(self.places[path].root, Root::Local(_))
+                            })
+                        {
+                            // Moving an exclusive reference out of a local
+                            // must respect reborrows through that slot. An
+                            // extracted call result can itself be the loan
+                            // being transferred from the receiver.
+                            Access::Write
+                        } else {
+                            Access::ShallowWrite
                         };
                         Some((place, access))
                     }
