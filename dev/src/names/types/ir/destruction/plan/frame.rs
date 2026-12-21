@@ -83,7 +83,7 @@ impl Planner {
         self.current.resize(slots, EMPTY);
         self.flag.clear();
         self.flag.resize(slots, None);
-        self.find_cross_block_slots(model, body, paths)
+        self.find_cross_block_slots(graph, typed, model, body, paths)
             .map_err(error)?;
         self.cross_block.clear();
         self.cross_block.extend(0..slots);

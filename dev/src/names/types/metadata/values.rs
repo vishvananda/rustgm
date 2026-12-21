@@ -453,7 +453,9 @@ impl TypedCrate {
                             .get(def.index())
                             .is_some_and(|def| def.kind == Kind::Function)
                     })
-                    && !self.templates.contains_key(&def) =>
+                    && self.templates.get(&def).is_none_or(|frame| {
+                        self.imported_symbols.contains_key(&def) && !frame.has_parameters()
+                    }) =>
             {
                 Function(def)
             }

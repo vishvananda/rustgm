@@ -1,6 +1,6 @@
 use super::{
-    Case, Derives, Field, HashSet, Implementation, Item, Missing, RenderError, RenderResult, Role,
-    Site, Span, Subject, Syntax, Write, load,
+    Case, Derives, Field, HashSet, Header, Implementation, Item, Missing, RenderError,
+    RenderResult, Role, Site, Span, Subject, Syntax, Write, load,
 };
 use crate::syntax::items::Shape;
 
@@ -92,7 +92,7 @@ impl Standard {
                     out.role(Role::ConstParamTy);
                     Ok(())
                 },
-                (true, false),
+                (Header::Bounded, false),
                 subject,
             )?;
             output.text.push('}');
@@ -107,7 +107,7 @@ impl Standard {
                     out.role(Role::StructuralPartialEq);
                     Ok(())
                 },
-                (true, false),
+                (Header::Bounded, false),
                 subject,
             )?;
             output.text.push('}');
@@ -128,7 +128,14 @@ impl Standard {
                 Ok(())
             },
             |out| self.trait_ref(out, file, None),
-            (!default_variant, constant),
+            (
+                if default_variant {
+                    Header::Unbounded
+                } else {
+                    Header::Bounded
+                },
+                constant,
+            ),
             subject,
         )?;
         let mut writer = Body {

@@ -63,6 +63,16 @@ failing case keeps its folders for diagnosis.
     and `a` from the slice. Direct calls also check the end of the slice.
     The library's `next_index` computes a constant in the client and
     wraps at runtime even when the client enables overflow checks.
+  - `compiled-small-accessor` removes the [library source](direct/compiled/accessor.rs)
+    and [re-export source](direct/compiled/reexport_accessor.rs) before
+    optimizing [the client](direct/compiled/use_accessor.rs) at level 3.
+    Compare direct calls to small accessors and derived `Clone` methods
+    with function pointers in a constant and a static. The client must
+    eliminate a call to `missing_entry` behind a small predicate with no
+    inline hint and link without the unused foreign fallback. A
+    [second client](direct/compiled/accessor_external.rs)
+    defines the fallback and calls `Table::lookup` through a function
+    pointer at levels 0 and 3.
   - `compiled-boxed-receiver` removes the library source and instantiates
     a closure for two element types. It copies the payload through a
     temporary box, checks both returned pointers and observes one guard

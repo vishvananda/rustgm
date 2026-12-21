@@ -42,6 +42,12 @@ foreign unwinding.
   missing drop changes the trace. The [companion inventory](companion-inventory.json)
   links its [fixture](hosted-stack-cleanup.json) to PA46's
   [installed-library checks](../../pa46/README.md).
+- [The enum drop unwind program](spec/hosted-enum-drop-unwind/main.rs)
+  checks unwinding from a single-payload enum variant, sibling-field cleanup
+  when a multi-payload variant's first destructor panics, field cleanup
+  after a custom destructor panics and reverse drop order across nested
+  scopes. Its [fixture](hosted-enum-drop-unwind.json) is linked
+  from the [companion inventory](companion-inventory.json).
 - The macro fixture catches its own typed panic and then returns a token
   stream through the original `proc_macro` bridge.
 - The dependency workload builds a library guest whose bodies panic only

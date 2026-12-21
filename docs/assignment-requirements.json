@@ -495,7 +495,7 @@
       "id": "26.8",
       "contract": "Built-in derives",
       "implementation": "implemented_component",
-      "implemented": "Qualified source Copy/Clone Location and bounded Debug/other source prerequisite kernels. A generic derived Debug implementation runs through Formatter with an owned output buffer. Original std also runs generic enum Clone, Debug, PartialEq and Default through the checked derived implementations. Five retained generic and enum programs execute over original std, including specialized field calls, discriminant order and a non-Copy Clone. Original generic const Clone pays its actual borrowed receiver and uses the defining implementation.",
+      "implemented": "Qualified source Copy/Clone Location and bounded Debug/other source prerequisite kernels. A generic derived Debug implementation runs through Formatter with an owned output buffer. Original std also runs generic enum Clone, Debug, PartialEq and Default through the checked derived implementations. Five retained generic and enum programs execute over original std, including specialized field calls, discriminant order and a non-Copy Clone. Original generic const Clone pays its actual borrowed receiver and uses the defining implementation. A derived Clone that copies its receiver can supply the library's TrivialClone marker. Manual clones retain their effects.",
       "remaining": "None in the released contract.",
       "source": [
         "dev/src/names/expansion/derives.rs"
@@ -508,6 +508,7 @@
       ],
       "evidence": [
         "docs/source-assert-implementation.md",
+        "pa26/tests/hosted-trivial-clone-derive.json",
         "pa26/tests/hosted-retained-derive-clone-noncopy.json",
         "pa26/tests/hosted-retained-derive-defaults-lifetimes.json",
         "pa26/tests/hosted-retained-derive-hash-fields.json",

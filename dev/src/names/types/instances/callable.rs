@@ -36,7 +36,7 @@ impl Selection {
             && typed
                 .imported_bodies
                 .get(&def)
-                .is_some_and(|body| body.ordinary_inline_hint())
+                .is_some_and(|body| body.permits_native_entry())
             && !typed.tracks_caller(def)
             && typed.target_features(def).is_empty()
             && typed.async_function(def).is_none()

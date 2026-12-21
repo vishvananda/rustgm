@@ -59,11 +59,11 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    re-exports, allocator requirements and native links. Include enough
    information to locate transitive dependencies. A list of build inputs
    alone cannot satisfy a consumer. The on-disk encoding is yours.
-   A concrete Rust function marked `#[inline]` can be useful on both
-   sides of a crate boundary. Make its checked body available to the
-   client's optimizer for direct calls. Preserve a callable native entry
-   when code takes its address or puts it in a vtable. The optimizer
-   can decide whether to inline each call.
+   For a concrete Rust function marked `#[inline]` or a small accessor
+   without an inline hint, make the checked body available to the
+   client's optimizer for direct calls. Also publish a native entry for
+   function pointers and vtables. The optimizer can decide which calls
+   to inline.
 3. **Load on demand.** For `--extern`, admit each compiled crate once per
    invocation. Check its identity and dependency mapping. Read a generic
    template when the client needs it. Generate the client's own instances
@@ -95,6 +95,17 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    optimized clients. In particular, `next_index(255)` wraps to zero at
    runtime because the library was built with overflow checks off. This
    holds even when the client checks its own arithmetic.
+   The [accessor library](tests/direct/compiled/accessor.rs) exports
+   `Table::entry` and `free_entry` without inline hints. Its `Entry` type
+   derives `Clone` and `Copy`. A [second library](tests/direct/compiled/reexport_accessor.rs)
+   stores function pointers in a constant and a static. After removing
+   both libraries' sources, [the optimized client](tests/direct/compiled/use_accessor.rs)
+   must get the same values through the pointers and direct calls. Use
+   the small body of `Table::contains_index` to see that index 3 is valid.
+   The client must link without `missing_entry` or the unused foreign
+   fallback in the inlined `Table::lookup`. A [client
+   that defines the fallback](tests/direct/compiled/accessor_external.rs)
+   must still be able to call it through a pointer at levels 0 and 3.
    Preserve the cleanup of a [temporary box](tests/direct/compiled/boxed_receiver.rs)
    in a generic closure. Its type may first appear behind a pointer
    in a field. When a client instantiates the closure, copying the

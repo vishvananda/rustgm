@@ -796,3 +796,9 @@ required; see `docs/pa26-mutable-iteration.md`.
 `spec/place-session/contract.json` registers the typed body-session reduction for
 stale indexing call offsets across function and constant resets, using the active
 shared-index fixture. Current-body mutable refinement retains its existing tests.
+
+The [slice cloning program](spec/hosted-trivial-clone-derive/main.rs)
+exercises `slice::to_vec`, `Vec::clone` and `clone_from_slice` on structs,
+enums, packed records and generic wrappers. The [hosted fixture](hosted-trivial-clone-derive.json)
+also covers a non-`Copy` owner. Its control type derives `Copy` and implements
+`Clone` by hand. It counts calls both on the values and inside wrappers.

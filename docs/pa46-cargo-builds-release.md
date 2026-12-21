@@ -16,14 +16,14 @@ It then compares each result with RustGM in a separate directory.
 | Family | Cases | What to look for |
 | --- | ---: | --- |
 | Options | 66 | Cargo probes, target configuration, output names, argument files, standard input and option diagnostics |
-| Direct | 41 | Compiled libraries and sysroots, cross-crate inlining, native exports, panic and overflow settings, test harnesses, and ordinary programs |
+| Direct | 42 | Compiled libraries and sysroots, cross-crate inlining, native exports, panic and overflow settings, test harnesses, and ordinary programs |
 | Diagnostics | 13 | Human, short and JSON output with the primary file and applicable error code |
 | Workspaces | 5 | Offline builds, renamed dependencies, features, generated sources, C linkage, procedural macros and tests |
 | Real graphs | 1 | Original vendored serde and serde_json dependencies with five build scripts and a derived deserializer |
 | Rebuilds | 2 | A clean second build and selective rebuilding after a source edit |
 | Failures | 3 | The failing Cargo unit or test, its diagnostic or test report, and exit status 101 |
 
-The 131 cases exercise separate compilation. An installed sysroot provides
+The 132 cases exercise separate compilation. An installed sysroot provides
 checked metadata and native objects for unwind and abort builds. Macro
 hosts reuse the compiler's installed bridge server. The
 [mixed workspace](../pa46/tests/workspaces/mixed/Cargo.toml) checks the
@@ -35,6 +35,9 @@ stale metadata and mismatched archive cases check this boundary. The
 [inline reader](../pa46/tests/direct/compiled/reader.rs) checks that the
 client can eliminate an unreachable foreign call while the provider
 still supplies a method address for a function pointer and a vtable. The
+[accessor example](../pa46/tests/direct/compiled/accessor.rs) also checks
+small methods without inline hints, a derived `Clone` and function
+pointers re-exported in constants and statics. The
 [integration workspace](../pa46/tests/workspaces/tested/calc/Cargo.toml)
 also checks a development dependency on the package itself. Repeating one
 provider under one alias is valid. Naming two providers under that alias
@@ -55,7 +58,7 @@ Each example lives in the assignment that owns its language features.
 The separate Cargo suite checks interactions that depend on the driver or
 on how libraries are packaged.
 
-The 834 hosted examples include a [PA26 pair](../pa26/tests/spec/hosted-box-slot-valid/main.rs)
+The 837 hosted examples include a [PA26 pair](../pa26/tests/spec/hosted-box-slot-valid/main.rs)
 that replaces one of two boxes while the first box's contents are borrowed.
 Replacing the second box is legal. [Replacing the first](../pa26/tests/spec/hosted-box-slot-reject/main.rs)
 would invalidate a later read. Other examples check [permission to call
@@ -65,9 +68,9 @@ whose first poll needs both a capture and an argument.
 
 ## Qualification
 
-The Cargo suite requires all 131 outcomes to match fresh Rust 1.98.0
+The Cargo suite requires all 132 outcomes to match fresh Rust 1.98.0
 results. Run it again with the packaged reference from a clean student
-export. With the installed standard library, 519 hosted examples must
+export. With the installed standard library, 522 hosted examples must
 run successfully and 315 must be rejected as declared.
 
 Use the [pinned backend](../backend.lock.json) and a release build for

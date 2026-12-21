@@ -327,6 +327,19 @@ impl MetadataInputs {
             .flatten()
     }
 
+    pub(in crate::names) fn macro_has_role(
+        &self,
+        key: MacroKey,
+        role: source_bindings::Role,
+    ) -> bool {
+        self.artifacts.get(key.krate).is_some_and(|artifact| {
+            artifact
+                .source_roles
+                .iter()
+                .any(|&(found, _)| found == role)
+        })
+    }
+
     pub(in crate::names) fn macro_definition(&self, key: MacroKey) -> DefId {
         self.artifacts[key.krate].def(key.ordinal as usize)
     }

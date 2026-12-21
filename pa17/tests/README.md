@@ -21,6 +21,10 @@ for accepted programs, native outcomes. These are original RustGM tests;
   `variant-plans` moves the same enum field in two arguments and a
   different field in the third, then exercises the other variants.
   Every owned field must drop once.
+  `borrowed-variant-plans` borrows an enum through a shared reference before
+  matching and moving fields in its arms, and separately replaces an enum
+  through a mutable borrow after testing its discriminant, verifying exact
+  drop counts in both cases.
   `successive-bodies` checks three unused functions. Two
   move alternating fields of a wide row and need distinct cleanup plans.
   The middle function needs many conditional drops across early returns.
@@ -36,10 +40,10 @@ for accepted programs, native outcomes. These are original RustGM tests;
 - `boundaries/`: the general inherent-method capability owned by PA19.
   The type-generic destructor source has moved unchanged to PA18.
 
-There are 221 cases, with 146 accepted native programs (144 pass, two panics) and 75
-rejections. One documented boundary rejection is accepted by rustc. The order
-fixtures' no-op observer stays unchanged in course text/native checks; the
-separate maintainer native suite checks all 33 exact callback sequences. The
+The manifest has 228 cases. Of the 149 accepted native programs, 147 must
+pass and two must panic. Both compilers must reject the remaining 79 inputs.
+The order fixtures use a no-op observer for course checks. The separate
+maintainer native suite checks all 33 exact callback sequences. The
 shared counter and order fixtures are read directly by maintainer tests.
 
 Only explicit `ref-test` regenerates sidecars. Missing oracles, mismatched

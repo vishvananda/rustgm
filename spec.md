@@ -6566,8 +6566,14 @@ Retain owned field transfers and returned-value scopes before specialization.
 Prepare generic return fields in the original declaration context as well as
 any expression context using free lifetime aliases.
 
-Derived abilities constrain type arguments even behind raw/function pointers;
-packed Clone and equality derives impose Copy bounds as well. Owned destruction follows
+Derived abilities constrain type arguments even behind raw or function pointers.
+Packed Clone and equality derives impose Copy bounds as well. Mark a derived
+Clone method inline. When deriving both Clone and Copy without type parameters,
+the generated method copies `*self`. Supply the original library's TrivialClone
+marker for this body when that language role is present. A manual Clone or a
+generic field clone can have observable effects.
+
+Owned destruction follows
 instantiated fields and skips zero-length arrays. Custom Drop instead retains
 every argument's full outlives components, including Copy type parameters and
 their reference lifetimes. Symbolic cleanup consumes the same field instances;

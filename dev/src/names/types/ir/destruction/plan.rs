@@ -9,9 +9,9 @@ use crate::names::types::{Graph, Result, TypedCrate, layout::Layouts, store::Sha
 use crate::syntax::BoundConst;
 
 use super::super::{
-    AwaitPoint, BlockId, Body, BodyKind, DefId, Instruction, Local, LocalId, LocalRole, Model,
-    NodeId, Place, Projection, ProjectionId, ReadKind, Rvalue, Statement, Terminator, TypeId,
-    Value, ValueId,
+    AwaitPoint, BlockId, Body, BodyKind, BorrowKind, DefId, Instruction, Local, LocalId, LocalRole,
+    Model, NodeId, Place, Projection, ProjectionId, ReadKind, Rvalue, Statement, Terminator,
+    TypeId, Value, ValueId,
     flow::{Paths, Root, Traversal},
 };
 use super::parts::{PartialDrop, Parts, Step};
@@ -438,7 +438,7 @@ impl Planner {
             variants.edges.clear();
         }
         let source = body.source;
-        self.select(typed, layouts, model, recipes, paths)
+        self.select(graph, typed, layouts, model, recipes, paths)
             .map_err(|message| graph.type_diagnostic(source, message))?;
         let plans = &model.destruction;
         if first_op != plans.operations.len() || first_part != plans.partials.len() {
@@ -513,6 +513,7 @@ impl Planner {
 
     fn select(
         &mut self,
+        graph: &Graph,
         typed: &TypedCrate,
         layouts: &Layouts,
         model: &mut Model,
@@ -581,7 +582,7 @@ impl Planner {
         self.rewritten.clear();
         self.blocks.clear();
         self.ends.clear();
-        self.find_cross_block_slots(model, body, paths)?;
+        self.find_cross_block_slots(graph, typed, model, body, paths)?;
         self.solve(model, body)?;
         let flags = self.restore_frame_flags(model, body)?;
         self.pick_flags(model, body, flags)?;
@@ -660,8 +661,9 @@ impl Planner {
                             }
                             Rvalue::Read(Place::Temporary(value), ReadKind::Move)
                             | Rvalue::Constrain(value) => mark(&mut self.consumed, value),
-                            Rvalue::Borrow(place, _)
-                                if let Some(variants) = &mut self.variant_edges =>
+                            Rvalue::Borrow(place, kind)
+                                if (kind.mutable() || matches!(kind, BorrowKind::RawShared))
+                                    && let Some(variants) = &mut self.variant_edges =>
                             {
                                 let local = match place {
                                     Place::Local(local) => Some(local),
@@ -800,6 +802,8 @@ impl Planner {
 
     fn find_cross_block_slots(
         &mut self,
+        graph: &Graph,
+        typed: &TypedCrate,
         model: &Model,
         body: &Body,
         paths: &Paths,
@@ -814,6 +818,8 @@ impl Planner {
         self.touched.clear();
         self.touched.resize(self.slot.len(), 0);
         let values = &model.values[body.values.indices()];
+        let unsafe_cell = graph.role(Role::UnsafeCell);
+        let unsafe_pinned = graph.role(Role::UnsafePinned);
         for &block in &self.order {
             let key = block.ordinal() + 1;
             let row = &model.blocks(body)[block.index()];
@@ -825,6 +831,7 @@ impl Planner {
                 && let Rvalue::VariantTest(place, variant) = values[test.index()].kind
                 && let Some((local, path)) = variant_test_path(paths, place)
                 && !variants.exposed.contains(&local)
+                && !projected_through_cell(typed, model, body, place, (unsafe_cell, unsafe_pinned))
                 && let Some((all, active)) =
                     self.parts.variant_slots(path, variant, &mut self.work)?
             {
@@ -1551,6 +1558,34 @@ fn variant_test_path(paths: &Paths, place: Place) -> Option<(LocalId, u32)> {
         Place::Projection(id) => Some((paths.projected_local(id)?, paths.projected_path(id)?)),
         Place::Static(_) | Place::Temporary(_) => None,
     }
+}
+
+fn projected_through_cell(
+    typed: &TypedCrate,
+    model: &Model,
+    body: &Body,
+    mut place: Place,
+    (unsafe_cell, unsafe_pinned): (Option<DefId>, Option<DefId>),
+) -> bool {
+    if unsafe_cell.is_none() && unsafe_pinned.is_none() {
+        return false;
+    }
+    while let Place::Projection(id) = place {
+        let base = model.projection(body, id).base;
+        let ty = match base {
+            Place::Local(local) => model.locals(body)[local.index()].ty,
+            Place::Projection(parent) => model.projection(body, parent).ty,
+            Place::Static(_) | Place::Temporary(_) => return true,
+        };
+        let resolved = typed.types.revealed(ty).unwrap_or(ty);
+        if let Shape::Aggregate(def, ..) = typed.types.get(resolved)
+            && (Some(def) == unsafe_cell || Some(def) == unsafe_pinned)
+        {
+            return true;
+        }
+        place = base;
+    }
+    false
 }
 
 pub(in crate::names::types::ir) fn storage_chain(

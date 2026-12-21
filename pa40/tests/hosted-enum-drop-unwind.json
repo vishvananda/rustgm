@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-enum-drop-unwind/main.rs",
+  "source_sha256": "2447aaf8afb27c125b920a1d7f6f3fbb5b0bc115842168d3d6db293456737d50",
+  "stdout": ""
+}

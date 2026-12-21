@@ -2296,6 +2296,97 @@
       ]
     },
     {
+      "name": "compiled-small-accessor",
+      "files": [
+        "compiled/accessor.rs",
+        "compiled/reexport_accessor.rs",
+        "compiled/use_accessor.rs",
+        "compiled/accessor_external.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/accessor.rs",
+            "--crate-type=lib",
+            "-Copt-level=3",
+            "-Cpanic=unwind"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/reexport_accessor.rs",
+            "--crate-type=lib",
+            "--extern",
+            "accessor=libaccessor.rlib",
+            "-Copt-level=3",
+            "-Cpanic=unwind"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_accessor.rs",
+            "-Ldependency=.",
+            "--extern",
+            "accessor=libaccessor.rlib",
+            "--extern",
+            "reexport_accessor=libreexport_accessor.rlib",
+            "-Copt-level=3",
+            "-Cpanic=unwind"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/accessor.rs",
+            "compiled/reexport_accessor.rs"
+          ]
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/accessor_external.rs",
+            "--extern",
+            "accessor=libaccessor.rlib",
+            "-Copt-level=3",
+            "-Cpanic=unwind"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/accessor_external.rs",
+            "--extern",
+            "accessor=libaccessor.rlib",
+            "-Copt-level=0",
+            "-Cpanic=unwind",
+            "-Coverflow-checks=yes",
+            "-o",
+            "accessor_unoptimized"
+          ],
+          "status": 0
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "use_accessor",
+          "status": 0
+        },
+        {
+          "program": "accessor_external",
+          "status": 0
+        },
+        {
+          "program": "accessor_unoptimized",
+          "status": 0
+        }
+      ]
+    },
+    {
       "name": "compiled-boxed-receiver",
       "files": [
         "compiled/boxed_receiver.rs",

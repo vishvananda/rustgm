@@ -97,6 +97,76 @@ impl ExportTraits {
 
 type LocalImplementations = HashMap<DefId, Vec<u32>>;
 
+// Estimate the cost from the checked facts already delimited for this body.
+// A short statement list alone can hide a large table of literals or calls.
+fn small_portable_body(
+    graph: &Graph,
+    typed: &TypedCrate,
+    function: &crate::names::types::Function,
+) -> bool {
+    use crate::syntax::{BlockFlavor, Syntax};
+
+    let file = graph.modules.file(function.body.file);
+    let Syntax::Block(BlockFlavor::Plain, statements, tail) =
+        file.arena.node(function.body.node).kind
+    else {
+        return false;
+    };
+    if file.arena.children(statements).len() > 2 {
+        return false;
+    }
+    let reject = |node| {
+        let inner = match file.arena.node(node).kind {
+            Syntax::Statement(expr, _)
+            | Syntax::Let {
+                value: Some(expr), ..
+            } => expr,
+            _ => node,
+        };
+        matches!(
+            file.arena.node(inner).kind,
+            Syntax::Loop(_)
+                | Syntax::While(..)
+                | Syntax::For(..)
+                | Syntax::Item(..)
+                | Syntax::Closure { .. }
+                | Syntax::ConstClosure(_)
+                | Syntax::Macro(..)
+                | Syntax::InlineAssembly(..)
+                | Syntax::NakedAssembly(..)
+                | Syntax::GlobalAssembly(..)
+                | Syntax::Block(..)
+        )
+    };
+    if file.arena.children(statements).any(reject) || tail.is_some_and(reject) {
+        return false;
+    }
+    let index = function.facts as usize;
+    let start = typed.body_facts[index];
+    let end = typed.body_facts[index + 1];
+    if end.links - start.links > 8
+        || end.scalars - start.scalars > 8
+        || end.operations - start.operations > 8
+        || end.adjustments - start.adjustments > 8
+    {
+        return false;
+    }
+    !typed.operations[start.operations as usize..end.operations as usize]
+        .iter()
+        .any(|(_, op)| {
+            matches!(
+                op,
+                Operation::For(_)
+                    | Operation::Await(_)
+                    | Operation::Generator
+                    | Operation::AsyncBlock
+                    | Operation::Coroutine
+                    | Operation::ClosureMention
+                    | Operation::AssemblySymbol(_)
+            )
+        })
+}
+
 impl ExportPlan {
     // Only roots from the actual linkage plan are callable across crates.
     // A spelling in Library::names may instead be a specialization prefix.
@@ -111,6 +181,7 @@ impl ExportPlan {
         if !graph.source_options.bodies.portable || !graph.source_options.layout.pointer_abi {
             return;
         }
+        let mut kept_native = false;
         for &def in entries {
             let Some(body) = self.bodies.get_mut(&def) else {
                 continue;
@@ -154,16 +225,21 @@ impl ExportPlan {
                 continue;
             }
             if graph.compact_layout() {
-                // Direct calls to concrete #[inline] functions need the checked
-                // body just as generic calls do. Keep the provider's native
-                // entry for function values and vtables. The optimizer decides
-                // which calls to inline, including calls to private helpers.
-                if function.hints.0 == store::CodegenHints::INLINE {
+                // Publish a callable address alongside selected checked bodies.
+                // An optimized client may inline a call while another client
+                // uses the same function through a constant or a vtable.
+                let intrinsic = graph.source_intrinsic(def);
+                if function.hints.0 == store::CodegenHints::INLINE
+                    || function.hints.0 == 0
+                        && intrinsic.is_none()
+                        && small_portable_body(graph, typed, function)
+                {
+                    self.native.push(def);
+                    kept_native = true;
                     continue;
                 }
                 // These intrinsics communicate facts about the caller even
                 // when the declaration carries no inline hint.
-                let intrinsic = graph.source_intrinsic(def);
                 if intrinsic == Some(SourceIntrinsic::Assume)
                     || body.const_ && intrinsic == Some(SourceIntrinsic::ColdPath)
                 {
@@ -177,6 +253,10 @@ impl ExportPlan {
             } else {
                 self.bodies.remove(&def);
             }
+        }
+        if kept_native {
+            self.native.sort_unstable();
+            self.native.dedup();
         }
     }
 

@@ -380,9 +380,11 @@ impl Lower<'_> {
                 || matches!(&recipe.kind, Kind::Future(frame, states)
                     if self.source.recipes.frame_parts(*frame).is_some()
                         || self.source.recipes.variants(states.clone()).iter().any(|(_, fields)| fields.len() > 1))
+                || matches!(&recipe.kind, Kind::Sum(_, variants)
+                    if self.source.recipes.variants(variants.clone()).iter().any(|(_, fields)| fields.len() > 1))
                 || matches!(
                     &recipe.kind,
-                    Kind::Sum(..) | Kind::Array(_, 2..) | Kind::Slice(Some(_)) | Kind::OwnedBox(..)
+                    Kind::Array(_, 2..) | Kind::Slice(Some(_)) | Kind::OwnedBox(..)
                 ))
         {
             build.begin_drop_sequence(true);

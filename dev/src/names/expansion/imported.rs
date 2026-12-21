@@ -475,6 +475,17 @@ impl Session<'_> {
         Ok((builtin, member))
     }
 
+    pub(super) fn imported_has_role(
+        &self,
+        index: u32,
+        role: super::super::source_bindings::Role,
+    ) -> bool {
+        let definition = self.expansion.imported_definitions[index as usize];
+        self.imported
+            .inputs
+            .is_some_and(|inputs| inputs.macro_has_role(definition.key, role))
+    }
+
     pub(super) fn metadata_macro(
         &mut self,
         krate: usize,

@@ -36,6 +36,7 @@ pub(super) struct Exceptions {
     cleanups: HashMap<BlockId, Landing>,
     landings: Vec<(BlockId, BlockId)>,
     resume: Option<Slot>,
+    cleanup_abort: Option<BlockId>,
     propagates: bool,
     exit: Option<BlockId>,
 }
@@ -328,6 +329,7 @@ impl Exceptions {
     }
 
     pub(super) fn end_cleanup(
+        &mut self,
         landing: BlockId,
         next: End,
         lower: &mut Lower<'_>,
@@ -337,8 +339,15 @@ impl Exceptions {
         build.end(next);
         build.current = landing;
         build.exception_for_termination();
-        lower.terminate_unwind(build, true)?;
-        build.end(End::Unreachable);
+        if lower.program.hosted() && self.cleanups.len() > 1 {
+            let abort = *self
+                .cleanup_abort
+                .get_or_insert_with(|| build.allocate_block());
+            build.end(End::Jump(abort));
+        } else {
+            lower.terminate_unwind(build, true)?;
+            build.end(End::Unreachable);
+        }
         Ok(())
     }
 
@@ -353,7 +362,7 @@ impl Exceptions {
         Ok(())
     }
 
-    pub(super) fn finish(self, build: &mut Builder) -> LowerResult<()> {
+    pub(super) fn finish(self, lower: &mut Lower<'_>, build: &mut Builder) -> LowerResult<()> {
         for (landing, cleanup) in self.landings {
             build.current = landing;
             if self.propagates {
@@ -365,6 +374,11 @@ impl Exceptions {
                 build.exception_for_termination();
             }
             build.end(End::Jump(cleanup));
+        }
+        if let Some(abort) = self.cleanup_abort {
+            build.current = abort;
+            lower.terminate_unwind(build, true)?;
+            build.end(End::Unreachable);
         }
         Ok(())
     }

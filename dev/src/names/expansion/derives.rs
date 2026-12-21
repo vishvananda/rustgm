@@ -45,8 +45,9 @@ impl From<Missing> for RenderError {
 #[derive(Default)]
 pub(super) struct Derives {
     attributes: HashMap<Site, Vec<DeriveAttribute>>,
-    clone_members: HashSet<Site>,
+    clone_roles: HashMap<Site, Role>,
     clone_member: Option<Site>,
+    trivial_clone: bool,
     needed: Vec<Derive>,
     packed: HashSet<Site>,
     defaults: HashSet<Site>,
@@ -92,12 +93,16 @@ impl Derives {
             {
                 self.non_exhaustive.insert(site);
             }
-            NameAttribute::SourceLanguage { start, end, .. }
-                if end == start + 1
-                    && super::super::source_bindings::string_value(file, start).as_deref()
-                        == Some("clone_fn") =>
-            {
-                self.clone_members.insert(site);
+            NameAttribute::SourceLanguage { start, end, .. } if end == start + 1 => {
+                match super::super::source_bindings::string_value(file, start).as_deref() {
+                    Some("clone_fn") => {
+                        self.clone_roles.insert(site, Role::CloneFn);
+                    }
+                    Some("trivial_clone") => {
+                        self.clone_roles.insert(site, Role::TrivialClone);
+                    }
+                    _ => {}
+                }
             }
             _ => {}
         }
@@ -110,8 +115,13 @@ impl Derives {
         lexical: Snapshot,
         origin: (Context, u32),
     ) {
-        if self.clone_members.remove(&site) {
-            self.clone_member.get_or_insert(site);
+        // Only a declaration that survived configuration supplies a role.
+        match self.clone_roles.remove(&site) {
+            Some(Role::CloneFn) => {
+                self.clone_member.get_or_insert(site);
+            }
+            Some(Role::TrivialClone) => self.trivial_clone = true,
+            _ => {}
         }
         if let Some(groups) = self.attributes.remove(&site) {
             self.needed.push(Derive {
@@ -167,18 +177,21 @@ impl Session<'_> {
     }
 
     pub(super) fn expand_derives(&mut self) -> ExpandResult<()> {
-        if self.derives.clone_member.is_none() {
-            self.derives.clone_member = self
-                .expansion
-                .language_values
-                .iter()
-                .filter_map(|(&(site, _), &node)| {
-                    let file = self.graph.modules.file(site.file);
-                    (super::super::source_bindings::expanded_role(file, node)
-                        == Some(Role::CloneFn))
-                    .then_some(site)
-                })
-                .min_by_key(|site| (site.file, site.node.index()));
+        if self.derives.clone_member.is_none() || !self.derives.trivial_clone {
+            let mut method = None;
+            for (&(site, _), &node) in &self.expansion.language_values {
+                let file = self.graph.modules.file(site.file);
+                match super::super::source_bindings::expanded_role(file, node) {
+                    Some(Role::CloneFn) => {
+                        method = Some(method.map_or(site, |old: Site| {
+                            std::cmp::min_by_key(old, site, |s| (s.file, s.node.index()))
+                        }));
+                    }
+                    Some(Role::TrivialClone) => self.derives.trivial_clone = true,
+                    _ => {}
+                }
+            }
+            self.derives.clone_member = self.derives.clone_member.or(method);
         }
         while !self.derives.needed.is_empty() {
             let batch = std::mem::take(&mut self.derives.needed);
@@ -364,23 +377,27 @@ impl Session<'_> {
         let Some(selected) = selected else {
             return Err(fail(self, "unresolved derive macro"));
         };
-        let (builtin, member) = match self.expansion.records[selected as usize].kind {
-            MacroKind::SourceBuiltin {
-                builtin: SourceBuiltin::DeriveClone,
-                ..
-            } => (
-                Some(SourceBuiltin::DeriveClone),
-                self.derives.clone_method(self.graph),
-            ),
-            MacroKind::SourceBuiltin { builtin, .. } => (Some(builtin), None),
-            MacroKind::Imported(index) => {
-                let (builtin, member) = self
-                    .imported_derive(index)
-                    .map_err(|message| fail(self, message))?;
-                (builtin, member.map(str::to_owned))
-            }
-            _ => (None, None),
-        };
+        let (builtin, member, has_trivial_clone) =
+            match self.expansion.records[selected as usize].kind {
+                MacroKind::SourceBuiltin {
+                    builtin: SourceBuiltin::DeriveClone,
+                    ..
+                } => (
+                    Some(SourceBuiltin::DeriveClone),
+                    self.derives.clone_method(self.graph),
+                    self.derives.trivial_clone,
+                ),
+                MacroKind::SourceBuiltin { builtin, .. } => (Some(builtin), None, false),
+                MacroKind::Imported(index) => {
+                    let (builtin, member) = self
+                        .imported_derive(index)
+                        .map_err(|message| fail(self, message))?;
+                    let trivial = matches!(builtin, Some(SourceBuiltin::DeriveClone))
+                        && self.imported_has_role(index, Role::TrivialClone);
+                    (builtin, member.map(str::to_owned), trivial)
+                }
+                _ => (None, None, false),
+            };
         let file = self.graph.modules.file(site.file);
         let Syntax::Item(id, _) = file.arena.node(site.node).kind else {
             unreachable!()
@@ -447,7 +464,6 @@ impl Session<'_> {
                 "builtin derive requires a struct, enum, or union",
             ));
         }
-        let packed = clone_method.is_some() && self.derives.packed.contains(&site);
         let copy_body = clone_method.is_some()
             && derives_copy
             && file
@@ -475,12 +491,21 @@ impl Session<'_> {
                 .check_clone_fields(file)
                 .map_err(|message| fail(self, message))?;
         }
+        let body = if copy_body {
+            CloneBody::Copy {
+                trivial: has_trivial_clone,
+            }
+        } else if clone_method.is_some() && self.derives.packed.contains(&site) {
+            CloneBody::Packed
+        } else {
+            CloneBody::Fields
+        };
         let generated = implementation(
             file,
             item,
             role,
             clone_method.as_deref(),
-            (constant, packed, copy_body),
+            (constant, body),
             subject,
         )
         .map_err(|error| render_error(self, error))?;
@@ -775,6 +800,7 @@ impl Implementation {
         self.text.push_str(match role {
             Role::Clone => "Clone",
             Role::Copy => "Copy",
+            Role::TrivialClone => "TrivialClone",
             Role::Sized => "Sized",
             Role::StructuralPartialEq => "StructuralPartialEq",
             Role::ConstParamTy => "ConstParamTy_",
@@ -783,14 +809,28 @@ impl Implementation {
     }
 }
 
+enum CloneBody {
+    Fields,
+    Packed,
+    Copy { trivial: bool },
+}
+
+enum Header {
+    Bounded,
+    Unbounded,
+    UnsafeMarker,
+}
+
 fn implementation(
     file: &load::File,
     item: &Item,
     role: Role,
     clone: Option<&str>,
-    (constant, packed, copy_body): (bool, bool, bool),
+    (constant, body): (bool, CloneBody),
     subject: &Subject,
 ) -> RenderResult<Implementation> {
+    let copy_body = matches!(body, CloneBody::Copy { .. });
+    let packed = matches!(body, CloneBody::Packed);
     let name = file.source.spelling(subject.name);
     let mut implementation = Implementation::new();
     implementation.header(
@@ -803,7 +843,7 @@ fn implementation(
                 output.text.push_str("[const] ");
             }
             output.role(if copy_body { Role::Copy } else { role });
-            if packed && !copy_body {
+            if packed {
                 output.text.push_str(" + ");
                 output.role(Role::Copy);
             }
@@ -813,12 +853,12 @@ fn implementation(
             output.role(role);
             Ok(())
         },
-        (true, constant),
+        (Header::Bounded, constant),
         subject,
     )?;
     let text = &mut implementation.text;
     if let Some(method) = clone {
-        write!(text, "fn {method}(&self) -> Self {{")?;
+        write!(text, "#[inline]\nfn {method}(&self) -> Self {{")?;
         if copy_body || matches!(item.kind, ItemKind::Union(..)) {
             text.push_str("*self");
         } else if packed && matches!(item.kind, ItemKind::Struct(..)) {
@@ -860,6 +900,22 @@ fn implementation(
         implementation.text.push('}');
     }
     implementation.text.push('}');
+    // Only the generated `*self` body makes this marker sound. A manual
+    // Clone or a field-by-field clone can have observable side effects.
+    if matches!(body, CloneBody::Copy { trivial: true }) {
+        implementation.header(
+            file,
+            item,
+            |_, _| Ok(()),
+            |output| {
+                output.role(Role::TrivialClone);
+                Ok(())
+            },
+            (Header::UnsafeMarker, constant),
+            subject,
+        )?;
+        implementation.text.push('}');
+    }
     Ok(implementation)
 }
 
@@ -901,7 +957,7 @@ impl Implementation {
         item: &Item,
         extra_bounds: impl Fn(&mut Self, Span) -> RenderResult,
         trait_name: impl Fn(&mut Self) -> RenderResult,
-        (bound_types, constant): (bool, bool),
+        (header, constant): (Header, bool),
         subject: &Subject,
     ) -> RenderResult {
         let arena = &file.arena;
@@ -909,6 +965,10 @@ impl Implementation {
         self.text.push_str("\n#[automatically_derived]\n");
         if constant {
             self.text.push_str("const ");
+        }
+        let bound_types = matches!(header, Header::Bounded);
+        if matches!(header, Header::UnsafeMarker) {
+            self.text.push_str("unsafe ");
         }
         self.text.push_str("impl");
         let generics = arena.children(item.generics).filter_map(|node| {

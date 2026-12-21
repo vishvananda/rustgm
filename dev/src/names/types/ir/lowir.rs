@@ -1533,7 +1533,7 @@ impl Lower<'_> {
                 Terminator::Unreachable => End::Unreachable,
             };
             if let Some(landing) = cleanup {
-                unwind::Exceptions::end_cleanup(landing, end, self, &mut build)?;
+                exceptions.end_cleanup(landing, end, self, &mut build)?;
             } else {
                 build.end(end);
             }
@@ -1545,7 +1545,7 @@ impl Lower<'_> {
                 build.end(End::Unreachable);
             }
         }
-        exceptions.finish(&mut build)?;
+        exceptions.finish(self, &mut build)?;
         if let Some(generator) = generator {
             generator.finish(self, &mut build, frame.ok_or(Missing("generator frame"))?)?;
         } else {

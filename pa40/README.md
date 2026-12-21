@@ -49,6 +49,15 @@ terminate immediately. The calls in one sequence can share the handler
 for that second panic, but each first panic must resume cleanup at the
 correct next element or field.
 
+For an [enum without a custom destructor](tests/spec/hosted-enum-drop-unwind/main.rs),
+count the fields that need destruction in each variant. When every
+variant has at most one such field, a panic in that field can propagate
+directly. If a variant has several, drop the remaining fields before
+resuming. A custom destructor adds a step even for a single payload.
+Drop the payload if the destructor panics. Multiple cleanup regions in a
+body can share one termination block for a second panic. Keep the order
+of the first panic's cleanups.
+
 Bind the unwind personality and its COMDAT cell to Rust in hosted
 objects. Change only the exact symbol names. The reader also stores
 those spellings in byte strings. They must remain ordinary user data.

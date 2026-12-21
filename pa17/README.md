@@ -158,6 +158,11 @@ The [same enum](tests/spec/field-moves/shared-cleanups/variant-plans.rs)
 can occur at several cleanup sites. Sites can share actions when their
 field offsets, recipes, flags and branch destinations agree. Each site
 uses its own value and tests its own discriminant before dropping fields.
+After [inspecting an enum](tests/spec/field-moves/shared-cleanups/borrowed-variant-plans.rs)
+through a shared reference, each arm can still use the variant it matched.
+Keep tracking the discriminant if the path crosses interior mutability or
+a mutable or raw borrow could replace the variant. Drop the fields of
+the variant present at scope exit exactly once.
 A body with many conditional drops and another with many distinct partial
 drops must also fit when checked in sequence. Reuse buffers where possible
 and reclaim unused capacity when those bodies peak in different tables
