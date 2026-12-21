@@ -1419,6 +1419,29 @@ impl LayoutWork {
 }
 
 impl Layouts {
+    pub(super) fn nonnull_pointer(&self, types: &Types, ty: TypeId) -> bool {
+        let ty = types.revealed(ty).unwrap_or(ty);
+        match types.get(ty) {
+            Shape::Reference(_, _, target) => types.sized(target),
+            Shape::Function { .. } => true,
+            _ => {
+                !self.nullable.contains_key(&ty)
+                    && self.transparent_pointers.contains_key(&ty)
+                    && matches!(
+                        self.carriers.get(&ty),
+                        Some(nullable::Niche::Single(carrier))
+                            if carrier.invalid() == 0
+                                && matches!(
+                                    types.get(carrier.base),
+                                    Shape::Pointer(..)
+                                        | Shape::Reference(..)
+                                        | Shape::Function { .. }
+                                )
+                    )
+            }
+        }
+    }
+
     pub(super) fn dynamic_layout(&self, ty: TypeId) -> Option<&DynamicLayout> {
         self.dynamic.as_ref()?.get(&ty)
     }

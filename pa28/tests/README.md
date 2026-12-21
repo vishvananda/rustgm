@@ -1,5 +1,10 @@
 # PA28 fixture ownership
 
+- Exercise [ordinary and volatile transfers](spec/hosted-compact-bytes/main.rs)
+  on a record containing a byte array. Keep both neighboring bytes intact.
+  Passing the record to a function through a pointer must preserve the same
+  bytes as a direct call, even for sizes such as three or fifteen bytes.
+
 The released `runtime-memory` component publishes `units/runtime-memory.json`
 and the reference sidecars of its 323 cases; see the
 [release record](../../docs/pa28-runtime-memory-release.md) for its deferred

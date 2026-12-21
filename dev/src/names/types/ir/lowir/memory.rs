@@ -175,11 +175,39 @@ impl Lower<'_> {
                         copy_storage(&mut build, (second, first), bytes, (read, !read), false);
                     } else {
                         let ty = self.abi_type(element);
-                        let result = if read {
-                            Some(build.load_volatile(ty, first))
+                        let result = if self.exact_abi_size(element) {
+                            if read {
+                                Some(build.load_volatile(ty, first))
+                            } else {
+                                build.store_volatile(ty, second, first);
+                                None
+                            }
                         } else {
-                            build.store_volatile(ty, second, first);
-                            None
+                            let layout = self
+                                .object_layout(element)
+                                .ok_or(Missing("compact object layout"))?;
+                            let slot = build.object(layout.size, layout.align());
+                            let addr = build.memory_address(Memory::Slot(slot));
+                            if read {
+                                copy_small_volatile(
+                                    &mut build,
+                                    first,
+                                    addr,
+                                    layout.size,
+                                    (true, false),
+                                );
+                                Some(self.abi_load_slot(&mut build, element, ty, slot))
+                            } else {
+                                self.abi_store_slot(&mut build, element, ty, second, slot);
+                                copy_small_volatile(
+                                    &mut build,
+                                    addr,
+                                    first,
+                                    layout.size,
+                                    (false, true),
+                                );
+                                None
+                            }
                         };
                         build.end(End::Return(result));
                     }
@@ -228,13 +256,25 @@ impl Lower<'_> {
                     target,
                 );
             } else {
-                build.store_memory(input_ty, source, target);
+                let b = self
+                    .object_layout(result)
+                    .ok_or(Missing("compact object layout"))?;
+                self.abi_store_memory(&mut build, input, input_ty, source, target, b.align());
             }
             None
         } else if result_ty == Ty::Void {
             None
         } else if source_indirect {
-            Some(build.load_memory(result_ty, Memory::Pointer(source)))
+            let a = self
+                .object_layout(input)
+                .ok_or(Missing("compact object layout"))?;
+            Some(self.abi_load_memory(
+                &mut build,
+                result,
+                result_ty,
+                Memory::Pointer(source),
+                a.align(),
+            ))
         } else if input_ty == result_ty {
             Some(source)
         } else {
@@ -293,6 +333,55 @@ impl Lower<'_> {
         }
     }
 
+    fn transfer(&self, build: &mut Builder, op: MemoryOp, element: TypeId, layout: Layout) {
+        let p0 = Operand::parameter(0);
+        let p1 = Operand::parameter(1);
+        let read = matches!(
+            op,
+            MemoryOp::Read | MemoryOp::ReadUnaligned | MemoryOp::ReadVolatile
+        );
+        let align = if matches!(op, MemoryOp::ReadUnaligned | MemoryOp::WriteUnaligned) {
+            1
+        } else {
+            layout.align()
+        };
+        let mut result = None;
+        if !self.indirect(element) {
+            let ty = self.abi_type(element);
+            if op.volatile() {
+                if self.exact_abi_size(element) {
+                    if read {
+                        result = Some(build.load_volatile(ty, p0));
+                    } else {
+                        build.store_volatile(ty, p1, p0);
+                    }
+                } else {
+                    let slot = build.object(layout.size, layout.align());
+                    let addr = build.memory_address(Memory::Slot(slot));
+                    if read {
+                        copy_small_volatile(build, p0, addr, layout.size, (true, false));
+                        result = Some(self.abi_load_slot(build, element, ty, slot));
+                    } else {
+                        self.abi_store_slot(build, element, ty, p1, slot);
+                        copy_small_volatile(build, addr, p0, layout.size, (false, true));
+                    }
+                }
+            } else if read {
+                result = Some(self.abi_load_memory(build, element, ty, Memory::Pointer(p0), align));
+            } else {
+                self.abi_store_memory(build, element, ty, p1, Memory::Pointer(p0), align);
+            }
+        } else if op.volatile() {
+            volatile_object_transfer(build, layout, read);
+            return;
+        } else {
+            build.copy_object(layout.size, align, Memory::Pointer(p1), Memory::Pointer(p0));
+        }
+        build.end(End::Return(result));
+    }
+}
+
+impl Lower<'_> {
     pub(super) fn memory_procedure(
         &mut self,
         symbol: Symbol,
@@ -316,7 +405,8 @@ impl Lower<'_> {
                 Shape::Tuple(_) if element == UNIT => Layout::scalar(0),
                 _ => unreachable!(),
             });
-        let scalar = (!self.indirect(element)).then(|| self.abi_type(element));
+        let scalar = (!self.indirect(element) && self.exact_abi_size(element))
+            .then(|| self.abi_type(element));
         let mut build = Builder::new(1);
         let signature = self.signature(signature)?;
         if layout.size == 0 {
@@ -337,7 +427,7 @@ impl Lower<'_> {
                 MemoryOp::SwapNonoverlapping => {
                     swap_nonoverlapping(&mut build, layout.size, scalar);
                 }
-                _ => transfer(&mut build, op, layout, scalar),
+                _ => self.transfer(&mut build, op, element, layout),
             }
         }
         Ok(Procedure {
@@ -345,6 +435,19 @@ impl Lower<'_> {
             signature,
             body: Some(build.body),
         })
+    }
+}
+
+fn copy_small_volatile(
+    build: &mut Builder,
+    source: Operand,
+    target: Operand,
+    size: u64,
+    volatile: (bool, bool),
+) {
+    for offset in 0..size {
+        let index = build.int(u128::from(offset));
+        copy_byte(build, source, target, index, volatile);
     }
 }
 
@@ -423,40 +526,6 @@ fn swap_word(build: &mut Builder, ty: Ty, left: Operand, right: Operand) {
     let b = build.load_memory(ty, Memory::Pointer(right));
     build.store_memory(ty, b, Memory::Pointer(left));
     build.store_memory(ty, a, Memory::Pointer(right));
-}
-
-fn transfer(build: &mut Builder, op: MemoryOp, layout: Layout, scalar: Option<Ty>) {
-    let p0 = Operand::parameter(0);
-    let p1 = Operand::parameter(1);
-    let read = matches!(
-        op,
-        MemoryOp::Read | MemoryOp::ReadUnaligned | MemoryOp::ReadVolatile
-    );
-    let mut result = None;
-    if let Some(ty) = scalar {
-        if read {
-            result = Some(if op.volatile() {
-                build.load_volatile(ty, p0)
-            } else {
-                build.load_memory(ty, Memory::Pointer(p0))
-            });
-        } else if op.volatile() {
-            build.store_volatile(ty, p1, p0);
-        } else {
-            build.store_memory(ty, p1, Memory::Pointer(p0));
-        }
-    } else if op.volatile() {
-        volatile_object_transfer(build, layout, read);
-        return;
-    } else {
-        let align = if matches!(op, MemoryOp::ReadUnaligned | MemoryOp::WriteUnaligned) {
-            1
-        } else {
-            layout.align()
-        };
-        build.copy_object(layout.size, align, Memory::Pointer(p1), Memory::Pointer(p0));
-    }
-    build.end(End::Return(result));
 }
 
 fn volatile_object_transfer(build: &mut Builder, layout: Layout, read: bool) {

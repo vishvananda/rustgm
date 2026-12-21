@@ -1,5 +1,11 @@
 # PA42 fixture ownership
 
+The [timestamp intrinsic](spec/hosted-timestamp-pair/main.rs)
+produces a 64-bit counter and a separate 32-bit auxiliary value.
+Preserve both outputs when the wrapper is called through a function
+pointer. Each register writes its own field before the pair is passed
+back to the caller.
+
 The [whole suite](manifest.json) combines the [released components](../MAINTAINER.md#released-components)
 with the target-closure cases. The components retain their own manifests and generated references.
 

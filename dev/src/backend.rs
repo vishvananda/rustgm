@@ -190,6 +190,20 @@ pub struct Parameter {
     reserved: u16,
 }
 
+impl Parameter {
+    /// The caller reserves exclusive storage for an indirect Rust result.
+    pub(crate) fn indirect_result(&mut self, bytes: u64) {
+        self.object_bytes = bytes;
+        self.pass = 1; // CPPGM_PASS_INDIRECT_RESULT
+        self.alias = 2; // CPPGM_ALIAS_EXCLUSIVE_RESULT
+    }
+
+    pub(crate) fn pointer_extent(&mut self, bytes: u64, noalias: bool) {
+        self.object_bytes = bytes;
+        self.alias = u8::from(noalias); // CPPGM_ALIAS_NOALIAS
+    }
+}
+
 #[repr(C)]
 #[derive(Default)]
 pub struct Boundary {

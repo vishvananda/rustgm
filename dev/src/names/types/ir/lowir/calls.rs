@@ -173,15 +173,18 @@ impl Lower<'_> {
                         build.classify_variadic_operand(self.call_args.len(), classes)?;
                     }
                     Operand::slot(slot)
-                } else if let Some(tag) = argument_abi
-                    .scalar()
-                    .or_else(|| self.abi_tag(value_type(input)))
-                {
-                    let value = build.load(tag, slot);
+                } else if let Some(tag) = argument_abi.scalar().or_else(|| {
                     if c_abi {
+                        self.declared_tag(value_type(input))
+                    } else {
+                        self.abi_tag(value_type(input))
+                    }
+                }) {
+                    if c_abi {
+                        let value = build.load(tag, slot);
                         build.pack_float(tag, value)
                     } else {
-                        value
+                        self.abi_load_slot(build, value_type(input), tag, slot)
                     }
                 } else {
                     // An ordinary Rust callee copies this by-value object
@@ -237,7 +240,11 @@ impl Lower<'_> {
                         .filter(|ty| ty.wide_float())
                         .unwrap_or(abi);
                     let result = build.unpack_float(storage, result);
-                    build.store(storage, result, slot);
+                    if c_abi {
+                        build.store(storage, result, slot);
+                    } else {
+                        self.abi_store_slot(build, result_ty, storage, result, slot);
+                    }
                 }
             }
             return Ok(None);

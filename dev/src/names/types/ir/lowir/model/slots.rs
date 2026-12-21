@@ -169,7 +169,8 @@ impl Accesses {
                         self.use_memory(Memory::Pointer(copy.source));
                         self.use_memory(Memory::Pointer(copy.target));
                     }
-                    Inst::Copy(_, _, v)
+                    Inst::NonNull(_, v)
+                    | Inst::Copy(_, _, v)
                     | Inst::Unary(_, _, _, v)
                     | Inst::Convert(_, _, _, _, v) => self.escape(v),
                     Inst::Binary(_, _, _, a, b) | Inst::Cmp(_, _, _, a, b) => {

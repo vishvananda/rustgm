@@ -47,6 +47,38 @@ impl AggregateAbi {
 }
 
 impl Lower<'_> {
+    // An owned closure body uses a tuple to describe its fields. Its
+    // callers pass a closure, whose environment is always addressed.
+    // Keep the ordinary tuple signature available to unrelated functions.
+    pub(super) fn capture_signature(
+        &mut self,
+        source: TypeId,
+        id: SignatureId,
+        receiver: u32,
+    ) -> LowerResult<SignatureId> {
+        let Shape::Function { parameters, .. } = self.source.types.get(source) else {
+            unreachable!()
+        };
+        let capture = self.source.types.lists.get(parameters)[0];
+        if self.abi_tag(capture).is_none() || self.declared_tag(capture).is_some() {
+            return Ok(id);
+        }
+        let abi = &self.program.signatures[id.index()];
+        self.parameter_types
+            .extend_from_slice(self.program.params(abi));
+        self.parameter_types[receiver as usize] = Ty::Ptr;
+        let adjusted =
+            self.program
+                .signature(self.parameter_types.drain(..), abi.result, abi.never)?;
+        self.program
+            .copy_signature_facts(id, adjusted, Some(receiver), None);
+        Ok(adjusted)
+    }
+
+    fn c_abi_type(&self, ty: TypeId) -> Ty {
+        self.declared_tag(ty).unwrap_or_else(|| self.ty(ty).0)
+    }
+
     pub(super) fn c_aggregate(&mut self, ty: TypeId) -> AggregateAbi {
         let types = &self.source.types;
         let aggregates = &self.source.aggregates;
@@ -58,7 +90,7 @@ impl Lower<'_> {
             if let Some(&abi) = self.c_aggregates.get(&carrier) {
                 break abi;
             }
-            let abi = if let Some(tag) = self.abi_tag(carrier) {
+            let abi = if let Some(tag) = self.declared_tag(carrier) {
                 AggregateAbi::Scalar(tag)
             } else if let Shape::Aggregate(_, nominal, ..) = types.get(carrier)
                 && aggregates.nominals[nominal as usize].repr.transparent
@@ -80,8 +112,8 @@ impl Lower<'_> {
                 continue;
             } else if matches!(types.get(carrier), Shape::Aggregate(..) | Shape::Array(..)) {
                 self.classify_object(carrier)
-            } else if !self.indirect(carrier) && self.abi_type(carrier) != Ty::Void {
-                break AggregateAbi::Scalar(self.abi_type(carrier));
+            } else if self.object_layout(carrier).is_none() && self.ty(carrier).0 != Ty::Void {
+                break AggregateAbi::Scalar(self.ty(carrier).0);
             } else {
                 break AggregateAbi::Ordinary;
             };
@@ -169,8 +201,10 @@ impl Lower<'_> {
             _ => None,
         };
         let scalar_result = result_abi.scalar();
-        let hidden_result =
-            direct_result.is_none() && scalar_result.is_none() && self.indirect(result);
+        let hidden_result = direct_result.is_none()
+            && scalar_result.is_none()
+            && self.object_layout(result).is_some()
+            && self.declared_tag(result).is_none();
         let mut params = std::mem::take(&mut self.parameter_types);
         if hidden_result {
             params.push(Ty::Ptr);
@@ -185,7 +219,7 @@ impl Lower<'_> {
                     .insert(output_index(start + params.len())?, object);
                 params.push(Ty::Object);
             } else {
-                let ty = abi.scalar().unwrap_or_else(|| self.abi_type(param));
+                let ty = abi.scalar().unwrap_or_else(|| self.c_abi_type(param));
                 if ty != Ty::Void {
                     foreign_wide |= ty.wide_float();
                     params.push(ty.foreign_scalar());
@@ -197,7 +231,7 @@ impl Lower<'_> {
         } else if hidden_result {
             Ty::Void
         } else {
-            scalar_result.unwrap_or_else(|| self.abi_type(result))
+            scalar_result.unwrap_or_else(|| self.c_abi_type(result))
         };
         let id = self.program.signature(
             params.drain(..),
@@ -256,7 +290,7 @@ impl Lower<'_> {
                     address.memory,
                 );
             } else {
-                build.store_memory(abi, input, address.memory);
+                self.abi_store_memory(build, field, abi, input, address.memory, address.align);
             }
             parameter += 1;
         }
@@ -285,7 +319,7 @@ impl Lower<'_> {
             let argument = if self.indirect(field) {
                 build.memory_address(address.memory)
             } else {
-                build.load_memory(abi, address.memory)
+                self.abi_load_memory(build, field, abi, address.memory, address.align)
             };
             self.call_args.push(argument);
         }

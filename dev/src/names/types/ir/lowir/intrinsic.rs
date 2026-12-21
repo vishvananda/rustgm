@@ -164,8 +164,16 @@ impl Lower<'_> {
             let length = build.int(message.len() as u128);
             let slot = build.object(16, 8);
             super::references::store_wide(slot, address, length, build);
-            let argument = build.memory_address(Memory::Slot(slot));
             let signature = self.signature(signature)?;
+            let argument = if self
+                .program
+                .params(&self.program.signatures[signature.index()])[0]
+                == Ty::I128
+            {
+                build.load(Ty::I128, slot)
+            } else {
+                build.memory_address(Memory::Slot(slot))
+            };
             let panic = self.demand_rust(panic)?;
             build.call(
                 Callee::Direct(Symbol::Rust(panic)),

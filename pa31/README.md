@@ -107,6 +107,12 @@ actual source signatures and selected bodies.
   bounds on the completed slice type. A slice satisfies `PointeeSized`
   and `MetaSized` while remaining unsized.
 
+- Pass a [pair of machine words](tests/spec/hosted-compact-receivers/main.rs)
+  through a trait object, a capturing closure and a function pointer.
+  The caller and callee must agree on the receiver and result at each step.
+  Check that the adapter for a function with `#[track_caller]` also preserves
+  both words when the caller uses a plain function pointer.
+
 - Bind the actual callable traits, tuple elements, and associated result
   before implementing dependent callable intrinsics. Preserve tuple
   spreading and the selected normal or const invocation path. Pass

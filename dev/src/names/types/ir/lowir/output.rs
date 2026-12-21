@@ -926,6 +926,9 @@ impl Program {
                         show(dst),
                         SymbolName(self, Symbol::Rust(def))
                     )?,
+                    Inst::NonNull(dst, value) => {
+                        writeln!(out, "{} = copy nonnull ptr {}", show(dst), show(value))?;
+                    }
                     Inst::Copy(dst, ty, value) => {
                         writeln!(out, "{} = copy {ty} {}", show(dst), show(value))?;
                     }

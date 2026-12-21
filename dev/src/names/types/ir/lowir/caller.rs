@@ -211,6 +211,7 @@ impl Lower<'_> {
             signature.result,
             signature.never,
         )?;
+        self.program.copy_signature_facts(ordinary, id, None, None);
         vacant.insert(id);
         Ok(id)
     }

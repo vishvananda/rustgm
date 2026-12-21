@@ -20,7 +20,23 @@ impl Lower<'_> {
         let mut build = Builder::new(1);
         let first = output_index(self.program.inline_arguments.len())?;
         let hidden = u32::from(self.indirect(result));
-        let scalar = (hidden == 0 && result != UNIT).then(|| build.slot(self.ty(result).0));
+        // A multi-register intrinsic may return a compact tuple by value.
+        // Give its outputs their actual field offsets before packing it.
+        let direct = (hidden == 0 && result != UNIT).then(|| {
+            if let Some(layout) = self.object_layout(result) {
+                let slot = build.object(layout.size, layout.align());
+                if self.needs_abi_zero(result) {
+                    Self::zero_abi_slot(&mut build, slot, layout, None);
+                }
+                slot
+            } else {
+                build.slot(self.ty(result).0)
+            }
+        });
+        let base = direct.map_or_else(
+            || Operand::parameter(0),
+            |slot| build.memory_address(Memory::Slot(slot)),
+        );
         let mut operands = FixedOperands {
             constraints: Vec::new(),
             carriers: Vec::new(),
@@ -61,17 +77,15 @@ impl Lower<'_> {
                         hidden + u32::from(tied),
                     )));
             }
-            let target = if let Some(slot) = scalar {
-                build.memory_address(Memory::Slot(slot))
-            } else if fixed.outputs.len() > 1 {
+            let target = if fixed.outputs.len() > 1 {
                 let offset = build.int(
                     self.layouts
                         .tuple_offset(result, output_index(index)?)
                         .into(),
                 );
-                build.byte_index(Operand::parameter(0), offset)
+                build.byte_index(base, offset)
             } else {
-                Operand::parameter(0)
+                base
             };
             self.program.inline_arguments.push(Argument::Value(target));
         }
@@ -101,7 +115,8 @@ impl Lower<'_> {
             first,
         });
         build.body.insts.push(Inst::InlineAssembly(index));
-        let value = scalar.map(|slot| build.load(self.ty(result).0, slot));
+        let value =
+            direct.map(|slot| self.abi_load_slot(&mut build, result, self.abi_type(result), slot));
         build.end(End::Return(value));
         Ok(Procedure {
             symbol,

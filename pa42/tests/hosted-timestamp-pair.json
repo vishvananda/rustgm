@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-timestamp-pair/main.rs",
+  "source_sha256": "a04a1de4b5494ec92ba2d069371546efa91ef63cf6a52fda85c827bead23e1e7",
+  "stdout": "both outputs observed\n",
+  "required_cpu_features": [
+    "rdtscp"
+  ]
+}

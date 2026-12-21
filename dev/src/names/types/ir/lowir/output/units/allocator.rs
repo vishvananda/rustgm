@@ -56,22 +56,31 @@ impl Symbols {
             let signature = format!("({params}) -> {result}");
             let default_params =
                 params.replace(&format!("%p{align} : ptr"), &format!("%p{align} : i64"));
+            let direct = format!("({default_params}) -> {result}");
+            let indirect = symbol.signature == signature;
             if symbol.kind != ExternalKind::Function
                 || default.kind != ExternalKind::Function
-                || symbol.signature != signature
-                || default.signature != format!("({default_params}) -> {result}")
+                || !indirect && symbol.signature != direct
+                || default.signature != direct
             {
                 return Err(io::Error::other(format!(
                     "incompatible Rust allocator signature for {hook}"
                 )));
             }
-            // The Rust ABI passes Alignment indirectly. The std defaults
-            // take its underlying alignment as a word.
+            let signature = &symbol.signature;
             writeln!(
                 out,
                 "function {hook}{signature}{binding} {{\n  block ^entry:"
             )?;
-            writeln!(out, "    %alignment = load i64 %p{align}")?;
+            // Compact graphs pass Alignment directly in the underlying word.
+            let direct_args;
+            let args = if indirect {
+                writeln!(out, "    %alignment = load i64 %p{align}")?;
+                args
+            } else {
+                direct_args = args.replace("%alignment", &format!("%p{align}"));
+                &direct_args
+            };
             if result == "void" {
                 writeln!(out, "    call void {fallback}({args})\n    return void\n}}")?;
             } else {

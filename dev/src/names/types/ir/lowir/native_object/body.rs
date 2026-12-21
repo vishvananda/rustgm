@@ -13,6 +13,7 @@ use super::super::model::{
 };
 
 const VOLATILE: u8 = 1;
+const NONNULL: u8 = 128;
 const CALL_SIGNATURE: u8 = 2;
 const SELECTOR: u8 = 8;
 const EXACT: u8 = 16;
@@ -285,6 +286,11 @@ impl Body<'_> {
                 self.define(abi::instruction(Index as u8, element), result, operands)?
             }
             Inst::VaArg(result, ty, cursor) => self.operation(VaArg, 0, ty, result, [cursor])?,
+            Inst::NonNull(result, value) => {
+                let mut inst = self.operation(Copy, 0, Ty::Ptr, result, [value])?;
+                inst.flags = NONNULL;
+                inst
+            }
             Inst::Copy(result, ty, value) => self.operation(Copy, 0, ty, result, [value])?,
             Inst::Unary(result, op, ty, value) => {
                 let sub = match op {

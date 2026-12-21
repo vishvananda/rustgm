@@ -419,7 +419,10 @@ impl TypedCrate {
             let name = graph.names.find(method)?;
             self.traits.method_names.get(&(owner, name)).copied()
         });
+        let (unpin_negative, unpin_negative_blanket) = self.unpin_exclusions(graph);
         Ok(BodyCrate {
+            unpin_negative,
+            unpin_negative_blanket,
             warnings,
             recipes,
             poll_ready: self

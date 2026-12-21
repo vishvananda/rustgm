@@ -591,7 +591,7 @@ impl Lower<'_> {
             self.store_value(build, ty, item, target);
         }
         Ok(if let Some(tag) = self.abi_tag(result) {
-            End::Return(Some(build.load(tag, slot)))
+            End::Return(Some(self.abi_load_slot(build, result, tag, slot)))
         } else {
             build.copy_object(
                 layout.size,

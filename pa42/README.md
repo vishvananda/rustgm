@@ -72,6 +72,12 @@ also checks its behavior. Each hosted batch records the cases it ran and
 the missing flags for every compile-only result in `coverage.json`. A failed
 build or a mismatch on a supported case fails the check.
 
+The [timestamp intrinsic](tests/spec/hosted-timestamp-pair/main.rs)
+produces a 64-bit counter and a separate 32-bit auxiliary value.
+Preserve both outputs when the wrapper is called through a function
+pointer. Each register writes its own field before the pair is passed
+back to the caller.
+
 A [packed multiply-add](tests/spec/hosted-avx-packed-fma/main.rs)
 uses three explicit YMM registers. Read the old destination before the
 write. Compute the product with the second operand and add the third

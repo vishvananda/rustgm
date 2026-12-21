@@ -69,7 +69,13 @@ impl Lower<'_> {
         build.store_memory(self.ty(flag).0, initial, tag.memory);
         let input = Operand::parameter(1);
         let field = output.offset(&mut build, self.layouts.tuple_offset(storage, 1));
-        if self.wide_reference(reference) {
+        if self
+            .program
+            .params(&self.program.signatures[signature.index()])[1]
+            == Ty::I128
+        {
+            build.store_memory(Ty::I128, input, field.memory);
+        } else if self.wide_reference(reference) {
             let layout = self
                 .layouts
                 .get(reference)
@@ -189,7 +195,7 @@ impl Lower<'_> {
             build.current = end;
         }
         let returned = if let Some(tag) = self.abi_tag(result) {
-            Some(build.load(tag, output))
+            Some(self.abi_load_slot(&mut build, result, tag, output))
         } else {
             build.copy_object(
                 layout.size,
@@ -355,7 +361,7 @@ impl Lower<'_> {
                 operands.iter().copied(),
             );
             if let Some(returned) = returned {
-                build.store_memory(ty, returned, output.memory);
+                self.abi_store_memory(build, result, ty, returned, output.memory, output.align);
             }
         }
         if landing.is_some() {

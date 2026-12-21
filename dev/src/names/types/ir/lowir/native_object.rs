@@ -10,7 +10,9 @@ use crate::fasthash::{HashMap, HashSet};
 use std::collections::BTreeMap;
 use std::io;
 
-use super::model::{GeneratedSymbol, ObjectClasses, Program, SignatureId, Symbol, Ty};
+use super::model::{
+    GeneratedSymbol, ObjectClasses, Program, ResultStorage, SignatureId, Symbol, Ty,
+};
 use super::output::{GlobalName, SymbolName, symbols::VtableName};
 use crate::names::LibraryIdentity;
 
@@ -238,13 +240,24 @@ impl Unit<'_> {
                     param.classes = classes(object.classes);
                 } else {
                     param.ty = scalar(ty);
+                    if index == signature.params.start
+                        && let ResultStorage::Indirect(bytes) = signature.result_storage
+                    {
+                        param.indirect_result(bytes);
+                    } else if let Some(&bytes) = program.param_object_bytes.get(&index) {
+                        param.pointer_extent(bytes, program.param_noalias.contains(&index));
+                    }
                 }
                 param
             })
             .collect();
         let mut boundary = abi::Boundary::default();
         boundary.arity = signature.variadic.into();
-        boundary.returns = signature.never.into();
+        boundary.returns = if signature.result_storage == ResultStorage::NonNull {
+            2
+        } else {
+            u8::from(signature.never)
+        };
         boundary.result_classes = classes(
             program
                 .object_results

@@ -1,4 +1,5 @@
 mod aggregates;
+mod argument_facts;
 mod assembly;
 mod async_closure;
 mod async_drop;
@@ -7,6 +8,7 @@ mod bits;
 mod callable_abi;
 mod caller;
 mod calls;
+mod compact;
 mod data;
 mod destruction;
 mod float_assembly;
@@ -562,6 +564,7 @@ impl BodyCrate {
             field_values: Vec::new(),
             data: data::DataLowering::default(),
             interior_mutability: None,
+            unpin_noalias: HashMap::default(),
             text_indices: crate::arena_index::ArenaIndex::new(),
             text_hash: crate::fasthash::Build,
             visited: Vec::new(),
@@ -943,6 +946,7 @@ struct Lower<'a> {
     field_values: Vec<Option<ValueId>>,
     data: data::DataLowering,
     interior_mutability: Option<Box<super::super::aggregates::InteriorMutability>>,
+    unpin_noalias: HashMap<TypeId, bool>,
     text_indices: crate::arena_index::ArenaIndex<u32>,
     text_hash: crate::fasthash::Build,
     visited: Vec<bool>,
@@ -1124,28 +1128,31 @@ impl Lower<'_> {
         let parameters = prefix.iter().chain(tuple);
         let unsized_parameters = !self.source.types.function_io_sized(ty);
         let id = if unsized_parameters
+            || self.program.hosted()
             || self.source.types.has_aggregate_storage()
             || self.indirect(result)
             || parameters.clone().any(|&ty| self.indirect(ty))
         {
             let has_result = self.indirect(result);
             let mut scratch = std::mem::take(&mut self.parameter_types);
+            let start = crate::source::output_index(self.program.parameters.len())?;
+            let rust_abi = self.program.hosted() && matches!(abi, Abi::Rust | Abi::RustCall);
             scratch.extend(has_result.then_some(Ty::Ptr));
-            if unsized_parameters {
-                for &param in parameters {
-                    if self.source.types.sized(param) {
-                        let ty = self.abi_type(param);
-                        scratch.extend((ty != Ty::Void).then_some(ty));
-                    } else {
-                        scratch.extend([Ty::Ptr, self.unsized_metadata_type(param)]);
+            for &param in parameters {
+                if unsized_parameters && !self.source.types.sized(param) {
+                    scratch.extend([Ty::Ptr, self.unsized_metadata_type(param)]);
+                } else {
+                    let param_ty = self.abi_type(param);
+                    if param_ty != Ty::Void {
+                        if rust_abi && param_ty == Ty::Ptr {
+                            let index = start
+                                .checked_add(crate::source::output_index(scratch.len())?)
+                                .ok_or(Missing("signature parameter index"))?;
+                            self.rust_pointer_facts(param, index);
+                        }
+                        scratch.push(param_ty);
                     }
                 }
-            } else {
-                scratch.extend(
-                    parameters
-                        .map(|&param| self.abi_type(param))
-                        .filter(|&ty| ty != Ty::Void),
-                );
             }
             let result_ty = if has_result {
                 Ty::Void
@@ -1156,6 +1163,24 @@ impl Lower<'_> {
                 .program
                 .signature(scratch.drain(..), result_ty, result == NEVER)?;
             self.parameter_types = scratch;
+            // Ordinary Rust aggregate calls allocate a fresh output slot
+            // and pass its address before the explicit arguments.
+            if rust_abi {
+                if has_result {
+                    let bytes = self
+                        .object_layout(result)
+                        .ok_or(Missing("indirect result layout"))?
+                        .size;
+                    self.program.signatures[id.index()].result_storage =
+                        model::ResultStorage::Indirect(bytes);
+                } else if result != NEVER
+                    && result_ty == Ty::Ptr
+                    && self.layouts.nonnull_pointer(&self.source.types, result)
+                {
+                    self.program.signatures[id.index()].result_storage =
+                        model::ResultStorage::NonNull;
+                }
+            }
             id
         } else {
             let params = parameters
@@ -1263,6 +1288,11 @@ impl Lower<'_> {
             || abi_result == Ty::Void && result.is_some(),
             |result| self.indirect(result),
         ));
+        let signature = if body.has(Body::CAPTURE_RECEIVER) && self.program.hosted() {
+            self.capture_signature(source_signature, signature, first_parameter)?
+        } else {
+            signature
+        };
         self.bind_procedure_locals(
             &mut build,
             body,
@@ -1473,7 +1503,12 @@ impl Lower<'_> {
                         if abi_result == Ty::Object {
                             End::Return(Some(Operand::slot(slot)))
                         } else if abi_result != Ty::Void {
-                            End::Return(Some(build.load(abi_result, slot)))
+                            End::Return(Some(self.abi_load_slot(
+                                &mut build,
+                                body.result,
+                                abi_result,
+                                slot,
+                            )))
                         } else {
                             build.copy_object(
                                 layout.size,
@@ -1642,7 +1677,13 @@ impl Lower<'_> {
                         } else {
                             None
                         };
-                        let tag = tag.or_else(|| self.abi_tag(local_ty));
+                        let tag = tag.or_else(|| {
+                            if c_abi || (index == 0 && body.has(Body::CAPTURE_RECEIVER)) {
+                                self.declared_tag(local_ty)
+                            } else {
+                                self.abi_tag(local_ty)
+                            }
+                        });
                         let storage = tag.unwrap_or(ty);
                         if foreign_wide && storage.wide_float() {
                             let value = build.unpack_float(storage, Operand::parameter(param));

@@ -87,30 +87,6 @@ impl Lower<'_> {
         }
     }
 
-    pub(super) fn abi_tag(&self, ty: TypeId) -> Option<Ty> {
-        if let Some(&carrier) = self.layouts.transparent_pointers.get(&ty) {
-            return Some(self.carrier_type(carrier));
-        }
-        if let Some(nullable) = self.layouts.nullable.get(&ty) {
-            let native = self.carrier_type(nullable.carrier.base);
-            let layout = self.layouts.get(ty)?;
-            return (layout.size == u64::from(native.width().div_ceil(8))).then_some(native);
-        }
-        let Shape::Aggregate(_, id, _, _) = self.source.types.get(ty) else {
-            return None;
-        };
-        let nominal = &self.source.aggregates.nominals[id as usize];
-        // The default Rust layout can use a tag for storage without making
-        // it the enum's calling convention.
-        if !nominal.variants_info.fieldless || (nominal.repr.integer.is_none() && !nominal.repr.c) {
-            return None;
-        }
-        let layout = self.layouts.get(ty)?;
-        let tag = layout.tag?;
-        let (native, _) = super::integer(tag);
-        (u64::from(tag.width() / 8) == layout.size).then_some(native)
-    }
-
     pub(super) fn carrier_type(&self, ty: TypeId) -> Ty {
         // A function pointer's null niche needs only its storage. Its
         // argument and result layouts can remain undemanded until a call.
@@ -160,7 +136,13 @@ impl Lower<'_> {
                 Memory::Slot(slot),
             );
         } else {
-            build.store(tag.unwrap_or_else(|| self.abi_type(ty)), input, slot);
+            self.abi_store_slot(
+                build,
+                ty,
+                tag.unwrap_or_else(|| self.abi_type(ty)),
+                input,
+                slot,
+            );
         }
     }
 
@@ -663,6 +645,9 @@ impl Lower<'_> {
             return Ok(());
         }
         let Some(variant) = aggregate.variant else {
+            if self.needs_abi_zero(ty) {
+                Self::zero_abi_slot(build, slot, layout, None);
+            }
             let stride = match self.source.types.get(ty) {
                 Shape::Array(element, _) => Some(
                     self.layouts
@@ -699,7 +684,12 @@ impl Lower<'_> {
             }
             return Ok(());
         };
-        self.store_tag(build, slot, ty, layout, variant);
+        let _carrier = self.store_tag(build, slot, ty, layout, variant);
+        let nonnull_niche = self.layouts.nullable.get(&ty).is_some_and(|niche| {
+            variant == niche.primary
+                && niche.carrier.invalid() == 0
+                && self.carrier_type(niche.carrier.base) == Ty::Ptr
+        });
         let range = self.source.aggregates.variants[variant as usize]
             .fields
             .clone();
@@ -719,6 +709,48 @@ impl Lower<'_> {
             let value = self.field_values[ordinal].ok_or(Missing("aggregate field operand"))?;
             if let Some(operand) = self.values[value.index()] {
                 self.require_nonzero(build, field, operand);
+                // Preserve the non-null fact only on the active data arm.
+                // The same storage can hold a null discriminator on other arms.
+                if nonnull_niche && offset == 0 && native == Ty::Ptr {
+                    let reference = build.nonnull(operand);
+                    build.store_memory(native, reference, target.memory);
+                    continue;
+                }
+            }
+            if nonnull_niche
+                && offset == 0
+                && self.values[value.index()].is_none()
+                && let Some(field_layout) = self.object_layout(ty)
+            {
+                let written = matches!(
+                    self.result_places.get(value.index()),
+                    Some(super::result_places::Destination::Written)
+                );
+                if !written && self.wide_pointer(ty) {
+                    let source = self.objects[&value];
+                    let ptr = build.load(Ty::Ptr, source);
+                    let ptr = build.nonnull(ptr);
+                    build.store_memory(Ty::Ptr, ptr, target.memory);
+                    let meta_src = Address::slot(source, 8).offset(build, 8);
+                    let meta = build.load_memory(Ty::I64, meta_src.memory);
+                    let meta_dst = target.offset(build, 8);
+                    build.store_memory(Ty::I64, meta, meta_dst.memory);
+                    continue;
+                }
+                if !written && field_layout.size == 8 {
+                    let source = self.objects[&value];
+                    let ptr = build.load(Ty::Ptr, source);
+                    let ptr = build.nonnull(ptr);
+                    build.store_memory(Ty::Ptr, ptr, target.memory);
+                    continue;
+                }
+                if field_layout.size >= 8 {
+                    self.store_value(build, ty, value, target);
+                    let ptr = build.load_memory(Ty::Ptr, target.memory);
+                    let ptr = build.nonnull(ptr);
+                    build.store_memory(Ty::Ptr, ptr, target.memory);
+                    continue;
+                }
             }
             self.store_value(build, ty, value, target);
         }
@@ -926,6 +958,9 @@ impl Lower<'_> {
         let length = array_length(length);
         let slot = build.object(layout.size, layout.align());
         self.objects.insert(id, slot);
+        if self.needs_abi_zero(ty) {
+            Self::zero_abi_slot(build, slot, layout, None);
+        }
         let target = Address::slot(slot, layout.align());
         if length == 1 {
             self.store_value(build, element, input, target);
@@ -962,6 +997,7 @@ impl Lower<'_> {
         Ok(())
     }
 
+    // Return the carrier type when the active payload supplies the tag.
     pub(super) fn store_tag(
         &self,
         build: &mut Builder,
@@ -969,7 +1005,21 @@ impl Lower<'_> {
         ty: TypeId,
         layout: Layout,
         variant: u32,
-    ) {
+    ) -> Option<TypeId> {
+        let zeroed = self.needs_abi_zero(ty);
+        let head = zeroed
+            .then(|| {
+                layout
+                    .tag
+                    .map(|tag| (tag.width(), self.tag_bits(tag, variant)))
+            })
+            .flatten();
+        let tag_written = if zeroed {
+            Self::zero_abi_slot(build, slot, layout, head) && head.is_some()
+        } else {
+            false
+        };
+        let mut carrier = None;
         if let Some(nullable) = self.layouts.nullable.get(&ty) {
             let native = self.carrier_type(nullable.carrier.base);
             let owner = self.source.aggregates.variants[variant as usize].owner;
@@ -978,14 +1028,31 @@ impl Lower<'_> {
                 .start;
             if let Some(bits) = nullable.encoded(first, variant, native.width()) {
                 let invalid = build.niche_value(native, bits);
-                build.store(native, invalid, slot);
+                if !zeroed
+                    && self.program.hosted()
+                    && layout.size == 16
+                    && self.abi_tag(ty) == Some(Ty::I128)
+                {
+                    let zero = build.int(0);
+                    if native.width() < 64 {
+                        build.store(Ty::I64, zero, slot);
+                    }
+                    build.store(native, invalid, slot);
+                    let tail = Address::slot(slot, layout.align()).offset(build, 8);
+                    build.store_memory(Ty::I64, zero, tail.memory);
+                } else {
+                    build.store(native, invalid, slot);
+                }
+            } else {
+                carrier = Some(nullable.carrier.base);
             }
         }
-        if let Some(tag) = layout.tag {
+        if !tag_written && let Some(tag) = layout.tag {
             let bits = self.tag_bits(tag, variant);
             let discriminant = build.int(bits);
             build.store(super::integer(tag).0, discriminant, slot);
         }
+        carrier
     }
 
     pub(super) fn enum_cast(

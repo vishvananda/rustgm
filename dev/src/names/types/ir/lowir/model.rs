@@ -79,7 +79,15 @@ impl SignatureId {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ResultStorage {
+    Ordinary,
+    NonNull,
+    Indirect(u64),
+}
+
 pub(super) struct Signature {
+    pub(super) result_storage: ResultStorage,
     pub(super) params: Range<u32>,
     pub(super) result: Ty,
     pub(super) never: bool,
@@ -197,6 +205,8 @@ pub(crate) struct Program {
     pub(super) parameters: Vec<Ty>,
     pub(super) object_params: HashMap<u32, ObjectAbi>,
     pub(super) object_results: HashMap<SignatureId, ObjectAbi>,
+    pub(super) param_object_bytes: HashMap<u32, u64>,
+    pub(super) param_noalias: crate::fasthash::HashSet<u32>,
 }
 
 impl Program {
@@ -411,6 +421,7 @@ impl Program {
                 .ok_or(Missing("signature ID"))?,
         );
         self.signatures.push(Signature {
+            result_storage: ResultStorage::Ordinary,
             params: start..end,
             result,
             never,
@@ -418,6 +429,43 @@ impl Program {
             foreign_wide_float: false,
         });
         Ok(id)
+    }
+
+    pub(super) fn copy_signature_facts(
+        &mut self,
+        from: SignatureId,
+        to: SignatureId,
+        skip_to: Option<u32>,
+        insert_at: Option<u32>,
+    ) {
+        let (result_storage, from_params, to_start, to_len) = {
+            let src = &self.signatures[from.index()];
+            let dst = &self.signatures[to.index()];
+            (
+                src.result_storage,
+                src.params.clone(),
+                dst.params.start,
+                dst.params.end - dst.params.start,
+            )
+        };
+        let dst = &mut self.signatures[to.index()];
+        dst.result_storage = result_storage;
+        for src_idx in from_params.clone() {
+            let i = src_idx - from_params.start;
+            let dst_offset = match insert_at {
+                Some(pos) if i >= pos => i + 1,
+                _ => i,
+            };
+            if skip_to == Some(dst_offset) || dst_offset >= to_len {
+                continue;
+            }
+            if let Some(&bytes) = self.param_object_bytes.get(&src_idx) {
+                self.param_object_bytes.insert(to_start + dst_offset, bytes);
+            }
+            if self.param_noalias.contains(&src_idx) {
+                self.param_noalias.insert(to_start + dst_offset);
+            }
+        }
     }
 
     pub(super) fn params(&self, signature: &Signature) -> &[Ty] {
@@ -662,6 +710,7 @@ pub(super) enum Inst {
     AssemblyMasked(MaskedMove, u32),
     Addr(Operand, DefId),
     Copy(Operand, Ty, Operand),
+    NonNull(Operand, Operand),
     Unary(Operand, Unary, Ty, Operand),
     Vector(Operand, VectorOp, Operand, Option<Operand>),
     Binary(Operand, Binary, Ty, Operand, Operand),
@@ -1002,6 +1051,10 @@ impl Builder {
 
     pub(super) fn addr(&mut self, target: DefId) -> Operand {
         self.define(|out| Inst::Addr(out, target))
+    }
+
+    pub(super) fn nonnull(&mut self, value: Operand) -> Operand {
+        self.define(|out| Inst::NonNull(out, value))
     }
 
     pub(super) fn copy(&mut self, ty: Ty, value: Operand) -> Operand {

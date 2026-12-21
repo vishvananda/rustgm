@@ -124,6 +124,8 @@ pub(crate) struct BodyCrate {
     closure_count: u32,
     async_call_methods: [Option<DefId>; 3],
     imported_closures: Box<[DefId]>,
+    unpin_negative: Option<Box<crate::fasthash::HashSet<DefId>>>,
+    unpin_negative_blanket: bool,
 }
 
 impl BodyCrate {

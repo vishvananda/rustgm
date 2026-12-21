@@ -1,5 +1,11 @@
 # PA31 fixture ownership
 
+- Pass a [pair of machine words](spec/hosted-compact-receivers/main.rs)
+  through a trait object, a capturing closure and a function pointer.
+  The caller and callee must agree on the receiver and result at each step.
+  Check that the adapter for a function with `#[track_caller]` also preserves
+  both words when the caller uses a plain function pointer.
+
 - [Converting a box to a shared pointer](spec/hosted-shared-pointer-metadata/main.rs)
   can require `Pointee::Metadata` for a generic record used only behind
   a raw pointer. Substitute the last field's type before selecting the
