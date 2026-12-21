@@ -1,8 +1,8 @@
 # PA12 fixture ownership
 
-The manifest declares 142 cases before reference generation. It covers
-55 clean native programs, ten native bounds panics, 18 layout vectors
-and 59 source rejections or explicit later-stage boundaries. Each
+The manifest declares 145 cases before reference generation. It covers
+56 clean native programs, ten native bounds panics, 18 layout vectors
+and 61 source rejections or explicit later-stage boundaries. Each
 fixture declares its expected output, status and runtime behavior.
 
 The [macro alignment](spec/layout/macro-alignment/) cases check layout

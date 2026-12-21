@@ -2316,6 +2316,45 @@
         "default_lints": true
       },
       "mode": "--emit-layouts"
+    },
+    {
+      "path": "tests/spec/arrays/array-identity-cast.rs",
+      "exit_status": 0,
+      "features": [
+        "pa12.arrays"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/reject/array-cast-element.rs",
+      "exit_status": 1,
+      "features": [
+        "pa12.reject"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/reject/array-cast-length.rs",
+      "exit_status": 1,
+      "features": [
+        "pa12.reject"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
     }
   ]
 }

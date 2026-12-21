@@ -31,6 +31,12 @@ private types nested in a callable signature remain private too. A public
 function-pointer interface may hide the private function it stores. Consume
 completed semantic types and share traversal of repeated type nodes.
 
+An [array identity cast](tests/spec/arrays/array-identity-cast.rs)
+supplies the element type for an array literal, including an empty
+literal such as `[] as [bool; 0]`. Check each element against that type
+and require the same length. Reject a [different element type](tests/spec/reject/array-cast-element.rs)
+or [different length](tests/spec/reject/array-cast-length.rs).
+
 Array repetition evaluates its operand once, including lengths zero and one.
 Larger repeats require a Copy operand or an eligible constant operand. Keep one
 operand and a canonical length, never one body-IR entry per repeated element.

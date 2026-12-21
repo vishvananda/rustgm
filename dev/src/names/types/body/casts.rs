@@ -13,16 +13,22 @@ impl Body<'_, '_> {
         reachable: bool,
     ) -> Result<Value> {
         let leaf = self.transparent(operand);
-        let closure_target = if self.checker.for_lowir && self.closure_expression(leaf).is_some() {
+        // An array identity cast supplies the element type even for an
+        // empty literal. The completed array types must still agree.
+        let operand_hint = if matches!(
+            self.checker.syntax(leaf),
+            Syntax::Array(_) | Syntax::Repeat(..)
+        ) || self.checker.for_lowir && self.closure_expression(leaf).is_some()
+        {
             Some(self.annotation(target)?)
         } else {
             None
         };
         let previous = self.cast_operand.replace(leaf);
-        let source = self.expression(operand, closure_target, reachable)?;
+        let source = self.expression(operand, operand_hint, reachable)?;
         self.cast_operand = previous;
         let annotation = target;
-        let target = match closure_target {
+        let target = match operand_hint {
             Some(ty) => ty,
             None => self.annotation(target)?,
         };
@@ -395,6 +401,7 @@ impl Body<'_, '_> {
             {
                 Cast::RawPointer
             }
+            (Shape::Array(..), Shape::Array(..)) if source == target => Cast::Identity,
             _ if source == target
                 && self.checker.graph.has_source_sysroot()
                 && self.checker.typed.types.sized(source) =>
