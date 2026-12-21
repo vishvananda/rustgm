@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-nested-reader/main.rs",
+  "source_sha256": "c0579e6e09d945fc9e5d468786c0febc10720a0dd2453750bc5b0da0f1ac5fee",
+  "stdout": "Ok([1, 2]) Ok(2)\n"
+}

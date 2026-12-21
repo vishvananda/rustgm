@@ -755,7 +755,7 @@ impl TraitProof {
             {
                 signature
             }
-            Some(Shape::Opaque(id, _, _, args)) => {
+            Some(Shape::Opaque(id, _, lifetimes, args)) => {
                 let declaration = checker.typed.opaque_by_id(id);
                 if declaration.parent.is_some() || declaration.trait_result {
                     return Ok(false);
@@ -766,15 +766,29 @@ impl TraitProof {
                 ) else {
                     return Ok(false);
                 };
-                let signature = signature.function_type(
-                    &mut checker.typed.types,
-                    0,
-                    &mut regions::substitute::Substituter::default(),
-                );
-                let types = &checker.typed.types;
-                if types.has_regions(signature) || types.contains_projection(signature) {
+                let source_bound =
+                    matches!(signature, super::super::ContextualCallable::Source { .. });
+                let lifetimes = declaration.region_arguments(types.region_lists.get(lifetimes));
+                let mut rewrite = regions::substitute::Substituter::default();
+                let mut signature =
+                    signature.function_type(&mut checker.typed.types, 0, &mut rewrite);
+                if checker.typed.types.contains_projection(signature) {
                     return Ok(false);
                 }
+                if checker.typed.types.has_regions(signature) {
+                    if !source_bound || lifetimes.is_empty() {
+                        return Ok(false);
+                    }
+                    // An unquantified source predicate names the producer's
+                    // captured regions directly in its tuple and output.
+                    let env = regions::substitute::Substitution {
+                        arguments: &lifetimes,
+                        captures: &[],
+                        remove_binder: false,
+                    };
+                    signature = rewrite.signature(&mut checker.typed.types, signature, 0, &env);
+                }
+                let types = &checker.typed.types;
                 let captures = terms.item_arguments(types, subject, args).to_vec();
                 super::substitute_condition_type(
                     checker,

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-repeated-reader/main.rs",
+  "source_sha256": "ba55845062b040a539c218727f6c3fc2dadb94c74d26b3c2e748f4d4e476c76e",
+  "cfg": [
+    "escape"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error: lifetime may not live long enough",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}

@@ -704,6 +704,7 @@ impl Body<'_, '_> {
                     // An earlier argument can select T through a trait
                     // premise. Resolve T's associated input before the
                     // closure body infers it from its first use.
+                    self.infer_pending_operand_equations(None)?;
                     self.settle_field_projections(site, input)?;
                 }
                 break;

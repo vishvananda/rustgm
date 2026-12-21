@@ -1171,13 +1171,21 @@ impl Body<'_, '_> {
                     continue;
                 }
                 let root = terms.find_root(request.subject);
-                // A generic function item can receive a borrowed argument
+                // An item or adapter can receive a borrowed argument
                 // after its output has supplied a callback input. Resolve
-                // that projection in the caller when neither the item nor
+                // that projection in the caller when neither the receiver nor
                 // its trait arguments refer to the callback's binder.
-                let item = !request.arguments.is_empty()
+                let caller_input = !request.arguments.is_empty()
                     && root.concrete().is_none()
-                    && matches!(terms.shape(types, root), Some(Shape::Item(..)))
+                    && matches!(
+                        terms.shape(types, root),
+                        Some(
+                            Shape::Item(..)
+                                | Shape::Opaque(..)
+                                | Shape::Aggregate(..)
+                                | Shape::Tuple(..)
+                        )
+                    )
                     && !types.has_regions(request.original)
                     && !terms
                         .has_free_bound_regions(types, root)
@@ -1187,7 +1195,7 @@ impl Body<'_, '_> {
                         continue 'requests;
                     };
                     if !caller_results.contains(&input)
-                        && (!item
+                        && (!caller_input
                             || terms
                                 .has_free_bound_regions(types, input)
                                 .map_err(|failure| self.checker.error(site, failure.message()))?)
@@ -1195,7 +1203,7 @@ impl Body<'_, '_> {
                         continue 'requests;
                     }
                 }
-                if item
+                if caller_input
                     || terms.variable_class(root) == Some(super::Class::Any)
                     || !request.arguments.is_empty()
                         && matches!(terms.shape(types, root), Some(Shape::Parameter(..)))

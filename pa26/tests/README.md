@@ -1,5 +1,28 @@
 # PA26 fixture development
 
+In [a transposed parse](spec/hosted-transposed-parse/main.rs),
+`Option<u32>` after `transpose()?` determines the target of
+`s.parse()` inside `map`. Resolve that target's `FromStr::Err`
+before checking the enclosing conversion. Preserve absence, success
+and failure as three distinct outcomes.
+
+A [nested reader](spec/hosted-nested-reader/main.rs) can learn
+its input lifetime after a callback has used its output type. A
+lifetime supplied by the caller still belongs to the caller. The
+callback cannot turn it into a fresh lifetime or extend it to
+`'static`.
+
+A [pair of callbacks](spec/hosted-reader-pair/main.rs) can
+return different types. The expected pair can determine the numeric
+type of the first callback while the second returns a length. Keep
+the two output types separate and check their common input.
+
+A [repeated reader](spec/hosted-repeated-reader/main.rs)
+collects lengths into an owned vector, but its error still borrows
+the input. When resolving both associated types through the public
+bounds, preserve the input lifetime in the error. A shorter input
+cannot yield an error that promises a `'static` borrow.
+
 The public bound of a [returned reader](spec/hosted-projected-reader-output/main.rs)
 can name `F::Output` directly or as the element of `Vec<F::Output>`.
 Resolve both with the actual input type, including its borrow.

@@ -554,7 +554,13 @@ impl Checker<'_> {
                         Shape::Aggregate(..) | Shape::Tuple(..) | Shape::Projection(..)
                     )
                 {
-                    *value = self.normalize_projected_storage(source, *value)?;
+                    // Storage selection uses a separate region solver. Its
+                    // witnesses are not lifetimes in this body. Leave a
+                    // borrowed result for the caller's projection proof.
+                    let normalized = self.normalize_projected_storage(source, *value)?;
+                    if !self.typed.types.has_regions(normalized) {
+                        *value = normalized;
+                    }
                 }
             }
         }

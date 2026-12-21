@@ -380,6 +380,23 @@ keep that input connected to the object's methods. A call through
 even when the calling module has no import of `Process`. Later calls
 must agree on `T` and respect the declared borrow.
 
+A [repeated reader](tests/spec/hosted-repeated-reader/main.rs)
+collects lengths into an owned vector, but its error still borrows
+the input. When resolving both associated types through the public
+bounds, preserve the input lifetime in the error. A shorter input
+cannot yield an error that promises a `'static` borrow.
+
+A [nested reader](tests/spec/hosted-nested-reader/main.rs) can learn
+its input lifetime after a callback has used its output type. A
+lifetime supplied by the caller still belongs to the caller. The
+callback cannot turn it into a fresh lifetime or extend it to
+`'static`.
+
+A [pair of callbacks](tests/spec/hosted-reader-pair/main.rs) can
+return different types. The expected pair can determine the numeric
+type of the first callback while the second returns a length. Keep
+the two output types separate and check their common input.
+
 The public bound of a [returned reader](tests/spec/hosted-projected-reader-output/main.rs)
 can name `F::Output` directly or as the element of `Vec<F::Output>`.
 Resolve both with the actual input type, including its borrow.
@@ -389,6 +406,12 @@ caller can determine their common input and error types through the
 pair's implementation. Use the public callable signatures to infer
 those types. Both readers must satisfy the full bounds, even when
 the implementation only calls the first.
+
+In [a transposed parse](tests/spec/hosted-transposed-parse/main.rs),
+`Option<u32>` after `transpose()?` determines the target of
+`s.parse()` inside `map`. Resolve that target's `FromStr::Err`
+before checking the enclosing conversion. Preserve absence, success
+and failure as three distinct outcomes.
 
 A [conversion from a borrowed value](tests/spec/hosted-borrowed-conversion/main.rs)
 can use a bound such as `B: for<'a> TryFrom<&'a A, Error = E>`.

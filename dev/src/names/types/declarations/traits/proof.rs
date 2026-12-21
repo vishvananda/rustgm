@@ -1191,11 +1191,7 @@ impl TraitProof {
         let first = candidates.next_if(|_| goal.assumption_only);
         if let Some(candidate) = first
             && candidates.peek().is_none()
-            && (!instantiate_environment
-                || assumptions
-                    .quantified
-                    .as_ref()
-                    .is_none_or(|premises| !premises.has_trait(goal.definition)))
+            && (!instantiate_environment || !assumptions.has_quantified_trait(goal.definition))
         {
             return self.try_candidate(
                 (checker, source, terms),
@@ -1213,6 +1209,10 @@ impl TraitProof {
                 candidate,
                 &mut selected,
             )? {
+                if assumptions.try_concrete_impl(checker, goal, key) {
+                    selected = None;
+                    break;
+                }
                 return Ok(outcome);
             }
         }

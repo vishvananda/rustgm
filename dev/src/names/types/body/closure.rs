@@ -1473,7 +1473,8 @@ impl Body<'_, '_> {
             .and_then(|()| body.advance_capture_formations())
             .and_then(|()| {
                 if stalled {
-                    body.advance_callable_traits()
+                    body.advance_callable_traits()?;
+                    body.advance_factory_projections()
                 } else {
                     Ok(())
                 }

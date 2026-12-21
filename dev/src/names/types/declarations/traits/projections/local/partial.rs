@@ -480,6 +480,15 @@ impl LocalProjections {
             }
             let caller_candidate = assumptions.is_some_and(|assumptions| {
                 assumptions.matching(goal.definition).iter().any(|premise| {
+                    // A previous call can add a different opaque producer's
+                    // public bound to this body. Distinct opaque identities
+                    // cannot match, even with inference variables in both.
+                    if let (Some(Shape::Opaque(a, ..)), Shape::Opaque(b, ..)) =
+                        (subject, types.get(premise.subject))
+                        && a != b
+                    {
+                        return false;
+                    }
                     // A rigid caller receiver cannot match a reference
                     // or nominal adapter even with open arguments. A
                     // projection is rigid unless an equation gives its

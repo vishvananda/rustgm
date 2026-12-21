@@ -247,6 +247,18 @@ impl TraitProof {
         if decl.trait_result || goal.lifetimes != List::EMPTY {
             return Ok(false);
         }
+        // An open producer can promise Fn while a blanket impl
+        // requires FnMut. Keep the callable premise pending until
+        // the caller supplies the remaining captures.
+        if let Some(required) = checker.graph.source_call_kind(goal.definition)
+            && let Some((signature, _)) = checker.contextual_call_signature(
+                decl.bounds.iter().map(|&(_, predicate)| predicate),
+                |ty| ty == decl.application,
+            )
+            && signature.kind() <= required
+        {
+            return Ok(true);
+        }
         let mut bounds = decl
             .bounds
             .iter()

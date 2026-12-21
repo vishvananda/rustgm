@@ -212,6 +212,27 @@ pub(in crate::names::types::declarations::traits) fn projected_trait_premise(
 }
 
 impl Assumptions {
+    // Separate opaque calls can imply the same trait at different
+    // lifetimes. If two premises match a fully specified nominal type,
+    // let an implementation prove the goal without choosing a borrow.
+    pub(super) fn try_concrete_impl(
+        &self,
+        checker: &Checker<'_>,
+        goal: &super::Goal,
+        key: Option<Application>,
+    ) -> bool {
+        let types = &checker.typed.types;
+        checker.for_lowir
+            && !goal.assumption_only
+            && self.opaque_contracts.is_some()
+            && key.is_some_and(|app| {
+                matches!(types.get(app.subject), Shape::Aggregate(..))
+                    && app.has_regions(types)
+                    && !app.contains_projection(types)
+                    && app.has_concrete_inputs(types)
+            })
+    }
+
     pub(in crate::names::types) fn clear(&mut self) {
         self.source_body = false;
         self.feature_owner = None;
