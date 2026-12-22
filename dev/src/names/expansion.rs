@@ -512,12 +512,7 @@ impl Expanded {
         } else {
             Error::new(location.file, location.offset, error.message)
         };
-        error.path = graph
-            .modules
-            .files
-            .get(location.file.index())
-            .and_then(|file| file.expansion.as_ref())
-            .map(|file| file.requested.clone().into_boxed_path());
+        let mut reported = location;
         let mut trace = Vec::new();
         while context != 0 {
             let call = &self.calls[context as usize - 1];
@@ -561,6 +556,13 @@ impl Expanded {
                 }
                 MacroKind::Imported(index) => {
                     let definition = self.imported_definitions[*index as usize];
+                    // Tokens copied from an imported rule belong to a
+                    // synthetic file. Walk out through imported callers
+                    // until we reach source in the consuming crate. Tokens
+                    // supplied by the caller keep their own locations.
+                    if definition.file == Some(reported.file) {
+                        reported = at;
+                    }
                     format!(
                         "in macro {name} at file {}: {}; from crate metadata {}",
                         at.file, at.offset, definition.key.krate
@@ -569,6 +571,15 @@ impl Expanded {
             };
             trace.push(DiagnosticContext::Expansion(line));
             context = call.parent;
+        }
+        if let Some(file) = graph.modules.files.get(reported.file.index())
+            && let Some(source) = &file.expansion
+        {
+            error.reported = Some(Box::new(super::ReportedSource {
+                file: reported.file,
+                offset: reported.offset,
+                path: source.requested.clone(),
+            }));
         }
         ExpansionError { error, trace }
     }

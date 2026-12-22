@@ -2860,6 +2860,177 @@
   ],
   "diagnostics": [
     {
+      "name": "diagnostic-expansion-reject",
+      "files": [
+        "expansion/dependency.rs",
+        "expansion/lib.rs",
+        "expansion/first.rs",
+        "expansion/last.rs"
+      ],
+      "format": "human",
+      "position": "expansion/first.rs:3:5",
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "expansion/dependency.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--cfg",
+            "reject",
+            "expansion/lib.rs",
+            "--extern",
+            "dependency=libdependency.rmeta"
+          ],
+          "remove": [
+            "expansion/dependency.rs"
+          ],
+          "status": 1
+        }
+      ]
+    },
+    {
+      "name": "diagnostic-expansion-unresolved",
+      "files": [
+        "expansion/dependency.rs",
+        "expansion/lib.rs",
+        "expansion/first.rs",
+        "expansion/last.rs"
+      ],
+      "format": "human",
+      "position": "expansion/first.rs:5:5",
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "expansion/dependency.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--cfg",
+            "unresolved",
+            "expansion/lib.rs",
+            "--extern",
+            "dependency=libdependency.rmeta"
+          ],
+          "remove": [
+            "expansion/dependency.rs"
+          ],
+          "status": 1
+        }
+      ]
+    },
+    {
+      "name": "diagnostic-expansion-forward",
+      "files": [
+        "expansion/dependency.rs",
+        "expansion/lib.rs",
+        "expansion/first.rs",
+        "expansion/last.rs"
+      ],
+      "format": "human",
+      "position": "expansion/first.rs:7:26",
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "expansion/dependency.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--cfg",
+            "forward",
+            "expansion/lib.rs",
+            "--extern",
+            "dependency=libdependency.rmeta"
+          ],
+          "remove": [
+            "expansion/dependency.rs"
+          ],
+          "status": 1
+        }
+      ]
+    },
+    {
+      "name": "diagnostic-expansion-missing",
+      "files": [
+        "expansion/lib.rs",
+        "expansion/first.rs",
+        "expansion/last.rs"
+      ],
+      "format": "human",
+      "position": "expansion/first.rs:9:27",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg",
+        "missing",
+        "expansion/lib.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "diagnostic-expansion-escaped",
+      "files": [
+        "expansion/lib.rs",
+        "expansion/first.rs",
+        "expansion/last.rs"
+      ],
+      "format": "human",
+      "position": "expansion/first.rs:11:41",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg",
+        "escaped",
+        "expansion/lib.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "diagnostic-expansion-raw",
+      "files": [
+        "expansion/lib.rs",
+        "expansion/first.rs",
+        "expansion/last.rs"
+      ],
+      "format": "human",
+      "position": "expansion/first.rs:13:34",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg",
+        "raw",
+        "expansion/lib.rs"
+      ],
+      "status": 1
+    },
+    {
       "name": "type-error-human",
       "files": [
         "type_error.rs"

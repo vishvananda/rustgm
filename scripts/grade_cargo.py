@@ -465,7 +465,12 @@ class Grader:
             errors.append(f'rustgm reported no {level}: {actual["steps"][-1]["stderr"][-1000:]}')
             return
         first, mine = wanted[0], found[0]
-        if mine['file'] != first['file']:
+        if 'position' in case:
+            if first.get('position') != case['position']:
+                raise ValueError(f"rustc reported {first}, declared position {case['position']}")
+            if mine.get('position') != case['position']:
+                errors.append(f"expected {case['position']}, reported {mine.get('position')}")
+        elif mine['file'] != first['file']:
             errors.append(f'the primary span names {mine["file"]!r}; rustc names {first["file"]!r}')
         if mine['code'] is not None and mine['code'] != first['code']:
             errors.append(f'code {mine["code"]} differs from rustc\'s {first["code"]}')
@@ -734,7 +739,7 @@ def locked_packages(lock):
 
 
 def human_diagnostics(stderr):
-    """The header, code and primary file of each human diagnostic."""
+    """The header, code and primary position of each human diagnostic."""
     found = []
     lines = stderr.splitlines()
     for index, line in enumerate(lines):
@@ -744,7 +749,8 @@ def human_diagnostics(stderr):
         arrow = ARROW.match(lines[index + 1]) if index + 1 < len(lines) else None
         if line.startswith('error: aborting due to') or 'warning emitted' in line or 'warnings emitted' in line:
             continue
-        found.append({'level': header[1], 'code': header[3], 'file': arrow[1] if arrow else None})
+        found.append({'level': header[1], 'code': header[3], 'file': arrow[1] if arrow else None,
+                      'position': ':'.join(arrow.groups()) if arrow else None})
     return found
 
 

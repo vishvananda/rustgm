@@ -9,6 +9,7 @@ use crate::source::{Diagnostic, Source, Span};
 
 use number::{Decimal, FloatType, Integer};
 pub(crate) use store::{Store, StoreCheckpoint};
+pub(crate) use text::utf8_spelling_offset;
 
 #[derive(Clone, Copy)]
 pub(crate) enum StringKind {

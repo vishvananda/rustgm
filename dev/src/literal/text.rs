@@ -56,6 +56,34 @@ pub(super) fn decode<'source>(
     }
 }
 
+/// Map a byte of an already decoded UTF-8 string back to its source
+/// spelling. Only diagnostics need the map, so walk escapes on demand.
+pub(crate) fn utf8_spelling_offset(spelling: &str, mut index: usize) -> Option<u32> {
+    let start = spelling.find('"')? + 1;
+    let mut rest = &spelling.as_bytes()[start..];
+    if start == 1 {
+        while let Some(plain) = rest.iter().position(|&byte| byte == b'\\') {
+            if index < plain {
+                break;
+            }
+            let (escaped, next) = escape(&rest[plain + 1..], false, true, true).ok()?;
+            let length = match escaped {
+                Escape::Byte(_) => 1,
+                Escape::Scalar(ch) => ch.len_utf8(),
+                Escape::Continue => 0,
+            };
+            if index < plain + length {
+                index = plain;
+                break;
+            }
+            index -= plain + length;
+            rest = next;
+        }
+    }
+    rest.get(index)?;
+    u32::try_from(spelling.len() - rest.len() + index).ok()
+}
+
 fn single(body: &str, is_byte: bool) -> Result<Escape, &'static str> {
     let count_error = if is_byte {
         "byte literal must contain exactly one byte"

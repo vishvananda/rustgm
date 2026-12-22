@@ -130,6 +130,21 @@ struct Planner<'a> {
     captures: Vec<Box<str>>,
 }
 
+/// A failure may identify a byte of the decoded format string.
+pub(super) struct FormatError {
+    pub(super) message: &'static str,
+    pub(super) offset: Option<usize>,
+}
+
+impl From<&'static str> for FormatError {
+    fn from(message: &'static str) -> Self {
+        Self {
+            message,
+            offset: None,
+        }
+    }
+}
+
 pub(super) fn encode(
     format: &str,
     newline: bool,
@@ -138,7 +153,7 @@ pub(super) fn encode(
     named_items: HashMap<NameId, u16>,
     names: &mut Names,
     append_display_literal: impl FnMut(u16, &mut Option<String>) -> bool,
-) -> Result<Encoding> {
+) -> std::result::Result<Encoding, FormatError> {
     let mut planner = Planner {
         names,
         named: named_items,
@@ -151,6 +166,7 @@ pub(super) fn encode(
     let mut pieces = Vec::new();
     let mut literal = String::new();
     let mut literal_start = 0;
+    let mut first_implicit = None;
     let mut rest = format;
     while let Some(next) = rest.find(['{', '}']) {
         literal.push_str(&rest[..next]);
@@ -162,26 +178,39 @@ pub(super) fn encode(
             continue;
         }
         if brace == b'}' {
-            return Err("unmatched closing brace in format string");
+            return Err("unmatched closing brace in format string".into());
         }
         let Some(end) = rest.find('}') else {
-            return Err("unclosed placeholder in format string");
+            return Err("unclosed placeholder in format string".into());
         };
         if rest[..end].contains('{') {
-            return Err("unexpected opening brace in format placeholder");
+            return Err("unexpected opening brace in format placeholder".into());
         }
         if literal_start < literal.len() {
             pieces.push(Piece::Literal(literal_start..literal.len()));
         }
         literal_start = literal.len();
-        pieces.push(Piece::Placeholder(planner.placeholder(&rest[..end])?));
+        let placeholder = planner.placeholder(&rest[..end]);
+        if planner.implicit != 0 {
+            first_implicit.get_or_insert(format.len() - rest.len() - 1);
+        }
+        // An argument shortage is reported on the group of implicit
+        // placeholders, starting at the first one, even with escaped braces.
+        pieces.push(Piece::Placeholder(placeholder.map_err(|message| {
+            FormatError {
+                message,
+                offset: first_implicit.filter(|_| planner.implicit > planner.explicit_count),
+            }
+        })?));
         rest = &rest[end + 1..];
     }
     literal.push_str(rest);
     if newline {
         literal.push('\n');
     }
-    planner.finish(literal, pieces, literal_start, append_display_literal)
+    planner
+        .finish(literal, pieces, literal_start, append_display_literal)
+        .map_err(Into::into)
 }
 
 impl Planner<'_> {

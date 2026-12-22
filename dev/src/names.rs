@@ -90,9 +90,16 @@ pub(crate) struct Error {
     message: String,
     subject: ErrorSubject,
     expanded_location: bool,
-    // The path the crate opened `file` by, once a diagnostic is placed in
-    // its physical file. Only rustc's diagnostic formats show it.
-    path: Option<Box<std::path::Path>>,
+    // Course views keep the original file number and offset, including
+    // those within imported rules. The driver reports a physical file.
+    reported: Option<Box<ReportedSource>>,
+}
+
+#[derive(Debug)]
+struct ReportedSource {
+    file: FileId,
+    offset: Offset,
+    path: std::path::PathBuf,
 }
 
 /// Where a source diagnostic points: its file's index in the crate, the
@@ -146,22 +153,29 @@ impl Error {
             message: message.into(),
             subject: ErrorSubject::Source,
             expanded_location: false,
-            path: None,
+            reported: None,
         }
     }
 
     fn with_path(mut self, path: &std::path::Path) -> Self {
-        self.path = Some(path.into());
+        self.reported = Some(Box::new(ReportedSource {
+            file: self.file,
+            offset: self.offset,
+            path: path.to_owned(),
+        }));
         self
     }
 
     /// The source position of a diagnostic about the crate's source; none
     /// for an internal or layout error.
     pub(crate) fn source_position(&self) -> Option<SourcePosition<'_>> {
-        matches!(self.subject, ErrorSubject::Source).then(|| SourcePosition {
-            file: self.file.index(),
-            offset: self.offset,
-            path: self.path.as_deref(),
+        matches!(self.subject, ErrorSubject::Source).then(|| {
+            let named = self.reported.as_deref();
+            SourcePosition {
+                file: named.map_or(self.file, |p| p.file).index(),
+                offset: named.map_or(self.offset, |p| p.offset),
+                path: named.map(|p| p.path.as_path()),
+            }
         })
     }
 

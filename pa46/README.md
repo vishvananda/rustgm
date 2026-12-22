@@ -210,7 +210,11 @@ because Cargo and build scripts parse them.
 - **Diagnostics.** Write rustc's human format, `error[E0308]: …` with
   `--> path:line:column`, and with `--error-format=json` write rustc's
   message objects. The wording is yours, but the primary span must name the
-  file that rustc's names.
+  file that rustc's names. For [expansion errors](tests/diagnostics/expansion/first.rs),
+  report the line and column of the call in the client when the offending
+  tokens come from imported rules. Keep the position of an argument supplied
+  by the caller. When `format_args!` has too few operands for its implicit
+  placeholders, point to the first such placeholder in the source string.
 - **Outputs.** Leave every file the requested emit kinds name, using Cargo's
   names. A library built with `--emit=dep-info,metadata,link` leaves
   `lib<crate><extra>.rlib`, `lib<crate><extra>.rmeta` and `<crate><extra>.d`.

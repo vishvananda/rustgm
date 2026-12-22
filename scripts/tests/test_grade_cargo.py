@@ -40,7 +40,8 @@ class Suite(unittest.TestCase):
 class Diagnostics(unittest.TestCase):
     def test_human_text_names_the_primary_file_and_code(self):
         self.assertEqual(grade_cargo.human_diagnostics(HUMAN),
-                         [{"level": "error", "code": "E0308", "file": "modules/broken.rs"}])
+                         [{"level": "error", "code": "E0308", "file": "modules/broken.rs",
+                           "position": "modules/broken.rs:2:22"}])
         self.assertTrue(grade_cargo.summary_closes(HUMAN, "human"))
 
     def test_short_text(self):

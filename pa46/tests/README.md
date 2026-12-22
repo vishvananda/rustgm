@@ -158,7 +158,10 @@ failing case keeps its folders for diagnosis.
     - human: `error[CODE]: message`, then ` --> file:line:column`
     - short: `file:line:column: error[CODE]: message`
     - JSON: one message object per line, with rustc's keys and spans
-  - The primary span names the same file as rustc's.
+  - The primary span names the same file as rustc's. Human cases with
+    `position` also compare the line and column. The [expansion cases](diagnostics/expansion/first.rs)
+    remove the provider source before invoking imported macros and check
+    missing format operands in plain, escaped and raw strings.
   - Any error code you give equals rustc's.
   - The output ends with rustc's `aborting due to` summary.
 

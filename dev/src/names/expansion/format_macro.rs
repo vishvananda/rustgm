@@ -146,7 +146,17 @@ impl Session<'_> {
                     Some(encoded)
                 })
                 .ok_or_else(|| literal_required(self))?
-                .map_err(|message| self.error(id, span.start, message, Some(context)))?;
+                .map_err(|error| {
+                    let offset = error.offset.and_then(|index| {
+                        crate::literal::utf8_spelling_offset(file.source.spelling(span), index)
+                    });
+                    self.error(
+                        id,
+                        span.start + offset.unwrap_or(0),
+                        error.message,
+                        Some(context),
+                    )
+                })?;
             (encoded, operands, span)
         } else {
             let span = file.span(input.condition.ok_or(Missing("assertion condition"))?);
