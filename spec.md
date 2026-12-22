@@ -216,7 +216,7 @@ source image -> Rust lexer -> token-tree/parser/expansion/resolution worklist
 Prefer passing checked LowIR directly to CPPGM's in-process library. Keep the
 backend bridge outside the Rust frontend library. Serialize LowIR for explicit
 `--emit-lowir` checks and diagnostics, or when choosing the text compatibility
-path. The [backend lock](backend.lock.json) pins urustc v0.15.7 (`9477c2506`),
+path. The [backend lock](backend.lock.json) pins urustc v0.15.8 (`866b2b749`),
 including the object driver's assembly capability and the LowIR library's
 ABI 6 handshake. The optional crate `dev/backend-bridge` demonstrates the
 in-process API. Maintainer jobs that use the reference frontend without that
