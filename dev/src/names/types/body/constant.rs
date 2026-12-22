@@ -680,6 +680,10 @@ impl Body<'_, '_> {
             && self
                 .checker
                 .graph
+                .allows(self.checker.graph.def(member).access, self.module)
+            && self
+                .checker
+                .graph
                 .unavailable_library_feature(member, site, None)
                 .is_none()
         {
@@ -736,6 +740,10 @@ impl Body<'_, '_> {
         };
         let (inherent, failure) = self.pick_inherent_constant(site, name, subject, known, open)?;
         if let Some(def) = inherent
+            && self
+                .checker
+                .graph
+                .allows(self.checker.graph.def(def).access, self.module)
             && self
                 .checker
                 .graph
@@ -837,6 +845,13 @@ impl Body<'_, '_> {
         }
         let Some((choice, resumed)) = choice else {
             if let Some(def) = inherent {
+                if !self
+                    .checker
+                    .graph
+                    .allows(self.checker.graph.def(def).access, self.module)
+                {
+                    return Err(self.checker.error(site, "inherent method is private"));
+                }
                 self.check_method_access(site, def)?;
             }
             if early && candidates != List::EMPTY {

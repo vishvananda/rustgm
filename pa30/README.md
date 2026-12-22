@@ -19,6 +19,13 @@ their declaration. Check calls and function-pointer coercions with the selected
 ABI, signature, safety, and lifetime constraints. A C method or pointer does
 not gain const-call permission from its spelling.
 
+On Linux x86-64, [`extern "system"`](tests/spec/named-sysv/system.rs)
+uses the same register and stack convention as C. Keep the two ABIs
+distinct in trait selection and [pointer coercions](tests/spec/named-sysv/system-as-c.rs).
+Preserve the spelling and unwind permission in library metadata.
+PA46 also checks metadata for `win64` and `efiapi`. Those signatures
+use Microsoft x64, which the native backend does not implement.
+
 For variadic C calls, apply normal coercions to fixed parameters and check
 extra arguments independently. Require the applicable C promotions at the
 source boundary. For example, pass an `f64` in place of an `f32` variadic

@@ -49,8 +49,11 @@ Larger repeats require a Copy operand or an eligible constant operand. Keep one
 operand and a canonical length, never one body-IR entry per repeated element.
 PA16 covers closed constant/static materialization and reference storage with
 their lifetime and loan proofs. PA12 supports array lengths written as
-usize-compatible integer literals or grouped literals. PA25 adds nonliteral
-lengths and general constant evaluation.
+usize-compatible integer literals or grouped literals. In a local
+annotation such as [`[_; _]`](tests/spec/arrays/inferred-count.rs),
+infer the element type and the length independently. A later use with
+[a different length](tests/spec/reject/inferred-count.rs) must fail.
+PA25 adds nonliteral lengths and general constant evaluation.
 
 Resolve `Self` to its enclosing concrete struct/enum in field annotations and
 discriminants. It does not cross a nested item's capture barrier. Enum members

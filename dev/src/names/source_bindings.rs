@@ -78,6 +78,8 @@ impl RangeForm {
 pub(crate) struct SourceInspection {
     pub(crate) types: bool,
     pub(crate) headers: bool,
+    /// Publish checked bodies without emitting a program for the backend.
+    pub(crate) metadata_only: bool,
 }
 
 #[derive(Clone, Default)]

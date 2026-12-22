@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-type-names/naming.rs",
+  "source_sha256": "f103914d9d9f01824c679f6ce8adb8b6a964e6f2e4ef764316329591f60fb2e5",
+  "cfg": [
+    "clean"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "this lint expectation is unfulfilled",
+    "rustgm": "this lint expectation is unfulfilled"
+  }
+}

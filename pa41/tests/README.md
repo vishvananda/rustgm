@@ -16,10 +16,13 @@ The six `hosted-unreachable-*.json` cases cover an early return, a
 labelled break and a local allowance. Their second configurations
 make the expected lint disappear or remove its allowance.
 
-The eight `hosted-dead-code-*.json` cases run four programs with
+The original eight `hosted-dead-code-*.json` cases run four programs with
 and without `--cfg reachable`. They check a cycle of helpers, two
 separate expectations, a variant and a static that reads a constant.
 Changing reachability reverses the expected outcome in each pair.
+The nested-item cases check when a local function can be reported and
+when an expectation on it remains unfulfilled. The type-name cases
+change only the spelling selected for a public alias.
 
 The four `hosted-edition-safety-*.json` cases run the same source with the
 original standard library. Compare the 2021 and 2024 calls, an explicit

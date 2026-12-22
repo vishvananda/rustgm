@@ -1,0 +1,47 @@
+function @rg.18() -> void {
+  slot $s0 : ptr
+  block ^b0:
+    %t0 = addr @rg.17
+    store ptr %t0, $s0
+    %t1 = load ptr $s0
+    %t2 = call i32 %t1(3) as (%p0 : i32) -> i32
+    %t3 = cmp eq i32 %t2, 4
+    %t4 = convert trunc i1 i64 %t3
+    %t5 = convert zext i32 i1 %t4
+    %t6 = cmp eq i32 %t5, 0
+    branch %t6, ^b1, ^b2
+  block ^b2:
+    %t7 = cmp eq i32 1, 2147483648
+    %t8 = cmp eq i32 %t5, 4294967295
+    %t9 = binary and i64 %t7, %t8
+    branch %t9, ^b1, ^b3
+  block ^b3:
+    %t10 = binary div i32 1, %t5
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.17(%p0 : i32) -> i32 {
+  slot $s0 : i32
+  block ^b0:
+    store i32 %p0, $s0
+    %t0 = load i32 $s0
+    %t1 = binary add i32 %t0, 1
+    %t2 = binary xor i32 %t0, %t1
+    %t3 = binary xor i32 %t1, 1
+    %t4 = binary and i32 %t2, %t3
+    %t5 = cmp lt i32 %t4, 0
+    branch %t5, ^b1, ^b2
+  block ^b2:
+    return i32 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.18()
+    return i64 0
+}

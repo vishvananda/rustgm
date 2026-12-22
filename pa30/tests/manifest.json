@@ -121,7 +121,9 @@
   "tests/spec/linkage/expanded-name-expression.rs",
   "tests/spec/linkage/expanded-name-integer.rs",
   "tests/spec/linkage/expanded-name-bytes.rs",
-  "tests/spec/linkage/expanded-name-empty.rs"
+  "tests/spec/linkage/expanded-name-empty.rs",
+  "tests/spec/named-sysv/system.rs",
+  "tests/spec/named-sysv/system-as-c.rs"
  ],
  "cases": [
   {
@@ -3998,6 +4000,44 @@
     "kind": "program",
     "status": 1,
     "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/named-sysv/system.rs",
+   "source_sha256": "3ffcd2bb6cc327cfb43564e9e6e3d44fef7962435bf9b718d92290a7eca737a7",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa30.callable-convention"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/named-sysv/system-as-c.rs",
+   "source_sha256": "0ce013ecff02ee45c3d29614593f10aa510b78b7dd44d28a428736b069f15df1",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa30.callable-convention"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "default_lints": true
    }
   }
  ]

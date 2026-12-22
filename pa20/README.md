@@ -333,6 +333,11 @@ method. For example, `Self::answer` denotes the constant even in the
 body of `fn answer()`. To name the method as a function item use
 `<Self as Properties>::answer`.
 
+A private inherent constant can be used from its defining module.
+Outside that module, consider a [visible trait constant](tests/spec/constants/member-lookup/private-fallback.rs)
+of the same name. An [implementation for an unrelated type](tests/spec/constants/member-lookup/private-unavailable.rs)
+does not grant access.
+
 As in a free constant, an elided reference lifetime in an associated constant's
 type is `'static` when its trait or impl has no lifetime in scope
 (`tests/spec/constants/constant/lowir/elided-static.rs`).

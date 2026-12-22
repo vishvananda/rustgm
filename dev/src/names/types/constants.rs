@@ -318,6 +318,7 @@ pub(in crate::names::types) struct Evaluation<'a, 'g> {
     retaining_promotion: bool,
     lifetimes: LifetimeChecks,
     const_drop_steps: u32,
+    turns: u64,
     extending_destructor_borrows: HashSet<Site>,
     extension_work: Vec<Site>,
     associated_values: Option<Box<associated::Values>>,
@@ -560,6 +561,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 ..LifetimeChecks::default()
             },
             const_drop_steps: 0,
+            turns: 0,
             extending_destructor_borrows: HashSet::default(),
             extension_work: Vec::new(),
             associated_values: None,
@@ -577,6 +579,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
 
     fn evaluate_tasks(&mut self, source: Site, discriminant: bool) -> Result<Value> {
         self.const_drop_steps = 0;
+        self.turns = 0;
         self.evaluate_tasks_above(source, discriminant, 0)
     }
 
@@ -586,11 +589,19 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         discriminant: bool,
         floor: usize,
     ) -> Result<Value> {
+        // Preserve the course interpreter's fixed budget. A hosted unit
+        // counts calls and loop backedges for long_running_const_eval,
+        // with a separate runaway guard even for an allowed lint.
+        let limit = if self.checker.graph.has_source_sysroot() {
+            256_000_000
+        } else {
+            16_000_000
+        };
         let mut steps = 0_u32;
         while self.tasks.len() > floor {
             let task = self.tasks.pop().ok_or(Missing("evaluation task"))?;
             steps += 1;
-            if steps > 16_000_000 {
+            if steps > limit {
                 return Err(self
                     .checker
                     .error(source, "constant execution step limit exceeded"));
@@ -601,6 +612,25 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 return Err(self
                     .checker
                     .error(source, "constant execution storage limit exceeded"));
+            }
+            if matches!(
+                task,
+                Task::InvokeConst(_)
+                    | Task::InvokeConstValue(_)
+                    | Task::Control(
+                        statements::Task::LoopBody(..)
+                            | statements::Task::Transfer(_, statements::Transfer::Continue)
+                    )
+            ) {
+                self.turns += 1;
+                if self.turns == 2_000_000
+                    && self.checker.graph.has_source_sysroot()
+                    && let query::Access::Query(checker) | query::Access::Complete(checker) =
+                        &mut self.checker
+                    && let Some(attributes) = &mut checker.attributes
+                {
+                    attributes.long_running_const_eval(checker.graph, source)?;
+                }
             }
             match task {
                 Task::Associated(id, body, scope) => {

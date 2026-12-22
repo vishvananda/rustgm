@@ -1112,6 +1112,13 @@ pub(super) fn callable_convention(graph: &Graph, site: Site, abi: Option<NodeId>
             b"C-unwind" => Some(Abi::CUnwind),
             b"sysv64" => Some(Abi::SysV64),
             b"sysv64-unwind" => Some(Abi::SysV64Unwind),
+            b"system" => Some(Abi::System),
+            b"system-unwind" => Some(Abi::SystemUnwind),
+            b"cdecl" => Some(Abi::Cdecl),
+            b"cdecl-unwind" => Some(Abi::CdeclUnwind),
+            b"win64" => Some(Abi::Win64),
+            b"win64-unwind" => Some(Abi::Win64Unwind),
+            b"efiapi" => Some(Abi::EfiApi),
             b"rust-call" => Some(Abi::RustCall),
             b"unadjusted" => Some(Abi::Unadjusted),
             b"custom" => Some(Abi::Custom),
@@ -1453,7 +1460,7 @@ impl Checker<'_> {
     }
 
     pub(super) fn check_variadic_signature(&self, site: Site, abi: Abi, body: bool) -> Result<()> {
-        if !abi.uses_sysv() {
+        if !abi.permits_variadic() {
             return Err(self.error(site, "variadic signatures require the C calling convention"));
         }
         if body {

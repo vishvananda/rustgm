@@ -382,6 +382,15 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         Ok(self.push(start, Syntax::Tuple(children)))
     }
 
+    pub(super) fn array_count(&mut self) -> Result<NodeId> {
+        if CRATE_MODE && self.text()? == "_" {
+            let span = self.take()?;
+            Ok(self.arena.push(span, Syntax::InferType))
+        } else {
+            self.expression()
+        }
+    }
+
     fn array(&mut self) -> Result<NodeId> {
         let start = self.take()?.start;
         let first = if self.text()? == "]" {
@@ -391,12 +400,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         };
         if let Some(value) = first {
             if self.eat(";")? {
-                let count = if CRATE_MODE && self.text()? == "_" {
-                    let span = self.take()?;
-                    self.arena.push(span, Syntax::InferType)
-                } else {
-                    self.expression()?
-                };
+                let count = self.array_count()?;
                 self.expect("]")?;
                 return Ok(self.push(start, Syntax::Repeat(value, count)));
             }

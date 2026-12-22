@@ -53,6 +53,12 @@ expectation attached to the item that declared it. In the
 `--cfg reachable` makes both functions live and leaves the crate's
 expectation unfulfilled.
 
+Do not report an unused item inside another unused item, even if the
+outer name begins with `_` or its lint is allowed. The [inner expectation](tests/spec/hosted-dead-code/nested.rs)
+then goes unfulfilled. A nested module or an unnamed constant remains
+live. For `non_camel_case_types`, check the [declared type name](tests/spec/hosted-type-names/naming.rs)
+before deciding whether its expectation was fulfilled.
+
 For an explicit `unreachable_code` request, check the first active
 statement or tail expression after control has left a block. Keep its
 attributes in scope, including those introduced by a macro. A

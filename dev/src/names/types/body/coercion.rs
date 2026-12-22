@@ -1115,11 +1115,12 @@ impl Body<'_, '_> {
             (Some(Shape::Item(ldef, l, la, ..)), Some(Shape::Item(rdef, r, ra, ..)))
                 if ldef != rdef || la != ra =>
             {
+                let r = self.item_join_signature(rdef, r);
                 let signature =
                     if matches!(self.shape(r).1, Some(Shape::Function { unsafe_: true, .. })) {
                         r
                     } else {
-                        l
+                        self.item_join_signature(ldef, l)
                     };
                 Some(signature)
             }
@@ -1137,11 +1138,11 @@ impl Body<'_, '_> {
             {
                 Some(signature)
             }
-            (Some(Shape::Closure(.., env)), Some(Shape::Item(_, signature, ..)))
-            | (Some(Shape::Item(_, signature, ..)), Some(Shape::Closure(.., env)))
+            (Some(Shape::Closure(.., env)), Some(Shape::Item(item, signature, ..)))
+            | (Some(Shape::Item(item, signature, ..)), Some(Shape::Closure(.., env)))
                 if env == UNIT.into() =>
             {
-                Some(signature)
+                Some(self.item_join_signature(item, signature))
             }
             (Some(Shape::Closure(.., env)), Some(Shape::Function { .. })) if env == UNIT.into() => {
                 Some(right)

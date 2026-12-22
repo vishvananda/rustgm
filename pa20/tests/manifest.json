@@ -33577,6 +33577,40 @@
         "default_lints": true
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/member-lookup/private-fallback.rs",
+      "source_sha256": "050310dcd5d6dce6f11b7c7a1bdd144fb4f2f944ba24d256a8b24fc3bc6da4f6",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/member-lookup/private-unavailable.rs",
+      "source_sha256": "80e354018f28678d366c71615522f7530bf0138808573b8ef6fc8189aee88761",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

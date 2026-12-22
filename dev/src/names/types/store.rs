@@ -204,22 +204,49 @@ pub(super) enum Abi {
     Custom,
     SysV64,
     SysV64Unwind,
+    System,
+    SystemUnwind,
+    Cdecl,
+    CdeclUnwind,
+    Win64,
+    Win64Unwind,
+    EfiApi,
 }
 
 impl Abi {
     pub(super) fn is_ffi_unwind(self) -> bool {
-        matches!(self, Self::CUnwind | Self::SysV64Unwind)
+        matches!(
+            self,
+            Self::CUnwind
+                | Self::SysV64Unwind
+                | Self::SystemUnwind
+                | Self::CdeclUnwind
+                | Self::Win64Unwind
+        )
     }
 
     pub(super) fn permits_unwind(self) -> bool {
         matches!(self, Self::Rust | Self::RustCall) || self.is_ffi_unwind()
     }
 
-    pub(super) fn uses_sysv(self) -> bool {
+    pub(super) fn permits_variadic(self) -> bool {
         matches!(
             self,
-            Self::C | Self::CUnwind | Self::SysV64 | Self::SysV64Unwind
+            Self::C
+                | Self::CUnwind
+                | Self::SysV64
+                | Self::SysV64Unwind
+                | Self::Cdecl
+                | Self::CdeclUnwind
         )
+    }
+
+    pub(super) fn uses_sysv(self) -> bool {
+        self.permits_variadic() || matches!(self, Self::System | Self::SystemUnwind)
+    }
+
+    pub(super) fn uses_win64(self) -> bool {
+        matches!(self, Self::Win64 | Self::Win64Unwind | Self::EfiApi)
     }
 
     pub(super) fn name(self) -> &'static str {
@@ -232,6 +259,13 @@ impl Abi {
             Self::Custom => "custom",
             Self::SysV64 => "sysv64",
             Self::SysV64Unwind => "sysv64-unwind",
+            Self::System => "system",
+            Self::SystemUnwind => "system-unwind",
+            Self::Cdecl => "cdecl",
+            Self::CdeclUnwind => "cdecl-unwind",
+            Self::Win64 => "win64",
+            Self::Win64Unwind => "win64-unwind",
+            Self::EfiApi => "efiapi",
         }
     }
 }

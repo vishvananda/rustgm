@@ -47,7 +47,9 @@
     "tests/spec/target-features/gated/literal-grant.rs",
     "tests/spec/target-features/gated/captured-literal.rs",
     "tests/spec/target-features/gated/captured-meta.rs",
-    "tests/spec/target-features/native-call.rs"
+    "tests/spec/target-features/native-call.rs",
+    "tests/spec/target-features/join-enabled.rs",
+    "tests/spec/target-features/join-disabled.rs"
   ],
   "cases": [
     {
@@ -896,6 +898,42 @@
         "providers": [
           "tests/spec/target-features/native-observe.c"
         ]
+      }
+    },
+    {
+      "path": "tests/spec/target-features/join-enabled.rs",
+      "source_sha256": "8c067a7e45253749e552c215b851708b12919f2c35513769bece8a1cbc63e106",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "cap_lints": "allow",
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/join-disabled.rs",
+      "source_sha256": "b9aeb2f17ef14dc794610a22bc6f7632b2637394721f2d3ca5d11c9aa87813fb",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "cap_lints": "allow",
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
       }
     }
   ]

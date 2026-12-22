@@ -284,6 +284,13 @@ impl TypeEncoder {
                     Abi::Custom => 5,
                     Abi::SysV64 => 6,
                     Abi::SysV64Unwind => 7,
+                    Abi::System => 8,
+                    Abi::SystemUnwind => 9,
+                    Abi::Cdecl => 10,
+                    Abi::CdeclUnwind => 11,
+                    Abi::Win64 => 12,
+                    Abi::Win64Unwind => 13,
+                    Abi::EfiApi => 14,
                 };
                 out.byte(convention | (u8::from(variadic) << 7));
             }
@@ -469,9 +476,16 @@ pub(super) fn read_shape(
                 5 => Abi::Custom,
                 6 => Abi::SysV64,
                 7 => Abi::SysV64Unwind,
+                8 => Abi::System,
+                9 => Abi::SystemUnwind,
+                10 => Abi::Cdecl,
+                11 => Abi::CdeclUnwind,
+                12 => Abi::Win64,
+                13 => Abi::Win64Unwind,
+                14 => Abi::EfiApi,
                 _ => return Err("unsupported metadata calling convention"),
             };
-            if variadic && !abi.uses_sysv() {
+            if variadic && !abi.permits_variadic() {
                 return Err("invalid metadata variadic calling convention");
             }
             let (&result, parameters) = children

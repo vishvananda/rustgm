@@ -29,6 +29,12 @@ libraries its dependencies produced.
 - **Probe.** A build script may test the compiler with a file or standard
   input. The probe succeeds exactly when the crate compiles.
 
+For [long constant evaluations](tests/direct/compiled/long_eval.rs),
+count loop backedges and calls. At two million, apply
+`long_running_const_eval` at the constant being evaluated. The default
+is deny. An allowance on a constant also covers its array length.
+Keep a separate guard against runaway evaluations.
+
 ## Separate compilation
 
 Extend [PA32](../pa32/README.md)'s standalone `core` approach through
@@ -64,6 +70,11 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    re-exports, allocator requirements and native links. Include enough
    information to locate transitive dependencies. A list of build inputs
    alone cannot satisfy a consumer. The on-disk encoding is yours.
+   A public result type can live in a private module. Publish the
+   [generic methods](tests/direct/compiled/wrapper.rs) a client can call
+   even when the client cannot write a path to that type. A metadata-only
+   request checks bodies and preserves [calling conventions](tests/direct/compiled/calling.rs)
+   without requiring native code for those conventions.
    For a concrete Rust function marked `#[inline]` or a small accessor
    without an inline hint, make the checked body available to the
    client's optimizer for direct calls. Also publish a native entry for

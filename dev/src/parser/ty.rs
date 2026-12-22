@@ -53,7 +53,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 self.take()?;
                 let element = self.ty()?.0;
                 let count = if self.eat(";")? {
-                    Some(self.expression()?)
+                    Some(self.array_count()?)
                 } else {
                     None
                 };

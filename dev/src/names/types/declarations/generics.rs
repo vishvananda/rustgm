@@ -1674,6 +1674,10 @@ impl Annotation<'_, '_> {
         site: Site,
         element: Term,
     ) -> Result<Shape<Term>> {
+        if self.local && matches!(self.checker.syntax(site), Syntax::InferType) {
+            let length = ConstArgument::inference_parameter(self.terms.const_variable());
+            return Ok(Shape::DependentArray(element, length));
+        }
         let usize_ty = Primitive::Integer(IntType::Usize).ty();
         if !self.checker.flow.regions
             || self.checker.listing.types && matches!(self.checker.syntax(site), Syntax::Literal(_))

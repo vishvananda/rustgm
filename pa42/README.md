@@ -1,6 +1,6 @@
 # RustGM Programming Assignment 42 — Target features and assembly
 
-The [graded suite](tests/manifest.json) contains 76 course cases. Run
+The [graded suite](tests/manifest.json) contains 78 course cases. Run
 `make -C pa42 test` from the repository root.
 
 Implement the typed target-feature, vector layout, and assembly rules
@@ -32,6 +32,13 @@ operand, `nostack`, and `preserves_flags` options.
    original function and check every input bit, the target storage,
    surrounding sentinels, and the emitted instruction. A source body
    exported to a consumer retains the checked operand and target facts.
+
+When two functions meet at a function pointer, check the features
+available in the body that forms it. A safe function requiring AVX
+can join an ordinary safe function as a safe pointer [inside an AVX2
+body](tests/spec/target-features/join-enabled.rs). Calling the inferred
+pointer [without those features](tests/spec/target-features/join-disabled.rs)
+requires an unsafe context.
 
 ## Broader target closure
 

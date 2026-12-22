@@ -62,6 +62,17 @@ impl Body<'_, '_> {
         Ok(matches!(callable, Some(Shape::Item(..))) && required.implicit_safety())
     }
 
+    // A safe item with target features reifies as a safe pointer only
+    // where the enclosing body already supplies all its requirements.
+    pub(super) fn item_join_signature(&mut self, item: super::DefId, signature: Term) -> Term {
+        let required = self.checker.typed.target_features(item);
+        if required.implicit_safety() && self.enabled_target_features().includes(required) {
+            self.safe_feature_signature(signature)
+        } else {
+            signature
+        }
+    }
+
     pub(super) fn safe_feature_signature(&mut self, signature: Term) -> Term {
         self.scratch
             .terms

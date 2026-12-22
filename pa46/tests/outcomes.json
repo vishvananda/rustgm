@@ -2738,6 +2738,124 @@
         }
       ],
       "installed_only": true
+    },
+    {
+      "name": "compiled-hidden-wrapper",
+      "files": [
+        "compiled/wrapper.rs",
+        "compiled/use_wrapper.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/wrapper.rs",
+            "--crate-type=lib"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_wrapper.rs",
+            "--extern",
+            "wrapper=libwrapper.rlib"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/wrapper.rs"
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "program": "use_wrapper",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "compiled-conventions",
+      "files": [
+        "compiled/calling.rs",
+        "compiled/use_calling.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/calling.rs",
+            "--crate-type=lib",
+            "--emit=metadata"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_calling.rs",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--extern",
+            "calling=libcalling.rmeta"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/calling.rs"
+          ]
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_calling.rs",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--extern",
+            "calling=libcalling.rmeta",
+            "--cfg=wrong"
+          ],
+          "status": 1
+        }
+      ]
+    },
+    {
+      "name": "compiled-const-limit",
+      "files": [
+        "compiled/long_eval.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/long_eval.rs",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--cfg=short"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/long_eval.rs",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--cfg=long",
+            "--cfg=permitted"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/long_eval.rs",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--cfg=long"
+          ],
+          "status": 1
+        }
+      ]
     }
   ],
   "diagnostics": [

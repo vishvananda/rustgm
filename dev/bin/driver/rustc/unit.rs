@@ -500,6 +500,7 @@ fn check(
         let _ = std::fs::remove_file(object);
         return Ok(built);
     }
+    invocation.source_options.inspection.metadata_only = !invocation.source_graph.libraries.lowir;
     invocation
         .compile_source_graph(files, |_, _| Ok(()))
         .map_err(Error::Compile)

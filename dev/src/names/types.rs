@@ -981,13 +981,29 @@ impl Graph {
     }
 
     pub(crate) fn into_lowir(
-        mut self,
+        self,
         warnings: &mut Vec<Warning>,
         identity: Option<&LibraryIdentity>,
         source_core: bool,
         export_metadata: bool,
         libc: bool,
     ) -> Result<(ir::lowir::Program, Option<super::metadata::MetadataOutput>)> {
+        let (program, metadata) =
+            self.into_checked_unit(warnings, identity, source_core, export_metadata, libc)?;
+        Ok((program.ok_or(Missing("requested LowIR program"))?, metadata))
+    }
+
+    pub(crate) fn into_checked_unit(
+        mut self,
+        warnings: &mut Vec<Warning>,
+        identity: Option<&LibraryIdentity>,
+        source_core: bool,
+        export_metadata: bool,
+        libc: bool,
+    ) -> Result<(
+        Option<ir::lowir::Program>,
+        Option<super::metadata::MetadataOutput>,
+    )> {
         // In a standalone build all library policies are visible here.
         // Source sysroots also use features from the graph being built. A
         // crate on the stable channel may request none.
@@ -1150,6 +1166,9 @@ impl Graph {
             instances,
             metadata,
         )?;
+        if self.source_options.inspection.metadata_only {
+            return Ok((None, metadata));
+        }
         let prepared = bodies.prepare_lowir(&self, layouts, order, &entries, native)?;
         let source_program = source_core && identity.is_none();
         let (library_declarations, source_ordinals, source_specializations) =
@@ -1213,7 +1232,7 @@ impl Graph {
         program.set_linkage_symbols(prefix, library.names);
         program.reconcile_exact_symbols(&mut symbol_collision_sites)?;
         program.select_object_spellings()?;
-        Ok((program, metadata))
+        Ok((Some(program), metadata))
     }
 
     fn lowir_declaration_numbers(

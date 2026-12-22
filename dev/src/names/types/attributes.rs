@@ -58,10 +58,12 @@ pub enum LintKind {
     DangerousImplicitAutorefs,
     DeadCode,
     UnreachableCode,
+    NonCamelCaseTypes,
+    LongRunningConstEval,
 }
 
 impl LintKind {
-    const ALL: [Self; 32] = [
+    const ALL: [Self; 34] = [
         Self::UnusedAttributes,
         Self::UnusedMustUse,
         Self::MisplacedDiagnostic,
@@ -94,6 +96,8 @@ impl LintKind {
         Self::DangerousImplicitAutorefs,
         Self::DeadCode,
         Self::UnreachableCode,
+        Self::NonCamelCaseTypes,
+        Self::LongRunningConstEval,
     ];
 
     /// Name used by the lint attributes and the diagnostic stream.
@@ -131,6 +135,8 @@ impl LintKind {
             Self::AnonymousParameters => "anonymous_parameters",
             Self::DeadCode => "dead_code",
             Self::UnreachableCode => "unreachable_code",
+            Self::NonCamelCaseTypes => "non_camel_case_types",
+            Self::LongRunningConstEval => "long_running_const_eval",
             Self::DangerousImplicitAutorefs => "dangerous_implicit_autorefs",
         }
     }
@@ -158,8 +164,11 @@ impl LintKind {
                                 | Self::DangerousImplicitAutorefs
                                 | Self::DeadCode
                                 | Self::UnreachableCode
+                                | Self::NonCamelCaseTypes
+                                | Self::LongRunningConstEval
                         )
                 }
+                "nonstandard_style" | "bad_style" => self == Self::NonCamelCaseTypes,
                 "unused" => matches!(
                     self,
                     Self::UnusedAttributes
@@ -1163,6 +1172,26 @@ impl Attributes {
             self.marked.insert(ty, found);
         }
         self.marked[&ty]
+    }
+
+    pub(super) fn long_running_const_eval(&mut self, graph: &Graph, site: Site) -> Result<()> {
+        let at = graph.modules.file(site.file).span(site.node).start;
+        let lint = LintKind::LongRunningConstEval;
+        if self
+            .site_warnings
+            .get_or_insert_with(Box::default)
+            .insert((site, lint))
+        {
+            self.lint(
+                graph,
+                site.file,
+                at,
+                lint,
+                self.levels_at(graph, site.file, at),
+                "constant evaluation is taking a long time",
+            )?;
+        }
+        Ok(())
     }
 
     pub(super) fn unreachable_code(&mut self, graph: &Graph, site: Site, tail: bool) -> Result<()> {

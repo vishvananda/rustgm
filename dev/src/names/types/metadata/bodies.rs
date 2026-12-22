@@ -489,7 +489,12 @@ impl TypedCrate {
                     (&mut exports, &mut bodies, &mut native),
                 )?;
             }
-            if !self.aggregates.destructors.is_empty()
+            // A public signature or impl can expose a nominal under a
+            // private module. Plan its inherent members before capturing
+            // portable bodies, even when the type needs no drop glue.
+            if !traits.inherent_methods.is_empty()
+                || !traits.inherent_constants.is_empty()
+                || !self.aggregates.destructors.is_empty()
                 || self.types.has_object_types()
                 || self
                     .opaque_returns

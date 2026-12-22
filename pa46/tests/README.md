@@ -121,6 +121,10 @@ failing case keeps its folders for diagnosis.
   - `compiled-allocators` imports a library that selects the global
     allocator. Reject a second selection in the consumer. The diamond
     uses a single selection shared by both branches.
+  - `compiled-hidden-wrapper` calls a generic method after the provider's
+    source is removed. `compiled-conventions` checks distinct calling
+    conventions through metadata and rejects a mismatched pointer.
+    `compiled-const-limit` checks short, allowed and denied evaluations.
   - `compiled-visibility` removes a metadata-only provider. A public generic
     function remains callable and a direct call to its private helper fails.
   - a `cdylib` and `rlib` built together, with one client using the shared

@@ -44,6 +44,9 @@ can generate a long sequence of assignments. Check each one in order
 and retain its operator, even when the macro invokes itself on the
 remaining tokens. An [empty final expansion](tests/spec/expansion/empty-tail.rs)
 contributes no value. Keep the statements that preceded it.
+The last expression left by configuration and expansion supplies the
+block's value if it has no semicolon. Compare [nested expansions](tests/spec/expansion/spliced-tail.rs)
+with a [terminated invocation](tests/spec/expansion/spliced-semicolon.rs).
 
 Definite control transfer is separate from contextual value type. For example,
 `fn f()->! { if loop {} {}; }` has a diverging statement and no tail value;

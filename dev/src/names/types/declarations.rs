@@ -569,7 +569,7 @@ impl Checker<'_> {
             {
                 abi
             }
-            Some(abi) if abi.uses_sysv() && native => abi,
+            Some(abi) if (abi.uses_sysv() || abi.uses_win64()) && native => abi,
             _ => Abi::Rust,
         };
         (abi, None)
@@ -2540,7 +2540,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 let pointer_abi = if signature.external {
                     super::linkage::callable_convention(self.checker.graph, site, signature.abi)
                         .filter(|abi| {
-                            !abi.uses_sysv()
+                            !(abi.uses_sysv() || abi.uses_win64())
                                 || self.checker.requests.bodies && *abi == Abi::C
                                 || self.checker.inspect_traits
                                 || self.checker.for_lowir

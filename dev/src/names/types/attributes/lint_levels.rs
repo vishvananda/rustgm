@@ -8,18 +8,19 @@ use super::{FileId, Level, LintKind, Offset};
 // Keep the two-bit diagnostic levels and a separate mask of expected
 // lints. One bit per lint is also the format of a scope's binding mask.
 const LEVELS_PER_WORD: usize = u32::BITS as usize / 2;
-const _: () = assert!(LintKind::ALL.len() <= u32::BITS as usize);
+const WORDS: usize = LintKind::ALL.len().div_ceil(LEVELS_PER_WORD);
+const _: () = assert!(LintKind::ALL.len() <= u64::BITS as usize);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Levels {
-    policies: [u32; 2],
-    expected: u32,
+    policies: [u32; WORDS],
+    expected: u64,
     bindings: Option<NonZeroU32>,
 }
 
 impl Levels {
     pub(super) const ALLOW: Self = Self {
-        policies: [0; 2],
+        policies: [0; WORDS],
         expected: 0,
         bindings: None,
     };
@@ -38,6 +39,8 @@ impl Levels {
         }
         // Check dead and unreachable code on explicit request.
         levels.set(LintKind::DeadCode, Level::Allow);
+        levels.set(LintKind::NonCamelCaseTypes, Level::Allow);
+        levels.set(LintKind::LongRunningConstEval, Level::Deny);
         levels.set(LintKind::UnreachableCode, Level::Allow);
         levels.set(UnreachablePub, Level::Allow);
         levels.set(MissingDocs, Level::Allow);
@@ -61,7 +64,7 @@ impl Levels {
         let shift = 2 * (index % LEVELS_PER_WORD);
         let word = &mut self.policies[index / LEVELS_PER_WORD];
         *word = (*word & !(3 << shift)) | (((level as u32) & 3) << shift);
-        self.expected = (self.expected & !(1 << index)) | (((level as u32) >> 2) << index);
+        self.expected = (self.expected & !(1 << index)) | (((level as u64) >> 2) << index);
     }
 }
 
@@ -78,7 +81,7 @@ impl Index<usize> for Levels {
         ];
         let word = self.policies[lint / LEVELS_PER_WORD];
         let level = (word >> (2 * (lint % LEVELS_PER_WORD))) & 3;
-        let expected = (self.expected >> lint) & 1;
+        let expected = u32::from(self.expected & (1 << lint) != 0);
         &LEVELS[(level | (expected << 2)) as usize]
     }
 }
@@ -95,7 +98,7 @@ pub(super) struct Expectations {
 
 struct Scope {
     start: u32,
-    mask: u32,
+    mask: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -121,7 +124,7 @@ impl Expectations {
         inherited: Levels,
         scope: &mut Option<Bindings>,
         location: (FileId, Offset),
-        named_lints: u32,
+        named_lints: u64,
     ) -> FactResult<()> {
         let self_expectation = named_lints == 1 << LintKind::UnfulfilledLintExpectations as u8;
         let status = if self_expectation {

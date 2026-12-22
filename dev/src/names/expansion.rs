@@ -919,8 +919,10 @@ struct Session<'a> {
 }
 
 fn finish_statement_output(file: &mut load::File, node: NodeId) {
-    let Syntax::Expansion(statements, tail) = file.arena.node(node).kind else {
-        return;
+    let (block, statements, tail) = match file.arena.node(node).kind {
+        Syntax::Expansion(statements, tail) => (None, statements, tail),
+        Syntax::Block(flavor, statements, tail) => (Some(flavor), statements, tail),
+        _ => return,
     };
     if tail.and_then(|tail| file.unwrap(tail)).is_some_and(|tail| {
         !matches!(file.arena.node(tail).kind, Syntax::Expansion(list, None) if list.is_empty())
@@ -956,8 +958,12 @@ fn finish_statement_output(file: &mut load::File, node: NodeId) {
         None => (0, None),
     };
     let statements = file.arena.trim_owned_children(statements, count);
-    file.arena
-        .set_kind(node, Syntax::Expansion(statements, tail));
+    let settled = if let Some(flavor) = block {
+        Syntax::Block(flavor, statements, tail)
+    } else {
+        Syntax::Expansion(statements, tail)
+    };
+    file.arena.set_kind(node, settled);
 }
 
 impl Session<'_> {
@@ -965,8 +971,23 @@ impl Session<'_> {
         // A macro in statement position splices into its caller. Once its
         // nested calls and cfg predicates settle, an empty final expansion
         // may leave the preceding unsuffixed expression as the real tail.
+        let mut callers = HashSet::default();
         for Site { file, node } in self.statement_outputs.drain(..).rev() {
             finish_statement_output(&mut self.graph.modules.files[file.index()], node);
+            callers.insert(file);
+        }
+        // The last splice can disappear in an authored block, too. Do
+        // this once per affected file, after all nested splices settle.
+        for id in callers {
+            let file = &mut self.graph.modules.files[id.index()];
+            for index in 0..file.arena.len() {
+                let node = NodeId::new(index);
+                if let Syntax::Block(_, statements, _) = file.arena.node(node).kind
+                    && !statements.is_empty()
+                {
+                    finish_statement_output(file, node);
+                }
+            }
         }
     }
 
@@ -2213,7 +2234,7 @@ impl Session<'_> {
         self.index_expanded_test_attributes(task, root, marks.body_attributes);
         self.index_harness_tests(task.site.file, marks.body_attributes);
         self.index_attributes(task.site.file, marks.name_attributes)?;
-        if task.grammar == MacroSite::Statements && self.graph.has_source_sysroot() {
+        if task.grammar == MacroSite::Statements {
             self.statement_outputs.push(task.site);
         }
         let file = &mut self.graph.modules.files[task.site.file.index()];

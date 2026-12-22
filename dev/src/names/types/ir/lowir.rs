@@ -581,7 +581,7 @@ impl BodyCrate {
                 ..Program::default()
             },
             lowering: None,
-            missing_demand: None,
+            rejected_demand: None,
         };
         lower.program.linkage.mode = if graph.compact_layout() {
             model::CodegenMode::Hosted
@@ -602,9 +602,17 @@ impl BodyCrate {
                 }
                 Ok(lower.program)
             }
-            Err(error) => Err(lower.missing_demand.map_or(error, |(def, demander)| {
-                self.missing_demand(graph, def, demander)
-            })),
+            Err(error) => Err(match lower.rejected_demand {
+                Some(RejectedDemand::Missing(def)) => {
+                    self.missing_demand(graph, def, lower.lowering)
+                }
+                Some(RejectedDemand::MicrosoftAbi) => graph.project_type_diagnostic(
+                    crate::names::FileId::new(0),
+                    0,
+                    "Microsoft x64 calling convention is unavailable for native emission",
+                ),
+                None => error,
+            }),
         }
     }
 
@@ -893,6 +901,11 @@ struct Demand {
     queued: bool,
 }
 
+enum RejectedDemand {
+    Missing(DefId),
+    MicrosoftAbi,
+}
+
 struct Lower<'a> {
     source: &'a BodyCrate,
     imports: &'a HashMap<DefId, TypeId>,
@@ -967,8 +980,8 @@ struct Lower<'a> {
     program: Program,
     /// The Rust procedure being lowered, for a missing-demand report.
     lowering: Option<DefId>,
-    /// A demanded procedure absent from the lowering index, and its demander.
-    missing_demand: Option<(DefId, Option<DefId>)>,
+    /// A demanded procedure or signature we could not lower.
+    rejected_demand: Option<RejectedDemand>,
 }
 
 impl Lower<'_> {
@@ -1059,7 +1072,7 @@ impl Lower<'_> {
     fn demand_rust(&mut self, def: DefId) -> LowerResult<DefId> {
         let def = self.exact_aliases.get(&def).copied().unwrap_or(def);
         let Some(demand) = self.index.get_mut(&def) else {
-            self.missing_demand = Some((def, self.lowering));
+            self.rejected_demand = Some(RejectedDemand::Missing(def));
             return Err(Missing("Rust procedure demand"));
         };
         if !demand.queued {
@@ -1126,6 +1139,12 @@ impl Lower<'_> {
         else {
             unreachable!()
         };
+        // The metadata type is valid, but Microsoft x64 calls require
+        // different registers and stack space, including calls to imports.
+        if abi.uses_win64() {
+            self.rejected_demand = Some(RejectedDemand::MicrosoftAbi);
+            return Err(Missing("Microsoft x64 calling convention"));
+        }
         if abi.uses_sysv() {
             let id = self.c_signature(self.source.types.lists.get(parameters), result)?;
             self.program.signatures[id.index()].variadic = variadic;

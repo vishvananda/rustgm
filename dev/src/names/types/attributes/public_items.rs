@@ -52,7 +52,65 @@ impl Checker<'_> {
     }
 }
 
+fn camel_case(name: &str) -> bool {
+    let text = name.trim_matches('_');
+    let cased = |c: char| c.is_lowercase() || c.is_uppercase();
+    if text.starts_with(char::is_lowercase) || text.contains("__") {
+        return false;
+    }
+    let mut chars = text.chars().peekable();
+    let mut previous = None;
+    while let Some(c) = chars.next() {
+        if c == '_' && (previous.is_some_and(cased) || chars.peek().copied().is_some_and(cased)) {
+            return false;
+        }
+        previous = Some(c);
+    }
+    true
+}
+
 impl Attributes {
+    fn type_names(&mut self, graph: &Graph) -> Result<()> {
+        let lint = LintKind::NonCamelCaseTypes;
+        let mut emitted = HashSet::default();
+        for (_, definition) in graph.definitions.locals() {
+            let Some(site) = definition.site else {
+                continue;
+            };
+            if !matches!(
+                definition.kind,
+                Kind::Alias
+                    | Kind::Struct
+                    | Kind::Enum
+                    | Kind::Variant
+                    | Kind::Trait
+                    | Kind::TraitAlias
+                    | Kind::ForeignType
+            ) {
+                continue;
+            }
+            let name = graph.names.get(definition.name);
+            if !camel_case(name) && emitted.insert(site) {
+                let at = graph.modules.file(site.file).span(site.node).start;
+                let levels = self.levels_at(graph, site.file, at);
+                if levels[lint as usize] != Level::Allow {
+                    self.lint(
+                        graph,
+                        site.file,
+                        at,
+                        lint,
+                        levels,
+                        format!(
+                            "{} `{name}` should have an upper camel case name",
+                            definition.kind.label()
+                        ),
+                    )?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::names::types) fn public_items(
         &mut self,
         graph: &Graph,
@@ -81,13 +139,19 @@ impl Attributes {
         let dead_code = levels
             .clone()
             .any(|levels| levels[LintKind::DeadCode as usize] != Level::Allow);
+        let type_names = levels
+            .clone()
+            .any(|levels| levels[LintKind::NonCamelCaseTypes as usize] != Level::Allow);
         let public_lints = levels.any(active);
+        if type_names {
+            self.type_names(graph)?;
+        }
         if !dead_code && !public_lints {
             return Ok(());
         }
         let reach = Reach::collect(graph, typed)?;
         if dead_code {
-            self.dead_values(graph, library, &reach.public)?;
+            self.dead_values(graph, typed, library, &reach.public)?;
         }
         if !public_lints {
             return Ok(());

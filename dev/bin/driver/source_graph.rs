@@ -945,7 +945,7 @@ impl SourceUnit<'_> {
         };
         let mut warnings = Vec::new();
         let library = self.library.then_some(self.identity);
-        let result = graph.into_lowir(
+        let result = graph.into_checked_unit(
             &mut warnings,
             library,
             self.provider,
@@ -959,6 +959,6 @@ impl SourceUnit<'_> {
         }
         .map_err(|error| Failure::Write("LowIR", error))?;
         let (program, metadata) = result.map_err(error)?;
-        Ok(((!unused_runtime).then_some(program), metadata, links))
+        Ok((program.filter(|_| !unused_runtime), metadata, links))
     }
 }

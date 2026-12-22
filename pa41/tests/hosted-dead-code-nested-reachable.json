@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-dead-code/nested.rs",
+  "source_sha256": "b805a2e17a2926650f27148d0911fd69bb008dbfcc91559f55e9fc36ee07d7db",
+  "cfg": [
+    "reachable"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "never used",
+    "rustgm": "never used"
+  }
+}

@@ -2390,6 +2390,38 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/arrays/inferred-count.rs",
+      "source_sha256": "ceb0f02966dc9aed704f9ff9fc4a14d0cdfc6f225d000f308a2ca7283e8f42b0",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa12.arrays"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/reject/inferred-count.rs",
+      "source_sha256": "78a3f4dc87a4fb4f1bddf3cf7a9cfc8a65104acf02d9e385a5f5928a52ee54e7",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa12.reject"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
     }
   ]
 }

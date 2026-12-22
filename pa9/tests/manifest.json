@@ -2495,6 +2495,34 @@
         "default_lints": true
       },
       "source_sha256": "46fd47ea7dcfb612d14eb0c82d52e90cf33c1a570ea21f3c0e8877d6b781af7d"
+    },
+    {
+      "path": "tests/spec/expansion/spliced-tail.rs",
+      "source_sha256": "1ba557de51e93550ba470479aa1e2369a521a8aaa7f3b43a4b76279a6a503673",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa9.inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/expansion/spliced-semicolon.rs",
+      "source_sha256": "60f9d2a5c0946bc5e29019ec9f2fb874109dce2c198aca593f247c2db0c3ae44",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa9.inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
     }
   ]
 }
