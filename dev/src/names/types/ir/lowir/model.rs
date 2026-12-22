@@ -480,11 +480,33 @@ pub(super) struct Procedure {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Slot(NonZeroU32);
+pub(super) struct Slot(Operand);
 
 impl Slot {
+    // A private Rust object can be backed by a pointer supplied by
+    // the caller. Keep the same compact operand representation for the
+    // two kinds of storage. Only stack slots enter the function's table.
+    fn stack(index: usize) -> Self {
+        Self(Operand::tagged(crate::arena_index::offset(index), 5))
+    }
+
+    pub(super) fn at(pointer: Operand) -> Self {
+        debug_assert!(matches!(
+            pointer.kind(),
+            OperandKind::Parameter(_) | OperandKind::Temporary(_)
+        ));
+        Self(pointer)
+    }
+
+    fn pointer(self) -> Option<Operand> {
+        (!matches!(self.0.kind(), OperandKind::Slot(_))).then_some(self.0)
+    }
+
     pub(super) fn index(self) -> u32 {
-        self.0.get() - 1
+        let OperandKind::Slot(index) = self.0.kind() else {
+            unreachable!("only physical slots have a stack index")
+        };
+        index
     }
 }
 
@@ -525,7 +547,7 @@ impl Operand {
     }
 
     pub(super) fn slot(slot: Slot) -> Self {
-        Self::tagged(slot.index(), 5)
+        slot.0
     }
 
     pub(super) fn kind(self) -> OperandKind {
@@ -644,11 +666,22 @@ pub(super) struct Call {
 #[cfg(test)]
 const _: () = assert!(std::mem::size_of::<Call>() == 16);
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Memory {
     Slot(Slot),
     Pointer(Operand),
     Global(u32),
+}
+
+impl Memory {
+    // Normalize as each instruction is emitted. An indirect place is
+    // never a stack slot to the liveness pass or to either writer.
+    fn resolved(self) -> Self {
+        match self {
+            Self::Slot(slot) => slot.pointer().map_or(self, Self::Pointer),
+            other => other,
+        }
+    }
 }
 
 pub(super) struct ObjectCopy {
@@ -869,7 +902,7 @@ impl Builder {
     }
 
     pub(super) fn slot(&mut self, ty: Ty) -> Slot {
-        let slot = Slot(crate::arena_index::slot(self.body.slots.len()));
+        let slot = Slot::stack(self.body.slots.len());
         self.body.slots.push(ty);
         slot
     }
@@ -908,26 +941,29 @@ impl Builder {
     // the call signature. Freeze a still exact slot, or copy just the
     // payload out of a slot already widened for a Rust register transfer.
     pub(super) fn exact_object(&mut self, slot: Slot, size: u64, align: u32) -> Operand {
-        if let Some(slots) = self.compact_slots.get_mut()
-            && let Some(&(_, index)) = slots.get(&slot.index())
-        {
+        if slot.pointer().is_none() {
+            let Some(slots) = self.compact_slots.get_mut() else {
+                return Operand::slot(slot);
+            };
+            let Some(&(_, index)) = slots.get(&slot.index()) else {
+                return Operand::slot(slot);
+            };
             if self.body.objects[index] == (size, align) {
                 slots.remove(&slot.index());
-            } else {
-                let target = self.slot(Ty::Object);
-                self.body.objects.push((size, align));
-                self.copy_object(size, align, Memory::Slot(slot), Memory::Slot(target));
-                return Operand::slot(target);
+                return Operand::slot(slot);
             }
         }
-        Operand::slot(slot)
+        let target = self.slot(Ty::Object);
+        self.body.objects.push((size, align));
+        self.copy_object(size, align, Memory::Slot(slot), Memory::Slot(target));
+        Operand::slot(target)
     }
 
     // Widen only a complete, compiler-owned slot. A pointee, a field
     // at offset zero, and an array element keep their exact byte count.
     pub(super) fn widen_slot(&mut self, memory: Memory, size: u64, width: u64) -> bool {
         if width > size
-            && let Memory::Slot(slot) = memory
+            && let Memory::Slot(slot) = memory.resolved()
             && let Some(&(original, index)) = self
                 .compact_slots
                 .get()
@@ -943,7 +979,9 @@ impl Builder {
     }
 
     pub(super) fn argument_address(&mut self, slot: Slot, indirect: bool) -> Operand {
-        if indirect {
+        if let Some(pointer) = slot.pointer() {
+            pointer
+        } else if indirect {
             self.define(|out| Inst::IndirectAddr(out, slot))
         } else {
             self.memory_address(Memory::Slot(slot))
@@ -951,7 +989,7 @@ impl Builder {
     }
 
     pub(super) fn memory_address(&mut self, memory: Memory) -> Operand {
-        match memory {
+        match memory.resolved() {
             Memory::Slot(slot) => self.define(|out| Inst::SlotAddr(out, slot)),
             Memory::Pointer(address) => address,
             Memory::Global(index) => self.global_address(index),
@@ -1011,6 +1049,11 @@ impl Builder {
     }
 
     pub(super) fn copy_object(&mut self, size: u64, align: u32, source: Memory, target: Memory) {
+        let source = source.resolved();
+        let target = target.resolved();
+        if source == target {
+            return;
+        }
         // Vector temporaries must stay full-width through intermediate
         // assignments. Splitting the stores stalls a following vector load.
         if self.mode != CodegenMode::Bootstrap && size == 16 && align == 16 {
@@ -1090,7 +1133,7 @@ impl Builder {
     }
 
     pub(super) fn load_memory(&mut self, ty: Ty, memory: Memory) -> Operand {
-        self.define(|out| Inst::Load(out, ty, memory))
+        self.define(|out| Inst::Load(out, ty, memory.resolved()))
     }
 
     pub(super) fn va_arg(&mut self, ty: Ty, cursor: Operand) -> Operand {
@@ -1114,7 +1157,9 @@ impl Builder {
     }
 
     pub(super) fn store_memory(&mut self, ty: Ty, value: Operand, memory: Memory) {
-        self.body.insts.push(Inst::Store(ty, value, memory));
+        self.body
+            .insts
+            .push(Inst::Store(ty, value, memory.resolved()));
     }
 
     pub(super) fn addr(&mut self, target: DefId) -> Operand {

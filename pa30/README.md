@@ -71,6 +71,14 @@ the same number does not itself provide the required address. In
 and a pair. Changing the first result must leave the original input
 and the second result intact.
 
+The [compact-aggregate program](tests/spec/hosted-compact-aggregates/main.rs)
+calls Rust functions directly and through pointers. In a whole graph,
+use compatible register representations for small Rust aggregates,
+including a single floating field and a union of scalar bits. Transport
+unaligned bytes and padding safely. The same program calls a C function
+that takes and returns a mixed record. Apply the C classification at
+both ends of that call.
+
 ## Build and run a C interoperation example
 
 The [Rust fixture](tests/spec/aggregate-abi/interop.rs) calls a

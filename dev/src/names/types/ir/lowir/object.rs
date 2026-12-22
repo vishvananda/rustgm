@@ -731,7 +731,9 @@ impl Lower<'_> {
             target.receiver,
             CallableReceiver::Owned { erased: true, .. }
         );
-        let receiver_address = if erased {
+        let forward = self.program.hosted();
+        let receiver_address = if erased || forward && owned.is_some_and(|layout| layout.size != 0)
+        {
             // The consuming virtual call owns the pointee until it returns.
             // The caller retains the allocation and frees it afterwards.
             Address {
@@ -757,7 +759,16 @@ impl Lower<'_> {
         };
         let first_argument = receiver + u32::from(passes_receiver);
         let mut locals = Vec::new();
+        let mut args = Vec::new();
         for &ty in self.source.types.lists.get(parameters) {
+            if forward {
+                if self.abi_type(ty) != Ty::Void {
+                    args.push(Argument::Scalar(Operand::parameter(
+                        first_argument + output_index(args.len())?,
+                    )));
+                }
+                continue;
+            }
             let abi = self.abi_type(ty);
             if abi == Ty::Void {
                 continue;
@@ -791,7 +802,7 @@ impl Lower<'_> {
             }
             CallableReceiver::DirectOwned(_) | CallableReceiver::Method { .. } => unreachable!(),
         };
-        let mut args = Vec::with_capacity(locals.len());
+        args.reserve(locals.len());
         for (abi, layout, slot) in locals {
             let value = if let Some(layout) = layout {
                 let copy = build.object(layout.size, layout.align());
@@ -811,15 +822,19 @@ impl Lower<'_> {
         }
         let output = self
             .object_layout(result)
-            .filter(|_| self.indirect(result))
+            .filter(|_| !forward && self.indirect(result))
             .map(|layout| {
                 let slot = build.object(layout.size, layout.align());
                 (layout, slot, build.memory_address(Memory::Slot(slot)))
             });
         let result_ty = self.program.signatures[signature.index()].result;
-        let operands = output
-            .iter()
-            .map(|&(_, _, address)| address)
+        let result_address = if forward && self.indirect(result) {
+            Some(Operand::parameter(0))
+        } else {
+            output.map(|(_, _, address)| address)
+        };
+        let operands = result_address
+            .into_iter()
             .chain(std::iter::once(data))
             .chain(args.into_iter().map(|argument| match argument {
                 Argument::Scalar(value) => value,

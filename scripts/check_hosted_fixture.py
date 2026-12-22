@@ -302,7 +302,8 @@ def lowir_checks(rows):
 def check_lowir(text, rows):
     functions = {match[1]: match[0] for match in re.finditer(
         r"^function (@[^\s(),]+)\(.*?^\}", text, re.MULTILINE | re.DOTALL)}
-    calls = re.compile(r"\b(?:call|invoke)\s+\S+\s+(@[^\s(),]+)\(")
+    # A function can also be reified and called through a pointer.
+    references = re.compile(r"\b(?:(?:call|invoke)\s+\S+\s+|addr\s+)(@[^\s(),]+)")
 
     def search(symbol, verb, pattern):
         if symbol == "*":
@@ -319,7 +320,7 @@ def check_lowir(text, rows):
             if pattern.search(body):
                 return True
             if verb in ("reaches", "avoids"):
-                stack.extend(calls.findall(body))
+                stack.extend(references.findall(body))
         return False
 
     failed = [row for row, (symbol, verb, pattern) in zip(rows, lowir_checks(rows), strict=True)

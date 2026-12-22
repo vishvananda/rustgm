@@ -142,7 +142,7 @@ impl Accesses {
         let index = match address.kind() {
             OperandKind::Temporary(index) => index,
             OperandKind::Slot(index) => {
-                return Some(Slot(crate::arena_index::slot(index as usize)));
+                return Some(Slot::stack(index as usize));
             }
             _ => return None,
         };
@@ -465,7 +465,7 @@ impl Function {
                             && copy.size == u64::from(ty.width() / 8)
                             && copy.size.min(8) <= u64::from(copy.align)
                         {
-                            let slot = Slot(crate::arena_index::slot(dst));
+                            let slot = Slot::stack(dst);
                             *inst = Inst::Store(ty, value, Memory::Slot(slot));
                             Some((at, ty, value))
                         } else {
@@ -502,7 +502,7 @@ impl Function {
             keep
         });
         self.objects.truncate(object);
-        let renamed = |index: u32| Slot(crate::arena_index::slot(numbers[aliases[index as usize]]));
+        let renamed = |index: u32| Slot::stack(numbers[aliases[index as usize]]);
         for copy in &mut self.copies {
             for address in [&mut copy.source, &mut copy.target] {
                 if let OperandKind::Slot(index) = address.kind() {

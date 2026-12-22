@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "installed_o3_overflow_checks": false,
+  "source": "spec/hosted-closure-calls/main.rs",
+  "source_sha256": "c9d76aeaa48dd43b9324ea1a1dc753829229d231d67ec07c98aec7f7edc0fbc4",
+  "stdout": "Two(Big { a: 19, b: 11, c: 12, d: 13 }, Big { a: 5, b: 6, c: 7, d: 8 })\n(Two(Big { a: 10, b: 11, c: 12, d: 13 }, Big { a: 5, b: 6, c: 7, d: 8 }), Two(Big { a: 20, b: 11, c: 12, d: 13 }, Big { a: 5, b: 6, c: 7, d: 8 }))\n(Some(One(Big { a: 5, b: 6, c: 7, d: 8 })), Pair(9, Big { a: 40, b: 41, c: 42, d: 43 }, Big { a: 5, b: 6, c: 7, d: 8 }))\n[Some(Big { a: 5, b: 6, c: 7, d: 8 }), Some(Big { a: 50, b: 51, c: 52, d: 53 }), Some(Big { a: 60, b: 61, c: 62, d: 63 })]\n(Big { a: 5, b: 6, c: 7, d: 8 }, Big { a: 5, b: 200, c: 7, d: 8 }, Big { a: 6, b: 5, c: 7, d: 8 })\nBig { a: 12, b: 10, c: 22, d: 16 }\nLeft(Big { a: 8, b: 6, c: 7, d: 8 }) 907 1815\n[913, 6342, 917, 905] Right(9)\nin argument held\ndrop argument [5, 5, 5, 5]\n11\ndrop moved [6, 6, 6, 6]\nback returned\ndrop returned [7, 7, 7, 7]\ndrop held [1, 2, 3, 4]\nTwo(Big { a: 20, b: 21, c: 22, d: 23 }, Big { a: 5, b: 6, c: 7, d: 8 }) Two(Big { a: 30, b: 31, c: 32, d: 33 }, Big { a: 3, b: 4, c: 5, d: 6 })\nTwo(Big { a: 5, b: 6, c: 7, d: 8 }, Big { a: 20, b: 21, c: 22, d: 23 }) Two(Big { a: 3, b: 6, c: 7, d: 8 }, Big { a: 30, b: 31, c: 32, d: 33 })\nTwo(Big { a: 5, b: 6, c: 7, d: 8 }, Big { a: 3, b: 4, c: 5, d: 6 })\nTwo(Big { a: 3, b: 6, c: 7, d: 8 }, Big { a: 5, b: 6, c: 7, d: 8 })\ndrop boxed [8, 8, 8, 8]\nPair(8, Big { a: 5, b: 6, c: 7, d: 8 }, Big { a: 3, b: 4, c: 5, d: 6 })\n[Named(\"x\", ()), Named(\"y\", ())] Empty\n",
+  "lowir_checks": [
+    "@d_once reaches ^function @(?:rgc\\$\\S+\\$internal\\$)?rg\\.closure\\.adapter\\.FnOnce\\S*\\(%p0 : ptr \\[pass=indirect_result, alias=exclusive_result, object_bytes=64\\], %p1 : \\S+, %p2 : ptr \\[alias=noalias, object_bytes=32\\], %p3 : i64\\)",
+    "@d_once reaches call void @(?:rgc\\$\\S+\\$internal\\$)?rg\\.closure\\.\\d+\\(%p0, %\\S+, %p2, %\\S+\\)",
+    "@d_made reaches copyobj 32x8 %p3, %t\\d+",
+    "@d_receiver lacks copyobj 40x8",
+    "@d_last lacks copyobj",
+    "@d_last has call i64 @(?:rgc\\$\\S+\\$internal\\$)?rg\\.\\S+\\(%p0, 1\\)",
+    "@d_again has copyobj 32x8 %p0, (?:%t|\\$s)\\d+",
+    "@d_made reaches copyobj 32x8 %p2, %t\\d+"
+  ]
+}

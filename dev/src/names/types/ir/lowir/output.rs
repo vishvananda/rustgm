@@ -5,7 +5,7 @@ use std::io::{self, BufWriter, Write};
 use super::model::{
     Atomic, AtomicKind, Binary, Callee, Cmp, ConstantData, ConstantObject, Convert, DataKind,
     DataWalk, End, Function, GeneratedSymbol, Inst, Memory, ObjectClasses, Operand, OperandKind,
-    Procedure, Program, Relocation, SignatureId, Slot, Symbol, Ty, Unary, VectorOp,
+    Procedure, Program, Relocation, ResultStorage, SignatureId, Slot, Symbol, Ty, Unary, VectorOp,
 };
 
 pub(super) mod symbols;
@@ -737,6 +737,24 @@ impl Program {
                 }
             } else {
                 write!(out, "{ty}")?;
+                if *ty == Ty::Ptr {
+                    let position = signature.params.start + crate::source::output_index(index)?;
+                    if index == 0
+                        && let ResultStorage::Indirect(bytes) = signature.result_storage
+                    {
+                        write!(
+                            out,
+                            " [pass=indirect_result, alias=exclusive_result, object_bytes={bytes}]"
+                        )?;
+                    } else if let Some(bytes) = self.param_object_bytes.get(&position) {
+                        let alias = if self.param_noalias.contains(&position) {
+                            "alias=noalias, "
+                        } else {
+                            ""
+                        };
+                        write!(out, " [{alias}object_bytes={bytes}]")?;
+                    }
+                }
             }
         }
         write!(out, ") -> ")?;
@@ -751,6 +769,8 @@ impl Program {
             write!(out, " [result_classes={classes}]")?;
         } else if signature.never {
             out.write_all(NORETURN.as_bytes())?;
+        } else if signature.result_storage == ResultStorage::NonNull {
+            out.write_all(b" [return=nonnull]")?;
         }
         Ok(())
     }

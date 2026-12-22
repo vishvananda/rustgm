@@ -288,8 +288,8 @@ overflow checks for the optimized run with
 
 Each `lowir_checks` entry names a symbol, an operation and a regular
 expression. `has` and `lacks` inspect just that definition, or the whole
-module for `*`. `reaches` and `avoids` also follow direct calls in the
-module. A missing entry function fails even a negative check. For
+module for `*`. `reaches` and `avoids` also follow direct calls and
+addresses of functions defined in the same module. A missing entry function fails even a negative check. For
 example, [the layout checks](../pa32/tests/hosted-compact-layouts.json)
 inspect the field offsets and how an optional boolean is tested.
 

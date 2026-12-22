@@ -489,6 +489,11 @@ prefix fields at the same offsets. Reject a [different element
 type](tests/spec/hosted-owned-tail-elements/main.rs) even if the
 surrounding record matches.
 
+In [calls through the closure traits](tests/spec/hosted-closure-calls/main.rs),
+an adapter can pass the caller's return place through to the closure.
+Forward an owned argument at its last use when the callee may reuse its
+storage. Preserve the receiver and any value still needed by another call.
+
 When [erasing a boxed value](tests/spec/hosted-box-markers/main.rs)
 to `Box<dyn Any + Send + Sync>`, prove both markers for the concrete
 type. Repeated fields of one type share the same obligations, even

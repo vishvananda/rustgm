@@ -2,15 +2,21 @@
 // field of a new object. A later assignment to an existing place must
 // still finish evaluating the RHS before it overwrites that place.
 use super::{
-    Body, Builder, Instruction, Layout, LocalId, LocalRole, Lower, Place, Rvalue, Shape, Slot,
-    Terminator, ValueId,
+    Body, Builder, Instruction, Layout, LocalId, LocalRole, Lower, Memory, Operand, Place, Rvalue,
+    Shape, Slot, Terminator, ValueId,
 };
 
 #[derive(Clone, Copy)]
 pub(super) enum Destination {
     Unused,
     Other,
+    Returned,
+    Store(Place),
+    Argument,
+    Transfer,
+    Receiver,
     Binding(LocalId),
+    Join(LocalId),
     Field(ValueId, u32),
     Written,
 }
@@ -29,7 +35,7 @@ impl Lower<'_> {
     // Scan once, lazily on the first indirect result. Only a single
     // consumer may own its storage. Include implicit uses by cleanup and
     // projections, which need a separate address for the temporary.
-    fn plan_results(&mut self, body: &Body) {
+    pub(super) fn plan_results(&mut self, body: &Body, returning: bool) {
         use Destination::{Binding, Field, Other, Unused};
         let model = &self.source.model;
         let values = &model.values[body.values.indices()];
@@ -48,6 +54,7 @@ impl Lower<'_> {
         }
         for block in model.blocks(body) {
             let mut fresh = None;
+            let mut read = None;
             for stmt in model.statements(block) {
                 match stmt.kind {
                     Instruction::Store(Place::Local(dst), v)
@@ -60,8 +67,18 @@ impl Lower<'_> {
                     {
                         uses[v.index()].record(Binding(dst));
                     }
+                    Instruction::Store(Place::Local(dst), v)
+                        if matches!(locals[dst.index()].role, LocalRole::Merge)
+                            && locals[dst.index()].ty == values[v.index()].ty =>
+                    {
+                        uses[v.index()].record(Destination::Join(dst));
+                    }
                     Instruction::Store(place, v) => {
-                        uses[v.index()] = Other;
+                        if read == Some(v) {
+                            uses[v.index()].record(Destination::Store(place));
+                        } else {
+                            uses[v.index()] = Other;
+                        }
                         if let Place::Temporary(input) = place {
                             uses[input.index()] = Other;
                         }
@@ -76,13 +93,39 @@ impl Lower<'_> {
                     | Instruction::EndBorrowedTemporary(v) => uses[v.index()] = Other,
                     _ => {}
                 }
+                // A store may read its source at the assignment only
+                // when the intervening work just forms the destination.
+                read = match stmt.kind {
+                    Instruction::Eval(v) if matches!(values[v.index()].kind, Rvalue::Read(..)) => {
+                        if read.is_some()
+                            && matches!(
+                                self.source.types.get(values[v.index()].ty),
+                                Shape::Reference(..) | Shape::Pointer(..)
+                            )
+                        {
+                            read
+                        } else {
+                            Some(v)
+                        }
+                    }
+                    Instruction::Live(_)
+                    | Instruction::Dead(_)
+                    | Instruction::Project(_)
+                    | Instruction::Select(_)
+                    | Instruction::DropFlag(..) => read,
+                    _ => None,
+                };
                 fresh = match stmt.kind {
                     Instruction::Live(local) => Some(local),
                     _ => None,
                 };
             }
-            if let Terminator::Return(v) | Terminator::Yield(v, _) = block.terminator {
-                uses[v.index()] = Other;
+            match block.terminator {
+                Terminator::Return(v) if returning && values[v.index()].ty == body.result => {
+                    uses[v.index()].record(Destination::Returned);
+                }
+                Terminator::Return(v) | Terminator::Yield(v, _) => uses[v.index()] = Other,
+                _ => {}
             }
         }
         for (index, value) in values.iter().enumerate() {
@@ -98,11 +141,13 @@ impl Lower<'_> {
                 Rvalue::Call { args, callee, .. } => {
                     uses[callee.index()] = Other;
                     for &arg in model.call_operands(args) {
-                        uses[arg.index()] = Other;
+                        uses[arg.index()].record(Destination::Argument);
                     }
                 }
-                Rvalue::Read(Place::Temporary(v), _)
-                | Rvalue::Borrow(Place::Temporary(v), _)
+                Rvalue::Read(Place::Temporary(v), _) => {
+                    uses[v.index()].record(Destination::Receiver);
+                }
+                Rvalue::Borrow(Place::Temporary(v), _)
                 | Rvalue::VariantTest(Place::Temporary(v), _)
                 | Rvalue::RangeTest(Place::Temporary(v), _)
                 | Rvalue::SliceTest(Place::Temporary(v), ..)
@@ -136,6 +181,91 @@ impl Lower<'_> {
                 _ => {}
             }
         }
+        self.plan_transfers(body);
+    }
+
+    // An unborrowed, non-dropping binding that supplies every return
+    // can occupy the caller's result storage throughout the procedure.
+    // A read followed by a destructor or a different store must still
+    // snapshot the value at the original evaluation point.
+    pub(super) fn returned_binding(&mut self, body: &Body) -> Option<LocalId> {
+        if body.deferred_locals || self.frame_saved.is_some() {
+            return None;
+        }
+        self.plan_results(body, true);
+        if self.source.types.storage_needs_drop(body.result) {
+            return None;
+        }
+        let model = &self.source.model;
+        let mut candidate = None;
+        for block in model.blocks(body) {
+            let Terminator::Return(value) = block.terminator else {
+                continue;
+            };
+            let Rvalue::Read(Place::Local(local), _) = model.value(body, value).kind else {
+                return None;
+            };
+            if !matches!(self.result_places[value.index()], Destination::Returned)
+                || candidate.is_some_and(|old| old != local)
+            {
+                return None;
+            }
+            let last = model.statements(block).iter().rev().find(|stmt| {
+                !matches!(
+                    stmt.kind,
+                    Instruction::EndStorage { .. }
+                        | Instruction::Dead(_)
+                        | Instruction::DropFlag(..)
+                )
+            });
+            if !matches!(last?.kind, Instruction::Eval(id) if id == value) {
+                return None;
+            }
+            candidate = Some(local);
+        }
+        let local = candidate?;
+        let binding = &model.locals(body)[local.index()];
+        if binding.ty != body.result
+            || !matches!(binding.role, LocalRole::Binding { .. } | LocalRole::Merge)
+        {
+            return None;
+        }
+        for value in &model.values[body.values.indices()] {
+            if let Rvalue::Borrow(place, _) = value.kind
+                && model.place_root(body, place) == Some(Place::Local(local))
+            {
+                return None;
+            }
+        }
+        Some(local)
+    }
+
+    pub(super) fn object_slot(
+        &mut self,
+        body: &Body,
+        id: ValueId,
+        layout: Layout,
+        build: &mut Builder,
+    ) -> Slot {
+        if let Some(&slot) = self.objects.get(&id) {
+            return slot;
+        }
+        let slot = if self.program.hosted()
+            && layout.size > 16
+            && let Some((base, offset)) = self.result_place(body, id, layout, build)
+        {
+            if offset == 0 {
+                base
+            } else {
+                let address = build.memory_address(Memory::Slot(base));
+                let offset = build.int(u128::from(offset));
+                Slot::at(build.byte_index(address, offset))
+            }
+        } else {
+            build.object(layout.size, layout.align())
+        };
+        self.objects.insert(id, slot);
+        slot
     }
 
     pub(super) fn result_place(
@@ -145,19 +275,26 @@ impl Lower<'_> {
         layout: Layout,
         build: &mut Builder,
     ) -> Option<(Slot, u64)> {
-        use Destination::{Binding, Field, Written};
+        use Destination::{Binding, Field, Returned, Written};
         if !self.program.hosted() || self.frame_saved.is_some() || body.deferred_locals {
             return None;
         }
         if self.result_places.is_empty() {
-            self.plan_results(body);
+            self.plan_results(body, false);
         }
         let target = self.result_places[id.index()];
         let ty = self.source.model.value(body, id).ty;
-        if !matches!(target, Binding(_) | Field(..)) || self.source.types.storage_needs_drop(ty) {
+        if !matches!(target, Returned | Binding(_) | Field(..))
+            || !matches!(target, Returned) && self.source.types.storage_needs_drop(ty)
+        {
             return None;
         }
         let place = match target {
+            Returned => {
+                let slot = Slot::at(Operand::parameter(0));
+                self.objects.insert(id, slot);
+                (slot, 0)
+            }
             Binding(local) => (self.slots[local.index()]?, 0),
             Field(owner, member) => {
                 let parent = self.source.model.value(body, owner).ty;
@@ -175,8 +312,7 @@ impl Lower<'_> {
                     }
                     Shape::Aggregate(_, def, ..) => {
                         let nominal = &aggregates.nominals[def as usize];
-                        if nominal.is_enum
-                            || nominal.is_union
+                        if nominal.is_union
                             || outer.vector()
                             || nominal.projected_fields && !aggregates.has_applied_fields(parent)
                             || aggregates.field_type(parent, member) != ty
@@ -195,10 +331,27 @@ impl Lower<'_> {
                 {
                     return None;
                 }
-                let slot = *self
-                    .objects
-                    .entry(owner)
-                    .or_insert_with(|| build.object(outer.size, outer.align()));
+                // A product that is itself returned or initializes a
+                // binding already has a home. Only take the address of
+                // its field after selecting the enclosing storage.
+                let dest = self.result_places[owner.index()];
+                let reserved = if outer.size > 16 {
+                    match dest {
+                        Returned => Some(Slot::at(Operand::parameter(0))),
+                        Binding(local) if !types.storage_needs_drop(parent) => {
+                            self.slots[local.index()]
+                        }
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                let slot = *self.objects.entry(owner).or_insert_with(|| {
+                    reserved.unwrap_or_else(|| build.object(outer.size, outer.align()))
+                });
+                if reserved.is_some() {
+                    self.result_places[owner.index()] = Written;
+                }
                 (slot, offset)
             }
             _ => return None,

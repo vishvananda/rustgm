@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-parameter-facts/main.rs",
+  "source_sha256": "70561a09bf3ca693f53233bd60b404e7216f365abb3aec7f63d0d28b6a870e01",
+  "stdout": "16 4\nBlock([13, 4, 24, 2, 7])\n27 31\n[Block([31, 2, 48, 4, 13]), Block([37, 4, 72, 2, 20]), Block([13, 4, 24, 2, 7])]\nBlock([20, 2, 48, 4, 13]) Block([14, 4, 49, 2, 20])\n3\n16 16\n2\n709\n5\n2\n2\n(6, [Block([1, 1, 1, 1, 1])])\n[(5, [Field(1), Elements(2, 5), Deref]), (5, [Field(1), Elements(2, 5), Deref]), (6, [Field(1), Elements(2, 6), Deref]), (6, [Field(1), Elements(2, 6), Deref]), (7, [Field(1), Elements(2, 7), Deref]), (7, [Field(1), Elements(2, 7), Deref])]\n(1, (\"in\", 2, [3]), 4, Some(\"out\"))\n23 30\n8\n0\n2\n",
+  "lowir_checks": [
+    "@shared has ^function @shared\\(%p0 : ptr \\[object_bytes=40\\], %p1 : ptr \\[alias=noalias, object_bytes=8\\]\\) -> i64",
+    "@exclusive has \\(%p0 : ptr \\[alias=noalias, object_bytes=40\\], %p1 : ptr \\[alias=noalias, object_bytes=40\\]\\)",
+    "@cells has ^function @cells\\(%p0 : ptr, %p1 : ptr\\)",
+    "@counted has ^function @counted\\(%p0 : ptr, %p1 : ptr\\)",
+    "@knotted has ^function @knotted\\(%p0 : ptr\\)",
+    "@marked has ^function @marked\\(%p0 : ptr\\)",
+    "@whole has ^function @whole\\(%p0 : ptr \\[pass=indirect_result, alias=exclusive_result, object_bytes=40\\], %p1 : ptr \\[alias=noalias, object_bytes=40\\], %p2 : ptr \\[object_bytes=40\\]\\) -> void",
+    "@unsized_ones has ^function @unsized_ones\\(%p0 : i128, %p1 : i128, %p2 : i128\\)",
+    "@empty has ^function @empty\\(%p0 : ptr, %p1 : ptr\\)",
+    "@raw has ^function @raw\\(%p0 : ptr, %p1 : ptr\\)"
+  ]
+}

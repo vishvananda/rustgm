@@ -113,6 +113,16 @@ value for the loop. In `copies`, take each snapshot at the point
 of the copy. A later write through the pointer changes the live record
 and leaves both earlier snapshots intact.
 
+## Destination and aliasing
+
+[Constructing a value in its destination](tests/spec/hosted-direct-objects/main.rs)
+can avoid a temporary and a copy. Prove the destination is available
+for the whole operation. Evaluate fields in source order and preserve
+old values a raw pointer, a destructor or another argument can still
+observe. On replacement, finish evaluating the new value before
+destroying the old one. Follow both branches of a join and distinguish
+a last move from a copy whose source remains live.
+
 ## Unions
 
 Lay out each union field at offset zero. Initialize exactly the selected field

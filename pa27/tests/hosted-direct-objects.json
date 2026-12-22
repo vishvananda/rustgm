@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "installed_o3_overflow_checks": false,
+  "source": "spec/hosted-direct-objects/main.rs",
+  "source_sha256": "9e5c618e841c81bdc2651d71669dc5860b4b557cfe2ea7c66e227e0788b93320",
+  "stdout": "Big { a: 2, b: 4, c: 6, d: 8 } Big { a: 3, b: 6, c: 9, d: 12 }\nBig { a: 5, b: 6, c: 7, d: 8 }\nTwo { x: Big { a: 5, b: 6, c: 7, d: 8 }, y: Big { a: 40, b: 6, c: 7, d: 8 } }\nTwo { x: Big { a: 6, b: 6, c: 7, d: 8 }, y: Big { a: 6, b: 6, c: 7, d: 8 } }\nTwo { x: Big { a: 6, b: 6, c: 7, d: 8 }, y: Big { a: 40, b: 6, c: 7, d: 9 } }\nTwo { x: Big { a: 40, b: 6, c: 7, d: 8 }, y: Big { a: 5, b: 6, c: 7, d: 8 } }\n[Big { a: 10, b: 11, c: 12, d: 13 }, Big { a: 20, b: 21, c: 22, d: 23 }, Big { a: 1, b: 2, c: 3, d: 4 }]\nBig { a: 8, b: 16, c: 24, d: 32 } Big { a: 5, b: 5, c: 4, d: 4 }\nBig { a: 6, b: 7, c: 8, d: 9 } Two { x: Big { a: 7, b: 8, c: 9, d: 10 }, y: Big { a: 7, b: 8, c: 9, d: 10 } }\n(Big { a: 40, b: 6, c: 7, d: 8 }, 50, Big { a: 50, b: 6, c: 7, d: 8 })\n[Big { a: 30, b: 31, c: 32, d: 33 }, Big { a: 30, b: 31, c: 32, d: 33 }]\nNone Ok(Two { x: Big { a: 0, b: 1, c: 2, d: 3 }, y: Big { a: 0, b: 77, c: 2, d: 3 } })\nSome(Two { x: Big { a: 5, b: 6, c: 7, d: 8 }, y: Big { a: 1, b: 2, c: 3, d: 4 } }) Ok(Two { x: Big { a: 1, b: 2, c: 3, d: 4 }, y: Big { a: 1, b: 77, c: 3, d: 4 } })\nSome(Two { x: Big { a: 2, b: 4, c: 6, d: 8 }, y: Big { a: 5, b: 6, c: 7, d: 8 } }) Ok(Two { x: Big { a: 2, b: 3, c: 4, d: 5 }, y: Big { a: 2, b: 77, c: 4, d: 5 } })\nSome(Two { x: Big { a: 5, b: 6, c: 7, d: 8 }, y: Big { a: 3, b: 6, c: 7, d: 8 } }) Err(\"bad 3\")\nNode(Big { a: 5, b: 6, c: 7, d: 8 }, Node(Big { a: 3, b: 2, c: 1, d: 0 }, Node(Big { a: 1, b: 2, c: 3, d: 4 }, Leaf(Big { a: 2, b: 3, c: 4, d: 5 }))))\nNamed { name: \"n4!\", at: Two { x: Big { a: 14, b: 15, c: 16, d: 17 }, y: Big { a: 4, b: 5, c: 6, d: 7 } } }\nTwo { x: Big { a: 5, b: 6, c: 7, d: 8 }, y: Big { a: 50, b: 6, c: 7, d: 8 } } Two { x: Big { a: 5, b: 6, c: 7, d: 8 }, y: Big { a: 8, b: 6, c: 7, d: 8 } }\n5 5 Owned { name: \"o1\", list: [1, 1], tag: 1 }\n511 506\n10 Owned { name: \"o5\", list: [5, 5], tag: 5 } Owned { name: \"o2+-\", list: [2, 2], tag: 2 }\n(8070, Owned { name: \"o70\", list: [70, 70], tag: 70 })\n16\nOwned { name: \"o23o11\", list: [23, 23, 17], tag: 31 } Big { a: 5, b: 6, c: 7, d: 8 }\nTwo { x: Big { a: 5, b: 6, c: 7, d: 8 }, y: Big { a: 5, b: 6, c: 7, d: 8 } } Big { a: 5, b: 6, c: 7, d: 8 }\nTwo { x: Big { a: 4, b: 8, c: 12, d: 16 }, y: Big { a: 4, b: 8, c: 12, d: 16 } } Big { a: 6, b: 5, c: 8, d: 7 }\nTwo { x: Big { a: 6, b: 6, c: 7, d: 8 }, y: Big { a: 6, b: 6, c: 7, d: 8 } } Big { a: 6, b: 12, c: 18, d: 24 }\nTwo { x: Big { a: 3, b: 3, c: 3, d: 3 }, y: Big { a: 3, b: 3, c: 3, d: 3 } } Big { a: 6, b: 12, c: 18, d: 24 }\nTwo { x: Big { a: 6, b: 12, c: 18, d: 24 }, y: Big { a: 6, b: 12, c: 18, d: 24 } } Big { a: 18, b: 6, c: 24, d: 18 }\nOwned { name: \"o501001210034100\", list: [100, 2], tag: 1316 }\nOk(Big { a: 2, b: 3, c: 4, d: 5 }) Err(Two { x: Big { a: 1, b: 2, c: 3, d: 4 }, y: Big { a: 3, b: 4, c: 5, d: 6 } })\nSmall { a: 4, b: 7, c: 2 } Small { a: 4, b: 7, c: 2 }\nSmall { a: 4, b: 7, c: 2 } Small { a: 4, b: 8, c: 3 }\nSmall { a: 4, b: 8, c: 3 } Small { a: 4, b: 9, c: 4 }\n",
+  "lowir_checks": [
+    "@d_make lacks copyobj",
+    "@d_pass lacks copyobj",
+    "@d_pass has call void .*%p0",
+    "@d_copy has copyobj 32x8 %t\\d+, %t\\d+",
+    "@d_copy lacks obj<",
+    "@d_nest lacks obj<",
+    "@d_named lacks obj<",
+    "@d_swap has slot .*obj<64x8>",
+    "@d_take lacks obj<",
+    "@d_take has ^function @d_take\\(%p0 : ptr \\[alias=noalias, object_bytes=56\\]\\) -> i64",
+    "@d_hand_on lacks copyobj",
+    "@d_keep has copyobj 32x8 %p0, (?:%t|\\$s)\\d+",
+    "@d_spend lacks copyobj",
+    "@d_arms lacks slot .*obj<64",
+    "@d_arms has copyobj 32x8 (?:%t|\\$s)\\d+, %p0",
+    "@d_arms lacks copyobj 32x8 \\$s\\d+, \\$s\\d+",
+    "@d_take lacks copyobj 56x8"
+  ]
+}

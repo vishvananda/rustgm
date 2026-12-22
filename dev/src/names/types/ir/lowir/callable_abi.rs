@@ -60,7 +60,9 @@ impl Lower<'_> {
             unreachable!()
         };
         let capture = self.source.types.lists.get(parameters)[0];
-        if self.abi_tag(capture).is_none() || self.declared_tag(capture).is_some() {
+        // An indirectly passed environment can be a borrowed closure
+        // receiver, so it does not inherit the facts of an owned argument.
+        if self.object_layout(capture).is_none() || self.declared_tag(capture).is_some() {
             return Ok(id);
         }
         let abi = &self.program.signatures[id.index()];
@@ -299,6 +301,7 @@ impl Lower<'_> {
 
     pub(super) fn push_rust_call_tuple(
         &mut self,
+        body: &super::Body,
         build: &mut Builder,
         input: ValueId,
         ty: TypeId,
@@ -308,6 +311,18 @@ impl Lower<'_> {
         };
         let Shape::Tuple(fields) = self.source.types.get(ty) else {
             unreachable!()
+        };
+        let slot = if self
+            .source
+            .types
+            .lists
+            .get(fields)
+            .iter()
+            .any(|&ty| self.indirect(ty))
+        {
+            self.owned_argument(body, input, slot, build)
+        } else {
+            slot
         };
         let base = Address::slot(slot, self.slot_alignment(ty));
         for (index, &field) in self.source.types.lists.get(fields).iter().enumerate() {

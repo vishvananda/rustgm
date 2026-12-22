@@ -33,6 +33,7 @@ mod references;
 mod remainder;
 mod result_places;
 mod scalar;
+mod transfers;
 mod unsized_place;
 mod unwind;
 pub(in crate::names::types) use float::owns_float_symbol;
@@ -543,6 +544,7 @@ impl BodyCrate {
             values: Vec::new(),
             objects: HashMap::default(),
             result_places: Vec::new(),
+            merge_homes: Vec::new(),
             inline_results: None,
             unsized_operands: None,
             vtables: None,
@@ -925,6 +927,7 @@ struct Lower<'a> {
     values: Vec<Option<Operand>>,
     objects: HashMap<ValueId, Slot>,
     result_places: Vec<result_places::Destination>,
+    merge_homes: Vec<(LocalId, LocalId)>,
     inline_results: Option<Box<inline_assembly::Results>>,
     unsized_operands: Option<Box<unsized_place::Operands>>,
     vtables: Option<Box<object::Vtables>>,
@@ -1207,6 +1210,7 @@ impl Lower<'_> {
         self.guard_values.clear();
         self.objects.clear();
         self.result_places.clear();
+        self.merge_homes.clear();
         if let Some(results) = &mut self.inline_results {
             results.clear();
         }
@@ -1582,6 +1586,20 @@ impl Lower<'_> {
             self.source.types.get(signature),
             Shape::Function { abi, .. } if abi.uses_sysv()
         );
+        let rust_storage = self.program.hosted()
+            && frame.is_none()
+            && matches!(
+                self.source.types.get(signature),
+                Shape::Function {
+                    abi: Abi::Rust | Abi::RustCall,
+                    ..
+                }
+            );
+        let returned = if rust_storage && param == 1 {
+            self.returned_binding(body)
+        } else {
+            None
+        };
         let mut saved_locals = Vec::new();
         if let Some(frame) = frame {
             param += u32::from(frame.kind.pinned());
@@ -1597,6 +1615,9 @@ impl Lower<'_> {
         }
         let locals = model.locals(body);
         self.slots.resize(locals.len(), None);
+        if rust_storage && !body.deferred_locals {
+            self.reserve_joins(body, returned, build);
+        }
         let mut local_order = std::mem::take(&mut self.local_order);
         let (deferred, ordinary) = if body.deferred_locals {
             record_local_order(model, body, &mut local_order);
@@ -1605,11 +1626,10 @@ impl Lower<'_> {
             (&[][..], locals.len())
         };
         for index in deferred.iter().map(|id| id.index()).chain(0..ordinary) {
-            // A new live range can reuse the same slot. Coroutine resumes
+            // Joins can already occupy their binding's slot. A new
+            // live range can reuse the same slot. Coroutine resumes
             // reload one ABI input even when several blocks mark it live.
-            if saved_locals.get(index).copied().unwrap_or(false)
-                || body.deferred_locals && self.slots[index].is_some()
-            {
+            if saved_locals.get(index).copied().unwrap_or(false) || self.slots[index].is_some() {
                 continue;
             }
             let local = &locals[index];
@@ -1632,7 +1652,22 @@ impl Lower<'_> {
                 continue;
             }
             let ty = self.ty(local_ty).0;
-            let slot = if ty == Ty::Void {
+            if let LocalRole::Parameter(number) = local.role
+                && rust_storage
+                && expanded_parameter != Some(number as usize)
+                && !(number == 0 && body.has(Body::CAPTURE_RECEIVER) && capture.is_none())
+                && self.indirect(local_ty)
+            {
+                // An indirect Rust value is a private snapshot supplied
+                // by the caller. This is the parameter's storage, including
+                // for mutations, borrows and destruction on either exit.
+                self.slots[index] = Some(Slot::at(Operand::parameter(param)));
+                param += 1;
+                continue;
+            }
+            let slot = if returned.is_some_and(|id| id.index() == index) {
+                Some(Slot::at(Operand::parameter(0)))
+            } else if ty == Ty::Void {
                 (self.zero_locals.get(index).copied().unwrap_or(false) || capture.is_some()).then(
                     || {
                         let align = self.slot_alignment(local_ty);
@@ -1913,8 +1948,10 @@ impl Lower<'_> {
                     .address(body, place, build)?
                     .ok_or(Missing("read address"))?;
                 if let Some(layout) = self.object_layout(value.ty) {
-                    let target = build.object(layout.size, layout.align());
-                    self.objects.insert(id, target);
+                    if self.forward_read(body, id, place, layout, source) {
+                        return Ok(None);
+                    }
+                    let target = self.object_slot(body, id, layout, build);
                     build.copy_object(
                         layout.size,
                         layout.align().min(source.align),

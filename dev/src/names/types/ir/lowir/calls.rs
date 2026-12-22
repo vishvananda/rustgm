@@ -75,7 +75,7 @@ impl Lower<'_> {
                 .len()
                 == inputs.len()
         {
-            self.construct_variant((id, result_ty), variant, inputs, build)?;
+            self.construct_variant(body, id, variant, inputs, build)?;
             return Ok(None);
         }
         let target = adapter.or_else(|| self.source.callable_in(body.def, operand_type));
@@ -145,7 +145,7 @@ impl Lower<'_> {
         };
         for (index, &input) in inputs.iter().enumerate() {
             if expanded_parameter == Some(index) {
-                self.push_rust_call_tuple(build, input, value_type(input))?;
+                self.push_rust_call_tuple(body, build, input, value_type(input))?;
             } else if unsized_parameters && !self.source.types.sized(value_type(input)) {
                 let operands = self.unsized_call_operands(input, build)?;
                 self.call_args.extend(operands);
@@ -181,10 +181,14 @@ impl Lower<'_> {
                         self.abi_load_slot(build, value_type(input), tag, slot)
                     }
                 } else {
-                    // An ordinary Rust callee copies this by-value object
-                    // into its parameter slot on entry. Do not assume that
-                    // property for a closure receiver or foreign call.
+                    // Only a by-value Rust input can hand over its slot.
+                    // A borrowed closure receiver remains a live view.
                     let indirect = !c_abi && (!captured || index != 0) && intrinsic.is_none();
+                    let slot = if indirect {
+                        self.owned_argument(body, input, slot, build)
+                    } else {
+                        slot
+                    };
                     build.argument_address(slot, indirect)
                 };
                 self.call_args.push(operand);
@@ -651,7 +655,7 @@ impl Lower<'_> {
             }
             slot
         });
-        self.push_rust_call_tuple(build, tuple, tuple_type)?;
+        self.push_rust_call_tuple(body, build, tuple, tuple_type)?;
         self.call_args.extend(caller);
         let value = build.call(
             Callee::Direct(Symbol::Rust(target)),

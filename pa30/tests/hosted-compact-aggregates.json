@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-compact-aggregates/main.rs",
+  "source_sha256": "31879a69a00c6c5bf4af4b07288fa66ba21b31d9f2b8b6d1af6bb6b50a59ca3f",
+  "stdout": "index: Index(42)\nreal: Real(2.5)\nflag: Flag(false)\npair: Pair(2, 1)\npadded: Padded(240, 67305985)\nsixteen: Sixteen(2541551405711093505, 8)\ntwelve: Twelve(3, 1, 2)\nthree: Three([3, 1, 2])\nrow: [Three([1, 2, 3]), Three([6, 4, 5]), Three([7, 8, 9])]\nwide: [Twelve(1, 2, 3), Twelve(3, 1, 2), Twelve(1, 2, 3)]\nlist: [Twelve(1, 2, 0), Twelve(1, 2, 0), Twelve(1, 2, 0), Twelve(2, 0, 1), Twelve(3, 1, 2), Twelve(4, 2, 3)]\nspread: (Three([9, 6, 3]), 9)\ncapture: \"Three([9, 8, 7]) Twelve(6, 5, 4) kept\"\ncell: (Three([3, 1, 2]), 187)\nlarge: Large(3, 1, 2)\nbits: -1.5\ntagged: Small(7)\ntagged: Word(65536)\ntagged: None\nslice: [121, 122]\noption: (Some(7), None)\nc: Mixed { a: 2.0, b: 1.0, c: 4 }\npointers: (Small(7), Small(1))\nc pointer: Mixed { a: 0.25, b: 0.5, c: 10 }\narea: (Some(75), None)\ngrow: Sixteen(11, 2)\nfinish: Word(11)\nref: (Some(22), None)\ntwice: Some(33)\nthrice: Some(44)\nmut: Sixteen(46, 4)\ngeneric: Sixteen(102, 6)\ntotal: 102\nonce: Real(0.5)\narray: Some(Index(4))\n",
+  "lowir_checks": [
+    "@pass_index has ^function @pass_index\\(%p0 : u32\\) -> u32",
+    "@pass_real has ^function @pass_real\\(%p0 : f64\\) -> f64",
+    "@pass_flag has ^function @pass_flag\\(%p0 : u8\\) -> u8",
+    "@pass_pair has ^function @pass_pair\\(%p0 : u16\\) -> u16",
+    "@pass_padded has ^function @pass_padded\\(%p0 : i64\\) -> i64",
+    "@pass_tagged has ^function @pass_tagged\\(%p0 : i64\\) -> i64",
+    "@pass_option has ^function @pass_option\\(%p0 : i64\\) -> i64",
+    "@pass_sixteen has ^function @pass_sixteen\\(%p0 : i128\\) -> i128",
+    "@pass_slice has ^function @pass_slice\\(%p0 : i128\\) -> i128",
+    "@pass_bits has ^function @pass_bits\\(%p0 : u32\\) -> u32",
+    "@pass_twelve has ^function @pass_twelve\\(%p0 : i128\\) -> i128",
+    "@pass_twelve has slot \\$s0 : obj<16x4>",
+    "@pass_three has ^function @pass_three\\(%p0 : u32\\) -> u32",
+    "@pass_large has ^function @pass_large\\(%p0 : ptr \\[pass=indirect_result, alias=exclusive_result, object_bytes=24\\], %p1 : ptr \\[alias=noalias, object_bytes=24\\]\\) -> void",
+    "@pass_c has %p0 : obj<12x4>"
+  ]
+}

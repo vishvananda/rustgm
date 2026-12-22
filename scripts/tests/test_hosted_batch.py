@@ -220,6 +220,13 @@ function @other() -> void {
             with self.subTest(row=row), self.assertRaises(ValueError):
                 check_lowir(self.PROGRAM, [row])
 
+    def test_reified_function(self):
+        from check_hosted_fixture import check_lowir
+        indirect = self.PROGRAM.replace("call void @helper()", "%t0 = addr @other")
+        check_lowir(indirect, ["@entry reaches unreachable", "@entry avoids call void"])
+        with self.assertRaises(ValueError):
+            check_lowir(indirect, ["@entry avoids unreachable"])
+
     def test_bad_checks(self):
         from check_hosted_fixture import lowir_checks
         for rows in [[], [4], ["* reaches x"], ["bad"], ["@entry has ["]]:

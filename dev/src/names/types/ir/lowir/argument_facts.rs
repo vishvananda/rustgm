@@ -21,6 +21,20 @@ impl TypedCrate {
         }
         if let Some(unpin) = graph.auto_marker_definition(crate::names::external::AutoMarker::Unpin)
         {
+            // The trait checker loads imported bodies on demand. Taking
+            // a pointer never has to ask for Unpin, so also consult the
+            // metadata index for negative headers that stayed unloaded.
+            if let Some(inputs) = &graph.metadata {
+                for header in inputs.impl_candidates(unpin, None)[0] {
+                    if graph.policy_flag(header.owner, crate::names::api_policy::NEGATIVE) {
+                        if let crate::names::metadata::ImplHead::Nominal(def) = header.head {
+                            set.insert(def);
+                        } else {
+                            blanket = true;
+                        }
+                    }
+                }
+            }
             for implementation in &self.traits.implementations {
                 if implementation.application.definition == unpin
                     && graph.policy_flag(implementation.owner, crate::names::api_policy::NEGATIVE)
@@ -44,12 +58,19 @@ impl Lower<'_> {
         let types = &self.source.types;
         let revealed = types.revealed(param).unwrap_or(param);
         let bytes = if self.indirect(param) {
-            self.object_layout(param).map_or(0, |layout| layout.size)
+            let size = self.object_layout(param).map_or(0, |layout| layout.size);
+            if size != 0 {
+                self.program.param_noalias.insert(index);
+            }
+            size
         } else if let Shape::Reference(mutable, _, target) = types.get(revealed)
             && !self.wide_pointer(revealed)
+            && self.is_unpin_noalias(target)
         {
+            // A pinned or interior-mutable referent need not support
+            // speculative reads of all its bytes on entry.
             let size = self.layouts.get(target).map_or(0, |layout| layout.size);
-            if mutable && size != 0 && self.is_unpin_noalias(target) {
+            if mutable && size != 0 {
                 self.program.param_noalias.insert(index);
             }
             size

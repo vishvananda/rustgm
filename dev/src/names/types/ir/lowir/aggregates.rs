@@ -348,7 +348,7 @@ impl Lower<'_> {
         Ok(())
     }
 
-    fn projection_offset(&self, kind: ProjectionKind) -> Option<u64> {
+    pub(super) fn projection_offset(&self, kind: ProjectionKind) -> Option<u64> {
         match kind {
             ProjectionKind::Field { owner, selection } => Some(match selection {
                 AggregateOp::Field(field)
@@ -578,6 +578,13 @@ impl Lower<'_> {
         }
     }
 
+    fn already_written(&self, value: ValueId) -> bool {
+        matches!(
+            self.result_places.get(value.index()),
+            Some(super::result_places::Destination::Written)
+        )
+    }
+
     pub(super) fn store_value(
         &self,
         build: &mut Builder,
@@ -586,10 +593,7 @@ impl Lower<'_> {
         target: Address,
     ) {
         if let Some(layout) = self.object_layout(ty) {
-            if matches!(
-                self.result_places.get(value.index()),
-                Some(super::result_places::Destination::Written)
-            ) {
+            if self.already_written(value) {
                 return;
             }
             let source = Memory::Slot(self.objects[&value]);
@@ -624,10 +628,7 @@ impl Lower<'_> {
             Vec::new()
         };
         let mut wide_fields = wide_fields.into_iter().peekable();
-        let slot = *self
-            .objects
-            .entry(id)
-            .or_insert_with(|| build.object(layout.size, layout.align()));
+        let slot = self.object_slot(body, id, layout, build);
         let target = Address::slot(slot, layout.align());
         if let Some(storage) = self.source.types.frame_storage(ty) {
             let captures = fields
@@ -658,6 +659,9 @@ impl Lower<'_> {
                 _ => None,
             };
             for &(field, value) in fields {
+                if self.already_written(value) {
+                    continue;
+                }
                 let field_ty = model.value(body, value).ty;
                 let offset = stride.map_or_else(
                     || self.layouts.tuple_offset(ty, field),
@@ -699,18 +703,17 @@ impl Lower<'_> {
     /// Use the same layout, tag and niche rules as a named aggregate.
     pub(super) fn construct_variant(
         &mut self,
-        (id, ty): (ValueId, TypeId),
+        body: &Body,
+        id: ValueId,
         variant: u32,
         arguments: &[ValueId],
         build: &mut Builder,
     ) -> Result<()> {
+        let ty = self.source.model.value(body, id).ty;
         let Some(layout) = self.object_layout(ty) else {
             return Ok(());
         };
-        let slot = *self
-            .objects
-            .entry(id)
-            .or_insert_with(|| build.object(layout.size, layout.align()));
+        let slot = self.object_slot(body, id, layout, build);
         self.field_values.clear();
         self.field_values
             .extend(arguments.iter().copied().map(Some));
@@ -744,6 +747,10 @@ impl Lower<'_> {
             let offset = self.layouts.field_offset(ty, field);
             let ty = self.source.aggregates.field_type(ty, field);
             let native = self.ty(ty).0;
+            let written = self.field_values[ordinal].is_some_and(|v| self.already_written(v));
+            if written && nonnull_at != Some(offset) {
+                continue;
+            }
             let target = target.offset(build, offset);
             if native == Ty::Void {
                 continue;
@@ -763,10 +770,6 @@ impl Lower<'_> {
                 && self.values[value.index()].is_none()
                 && let Some(field_layout) = self.object_layout(ty)
             {
-                let written = matches!(
-                    self.result_places.get(value.index()),
-                    Some(super::result_places::Destination::Written)
-                );
                 if !written && self.wide_pointer(ty) {
                     let source = self.objects[&value];
                     let ptr = build.load(Ty::Ptr, source);
