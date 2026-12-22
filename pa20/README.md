@@ -152,6 +152,13 @@ If the caller expects `View<u8>` from `change()`, infer `B = u8`.
 The call still needs to satisfy the impl's bounds. When different
 impls are possible, the associated output alone cannot choose one.
 
+For [a call through the trait](tests/spec/projections/method-outputs/semantics/),
+`Source::read(&source)` infers `Self` from its argument. A caller bound
+`S: Source` then supplies `S::Item` even inside a result such as
+`Packet<Self::Item>`. Apply the same rule in semantic listings. A unique
+bound can determine the trait's other inputs. Two applicable bounds
+with different inputs still require a choice from the caller.
+
 Use a [method’s bounds](tests/spec/projections/method-premises/)
 in its body after resolving projections. Suppose `Holder<T>` implements
 `Storage` with `Item = T`. A method that requires `Self::Item: Duplicate`

@@ -33783,6 +33783,66 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/projections/method-outputs/semantics/inferred-self.rs",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "source_sha256": "4ac755cd9d7a999ea88a33526ddd2ae2eed8f2bb1d297273887bc7daae3165ea",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/projections/method-outputs/semantics/wrong-member.rs",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "source_sha256": "8e4b238cc94be2da0d068760478ea423bad1474fb0895f996204c4f2108765d7",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/projections/method-outputs/semantics/borrowed-input.rs",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "source_sha256": "5d8b7081927bf5f35f2a760366aa7411de3002ce4c9dae244f3cb0d8551feebc",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/projections/method-outputs/semantics/ambiguous-input.rs",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "source_sha256": "e89465b5cd9c6aaf6f255bb19a03c1d74afb5eb3cdf96eb7d6b5adc23b482ed3",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }

@@ -895,7 +895,10 @@ impl LocalProjections {
         let mut fixed = None;
         let quantified_parent = assumptions
             .is_some_and(|assumptions| assumptions.has_quantified_trait(goal.definition));
-        let inferred_premises = if checker.for_lowir && inputs == ProjectionInputs::Infer {
+        // A trait path such as Source::read(&value) infers Self from
+        // the operands. Its nested result projections can then use the
+        // caller's bound in both executable and inspection modes.
+        let inferred_premises = if inputs == ProjectionInputs::Infer {
             terms.root(goal.subject).concrete().zip(assumptions).map_or(
                 &[][..],
                 |(subject, assumptions)| {
@@ -965,8 +968,6 @@ impl LocalProjections {
         // Once a receiver is known, a caller premise can determine open
         // trait arguments, including the const length inside an array.
         let inferred_assumption = application.is_none()
-            && checker.for_lowir
-            && !checker.inspect_traits
             && inputs == ProjectionInputs::Infer
             && inferred_premises
                 .iter()
@@ -981,8 +982,7 @@ impl LocalProjections {
             if nesting == 0 || !application.has_regions(&checker.typed.types) {
                 return Some(application);
             }
-            if !checker.for_lowir
-                || checker.inspect_traits
+            if (checker.inspect_traits || !checker.for_lowir) && inferred_premises.is_empty()
                 // Associated type bounds live on their declaration. They
                 // can determine a callback input even when this trait has
                 // no entry in the caller's own premise index.
