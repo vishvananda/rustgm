@@ -54,11 +54,11 @@ address and loading a foreign value keep their distinct checks.
 
 For an [optional C callback](tests/spec/hosted-weak-callback/main.rs),
 an `extern_weak` static contains the symbol's address when present and
-null when absent. Give the declaration weak binding. Keep the cell that
-holds the relocation writable and externally bound, even in a standalone
-program. Load the address once and call it directly after the null check.
-A second load through that address would read the function's machine code.
-Check both cases with and without optimization.
+null when absent. Give the declaration weak binding. The relocation cell
+can be private. Load its address value once, check for null and call the
+function through that value. If the optimizer folds the load, use the
+symbol's address directly. A second load through that address would read
+the function's machine code. Check both cases with and without optimization.
 
 ## Aggregate calls
 

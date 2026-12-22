@@ -199,7 +199,6 @@ impl Lower<'_> {
             }),
         )?;
         let cell = output_index(self.program.constants.len())?;
-        self.program.weak_cells.ensure().insert(cell);
         self.program.constants.push(ConstantObject {
             size: 8,
             align: 8,

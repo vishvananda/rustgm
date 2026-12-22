@@ -596,16 +596,8 @@ impl Program {
     }
 
     pub(super) fn internal_global(&self, index: u32, readonly: bool) -> bool {
-        // LowIR can fold even mutable internal cells into their initializers.
-        // For a weak callback that can turn the code address into a load
-        // from the code itself. Keep the relocation cell opaque in both views.
         (self.local_rust_symbols() || self.linkage.joined && readonly)
             && !self.named_globals.contains_key(&index)
-            && (readonly
-                || !self
-                    .weak_cells
-                    .get()
-                    .is_some_and(|cells| cells.contains(&index)))
     }
 
     fn write_global_signature(

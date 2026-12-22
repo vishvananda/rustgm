@@ -192,7 +192,6 @@ pub(crate) struct Program {
     pub(super) constants: Vec<ConstantObject>,
     pub(super) named_globals: HashMap<u32, (DefId, bool)>,
     pub(super) weak_globals: Option<Box<crate::fasthash::HashSet<u32>>>,
-    pub(super) weak_cells: OnDemand<crate::fasthash::HashSet<u32>>,
     pub(in crate::names::types) weak_definitions: Option<Box<crate::fasthash::HashSet<DefId>>>,
     pub(super) vtables: Vec<super::object::Vtable>,
     pub(super) vtable_numbers: Vec<u32>,
