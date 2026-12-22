@@ -42,6 +42,16 @@ features and target-specific declarations against real target facts.
 Architecture-specific feature requests and backend capability queries
 do not change the configured target.
 
+For [128-bit vector operations](tests/spec/hosted-vector-operations/main.rs),
+keep vector arguments and results in vector registers where the Rust
+calling convention permits. Broadcast a lane with word operations and
+an unpack. Resolve constant shuffle indices during lowering, combine
+adjacent lanes into runs, and keep masks in packed form through
+comparisons and bitwise operations. Check results on both constant and
+runtime inputs. For a [target intrinsic](tests/spec/hosted-sse41/main.rs),
+use the instruction's register class and respect each assembly operand's
+storage flags. A 128-bit vector returned directly still uses XMM0.
+
 ## Tool surface
 
 Compile through the typed LowIR pipeline and link against the pinned

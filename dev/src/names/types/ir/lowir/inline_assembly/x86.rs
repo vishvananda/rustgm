@@ -28,6 +28,33 @@ pub(in crate::names::types::ir::lowir) struct X86Immediates {
 }
 
 impl Lower<'_> {
+    // The assembly descriptors consume addresses for register-sized
+    // objects too. Materialize each direct Rust argument once, including
+    // operands tied to an output. Wider, indirect inputs already have one.
+    fn x86_arguments(
+        &self,
+        build: &mut Builder,
+        parameters: &[TypeId],
+        hidden: u32,
+    ) -> LowerResult<Vec<Operand>> {
+        parameters
+            .iter()
+            .enumerate()
+            .map(|(index, &ty)| {
+                let value = Operand::parameter(hidden + output_index(index)?);
+                if let Some(layout) = self.object_layout(ty)
+                    && let Some(tag) = self.abi_tag(ty)
+                {
+                    let slot = build.object(layout.size, layout.align());
+                    self.abi_store_slot(build, ty, tag, value, slot);
+                    Ok(build.memory_address(Memory::Slot(slot)))
+                } else {
+                    Ok(value)
+                }
+            })
+            .collect()
+    }
+
     fn x86_output(&self, build: &mut Builder, result: TypeId) -> (u32, Option<Slot>, Operand) {
         let hidden = u32::from(self.indirect(result));
         // A multi-register intrinsic may return a compact tuple by value.
@@ -146,7 +173,11 @@ impl Lower<'_> {
                     (parameters, result),
                 );
             }
-            Encoding::PackedTest(bytes) => return Ok(packed_test(symbol, signature, bytes)),
+            Encoding::PackedTest(bytes) => {
+                let mut build = Builder::new(1);
+                let inputs = self.x86_arguments(&mut build, parameters, 0)?;
+                return Ok(packed_test(symbol, signature, bytes, build, &inputs));
+            }
             Encoding::Encoded(operation) => {
                 return self.encoded_procedure(
                     symbol,
@@ -159,9 +190,13 @@ impl Lower<'_> {
         };
         let mut build = Builder::new(1);
         let (mut constraints, mut carriers) = (Vec::new(), Vec::new());
-        let vector_result = self.object_layout(result);
+        let (hidden, direct, base) = if matches!(instruction.result, OperandType::Flag) {
+            (0, None, Operand::NULL)
+        } else {
+            self.x86_output(&mut build, result)
+        };
         let first = output_index(self.program.inline_arguments.len())?;
-        let hidden = u32::from(vector_result.is_some());
+        let arguments = self.x86_arguments(&mut build, parameters, hidden)?;
         let mut reads_memory = false;
         let mut writes_memory = false;
         for (index, (&kind, &ty)) in instruction.inputs.iter().zip(parameters).enumerate() {
@@ -178,9 +213,7 @@ impl Lower<'_> {
             carriers.push(self.inline_carrier(class, Some(ty)));
             self.program
                 .inline_arguments
-                .push(Argument::Value(Operand::parameter(
-                    hidden + output_index(index)?,
-                )));
+                .push(Argument::Value(arguments[index]));
         }
         let mut status = None;
         match instruction.result {
@@ -223,10 +256,7 @@ impl Lower<'_> {
                         build.memory_address(Memory::Slot(slot)),
                     )
                 } else {
-                    (
-                        self.inline_carrier(class, Some(result)),
-                        Operand::parameter(0),
-                    )
+                    (self.inline_carrier(class, Some(result)), base)
                 };
                 carriers.push(carrier);
                 self.program.inline_arguments.push(Argument::Value(output));
@@ -271,7 +301,10 @@ impl Lower<'_> {
             let byte = build.load(Ty::U8, slot);
             build.convert(Convert::ZExt, Ty::I32, Ty::U8, byte)
         });
-        build.end(End::Return(status));
+        let value = status.or_else(|| {
+            direct.map(|slot| self.abi_load_slot(&mut build, result, self.abi_type(result), slot))
+        });
+        build.end(End::Return(value));
         Ok(Procedure {
             symbol,
             signature,
@@ -280,18 +313,23 @@ impl Lower<'_> {
     }
 }
 
-fn packed_test(symbol: Symbol, signature: SignatureId, bytes: u8) -> Procedure {
+fn packed_test(
+    symbol: Symbol,
+    signature: SignatureId,
+    bytes: u8,
+    mut build: Builder,
+    inputs: &[Operand],
+) -> Procedure {
     // The pinned backend lacks VPTEST. Accumulate its two independent
     // flag predicates across the entire 256-bit integer operand.
-    let mut build = Builder::new(1);
     let zero = build.int(0);
     let ones = build.int(u128::from(u64::MAX));
     let mut shared = zero;
     let mut missing = zero;
     for offset in (0..bytes).step_by(8) {
         let offset = build.int(u128::from(offset));
-        let a = build.byte_index(Operand::parameter(0), offset);
-        let b = build.byte_index(Operand::parameter(1), offset);
+        let a = build.byte_index(inputs[0], offset);
+        let b = build.byte_index(inputs[1], offset);
         let a = build.load_memory(Ty::I64, Memory::Pointer(a));
         let b = build.load_memory(Ty::I64, Memory::Pointer(b));
         let common = build.binary(Binary::And, Ty::I64, a, b);

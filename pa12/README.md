@@ -2,7 +2,14 @@
 
 Extend [PA11](../pa11/README.md) with concrete aggregate types and a layout
 inspection command. Use Rust 1.98.0, edition 2024, on Linux x86-64 with
-checked integer arithmetic and aborting panics.
+checked integer arithmetic by default and aborting panics.
+
+In the [wrapping arithmetic program](tests/spec/arithmetic/wrapping.rs)
+the manifest sets `overflow_checks` to `false`. With
+`--overflow-checks=no`, lower integer addition, subtraction, multiplication
+and negation at operand width. Mask a shift count by the integer width minus
+one. Keep division, remainder and array bounds checks. The ordinary
+listing and `--overflow-checks=yes` retain checked arithmetic.
 
 ## Required implementation
 

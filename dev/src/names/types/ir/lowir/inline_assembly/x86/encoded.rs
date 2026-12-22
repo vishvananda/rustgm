@@ -34,6 +34,7 @@ impl Lower<'_> {
         let half = matches!(instruction.result, OperandType::Float(FloatType::F16));
         let result_ty = self.ty(result).0;
         let (hidden, direct, base) = self.x86_output(&mut build, result);
+        let arguments = self.x86_arguments(&mut build, parameters, hidden)?;
         let mut operands = FixedOperands {
             constraints: Vec::with_capacity(5),
             carriers: Vec::with_capacity(5),
@@ -62,22 +63,21 @@ impl Lower<'_> {
                 operands.push(self, fixed_register(register)?, None, false, true);
             }
         } else if result != UNIT {
-            let class = if direct.is_some()
-                && !matches!(
-                    instruction.result,
-                    OperandType::Float(FloatType::F32 | FloatType::F64)
-                ) {
-                fixed_register(gpr_name(result_ty, 0))?
-            } else {
+            // The machine instruction fixes the register bank. A Rust
+            // vector return is direct too, and still belongs in XMM0.
+            let class = if matches!(
+                instruction.result,
+                OperandType::Vector { .. } | OperandType::Float(FloatType::F32 | FloatType::F64)
+            ) {
                 fixed_vector_register(instruction.result, 0)?
+            } else {
+                fixed_register(gpr_name(result_ty, 0))?
             };
             operands.push(self, class, Some(result), operation.tied.is_some(), true);
             if let Some(tied) = operation.tied {
                 self.program
                     .inline_arguments
-                    .push(Argument::Value(Operand::parameter(
-                        hidden + u32::from(tied),
-                    )));
+                    .push(Argument::Value(arguments[usize::from(tied)]));
             }
             self.program.inline_arguments.push(Argument::Value(base));
         }
@@ -95,7 +95,7 @@ impl Lower<'_> {
                 (parameters, instruction.inputs),
                 index,
                 1,
-                hidden,
+                &arguments,
             )?;
             if matches!(operation.memory, MemoryOperand::Gather(_)) {
                 let constraint = &mut operands.constraints[count];
@@ -115,7 +115,7 @@ impl Lower<'_> {
             (parameters, instruction.inputs),
             operation.rm,
             rm,
-            hidden,
+            &arguments,
         )?;
         let base = match operation.memory {
             MemoryOperand::Store(base) | MemoryOperand::Gather(base) => Some(base),
@@ -126,7 +126,7 @@ impl Lower<'_> {
                     (parameters, instruction.inputs),
                     index,
                     2,
-                    hidden,
+                    &arguments,
                 )?;
                 Some(base)
             }
@@ -139,7 +139,7 @@ impl Lower<'_> {
                 (parameters, instruction.inputs),
                 base,
                 0,
-                hidden,
+                &arguments,
             )?;
         }
 
@@ -155,9 +155,7 @@ impl Lower<'_> {
             );
             self.program
                 .inline_arguments
-                .push(Argument::Value(Operand::parameter(
-                    hidden + u32::from(index),
-                )));
+                .push(Argument::Value(arguments[usize::from(index)]));
             writeln!(
                 assembly,
                 "{} k1, {}",
@@ -256,7 +254,7 @@ impl Lower<'_> {
         (parameters, kinds): (&[TypeId], &[OperandType]),
         index: u8,
         register: u8,
-        hidden: u32,
+        arguments: &[Operand],
     ) -> LowerResult<()> {
         let ty = parameters[usize::from(index)];
         let kind = kinds[usize::from(index)];
@@ -283,9 +281,7 @@ impl Lower<'_> {
         operands.push(self, class, Some(ty), true, false);
         self.program
             .inline_arguments
-            .push(Argument::Value(Operand::parameter(
-                hidden + u32::from(index),
-            )));
+            .push(Argument::Value(arguments[usize::from(index)]));
         Ok(())
     }
 }

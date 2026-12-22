@@ -585,6 +585,11 @@ impl Program {
         Ok(())
     }
 
+    pub(super) fn internal_global(&self, index: u32, readonly: bool) -> bool {
+        (self.local_rust_symbols() || self.linkage.joined && readonly)
+            && !self.named_globals.contains_key(&index)
+    }
+
     fn write_global_signature(
         &self,
         out: &mut impl Write,
@@ -599,12 +604,12 @@ impl Program {
             write!(out, " [binding=weak]")?;
         } else {
             write!(out, " : obj<{}x{}>", object.size, object.align)?;
-            if !object.needs_fixup && !object.mutable {
-                if self.linkage.joined && !self.named_globals.contains_key(&index) {
-                    write!(out, " [storage=readonly, binding=internal]")?;
-                } else {
-                    write!(out, " [storage=readonly]")?;
-                }
+            let readonly = !object.needs_fixup && !object.mutable;
+            match (readonly, self.internal_global(index, readonly)) {
+                (true, true) => write!(out, " [storage=readonly, binding=internal]")?,
+                (true, false) => write!(out, " [storage=readonly]")?,
+                (false, true) => write!(out, " [binding=internal]")?,
+                (false, false) => {}
             }
         }
         if let Some(&(def, imported)) = self.named_globals.get(&index) {
@@ -941,6 +946,19 @@ impl Program {
                             VectorOp::FromI32 => "fromi32",
                             VectorOp::FromI64 => "fromi64",
                             VectorOp::UnpackLowI64 => "punpcklqdq",
+                            VectorOp::Xor => "pxor",
+                            VectorOp::AddBytes => "paddb",
+                            VectorOp::AddWords => "paddw",
+                            VectorOp::AddDwords => "paddd",
+                            VectorOp::AddQwords => "paddq",
+                            VectorOp::SubBytes => "psubb",
+                            VectorOp::SubWords => "psubw",
+                            VectorOp::SubDwords => "psubd",
+                            VectorOp::SubQwords => "psubq",
+                            VectorOp::CompareEqualWords => "pcmpeqw",
+                            VectorOp::CompareEqualDwords => "pcmpeqd",
+                            VectorOp::CompareGreaterWords => "pcmpgtw",
+                            VectorOp::CompareGreaterDwords => "pcmpgtd",
                             VectorOp::CompareGreaterBytes => "pcmpgtb",
                             VectorOp::CompareEqualBytes => "pcmpeqb",
                             VectorOp::And => "pand",

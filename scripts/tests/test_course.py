@@ -146,6 +146,27 @@ class HarnessTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     load_cases(root, "pa1")
 
+    def test_lowir_options_are_scoped_and_explicit(self):
+        with tempfile.TemporaryDirectory() as name:
+            case = {"path": "tests/x.rs", "exit_status": 0, "object_view": True, "overflow_checks": False}
+            root, tests = self.fixture_root(name, [case])
+            (tests / "x.rs").write_text("input")
+            manifest = {"mode": "--emit-lowir", "cases": [case]}
+            path = tests / "manifest.json"
+            path.write_text(json.dumps(manifest))
+            load_cases(root, "pa1")
+            app = [sys.executable, "-c", "import json,sys; print(json.dumps(sys.argv[1:]))"]
+            _, actual = run_case(root, "pa1", "--emit-lowir", case, app, 2)
+            self.assertEqual(json.loads(actual[0]), ["--emit-lowir", "--edition=2024",
+                                                    "--overflow-checks=no", "--object-view"])
+            for invalid in ({"overflow_checks": 0}, {"overflow_checks": "no"}, {"object_view": "yes"}):
+                path.write_text(json.dumps(dict(manifest, cases=[dict(case, **invalid)])))
+                with self.assertRaises(ValueError):
+                    load_cases(root, "pa1")
+            path.write_text(json.dumps(dict(manifest, mode="--emit-constants")))
+            with self.assertRaises(ValueError):
+                load_cases(root, "pa1")
+
     def test_cfg_arguments_are_preserved_without_shell_interpretation(self):
         with tempfile.TemporaryDirectory() as name:
             args = ["--cfg", 'feature="a b"', "--cfg", "custom"]

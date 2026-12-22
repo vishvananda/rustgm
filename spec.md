@@ -227,6 +227,15 @@ the 0/1 comparison carrier for atomic min/max. Ordinary casts and wrapping masks
 retain their semantics. Available vector/debug/equivalent-entry vocabulary
 requires actual typed producer, feature, ABI and identity proofs before use.
 Do not import C++ aliasing or overflow assumptions from source type names.
+
+For a standalone program, `--emit-lowir --object-view` shows the same
+internal bindings as native object emission. Keep named exports and the
+entry externally visible. Carry explicit inlining and cold hints in both
+listings and objects. Course integer arithmetic is checked by default.
+An explicit `--overflow-checks=no` selects wrapping integer arithmetic
+and masked shift counts while retaining bounds checks and division
+traps. Constant evaluation still uses its own overflow rules.
+
 Reified intrinsic bodies consume the same typed parameter representation as
 their callers. A canonical Ordering with a scalar byte ABI is already a value;
 only an actual object parameter supplies a tag address. Preserve hidden result

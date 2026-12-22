@@ -27,6 +27,16 @@ and the argument classification for direct and indirect calls.
 
 ## Symbols and storage
 
+For [a standalone executable](tests/spec/bindings/program.rs), give
+compiler-private functions, instances and data internal binding. Include
+private mutable statics. Preserve the entry point, declarations and exact
+export names for functions and data. A library can have downstream Rust
+callers. Keep its exported definitions available to them.
+
+The `object_view` manifest option asks for `--emit-lowir --object-view`.
+Show the bindings used by `--emit-object` before native optimization.
+Plain `--emit-lowir` keeps its ordinary course view.
+
 Use typed symbol identities for foreign imports and Rust definitions. Apply
 `link_name`, `unsafe(no_mangle)`, and `unsafe(export_name)` to select exact
 linker names. A name can come from a macro: a forwarded literal or expression,

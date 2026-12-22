@@ -135,6 +135,7 @@
         "tests/spec/hosted-two-table-permute/main.rs": "dab6b9e8d23f9b5a6bae790e509eb7cebd81f655d25fb223bd8d2852870b60bd",
         "tests/spec/hosted-unavailable-rtm/main.rs": "d1e8731527949ef2c9c7539b2f02e770bdd06ce1ba9d2fe13e69814c2ea00ede",
         "tests/spec/hosted-vaes/main.rs": "90c293c78cf687b69d81f6d8ad1cde95b7dd6c42e6b48a3b8974e37e649a1d3d",
+        "tests/spec/hosted-vector-operations/main.rs": "5a56d5a0c5d6a4289183d24b57f41d3a698ab0b13dfb6fc95a831d9087b8303d",
         "tests/spec/hosted-vnni/main.rs": "12643db4497ea1f71a04def4b34b2c1d7f3a0c192cb6b1154019aaf0b258fbd4",
         "tests/spec/hosted-vpclmul/main.rs": "f599c36b6eacf6a9a10f3b2f9f8a025a5a5a6b8be241ef286374c9abde5ee183",
         "tests/spec/hosted-wide-division/main.rs": "63bb285101998ed1fa66b1c5f575ea8953b04fd212ef4c29c4ad94c8c413e525",

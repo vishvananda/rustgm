@@ -1,0 +1,212 @@
+global @rg.data.0 : obj<1x1> [storage=readonly] = {
+  zero 1
+}
+function @rg.25() -> void {
+  slot $s0 : u32
+  block ^b0:
+    %t0 = call u32 @rg.13(1)
+    %t1 = call u32 @rg.14(1)
+    %t2 = binary add u32 %t0, %t1
+    %t3 = cmp ult u32 %t2, %t0
+    branch %t3, ^b1, ^b2
+  block ^b2:
+    %t4 = call u32 @rg.15(1)
+    %t5 = binary add u32 %t2, %t4
+    %t6 = cmp ult u32 %t5, %t2
+    branch %t6, ^b1, ^b3
+  block ^b3:
+    %t7 = call u32 @rg.16(1)
+    %t8 = binary add u32 %t5, %t7
+    %t9 = cmp ult u32 %t8, %t5
+    branch %t9, ^b1, ^b4
+  block ^b4:
+    %t10 = call u32 @rg.17(1)
+    %t11 = binary add u32 %t8, %t10
+    %t12 = cmp ult u32 %t11, %t8
+    branch %t12, ^b1, ^b5
+  block ^b5:
+    %t13 = call u32 @rg.18.i9(1)
+    %t14 = binary add u32 %t11, %t13
+    %t15 = cmp ult u32 %t14, %t11
+    branch %t15, ^b1, ^b6
+  block ^b6:
+    %t16 = call u8 @rg.18.i10(1)
+    %t17 = convert zext u32 u8 %t16
+    %t18 = binary add u32 %t14, %t17
+    %t19 = cmp ult u32 %t18, %t14
+    branch %t19, ^b1, ^b7
+  block ^b7:
+    %t20 = addr @rg.data.0
+    %t21 = call u32 @rg.22(%t20, 1)
+    %t22 = binary add u32 %t18, %t21
+    %t23 = cmp ult u32 %t22, %t18
+    branch %t23, ^b1, ^b8
+  block ^b8:
+    %t24 = call u32 @rg.23(1)
+    %t25 = binary add u32 %t22, %t24
+    %t26 = cmp ult u32 %t25, %t22
+    branch %t26, ^b1, ^b9
+  block ^b9:
+    store u32 %t25, $s0
+    %t27 = load u32 $s0
+    %t28 = cmp eq u32 %t27, 37
+    %t29 = convert trunc i1 i64 %t28
+    %t30 = call u8 @rg.24(%t29)
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.13(%p0 : u32) -> u32 [inline_hint=yes] {
+  slot $s0 : u32
+  block ^b0:
+    store u32 %p0, $s0
+    %t0 = load u32 $s0
+    %t1 = binary add u32 %t0, 1
+    %t2 = cmp ult u32 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u32 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.14(%p0 : u32) -> u32 [force_inline=yes] {
+  slot $s0 : u32
+  block ^b0:
+    store u32 %p0, $s0
+    %t0 = load u32 $s0
+    %t1 = binary add u32 %t0, 2
+    %t2 = cmp ult u32 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u32 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.15(%p0 : u32) -> u32 [no_inline=yes] {
+  slot $s0 : u32
+  block ^b0:
+    store u32 %p0, $s0
+    %t0 = load u32 $s0
+    %t1 = binary add u32 %t0, 3
+    %t2 = cmp ult u32 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u32 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.16(%p0 : u32) -> u32 [cold=yes] {
+  slot $s0 : u32
+  block ^b0:
+    store u32 %p0, $s0
+    %t0 = load u32 $s0
+    %t1 = binary add u32 %t0, 4
+    %t2 = cmp ult u32 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u32 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.17(%p0 : u32) -> u32 [no_inline=yes, cold=yes] {
+  slot $s0 : u32
+  block ^b0:
+    store u32 %p0, $s0
+    %t0 = load u32 $s0
+    %t1 = binary add u32 %t0, 5
+    %t2 = cmp ult u32 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u32 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.18.i9(%p0 : u32) -> u32 [inline_hint=yes] {
+  slot $s0 : u32
+  block ^b0:
+    store u32 %p0, $s0
+    %t0 = load u32 $s0
+    return u32 %t0
+}
+function @rg.18.i10(%p0 : u8) -> u8 [inline_hint=yes] {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    return u8 %t0
+}
+function @rg.22(%p0 : ptr, %p1 : u32) -> u32 [inline_hint=yes] {
+  slot $s0 : ptr
+  slot $s1 : u32
+  block ^b0:
+    store ptr %p0, $s0
+    store u32 %p1, $s1
+    %t0 = load u32 $s1
+    %t1 = binary add u32 %t0, 6
+    %t2 = cmp ult u32 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u32 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.23(%p0 : u32) -> u32 {
+  slot $s0 : u32
+  block ^b0:
+    store u32 %p0, $s0
+    %t0 = load u32 $s0
+    %t1 = binary add u32 %t0, 7
+    %t2 = cmp ult u32 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u32 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.24(%p0 : i1) -> u8 {
+  slot $s0 : i1
+  slot $s1 : obj<1x1>
+  slot $s2 : i64
+  slot $s3 : obj<1x1>
+  block ^b0:
+    store i1 %p0, $s0
+    store u8 7, $s3
+    %t0 = addr $s3
+    %t1 = addr $s1
+    copyobj 1x1 %t0, %t1
+    %t2 = load i1 $s0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    store i64 1, $s2
+    jump ^b3
+  block ^b1:
+    store i64 0, $s2
+    jump ^b3
+  block ^b3:
+    %t3 = load i64 $s2
+    %t4 = cmp uge i64 %t3, 1
+    branch %t4, ^b4, ^b5
+  block ^b5:
+    %t5 = binary mul i64 %t3, 1
+    %t6 = addr $s1
+    %t7 = index u8 %t6, %t5
+    %t8 = load u8 %t7
+    return u8 %t8
+  block ^b4:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.25()
+    return i64 0
+}

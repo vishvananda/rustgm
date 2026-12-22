@@ -150,7 +150,8 @@ def rustc_verdict(stage, case, folder, source, providers, driver_obj, run, env):
     so `rustc_oracle` records it for reuse.
     """
     library, library_exec, rustobj, rustexe = rustc_outputs(case, folder)
-    profile = ["-C", f"panic={case_panic(case, stage)}", "-C", "overflow-checks=yes",
+    overflow = "yes" if case.get("overflow_checks", True) else "no"
+    profile = ["-C", f"panic={case_panic(case, stage)}", "-C", f"overflow-checks={overflow}",
                "-C", "debug-assertions=off"]
     command = ["rustc", f"--edition={case_edition(case, stage)}", "--target", "x86_64-unknown-linux-gnu",
                *rustc_arguments(case, "native_check"), *profile,

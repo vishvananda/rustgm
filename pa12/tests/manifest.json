@@ -2373,6 +2373,23 @@
       "native": {
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/arithmetic/wrapping.rs",
+      "exit_status": 0,
+      "overflow_checks": false,
+      "features": [
+        "pa12.arrays"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

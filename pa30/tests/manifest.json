@@ -89,6 +89,7 @@
   "tests/spec/flatten-helper-outputs/native-value.rs",
   "tests/spec/flatten-helper-outputs/native-value-explicit.rs",
   "tests/spec/match-captures/native-order.rs",
+  "tests/spec/bindings/program.rs",
   "tests/spec/linkage/helper-first.rs",
   "tests/spec/linkage/export-first.rs",
   "tests/spec/statics/generated-collision.rs",
@@ -3282,6 +3283,29 @@
    "work_units": [
     "c-abi"
    ]
+  },
+  {
+   "path": "tests/spec/bindings/program.rs",
+   "source_sha256": "5d6279605c437372966d051e1bdb4c57d68279a4a0a92ea22d2927522741da95",
+   "input": "file",
+   "work_units": [
+    "c-abi"
+   ],
+   "exit_status": 0,
+   "object_view": true,
+   "features": [
+    "pa30.function-linkage"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
   },
   {
    "path": "tests/spec/linkage/helper-first.rs",

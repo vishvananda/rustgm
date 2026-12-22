@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-vector-operations/main.rs",
+  "source_sha256": "5a56d5a0c5d6a4289183d24b57f41d3a698ab0b13dfb6fc95a831d9087b8303d",
+  "stdout": "14724 keys, 0000000016e51c15\ne80b7bee499ca89b 0\n",
+  "lowir_checks": [
+    "@splat8 has ^function @splat8\\(%p0 : i8\\) -> v128",
+    "@interleave has ^function @interleave\\(%p0 : v128, %p1 : v128\\) -> v128",
+    "@splat8 reaches binary mul i64 %t\\d+, 72340172838076673",
+    "@splat8 reaches vector fromi64 %t\\d+",
+    "@splat8 reaches vector punpcklqdq %t\\d+, %t\\d+",
+    "@splat8 avoids index u8",
+    "@splat16 reaches binary mul i64 %t\\d+, 281479271743489",
+    "@splat32 reaches binary mul i64 %t\\d+, 4294967297",
+    "@splat64 reaches vector fromi64 %t\\d+",
+    "@splat64 avoids binary mul",
+    "@interleave avoids branch",
+    "@shift reaches copyobj 11x1",
+    "@both reaches vector pcmpeqb",
+    "@both reaches vector pand",
+    "@both reaches copyobj 16x1",
+    "@both reaches vector pmovmskb",
+    "@differs reaches vector pcmpeqb",
+    "@differs reaches vector pxor",
+    "@at_most reaches vector pcmpgtb",
+    "@at_most reaches vector pxor"
+  ]
+}

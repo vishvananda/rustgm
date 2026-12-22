@@ -846,6 +846,7 @@
     "pa41/tests/hosted-unreachable-tail-bad.json",
     "pa41/tests/hosted-unreachable-tail.json",
     "pa42/tests/hosted-timestamp-pair.json",
+    "pa42/tests/hosted-vector-operations.json",
     "pa43/tests/hosted-async-alias.json",
     "pa43/tests/hosted-async-format.json",
     "pa43/tests/hosted-async-local.json",

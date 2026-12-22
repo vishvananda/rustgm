@@ -9,6 +9,7 @@ use crate::names::source_bindings::{FloatBits, SimdArithmetic, SimdReduction, So
 use crate::names::types::constants::{Sequence, Value as Constant};
 
 mod mask;
+mod vector;
 
 pub(super) const MAX_UNROLLED_SHUFFLE: u16 = 16;
 const MAX_UNROLLED_LANES: u16 = 16;
@@ -268,26 +269,13 @@ impl Lower<'_> {
             if input == 0 {
                 return Err(Missing("SIMD shuffle input lanes").into());
             }
-            for dest in 0..u32::from(output) {
-                let value = match indices {
-                    Sequence::Fields(fields) => *fields
-                        .get(dest as usize)
-                        .ok_or(Missing("SIMD shuffle input"))?,
-                    Sequence::Repeat(value, _) => value,
-                    Sequence::Union(..) => return Err(Missing("SIMD shuffle sequence").into()),
-                };
-                let index = shuffle_index(value).ok_or(Missing("SIMD shuffle index"))?;
-                let from = constant_lane(
-                    build,
-                    *inputs
-                        .get((index / input) as usize)
-                        .ok_or(Missing("SIMD shuffle source"))?,
-                    (index % input) * width,
-                );
-                let bits = build.load_memory(lane, from);
-                let to = constant_lane(build, slot, dest * width);
-                build.store_memory(lane, bits, to);
-            }
+            vector::shuffle(
+                build,
+                (inputs, slot),
+                (input, u32::from(output), width),
+                lane,
+                &indices,
+            )?;
             return Ok(());
         }
         let a = build.memory_address(Memory::Slot(self.objects[&args[0]]));
@@ -404,6 +392,15 @@ impl Lower<'_> {
         build: &mut Builder,
     ) -> Result<()> {
         let (ty, signed) = self.ty(lane);
+        if let SimdArithmetic::Binary(op) = operation
+            && let Some(kind) = vector::arithmetic(op, ty, lanes)
+        {
+            let target = self.simd_result(result, build)?;
+            let [a, b] = [0, 1].map(|i| build.load(Ty::V128, self.objects[&inputs[i]]));
+            let value = build.vector(kind, a, Some(b));
+            build.store(Ty::V128, value, target);
+            return Ok(());
+        }
         let float_abs = ty.is_float() && matches!(operation, SimdArithmetic::Absolute);
         let negate_bits = ty.wide_float() && matches!(operation, SimdArithmetic::Negate);
         let ty = if float_abs || negate_bits {
@@ -534,21 +531,16 @@ impl Lower<'_> {
     ) -> Result<()> {
         let (from, signed) = primitive(from).ok_or(Missing("SIMD input lane type"))?;
         let (to, _) = primitive(to).ok_or(Missing("SIMD output lane type"))?;
-        if lanes == 16
-            && from.width() == 8
-            && to.width() == 8
-            && (matches!(operation, BinaryOp::Eq)
-                || signed && matches!(operation, BinaryOp::Lt | BinaryOp::Gt))
-        {
-            let a = build.load(Ty::V128, self.objects[&inputs[0]]);
-            let b = build.load(Ty::V128, self.objects[&inputs[1]]);
-            let bytes = match operation {
-                BinaryOp::Eq => build.vector(VectorOp::CompareEqualBytes, a, Some(b)),
-                BinaryOp::Lt => build.vector(VectorOp::CompareGreaterBytes, b, Some(a)),
-                _ => build.vector(VectorOp::CompareGreaterBytes, a, Some(b)),
-            };
+        if let Some((op, swap, negate)) = vector::comparison(operation, (from, signed), to, lanes) {
+            let order = if swap { [1, 0] } else { [0, 1] };
+            let [a, b] = order.map(|i| build.load(Ty::V128, self.objects[&inputs[i]]));
+            let mut value = build.vector(op, a, Some(b));
+            if negate {
+                let ones = build.vector(VectorOp::CompareEqualBytes, a, Some(a));
+                value = build.vector(VectorOp::Xor, value, Some(ones));
+            }
             let target = self.simd_result(result, build)?;
-            build.store(Ty::V128, bytes, target);
+            build.store(Ty::V128, value, target);
             return Ok(());
         }
         let compare =
@@ -671,13 +663,7 @@ impl Lower<'_> {
             let lane = self.ty(self.source.model.value(body, inputs[0]).ty).0;
             let slot = self.simd_result((output, result), build)?;
             let value = self.operand(inputs[0])?;
-            if lanes == 16 && lane.width() == 8 {
-                // Repeat the low byte in both halves, including for negative i8.
-                let byte = build.convert(Convert::ZExt, Ty::I64, lane, value);
-                let ones = build.int(0x0101_0101_0101_0101);
-                let word = build.binary(Binary::Mul, Ty::I64, byte, ones);
-                let half = build.vector(VectorOp::FromI64, word, None);
-                let vector = build.vector(VectorOp::UnpackLowI64, half, Some(half));
+            if let Some(vector) = vector::splat(build, lane, lanes, value) {
                 build.store(Ty::V128, vector, slot);
                 return Ok(None);
             }

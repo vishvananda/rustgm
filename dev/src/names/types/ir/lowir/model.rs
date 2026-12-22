@@ -564,6 +564,19 @@ pub(super) enum VectorOp {
     FromI32,
     FromI64,
     UnpackLowI64,
+    Xor,
+    AddBytes,
+    AddWords,
+    AddDwords,
+    AddQwords,
+    SubBytes,
+    SubWords,
+    SubDwords,
+    SubQwords,
+    CompareEqualWords,
+    CompareEqualDwords,
+    CompareGreaterWords,
+    CompareGreaterDwords,
     CompareGreaterBytes,
     CompareEqualBytes,
     And,
@@ -791,6 +804,8 @@ pub(super) struct Builder {
     next_block: usize,
     next_temp: u32,
     next_object: u32,
+    // Original size and object table index of odd-sized private slots.
+    compact_slots: OnDemand<HashMap<u32, (u64, usize)>>,
     catch_count: u32,
     unwind_selector: Option<u32>,
 }
@@ -813,6 +828,7 @@ impl Builder {
             next_block: reserved_blocks,
             next_temp: 0,
             next_object: 0,
+            compact_slots: OnDemand::default(),
             catch_count: 0,
             unwind_selector: None,
         }
@@ -878,8 +894,52 @@ impl Builder {
     }
 
     pub(super) fn object(&mut self, size: u64, align: u32) -> Slot {
+        let slot = self.slot(Ty::Object);
+        if self.mode == CodegenMode::Hosted && (3..16).contains(&size) && !size.is_power_of_two() {
+            self.compact_slots
+                .ensure()
+                .insert(slot.index(), (size, self.body.objects.len()));
+        }
         self.body.objects.push((size, align));
-        self.slot(Ty::Object)
+        slot
+    }
+
+    // A C object operand names a slot whose declared extent is part of
+    // the call signature. Freeze a still exact slot, or copy just the
+    // payload out of a slot already widened for a Rust register transfer.
+    pub(super) fn exact_object(&mut self, slot: Slot, size: u64, align: u32) -> Operand {
+        if let Some(slots) = self.compact_slots.get_mut()
+            && let Some(&(_, index)) = slots.get(&slot.index())
+        {
+            if self.body.objects[index] == (size, align) {
+                slots.remove(&slot.index());
+            } else {
+                let target = self.slot(Ty::Object);
+                self.body.objects.push((size, align));
+                self.copy_object(size, align, Memory::Slot(slot), Memory::Slot(target));
+                return Operand::slot(target);
+            }
+        }
+        Operand::slot(slot)
+    }
+
+    // Widen only a complete, compiler-owned slot. A pointee, a field
+    // at offset zero, and an array element keep their exact byte count.
+    pub(super) fn widen_slot(&mut self, memory: Memory, size: u64, width: u64) -> bool {
+        if width > size
+            && let Memory::Slot(slot) = memory
+            && let Some(&(original, index)) = self
+                .compact_slots
+                .get()
+                .and_then(|slots| slots.get(&slot.index()))
+            && original == size
+            && width == size.next_power_of_two()
+        {
+            self.body.objects[index].0 = width;
+            true
+        } else {
+            false
+        }
     }
 
     pub(super) fn argument_address(&mut self, slot: Slot, indirect: bool) -> Operand {

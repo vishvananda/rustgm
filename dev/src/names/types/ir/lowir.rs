@@ -1275,9 +1275,7 @@ impl Lower<'_> {
         let mut build = Builder::new(blocks.len());
         // Bootstrap programs retain their specified copy and index forms.
         build.mode = self.program.linkage.mode;
-        if self.program.hosted() {
-            build.body.hints = body.hints;
-        }
+        build.body.hints = body.hints;
         build.wrapping = !self.source.checks_overflow(body.def);
         self.frame_saved = frame;
         let mut generator = frame
@@ -1483,7 +1481,7 @@ impl Lower<'_> {
                     } else if let Some(layout) = result {
                         let slot = self.objects[&value];
                         if abi_result == Ty::Object {
-                            End::Return(Some(Operand::slot(slot)))
+                            End::Return(Some(build.exact_object(slot, layout.size, layout.align())))
                         } else if abi_result != Ty::Void {
                             End::Return(Some(self.abi_load_slot(
                                 &mut build,

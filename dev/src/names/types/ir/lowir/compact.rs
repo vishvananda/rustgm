@@ -169,7 +169,7 @@ impl Lower<'_> {
                 return true;
             }
             if layout.vector() {
-                return false;
+                return layout.size == 16;
             }
         }
         if self.wide_pointer(ty) {
@@ -177,6 +177,9 @@ impl Lower<'_> {
         }
         let base = types.storage_base(ty);
         match types.get(base) {
+            Shape::Primitive(Primitive::Float(kind)) => {
+                matches!(Ty::float(kind), Ty::F32 | Ty::F64)
+            }
             Shape::Primitive(Primitive::Integer(_) | Primitive::Char | Primitive::Bool)
             | Shape::Pointer(..)
             | Shape::Reference(..)
@@ -191,11 +194,27 @@ impl Lower<'_> {
             Shape::Aggregate(_, id, ..) => {
                 let aggregates = &self.source.aggregates;
                 let nominal = &aggregates.nominals[id as usize];
-                if nominal.is_union
-                    || (nominal.projected_fields && !aggregates.has_applied_fields(base))
-                    || self.layouts.get(base).is_some_and(Layout::vector)
-                {
+                if nominal.projected_fields && !aggregates.has_applied_fields(base) {
                     return false;
+                }
+                if nominal.is_union {
+                    // A union has no active-field tag. Every permitted
+                    // write must provide the entire word as scalar bits.
+                    let Some(layout) = self.layouts.get(base) else {
+                        return false;
+                    };
+                    return aggregates.variants(id).iter().all(|variant| {
+                        variant.fields.clone().all(|field| {
+                            let field = types.storage_base(aggregates.field_type(base, field));
+                            let bits = match types.get(field) {
+                                Shape::Primitive(Primitive::Float(kind)) => {
+                                    Some(Ty::float(kind).width())
+                                }
+                                _ => self.initialized_bits(field),
+                            };
+                            bits.is_some_and(|width| u64::from(width) == layout.size * 8)
+                        })
+                    });
                 }
                 aggregates.variants(id).iter().all(|variant| {
                     variant.fields.clone().all(|field| {
@@ -210,6 +229,60 @@ impl Lower<'_> {
         }
     }
 
+    // Float and vector newtypes keep their register class through
+    // nested wrappers. Ignore ZSTs, but stop at padding, multiple
+    // leaves, a union, an enum or an unresolved substitution.
+    fn register_leaf(&self, ty: TypeId, size: u64) -> Option<Ty> {
+        let types = &self.source.types;
+        let aggregates = &self.source.aggregates;
+        let mut ty = ty;
+        for _ in 0..16 {
+            ty = types.storage_base(types.revealed(ty).unwrap_or(ty));
+            let layout = self.layouts.get(ty)?;
+            if layout.size != size {
+                return None;
+            }
+            if layout.vector() {
+                return (size == 16).then_some(Ty::V128);
+            }
+            let stored = |field| {
+                self.layouts
+                    .get(field)
+                    .is_some_and(|layout| layout.size != 0)
+            };
+            ty = match types.get(ty) {
+                Shape::Primitive(Primitive::Float(kind)) => {
+                    return matches!(size, 4 | 8).then(|| Ty::float(kind));
+                }
+                Shape::Array(element, length) if array_length(length) == 1 => element,
+                Shape::Tuple(list) => types
+                    .lists
+                    .get(list)
+                    .iter()
+                    .copied()
+                    .find(|&field| stored(field))?,
+                Shape::Aggregate(_, id, ..) => {
+                    let nominal = &aggregates.nominals[id as usize];
+                    if nominal.is_union
+                        || nominal.is_enum
+                        || nominal.projected_fields && !aggregates.has_applied_fields(ty)
+                    {
+                        return None;
+                    }
+                    aggregates
+                        .variants(id)
+                        .first()?
+                        .fields
+                        .clone()
+                        .map(|id| aggregates.field_type(ty, id))
+                        .find(|&field| stored(field))?
+                }
+                _ => return None,
+            };
+        }
+        None
+    }
+
     fn compact_aggregate_tag(&self, ty: TypeId) -> Option<Ty> {
         let types = &self.source.types;
         let ty = types.revealed(ty).unwrap_or(ty);
@@ -220,8 +293,13 @@ impl Lower<'_> {
             return None;
         }
         let layout = self.layouts.get(ty)?;
-        if !layout.inhabited() || layout.size == 0 || layout.size > 16 || layout.vector() {
+        if !layout.inhabited() || layout.size == 0 || layout.size > 16 {
             return None;
+        }
+        if matches!(layout.size, 4 | 8 | 16)
+            && let Some(leaf) = self.register_leaf(ty, layout.size)
+        {
+            return Some(leaf);
         }
         if !self.compact_aggregate_field_ok(ty, 0) {
             return None;
@@ -263,7 +341,10 @@ impl Lower<'_> {
         let Some(layout) = self.object_layout(ty) else {
             return false;
         };
-        if self.abi_tag(ty).is_none() {
+        let Some(tag) = self.abi_tag(ty) else {
+            return false;
+        };
+        if matches!(tag, Ty::F32 | Ty::F64 | Ty::V128) {
             return false;
         }
         self.initialized_bits(ty)
@@ -307,7 +388,26 @@ impl Lower<'_> {
         let Some(layout) = self.object_layout(ty) else {
             return build.load_memory(tag, memory);
         };
-        if layout.size == u64::from(tag.width() / 8) {
+        let width = u64::from(tag.width() / 8);
+        if layout.size == width {
+            return build.load_memory(tag, memory);
+        }
+        if build.widen_slot(memory, layout.size, width) {
+            // A preceding exact-size copy need not initialize the spare
+            // register bytes. They are outside the Rust object's layout.
+            let end = Address {
+                memory,
+                align,
+                metadata: None,
+            };
+            let zero = build.int(0);
+            let mut offset = layout.size;
+            let (padding, count) = abi_chunks(width - offset, align);
+            for &bytes in &padding[..count] {
+                let address = end.offset(build, offset);
+                build.store_memory(chunk_ty(bytes), zero, address.memory);
+                offset += u64::from(bytes);
+            }
             return build.load_memory(tag, memory);
         }
         let (chunks, count) = abi_chunks(layout.size, layout.align());
@@ -385,7 +485,8 @@ impl Lower<'_> {
             build.store_memory(tag, value, memory);
             return;
         };
-        if layout.size == u64::from(tag.width() / 8) {
+        let width = u64::from(tag.width() / 8);
+        if layout.size == width || build.widen_slot(memory, layout.size, width) {
             build.store_memory(tag, value, memory);
             return;
         }

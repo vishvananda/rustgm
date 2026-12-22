@@ -120,6 +120,8 @@ def independent_rustc(stage, mode, case, case_directory):
     else:
         source.write_bytes(data)
     profile = ["-C", f"panic={case_panic(case, stage)}", "-C", "debug-assertions=off"]
+    if "overflow_checks" in case:
+        profile.append("-Coverflow-checks=" + ("yes" if case["overflow_checks"] else "no"))
     command = ["rustc", f"--edition={case_edition(case, stage)}", "--target", "x86_64-unknown-linux-gnu",
                *profile,
                *rustc_arguments(case, "syntax_check"), str(source), "-o", str(binary)]

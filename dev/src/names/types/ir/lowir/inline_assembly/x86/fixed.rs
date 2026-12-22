@@ -1,7 +1,6 @@
 use super::{
     ASM_NOSTACK, ASM_RAW, Arc, Argument, Assembly, Builder, Carrier, End, FixedOperands, Inst,
-    Layout, Lower, Operand, Procedure, Shape, SignatureId, Symbol, Template, Ty, TypeId,
-    fixed_register,
+    Layout, Lower, Procedure, Shape, SignatureId, Symbol, Template, Ty, TypeId, fixed_register,
 };
 use crate::names::types::ir::lowir::LowerResult;
 use crate::names::types::x86_intrinsics::Fixed;
@@ -20,6 +19,7 @@ impl Lower<'_> {
         let mut build = Builder::new(1);
         let first = output_index(self.program.inline_arguments.len())?;
         let (hidden, direct, base) = self.x86_output(&mut build, result);
+        let arguments = self.x86_arguments(&mut build, inputs, hidden)?;
         let mut operands = FixedOperands {
             constraints: Vec::new(),
             carriers: Vec::new(),
@@ -36,9 +36,7 @@ impl Lower<'_> {
             operands.push(self, fixed_register(register)?, Some(ty), true, false);
             self.program
                 .inline_arguments
-                .push(Argument::Value(Operand::parameter(
-                    hidden + output_index(index)?,
-                )));
+                .push(Argument::Value(arguments[index]));
         }
         let fields = if let Shape::Tuple(fields) = self.source.types.get(result) {
             self.source.types.lists.get(fields)
@@ -56,9 +54,7 @@ impl Lower<'_> {
             if let Some(tied) = tied {
                 self.program
                     .inline_arguments
-                    .push(Argument::Value(Operand::parameter(
-                        hidden + u32::from(tied),
-                    )));
+                    .push(Argument::Value(arguments[usize::from(tied)]));
             }
             let target = if fixed.outputs.len() > 1 {
                 let offset = build.int(

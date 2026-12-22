@@ -5,6 +5,15 @@ methods, prove trait requirements, and lower static calls. Use Rust 1.98.0,
 edition 2024, on Linux x86-64 with aborting panics, checked arithmetic,
 and disabled debug assertions.
 
+## Function attributes
+
+In [the inline and cold program](tests/spec/hints/inline-and-cold.rs),
+preserve each function's inlining request through method selection and
+monomorphization. Emit `inline_hint=yes`, `force_inline=yes` or
+`no_inline=yes` for `#[inline]`, `#[inline(always)]` or `#[inline(never)]`.
+Carry `#[cold]` independently, including on a function marked never
+inline. An unannotated function gains no hint.
+
 ## Declarations and contracts
 
 Collect trait and impl owners once, with distinct Self, declaration and member

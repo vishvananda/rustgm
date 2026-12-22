@@ -27,6 +27,7 @@ struct Invocation {
     mode: Mode,
     count: bool,
     object_opt: Option<u32>,
+    object_view: bool,
     edition: Edition,
     source: Option<OsString>,
     output: Option<OsString>,
@@ -223,6 +224,7 @@ struct Arguments {
     render: Render,
     no_text_fallback: bool,
     object_opt: Option<u32>,
+    object_view: bool,
     edition: Option<Edition>,
     source: Option<OsString>,
     output: Option<OsString>,
@@ -231,7 +233,7 @@ struct Arguments {
     source_graph: source_graph::Guests,
     panic_unwind: Option<bool>,
     cap_lints: bool,
-    overflow_checks: bool,
+    overflow_checks: Option<bool>,
     lint_levels: Vec<LintSetting>,
     metadata: metadata_options::Options,
     procedural: procedural::Options,
@@ -278,8 +280,20 @@ impl Arguments {
                 self.cap_lints = true;
             } else if bytes == b"--cap-lints=allow" {
                 self.cap_lints = true;
-            } else if bytes == b"--overflow-checks=yes" {
-                self.overflow_checks = true;
+            } else if bytes == b"--object-view" {
+                if self.object_view {
+                    return Err(Failure::Usage("duplicate --object-view"));
+                }
+                self.object_view = true;
+            } else if let Some(value) = bytes.strip_prefix(b"--overflow-checks=") {
+                let checks = match value {
+                    b"yes" => true,
+                    b"no" => false,
+                    _ => return Err(Failure::Usage("expected --overflow-checks=yes or no")),
+                };
+                if self.overflow_checks.replace(checks).is_some() {
+                    return Err(Failure::Usage("duplicate --overflow-checks"));
+                }
             } else if bytes == b"--ub-checks=no" {
                 // UB checks use the fixed course setting.
             } else if let Some((name, level)) = lint_option(bytes)? {
@@ -339,6 +353,7 @@ impl Invocation {
             render,
             no_text_fallback,
             object_opt,
+            object_view,
             edition,
             source,
             output,
@@ -352,6 +367,14 @@ impl Invocation {
             metadata,
             procedural,
         } = arguments;
+        // The course's checked arithmetic default is independent of
+        // exposing the unstable cfg(overflow_checks) predicate.
+        let arithmetic = if overflow_checks == Some(false) {
+            names::Arithmetic::Wrapping
+        } else {
+            names::Arithmetic::Checked
+        };
+        let overflow_checks = overflow_checks.unwrap_or_default();
         let count = matches!(render, Render::Count);
         let edition = edition.unwrap_or_default();
         let source_core = crates.source_core.is_some();
@@ -368,6 +391,7 @@ impl Invocation {
         let mut source_options = names::SourceOptions {
             cap_lints,
             overflow_checks,
+            arithmetic,
             unwind,
             lint_levels: lint_levels.into_boxed_slice(),
             contract_limits: metadata.source_contract,
@@ -380,6 +404,11 @@ impl Invocation {
             &mut source_options,
         )?;
         let lowir = matches!(mode, Mode::LowIr(_));
+        if object_view && !(lowir && matches!(render, Render::Listing) && !source_graph.present()) {
+            return Err(Failure::Usage(
+                "--object-view requires a single --emit-lowir unit",
+            ));
+        }
         if count
             && (interface
                 || source_graph.present()
@@ -423,6 +452,7 @@ impl Invocation {
             mode,
             count,
             object_opt: render.object_level(no_text_fallback, object_opt)?,
+            object_view,
             edition,
             source,
             output,
@@ -822,7 +852,12 @@ impl Invocation {
             )
             .map_err(Failure::Expansion);
         names::Warning::write_all(&warnings, io::stderr().lock()).map_err(write_error)?;
-        let (program, metadata) = program?;
+        let (mut program, metadata) = program?;
+        // Standalone executables have no downstream Rust clients. Keep
+        // the course listing stable unless the object view is requested.
+        if (self.object_opt.is_some() || self.object_view) && self.library_identity.is_none() {
+            program.localize_rust_functions();
+        }
         if let Some(level) = self.object_opt {
             let mut writer = names::ObjectWriter::new(files.open_backend()).map_err(write_error)?;
             writer.write(&program).map_err(write_error)?;

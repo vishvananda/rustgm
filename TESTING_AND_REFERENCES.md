@@ -805,6 +805,13 @@ storage state and evaluation order. It is test-only and never implements a
 frontend phase. Pending region constraints remain explicit in body IR.
 See `docs/pa10-validation.md` for the feature handoff and measurements.
 
+A text case using `--emit-lowir` may set the boolean `overflow_checks`
+to choose checked or wrapping runtime arithmetic. Both the course runner
+and the pinned rustc comparison receive the selection. The optional
+`object_view` value `true` selects the standalone native bindings in the
+LowIR listing. Record these choices on the case before generating its
+reference. The shared case digest covers both.
+
 PA11 has 191 scalar LowIR fixtures, including 180 executable comparisons with
 pinned rustc and the qualified CPPGM backend. `make test-native` is required
 locally; ordinary hosted CI has no qualified backend binary and checks the

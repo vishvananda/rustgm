@@ -57,6 +57,22 @@ def case_panic(case, stage="course"):
     return strategy
 
 
+def lowir_arguments(case, mode):
+    """Explicit lowering choices shared by the grading and reference commands."""
+    flags = []
+    if "overflow_checks" in case:
+        if type(case["overflow_checks"]) is not bool:
+            raise ValueError("case overflow_checks must be a boolean")
+        flags.append("--overflow-checks=" + ("yes" if case["overflow_checks"] else "no"))
+    if "object_view" in case:
+        if case["object_view"] is not True:
+            raise ValueError("case object_view must be true")
+        flags.append("--object-view")
+    if flags and mode != "--emit-lowir":
+        raise ValueError("case lowering options require --emit-lowir")
+    return flags
+
+
 def case_lint_arguments(case):
     if "cap_lints" not in case:
         return []
@@ -168,6 +184,7 @@ def load_cases(root, stage, *, unit=None):
         auxiliary.update(validate_inputs(root, stage, case, set(paths), case.get("mode", manifest["mode"])))
         case_edition(case, stage)
         case_panic(case, stage)
+        lowir_arguments(case, case.get("mode", manifest["mode"]))
         case_lint_arguments(case)
         validate_environment(stage, case.get("environment", {}))
         args = case.get("args", [])
@@ -219,7 +236,7 @@ def run_case(root, stage, mode, case, app, timeout, *, graph=None):
     fixture = root / stage / case["path"]
     mode = case.get("mode", mode)
     command = [*app, mode, f"--edition={case_edition(case, stage)}", *case.get("args", []),
-               *case_lint_arguments(case), *library_arguments(case, mode)]
+               *lowir_arguments(case, mode), *case_lint_arguments(case), *library_arguments(case, mode)]
     if "panic_strategy" in case:
         command.append(f"--panic={case_panic(case, stage)}")
     data = source_bytes(root, stage, case)
@@ -393,7 +410,8 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
         "bless": bless, "keep_output": keep_output, "cases": [{"path": case["path"],
                                     "comparison": "native" if case["path"] in runtime else "text",
                                     "mode": case.get("mode", manifest["mode"]), "edition": case.get("edition", "2024"),
-                                    "args": case.get("args", []), "environment": case.get("environment", {}),
+                                    "args": [*case.get("args", []), *lowir_arguments(case, case.get("mode", manifest["mode"]))],
+                                    "environment": case.get("environment", {}),
                                     "passed": not errors, "errors": errors}
                                    for case, _, _, errors in results]}, indent=2) + "\n")
     # Check every independent expected outcome before changing any reference.

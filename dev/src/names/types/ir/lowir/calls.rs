@@ -166,7 +166,7 @@ impl Lower<'_> {
                     {
                         build.classify_variadic_operand(self.call_args.len(), classes)?;
                     }
-                    Operand::slot(slot)
+                    build.exact_object(slot, object.bytes, object.align)
                 } else if let Some(tag) = argument_abi.scalar().or_else(|| {
                     if c_abi {
                         self.declared_tag(value_type(input))
