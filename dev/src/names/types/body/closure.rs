@@ -441,6 +441,7 @@ impl Body<'_, '_> {
             .children(parameters)
             .filter_map(|node| self.checker.graph.unwrapped(callee.child(node)));
         let mut types = Vec::new();
+        let mut infer_input = false;
         for (index, arg) in file
             .arena
             .children(arguments)
@@ -450,6 +451,7 @@ impl Body<'_, '_> {
             let parameter = parameters.next()?;
             let mut input = None;
             if let Syntax::Parameter(_, annotation) = self.checker.syntax(parameter) {
+                infer_input |= annotation.is_none();
                 let arg = self.transparent(callee.child(arg));
                 if matches!(self.checker.syntax(arg), Syntax::Name | Syntax::Path(..))
                     && let Some(&def) = self.checker.references.get(&arg)
@@ -492,7 +494,11 @@ impl Body<'_, '_> {
                 types.push(input);
             }
         }
-        (parameters.next().is_none() && !types.is_empty()).then(|| types.into_boxed_slice())
+        // An expression such as a tuple or constructor can give the input
+        // its creator's lifetimes through the expected result. Reserve the
+        // lexical prefix even if there are no named inputs to import yet.
+        (parameters.next().is_none() && (infer_input || !types.is_empty()))
+            .then(|| types.into_boxed_slice())
     }
 
     pub(super) fn contextual_callable_type(

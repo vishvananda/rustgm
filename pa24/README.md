@@ -113,6 +113,11 @@ LowIR instances.
   argument can fill in an omitted type inside a closure's written parameter
   before a method is selected through one of its fields. Preserve the
   parameter's own borrow lifetime and check the actual argument.
+  When the argument is a [constructor or tuple](tests/spec/immediate-inputs/caller.rs),
+  use the lifetimes of the enclosing function to check the inferred
+  parameter and result together. Keep independent lifetimes distinct.
+  A [swapped result](tests/spec/immediate-inputs/swapped.rs) or a
+  [borrow of a local](tests/spec/immediate-inputs/local.rs) must fail.
   A call that builds an array through a [generic callback](tests/spec/array-result-inputs/)
   uses the expected element type when checking the callback's result.
   This can determine an associated input of a trait constructor inside it.
