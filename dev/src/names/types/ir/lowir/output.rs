@@ -438,6 +438,7 @@ impl Program {
             self.write_procedure_signature(out, procedure)?;
             let binding = match procedure.symbol {
                 Symbol::Entry => Some("role=entry"),
+                Symbol::Memory(_) => Some("linkage=c"),
                 Symbol::Rust(def) if self.is_weak_definition(def) => {
                     Some("binding=weak, replaceable=yes")
                 }

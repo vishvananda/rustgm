@@ -307,15 +307,28 @@ impl Lower<'_> {
             operation if let Some(bits) = operation.int_bits() => {
                 let value = self.operand(inputs[0])?;
                 let ty = self.ty(parameters[0]).0;
-                Some(bits::lower(build, bits, ty, self.ty(result).0, value))
+                Some(bits::lower(
+                    build,
+                    bits,
+                    ty,
+                    self.ty(result).0,
+                    value,
+                    operation.bit_count_requires_nonzero(),
+                ))
             }
             ThreeWayCompare => {
                 let lhs = self.operand(inputs[0])?;
                 let rhs = self.operand(inputs[1])?;
                 let (ty, signed) = self.ty(parameters[0]);
-                let compare = if signed { Cmp::Lt } else { Cmp::ULt };
-                let less = build.cmp(compare, ty, lhs, rhs);
-                let greater = build.cmp(compare, ty, rhs, lhs);
+                let (lt, gt) = if signed {
+                    (Cmp::Lt, Cmp::Gt)
+                } else {
+                    (Cmp::ULt, Cmp::UGt)
+                };
+                // Keep the operands in the same order so a test of the
+                // resulting Ordering can reuse the original comparison.
+                let less = build.cmp(lt, ty, lhs, rhs);
+                let greater = build.cmp(gt, ty, lhs, rhs);
                 let tag = build.binary(Binary::Sub, Ty::I64, greater, less);
                 let tag = build.convert(Convert::Trunc, Ty::I8, Ty::I64, tag);
                 let slot = build.slot(Ty::I8);

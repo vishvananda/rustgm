@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-memory-routines/main.rs",
+  "source_sha256": "da1b630d503863bae6ead5e0d356d99fbb158a96ab2eb9a4952a9e0ecd000be6",
+  "stdout": "memory routines: checksum 160976468f03aad1, 0 wrong\n",
+  "lowir_checks": [
+    "* has ^declare function @memcpy\\(%p0 : ptr, %p1 : ptr, %p2 : i64\\) -> ptr \\[linkage=c\\]$",
+    "* has ^declare function @memmove\\(.* -> ptr \\[linkage=c\\]$",
+    "* has ^declare function @memset\\(.* -> ptr \\[linkage=c\\]$",
+    "* has ^declare function @memcmp\\(.* -> i32 \\[linkage=c\\]$",
+    "@copy_bytes has call ptr @memcpy\\(%t1, %t0, %t2\\)",
+    "@copy_bytes lacks branch",
+    "@copy_words has binary mul i64 %t2, 8",
+    "@copy_words has call ptr @memcpy\\(",
+    "@move_bytes has call ptr @memmove\\(%t1, %t0, %t2\\)",
+    "@move_bytes lacks branch",
+    "@fill_bytes has call ptr @memset\\(%t0, %t3, %t2\\)",
+    "@fill_words has call ptr @memset\\(",
+    "@order_bytes has call i32 @memcmp\\(%t0, %t1, %t2\\)",
+    "@order_bytes lacks branch",
+    "@copy_page has copyobj 4096x1 %t0, %t1",
+    "@copy_pair has copyobj 8x4 %t0, %t1",
+    "@copy_pair lacks call",
+    "@same_block has call i32 @memcmp\\(.*, 320\\)",
+    "@same_pair lacks call"
+  ]
+}

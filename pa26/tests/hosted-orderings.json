@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "installed_o3_overflow_checks": false,
+  "source": "spec/hosted-orderings/main.rs",
+  "source_sha256": "7740d9c7c2ad7baf04cf4f9d906d4aeadee2d6e629212756588f88ce79dbbd0c",
+  "stdout": "[true, true, false, false]\n1 2 [true, true, false, true, false, false]\n[true, true, false, true, false, false]\n5 11\n2 2 [false, true, true, false, true, false]\n[false, true, true, false, true, false]\n9 9\n3 2 [false, false, false, true, true, true]\n[false, false, false, true, true, true]\n11 5\n-2147483648 2147483647 [true, true, false, true, false, false]\n[false, false, false, true, true, true]\n5 11\n2147483647 -2147483648 [false, false, false, true, true, true]\n[true, true, false, true, false, false]\n11 5\n-1 0 [true, true, false, true, false, false]\n[false, false, false, true, true, true]\n5 11\nLess Greater\nLess Equal\nLess Equal Greater\n-11 [Less, Greater]\n11 [Greater, Less]\n0 [Equal, Equal]\n[Key { major: 0, minor: 0, last: false }, Key { major: 1, minor: -5, last: true }, Key { major: 1, minor: 5, last: false }, Key { major: 2, minor: -1, last: false }, Key { major: 2, minor: -1, last: true }]\n[Key { major: 1, minor: 5, last: false }, Key { major: 0, minor: 0, last: false }, Key { major: 2, minor: -1, last: false }, Key { major: 2, minor: -1, last: true }, Key { major: 1, minor: -5, last: true }] Some(Key { major: 2, minor: -1, last: true }) Some(Key { major: 0, minor: 0, last: false })\nOk(2) Err(2)\nNone C true\n",
+  "lowir_checks": [
+    "@o_enum reaches = binary sub i64 %t\\d+, %t\\d+",
+    "@o_signed reaches = cmp gt i32",
+    "@o_signed avoids binary sub i8",
+    "@o_unsigned reaches = cmp ugt u32",
+    "@o_unsigned avoids binary sub i8",
+    "@o_char reaches convert trunc i8 i64",
+    "@o_char avoids binary sub i8",
+    "@o_tag avoids binary sub i8"
+  ]
+}

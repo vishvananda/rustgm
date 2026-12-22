@@ -15,7 +15,14 @@ impl Lower<'_> {
         let abi = &self.program.signatures[signature.index()];
         let input = self.program.params(abi)[0];
         let mut build = Builder::new(1);
-        let result = lower(&mut build, operation, input, input, Operand::parameter(0));
+        let result = lower(
+            &mut build,
+            operation,
+            input,
+            input,
+            Operand::parameter(0),
+            false,
+        );
         // An equal-width signed/unsigned result may use a different LowIR
         // scalar view. Preserve every bit under the declaration's ABI.
         let result = if input == abi.result {
@@ -38,12 +45,13 @@ pub(super) fn lower(
     ty: Ty,
     result: Ty,
     value: Operand,
+    nonzero: bool,
 ) -> Operand {
     match operation {
         IntBits::SwapBytes => byte_swap(build, ty, value),
         IntBits::Reverse => reverse_bits(build, ty, value),
-        IntBits::LeadingZeros => count_zeros(build, ty, result, value, true),
-        IntBits::TrailingZeros => count_zeros(build, ty, result, value, false),
+        IntBits::LeadingZeros => count_zeros(build, ty, result, value, true, nonzero),
+        IntBits::TrailingZeros => count_zeros(build, ty, result, value, false, nonzero),
         IntBits::Population => {
             let count = count_ones(build, ty, value);
             build.scalar_cast(Cast::IntegerToInteger, (result, false), (ty, false), count)
@@ -161,63 +169,76 @@ fn reverse_bits(build: &mut Builder, ty: Ty, mut value: Operand) -> Operand {
     byte_swap(build, ty, value)
 }
 
-fn count_zeros(build: &mut Builder, ty: Ty, output: Ty, value: Operand, leading: bool) -> Operand {
-    let narrow = ty.width() < 32;
-    let (scan, value, empty_half) = if ty == Ty::I128 {
-        let (high, low) = halves(build, value);
-        let (first, second) = if leading { (high, low) } else { (low, high) };
-        let zero = build.int(0);
-        let empty = build.cmp(Cmp::Eq, Ty::I64, first, zero);
-        (
-            Ty::I64,
-            choose_lane(build, Ty::I64, empty, second, first),
-            Some(empty),
-        )
-    } else if narrow {
-        (
-            Ty::I32,
-            build.convert(Convert::ZExt, Ty::I32, ty, value),
-            None,
-        )
+fn count_zeros(
+    build: &mut Builder,
+    ty: Ty,
+    output: Ty,
+    value: Operand,
+    leading: bool,
+    nonzero: bool,
+) -> Operand {
+    let op = if leading { Unary::Clz } else { Unary::Ctz };
+    let width = ty.width();
+    let (scan, count) = if width < 64 {
+        // Widen *unsigned* even for a signed input. A marker just beyond
+        // the scanned bits gives the original width for zero, without a
+        // compare and correction. CLZ needs room on the low side.
+        let scan = if width < 32 { Ty::U32 } else { Ty::I64 };
+        let wide = build.convert(Convert::ZExt, scan, ty, value);
+        let marked = if nonzero {
+            wide
+        } else if leading {
+            let one = build.int(1);
+            let shifted = build.binary(Binary::Shl, scan, wide, one);
+            build.binary(Binary::Or, scan, shifted, one)
+        } else {
+            let marker = build.int(1 << width);
+            build.binary(Binary::Or, scan, wide, marker)
+        };
+        let mut result = build.unary(op, scan, marked);
+        if leading {
+            let padding = scan.width() - width - u32::from(!nonzero);
+            let padding = build.int(u128::from(padding));
+            result = build.binary(Binary::Sub, scan, result, padding);
+        }
+        (scan, result)
     } else {
-        (ty, value, None)
+        let (word, empty_half) = if ty == Ty::I128 {
+            let (high, low) = halves(build, value);
+            let (first, second) = if leading { (high, low) } else { (low, high) };
+            let zero = build.int(0);
+            let empty = build.cmp(Cmp::Eq, Ty::I64, first, zero);
+            (
+                choose_lane(build, Ty::I64, empty, second, first),
+                Some(empty),
+            )
+        } else {
+            (value, None)
+        };
+        // A nonzero 128-bit operand also guarantees a nonzero selected
+        // word. Otherwise mark its far bit and restore the hidden count.
+        let mut result = if nonzero {
+            build.unary(op, Ty::I64, word)
+        } else {
+            let sentinel = build.int(if leading { 1 } else { 1 << 63 });
+            let marked = build.binary(Binary::Or, Ty::I64, word, sentinel);
+            let count = build.unary(op, Ty::I64, marked);
+            let zero = build.int(0);
+            let empty = build.cmp(Cmp::Eq, Ty::I64, word, zero);
+            build.binary(Binary::Add, Ty::I64, count, empty)
+        };
+        if let Some(empty_half) = empty_half {
+            let six = build.int(6);
+            let extra = build.binary(Binary::Shl, Ty::I64, empty_half, six);
+            result = build.binary(Binary::Add, Ty::I64, result, extra);
+        }
+        (Ty::I64, result)
     };
-
-    // Keep LowIR scans away from zero. A sentinel at the unused end of a
-    // nonzero value leaves the result unchanged.
-    let sentinel = if leading {
-        1
-    } else {
-        1 << if narrow { ty.width() } else { scan.width() - 1 }
-    };
-    let sentinel = build.int(sentinel);
-    let seeded = build.binary(Binary::Or, scan, value, sentinel);
-    let mut result = build.unary(if leading { Unary::Clz } else { Unary::Ctz }, scan, seeded);
-    if leading || !narrow {
-        let zero = build.int(0);
-        let empty = build.cmp(Cmp::Eq, scan, value, zero);
-        let empty = build.scalar_cast(
-            Cast::IntegerToInteger,
-            (scan, false),
-            (Ty::I64, false),
-            empty,
-        );
-        result = build.binary(Binary::Add, scan, result, empty);
-    }
-    if narrow && leading {
-        let padding = build.int(u128::from(scan.width() - ty.width()));
-        result = build.binary(Binary::Sub, scan, result, padding);
-    }
-    if let Some(empty_half) = empty_half {
-        let six = build.int(6);
-        let extra = build.binary(Binary::Shl, scan, empty_half, six);
-        result = build.binary(Binary::Add, scan, result, extra);
-    }
     build.scalar_cast(
         Cast::IntegerToInteger,
         (output, false),
         (scan, false),
-        result,
+        count,
     )
 }
 

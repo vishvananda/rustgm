@@ -31,6 +31,7 @@ enum Declaration {
         signature: u32,
         binding: u32,
         never: bool,
+        c_linkage: bool,
     },
     Global {
         ty: u64,
@@ -205,12 +206,17 @@ impl ObjectWriter {
                     signature,
                     binding,
                     never,
+                    c_linkage: matches!(procedure.symbol, Symbol::Memory(_)),
                 };
                 self.declarations
                     .entry(symbol)
                     .and_modify(|prior| {
                         if never {
                             *prior = entry;
+                        } else if matches!(procedure.symbol, Symbol::Memory(_))
+                            && let Declaration::Procedure { c_linkage, .. } = prior
+                        {
+                            *c_linkage = true;
                         }
                     })
                     .or_insert(entry);
@@ -235,8 +241,16 @@ impl ObjectWriter {
             }
             match declaration {
                 Declaration::Procedure {
-                    signature, binding, ..
-                } => self.context.function(symbol, signature, binding, false)?,
+                    signature,
+                    binding,
+                    c_linkage,
+                    ..
+                } => {
+                    self.context.function(symbol, signature, binding, false)?;
+                    if c_linkage {
+                        self.context.fact(symbol, 11, 1)?; // CPPGM_KEY_LINKAGE = CPPGM_LINKAGE_C
+                    }
+                }
                 Declaration::Global {
                     ty,
                     binding,

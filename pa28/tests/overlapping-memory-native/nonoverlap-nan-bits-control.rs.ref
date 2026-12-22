@@ -27,10 +27,10 @@ function @rg.17() -> void {
     copyobj 8x8 %t6, %t7
     %t8 = addr $s0
     %t9 = addr $s1
-    call void @rg.intrinsic.copy_nonoverlapping.t0(%t8, %t9, 1)
+    copyobj 4x4 %t8, %t9
     %t10 = addr $s2
     %t11 = addr $s3
-    call void @rg.intrinsic.copy_nonoverlapping.t1(%t10, %t11, 1)
+    copyobj 8x8 %t10, %t11
     %t12 = load u32 $s1
     %t13 = cmp eq u32 %t12, 2139095041
     %t14 = convert trunc i1 i64 %t13
@@ -47,62 +47,6 @@ function @rg.17() -> void {
   block ^b3:
     %t18 = load i1 $s4
     call void @rg.13(%t18)
-    return void
-}
-function @rg.intrinsic.copy_nonoverlapping.t0(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void [binding=internal] {
-  slot $s0 : i64
-  block ^b0:
-    %t0 = cmp eq i64 %p2, 4
-    branch %t0, ^b1, ^b2
-  block ^b1:
-    %t1 = load v128 %p0
-    store v128 %t1, %p1
-    return void
-  block ^b2:
-    store i64 0, $s0
-    jump ^b3
-  block ^b3:
-    %t2 = load i64 $s0
-    %t3 = cmp ult i64 %t2, %p2
-    branch %t3, ^b4, ^b5
-  block ^b4:
-    %t4 = binary mul i64 %t2, 4
-    %t5 = index u8 %p0, %t4
-    %t6 = index u8 %p1, %t4
-    %t7 = load f32 %t5
-    store f32 %t7, %t6
-    %t8 = binary add i64 %t2, 1
-    store i64 %t8, $s0
-    jump ^b3
-  block ^b5:
-    return void
-}
-function @rg.intrinsic.copy_nonoverlapping.t1(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void [binding=internal] {
-  slot $s0 : i64
-  block ^b0:
-    %t0 = cmp eq i64 %p2, 2
-    branch %t0, ^b1, ^b2
-  block ^b1:
-    %t1 = load v128 %p0
-    store v128 %t1, %p1
-    return void
-  block ^b2:
-    store i64 0, $s0
-    jump ^b3
-  block ^b3:
-    %t2 = load i64 $s0
-    %t3 = cmp ult i64 %t2, %p2
-    branch %t3, ^b4, ^b5
-  block ^b4:
-    %t4 = binary mul i64 %t2, 8
-    %t5 = index u8 %p0, %t4
-    %t6 = index u8 %p1, %t4
-    %t7 = load f64 %t5
-    store f64 %t7, %t6
-    %t8 = binary add i64 %t2, 1
-    store i64 %t8, $s0
-    jump ^b3
-  block ^b5:
     return void
 }
 function @rg.13(%p0 : i1) -> void {

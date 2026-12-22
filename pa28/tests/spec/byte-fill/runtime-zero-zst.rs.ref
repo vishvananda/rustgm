@@ -4,37 +4,11 @@ function @rg.15() -> void {
   block ^b0:
     store u32 37, $s0
     %t0 = addr $s0
-    call void @rg.intrinsic.write_bytes.t0(%t0, 255, 0)
     %t1 = load u32 $s0
     %t2 = cmp eq u32 %t1, 37
     %t3 = convert trunc i1 i64 %t2
     call void @rg.13(%t3)
     %t4 = addr $s1
-    call void @rg.intrinsic.write_bytes.t1(%t4, 255, 18446744073709551615)
-    return void
-}
-function @rg.intrinsic.write_bytes.t0(%p0 : ptr, %p1 : u8, %p2 : i64) -> void [binding=internal] {
-  slot $s0 : i64
-  block ^b0:
-    %t0 = cmp ugt i64 %p2, 2305843009213693951
-    branch %t0, ^b1, ^b2
-  block ^b1:
-    unreachable
-  block ^b2:
-    %t1 = binary mul i64 %p2, 4
-    store i64 0, $s0
-    jump ^b3
-  block ^b3:
-    %t2 = load i64 $s0
-    %t3 = cmp ult i64 %t2, %t1
-    branch %t3, ^b4, ^b5
-  block ^b4:
-    %t4 = index u8 %p0, %t2
-    store u8 %p1, %t4
-    %t5 = binary add i64 %t2, 1
-    store i64 %t5, $s0
-    jump ^b3
-  block ^b5:
     return void
 }
 function @rg.13(%p0 : i1) -> void {
@@ -50,10 +24,6 @@ function @rg.13(%p0 : i1) -> void {
     %t2 = call u8 @rg.14(0)
     jump ^b3
   block ^b3:
-    return void
-}
-function @rg.intrinsic.write_bytes.t1(%p0 : ptr, %p1 : u8, %p2 : i64) -> void [binding=internal] {
-  block ^b0:
     return void
 }
 function @rg.14(%p0 : u8) -> u8 {

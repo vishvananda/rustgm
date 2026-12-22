@@ -86,6 +86,11 @@ This lets a borrow end on each loop iteration. A [reference used
 after a write](tests/spec/hosted-open-comparison-loan/main.rs) still
 prevents the write.
 
+For [three-way comparisons](tests/spec/hosted-orderings/main.rs), preserve
+the signedness of the inputs. Form the ordering from the two comparisons
+at the width of their results, then narrow it to the enum tag. Subtracting
+the original inputs could overflow.
+
 When a [comparison](tests/spec/inferred-operand/option.rs) determines
 the element type of an empty option, infer its lifetime from the borrow
 for the comparison. A later assignment may supply a shorter borrow,

@@ -60,6 +60,21 @@ intrinsic bodies. Check a function address and a direct call to the same
 instance. Two units can both have a helper numbered zero. Inspect their
 object files with `nm -g` to check that neither exports the private helper.
 
+## Lowering the hosted operations
+
+For [bit scans](tests/spec/hosted-bit-scans/main.rs), a narrow operand
+can be widened to a supported word and supplied with a sentinel bit.
+The zero result must be the operand's original width. Use the nonzero
+intrinsic's precondition only where it holds. A 128-bit input can be
+split at the word boundary.
+
+In [memory routines](tests/spec/hosted-memory-routines/main.rs), distinguish
+overlap from proven disjointness. Use a fixed object copy for a suitable
+constant disjoint transfer. For dynamic counts, use the platform memory
+routines with the C calling convention. Keep zero-byte operations safe,
+copy the bytes of raw storage without interpreting them as typed values
+and retain the effects of volatile operations.
+
 ## AtomicU32
 
 Resolve the canonical `AtomicU32` and atomic `Ordering` identities. The

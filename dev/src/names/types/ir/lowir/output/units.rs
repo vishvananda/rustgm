@@ -61,6 +61,7 @@ pub(super) struct Symbols {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ExternalKind {
     Function,
+    Memory,
     Global,
     WeakAddress,
 }
@@ -68,7 +69,7 @@ enum ExternalKind {
 impl ExternalKind {
     fn name(self) -> &'static str {
         match self {
-            Self::Function => "function",
+            Self::Function | Self::Memory => "function",
             Self::Global | Self::WeakAddress => "global",
         }
     }
@@ -84,7 +85,7 @@ struct External {
 
 impl External {
     fn compatible(&self, other: &Self) -> bool {
-        if self.kind != other.kind {
+        if self.kind.name() != other.kind.name() {
             return false;
         }
         if self.never == other.never {
@@ -117,10 +118,15 @@ impl Symbols {
             if !entry.defined {
                 writeln!(
                     out,
-                    "declare {} {}{}",
+                    "declare {} {}{}{}",
                     entry.kind.name(),
                     name,
-                    entry.signature
+                    entry.signature,
+                    if entry.kind == ExternalKind::Memory {
+                        " [linkage=c]"
+                    } else {
+                        ""
+                    }
                 )?;
             }
         }
@@ -205,7 +211,11 @@ impl Symbols {
         self.merge(
             SymbolName(program, symbol).to_string(),
             External {
-                kind: ExternalKind::Function,
+                kind: if matches!(symbol, Symbol::Memory(_)) {
+                    ExternalKind::Memory
+                } else {
+                    ExternalKind::Function
+                },
                 signature: String::from_utf8(signature)
                     .map_err(|_| crate::source::Missing("UTF-8 symbol signature"))?,
                 defined,
@@ -279,6 +289,9 @@ impl Symbols {
                 let existing = entry.get_mut();
                 existing.defined |= defined;
                 existing.may_return |= symbol.may_return;
+                if symbol.kind == ExternalKind::Memory {
+                    existing.kind = symbol.kind;
+                }
                 if symbol.never && !existing.never {
                     existing.never = true;
                     existing.signature = symbol.signature;

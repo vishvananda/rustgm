@@ -439,14 +439,13 @@ impl Lower<'_> {
                 build,
             )?));
         }
-        if let IntrinsicOp::Memory(operation) = intrinsic.operation
-            && operation.volatile()
-        {
+        if let IntrinsicOp::Memory(operation) = intrinsic.operation {
             let inputs = model.call_operands(args);
-            if let IntrinsicCall::Lowered(result) =
-                self.inline_volatile(operation, intrinsic.signature, inputs, build)
-            {
-                return Ok(IntrinsicCall::Lowered(result));
+            if operation.volatile() {
+                return Ok(self.inline_volatile(operation, intrinsic.signature, inputs, build));
+            }
+            if self.inline_bulk(build, operation, intrinsic.signature, inputs)? {
+                return Ok(IntrinsicCall::Lowered(None));
             }
         }
         Ok(IntrinsicCall::Ordinary)

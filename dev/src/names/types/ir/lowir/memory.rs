@@ -1,5 +1,5 @@
 use super::calls::IntrinsicCall;
-use super::model::{Binary, Cmp, Convert};
+use super::model::{Binary, Cmp, Convert, OperandKind};
 use super::{
     Builder, Callee, End, Layout, Lower, Memory, Operand, Procedure, Shape, SignatureId, Symbol,
     Ty, TypeId, UNIT, ValueId,
@@ -49,6 +49,101 @@ impl Lower<'_> {
         Ok(id)
     }
 
+    fn transfer_layout(&self, signature: TypeId) -> (TypeId, Layout) {
+        let Shape::Function { parameters, .. } = self.source.types.get(signature) else {
+            unreachable!()
+        };
+        let pointer = self.source.types.lists.get(parameters)[0];
+        let Shape::Pointer(_, element) = self.source.types.get(pointer) else {
+            unreachable!()
+        };
+        let layout = self
+            .layouts
+            .object_concrete(&self.source.types, element)
+            .unwrap_or_else(|| match self.source.types.get(element) {
+                Shape::Primitive(primitive) => {
+                    Layout::scalar(crate::names::types::layout::primitive_size(primitive))
+                }
+                Shape::Tuple(_) if element == UNIT => Layout::scalar(0),
+                _ => unreachable!(),
+            });
+        (element, layout)
+    }
+
+    // Only direct calls have the caller's count. A disjoint constant
+    // transfer is one byte-preserving object copy. Overlap still requires
+    // memmove and volatile operations keep their own lowering.
+    pub(super) fn inline_bulk(
+        &mut self,
+        build: &mut Builder,
+        operation: MemoryOp,
+        signature: TypeId,
+        inputs: &[ValueId],
+    ) -> Result<bool> {
+        if !matches!(
+            operation,
+            MemoryOp::CopyNonoverlapping | MemoryOp::Copy | MemoryOp::WriteBytes
+        ) {
+            return Ok(false);
+        }
+        let (_, layout) = self.transfer_layout(signature);
+        let count = self.operand(inputs[2])?;
+        if layout.size == 0 || matches!(count.kind(), OperandKind::Small(0)) {
+            return Ok(true);
+        }
+        let first = self.operand(inputs[0])?;
+        let second = self.operand(inputs[1])?;
+        if operation == MemoryOp::CopyNonoverlapping
+            && let OperandKind::Small(n) = count.kind()
+            && let Some(bytes) = layout.size.checked_mul(u64::from(n))
+            && u32::try_from(bytes).is_ok()
+        {
+            build.copy_object(
+                bytes,
+                layout.align(),
+                Memory::Pointer(first),
+                Memory::Pointer(second),
+            );
+            return Ok(true);
+        }
+        if !self.statics.libc {
+            return Ok(false);
+        }
+        self.memory_call(build, operation, layout, [first, second, count])?;
+        Ok(true)
+    }
+
+    fn memory_call(
+        &mut self,
+        build: &mut Builder,
+        operation: MemoryOp,
+        layout: Layout,
+        [first, second, count]: [Operand; 3],
+    ) -> LowerResult<()> {
+        let (runtime, dest, src) = match operation {
+            MemoryOp::CopyNonoverlapping => (Runtime::Copy, second, first),
+            MemoryOp::Copy => (Runtime::Move, second, first),
+            MemoryOp::WriteBytes => {
+                let byte = build.convert(Convert::ZExt, Ty::I32, Ty::U8, second);
+                (Runtime::Set, first, byte)
+            }
+            _ => unreachable!(),
+        };
+        let bytes = if layout.size == 1 {
+            count
+        } else {
+            let size = build.int(layout.size.into());
+            build.binary(Binary::Mul, Ty::I64, count, size)
+        };
+        build.call(
+            Callee::Direct(Symbol::Memory(runtime)),
+            self.memory_signature(runtime)?,
+            Ty::Ptr,
+            [dest, src, bytes],
+        );
+        Ok(())
+    }
+
     fn bulk_memory(
         &mut self,
         build: &mut Builder,
@@ -63,25 +158,12 @@ impl Lower<'_> {
         build.end(End::Branch(empty, done, work));
         build.current = work;
 
-        let first = Operand::parameter(0);
-        let second = Operand::parameter(1);
-        let (runtime, dest, src) = match operation {
-            MemoryOp::CopyNonoverlapping => (Runtime::Copy, second, first),
-            MemoryOp::Copy => (Runtime::Move, second, first),
-            MemoryOp::WriteBytes => {
-                let byte = build.convert(Convert::ZExt, Ty::I32, Ty::U8, second);
-                (Runtime::Set, first, byte)
-            }
-            _ => unreachable!(),
-        };
-        let size = build.int(layout.size.into());
-        let bytes = build.binary(Binary::Mul, Ty::I64, count, size);
-        build.call(
-            Callee::Direct(Symbol::Memory(runtime)),
-            self.memory_signature(runtime)?,
-            Ty::Ptr,
-            [dest, src, bytes],
-        );
+        self.memory_call(
+            build,
+            operation,
+            layout,
+            [Operand::parameter(0), Operand::parameter(1), count],
+        )?;
         build.end(End::Jump(done));
         build.current = done;
         build.end(End::Return(None));
@@ -388,23 +470,7 @@ impl Lower<'_> {
         signature: TypeId,
         op: MemoryOp,
     ) -> LowerResult<Procedure> {
-        let Shape::Function { parameters, .. } = self.source.types.get(signature) else {
-            unreachable!()
-        };
-        let pointer = self.source.types.lists.get(parameters)[0];
-        let Shape::Pointer(_, element) = self.source.types.get(pointer) else {
-            unreachable!()
-        };
-        let layout = self
-            .layouts
-            .object_concrete(&self.source.types, element)
-            .unwrap_or_else(|| match self.source.types.get(element) {
-                Shape::Primitive(primitive) => {
-                    Layout::scalar(crate::names::types::layout::primitive_size(primitive))
-                }
-                Shape::Tuple(_) if element == UNIT => Layout::scalar(0),
-                _ => unreachable!(),
-            });
+        let (element, layout) = self.transfer_layout(signature);
         // Raw copies and swaps preserve storage even when the bits are
         // not a valid value of the pointee type. An i1 load would discard
         // the upper seven bits of a byte viewed through a bool pointer.
