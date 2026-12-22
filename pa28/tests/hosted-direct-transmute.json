@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-direct-transmute/main.rs",
+  "source_sha256": "2006a12023f6492122a6f82d32f9b0bbcadea3c7b511a73b5bf2ff706fa22c36",
+  "stdout": "direct transmute ok\n",
+  "lowir_checks": [
+    "@as_bytes lacks call",
+    "@from_bytes lacks call",
+    "@signed_view lacks call",
+    "@transfer lacks call",
+    "@empty lacks call .*intrinsic\\.transmute"
+  ]
+}

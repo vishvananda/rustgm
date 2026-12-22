@@ -344,11 +344,11 @@ impl Lower<'_> {
                     build,
                 )?,
             TransmuteUnchecked | BlackBox => self.move_through_intrinsic_storage(
-                operation,
+                operation == BlackBox,
                 (output, result),
                 (inputs[0], parameters[0]),
                 build,
-            ),
+            )?,
             // Other intrinsic families are handled before scalar dispatch.
             _ => return Err(Missing("scalar source intrinsic lowering").into()),
         })
@@ -412,18 +412,25 @@ impl Lower<'_> {
         })
     }
 
-    fn move_through_intrinsic_storage(
+    pub(super) fn move_through_intrinsic_storage(
         &mut self,
-        operation: SourceIntrinsic,
+        black_box: bool,
         (output, result): (ValueId, TypeId),
         (input, source): (ValueId, TypeId),
         build: &mut Builder,
-    ) -> Option<Operand> {
+    ) -> Result<Option<Operand>> {
         let input_ty = self.ty(source).0;
         let result_ty = self.ty(result).0;
         let input_layout = self.object_layout(source);
         let result_layout = self.object_layout(result);
-        let black_box = operation == SourceIntrinsic::BlackBox;
+        // A scalar with the same representation can keep its SSA value. An
+        // aggregate needs independent storage even when the layouts agree.
+        if !black_box && input_layout.is_none() && result_layout.is_none() && input_ty == result_ty
+        {
+            return (input_ty != Ty::Void)
+                .then(|| self.operand(input))
+                .transpose();
+        }
         let slot = if black_box && input_layout.is_none() {
             // Keep even a zero-sized value's opaque barrier.
             build.slot(if input_ty == Ty::Void {
@@ -445,26 +452,34 @@ impl Lower<'_> {
             let (result_size, result_align) = shape(result_layout, result_ty);
             let size = size.max(result_size);
             if size == 0 {
-                return None;
+                return Ok(None);
             }
             build.object(size, align.max(result_align))
         };
         if let Some(layout) = input_layout {
-            let from = Memory::Slot(self.objects[&input]);
-            build.copy_object(layout.size, layout.align(), from, Memory::Slot(slot));
-        } else if let Some(value) = self.values[input.index()] {
-            build.store(input_ty, value, slot);
+            let from = *self
+                .objects
+                .get(&input)
+                .ok_or(Missing("intrinsic object input"))?;
+            build.copy_object(
+                layout.size,
+                layout.align(),
+                Memory::Slot(from),
+                Memory::Slot(slot),
+            );
+        } else if input_ty != Ty::Void {
+            build.store(input_ty, self.operand(input)?, slot);
         }
         if black_box {
             self.program.black_box_assembly = true;
             let address = build.memory_address(Memory::Slot(slot));
             build.black_box(address);
         }
-        if result_layout.is_some() {
+        Ok(if result_layout.is_some() {
             self.objects.insert(output, slot);
             None
         } else {
             (result_ty != Ty::Void).then(|| build.load(result_ty, slot))
-        }
+        })
     }
 }

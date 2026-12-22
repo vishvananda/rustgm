@@ -408,6 +408,17 @@ impl Lower<'_> {
                 build,
             )?));
         }
+        if matches!(intrinsic.operation, IntrinsicOp::Transmute) {
+            let Shape::Function { parameters, .. } = self.source.types.get(intrinsic.signature)
+            else {
+                return Err(Missing("transmute signature").into());
+            };
+            let input = model.call_operands(args)[0];
+            let from = self.source.types.lists.get(parameters)[0];
+            return Ok(IntrinsicCall::Lowered(
+                self.move_through_intrinsic_storage(false, (id, result_ty), (input, from), build)?,
+            ));
+        }
         if let IntrinsicCall::Lowered(result) =
             self.lower_simd_call(body, (id, result_ty), (intrinsic, args), build)?
         {
@@ -463,19 +474,6 @@ impl Lower<'_> {
         build: &mut Builder,
     ) -> Result<IntrinsicCall> {
         let model = &self.source.model;
-        if let Intrinsic {
-            operation: IntrinsicOp::Transmute,
-            signature,
-        } = intrinsic
-            && self.inline_simd_transmute(
-                (id, result_ty),
-                signature,
-                model.call_operands(args)[0],
-                build,
-            )
-        {
-            return Ok(IntrinsicCall::Lowered(None));
-        }
         if let Intrinsic {
             operation: IntrinsicOp::SimdLane(operation, lanes),
             ..

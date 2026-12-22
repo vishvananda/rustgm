@@ -1,7 +1,7 @@
 use super::immediates::CheckedOperand;
 use super::model::{Binary, Cmp, Convert, Unary, VectorOp};
 use super::{
-    BinaryOp, Body, Builder, Callee, Cast, End, Lower, Memory, Operand, Primitive, Shape, Slot, Ty,
+    BinaryOp, Body, Builder, Callee, Cast, End, Lower, Memory, Operand, Primitive, Slot, Ty,
     TypeId, ValueId, bits, primitive,
 };
 use super::{Missing, Result};
@@ -61,35 +61,6 @@ impl LaneStorage {
 }
 
 impl Lower<'_> {
-    pub(super) fn inline_simd_transmute(
-        &mut self,
-        (output, result): (ValueId, TypeId),
-        signature: TypeId,
-        input: ValueId,
-        build: &mut Builder,
-    ) -> bool {
-        let Shape::Function { parameters, .. } = self.source.types.get(signature) else {
-            unreachable!()
-        };
-        let source = self.source.types.lists.get(parameters)[0];
-        let (Some(from), Some(to)) = (self.object_layout(source), self.object_layout(result))
-        else {
-            return false;
-        };
-        if !from.vector() || !to.vector() {
-            return false;
-        }
-        let target = build.object(to.size, to.align());
-        self.objects.insert(output, target);
-        build.copy_object(
-            from.size,
-            from.align().min(to.align()),
-            Memory::Slot(self.objects[&input]),
-            Memory::Slot(target),
-        );
-        true
-    }
-
     pub(super) fn simd_pointer(
         &mut self,
         (operation, lanes, pointee): (SourceIntrinsic, u16, TypeId),

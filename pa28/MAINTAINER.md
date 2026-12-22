@@ -57,7 +57,7 @@ needs stays required through PA32–PA37 and PA45.
 | Row 28.1 | Typed intrinsic safety/const/runtime descriptor and native memory transfers |
 | Row 28.4 | Full atomics/volatile/numeric intrinsic families |
 | Row 28.5 | CTFE byte transport and symbolic fragments |
-| Row 28.6 | Actual source transmute/layout/needs_drop and related calls |
+| Row 28.6 | Actual source transmute/layout/needs_drop and related calls, including [direct reinterpretation and ownership transfer](tests/hosted-direct-transmute.json) |
 
 The authenticated source `simd_add`, `simd_sub` and `simd_mul` declarations
 now execute with wrapping integer lanes and native `f32`/`f64` lanes.

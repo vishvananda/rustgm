@@ -55,6 +55,15 @@ transmutes in const functions and associated constants according to the
 scoped `ptr_to_integer_transmute_in_consts` level. Keep the transmute's
 safety, size and constant-evaluation checks in force.
 
+Lower a [direct transmute](tests/spec/hosted-direct-transmute/main.rs)
+at the call site. Evaluate the input once, even when it has size zero.
+Preserve the bit pattern and pointer provenance. A scalar that already
+has the result representation can keep its value. Use storage with
+sufficient alignment when the representations differ, and give aggregate
+results their own bytes. Moving the input suppresses its destructor.
+The result still drops normally. Keep a callable body for a use that
+needs the intrinsic's address.
+
 Use the [PA26 helper naming rule](../pa26/README.md#iteration) for emitted
 intrinsic bodies. Check a function address and a direct call to the same
 instance. Two units can both have a helper numbered zero. Inspect their

@@ -1,5 +1,10 @@
 # PA28 fixture ownership
 
+- The [direct transmute fixture](hosted-direct-transmute.json) checks
+  conversions between words and byte-aligned records, a borrowed pointer,
+  ownership transfer and a zero-sized input with a side effect. Inspect
+  the four leaf bodies for unwanted helper calls before optimization.
+
 - In a [constant transfer](spec/hosted-interior-transfers/main.rs)
   through a shared borrow, check the destination against the original
   allocation. A write inside an `UnsafeCell` can update its contents.
