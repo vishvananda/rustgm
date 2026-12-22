@@ -20,6 +20,12 @@ the source bodies that use those declarations.
   wrote it, not the crate that defines the derive. Transport
   the diagnostic-owned unwind-safety traits by their actual declarations so
   fresh clients retain the auto-trait roles.
+- Carry the [PA19 inlining hints](../pa19/README.md) with a checked body.
+  When a client instantiates the [slice length method](tests/grading/transport/slice-length-transport/provider.rs),
+  its LowIR must retain the provider's `#[inline]`. The same rule applies
+  to [generated equality methods](tests/spec/derive-crate-roots/client.rs).
+  Emit `inline_hint=yes` on the definition. The optimizer decides which
+  calls to inline.
 - Expand each active `rustc_diagnostic_item` value in the declaring module.
   Check the feature permission on that attribute, then compare the decoded
   strings within the crate. For example, `concat!("du", "p")` and `"dup"`

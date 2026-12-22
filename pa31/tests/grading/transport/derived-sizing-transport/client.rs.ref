@@ -32,7 +32,7 @@ function @rgc$6_636c69656e74$31_646572697665645f73697a696e675f7472616e73706f7274
     copyobj 1x1 %t1, %p0
     return void
 }
-function @rgc$4_62617365$24_646572697665645f73697a696e675f7472616e73706f7274$b$15$d$71.i2(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
+function @rgc$4_62617365$24_646572697665645f73697a696e675f7472616e73706f7274$b$15$d$71.i2(%p0 : ptr, %p1 : ptr) -> void [binding=internal, inline_hint=yes] {
   slot $s0 : ptr
   slot $s1 : obj<1x1>
   slot $s2 : ptr
@@ -68,7 +68,7 @@ function @rgc$4_62617365$24_646572697665645f73697a696e675f7472616e73706f7274$b$1
   block ^b4:
     unreachable
 }
-function @rgc$4_62617365$24_646572697665645f73697a696e675f7472616e73706f7274$b$14$d$66.i3(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
+function @rgc$4_62617365$24_646572697665645f73697a696e675f7472616e73706f7274$b$14$d$66.i3(%p0 : ptr, %p1 : ptr) -> void [binding=internal, inline_hint=yes] {
   slot $s0 : ptr
   slot $s1 : obj<1x1>
   slot $s2 : ptr

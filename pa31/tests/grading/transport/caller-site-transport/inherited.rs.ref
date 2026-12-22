@@ -30,7 +30,7 @@ function @rgc$4_62617365$21_63616c6c65725f736974655f7472616e73706f7274$b$13$d$55
     return ptr %t0
 }
 declare function @rgc$4_62617365$21_63616c6c65725f736974655f7472616e73706f7274$b$3$d$32(%p0 : ptr) -> u32
-function @rgc$4_62617365$21_63616c6c65725f736974655f7472616e73706f7274$b$2$d$31.i2(%p0 : ptr) -> ptr [binding=internal] {
+function @rgc$4_62617365$21_63616c6c65725f736974655f7472616e73706f7274$b$2$d$31.i2(%p0 : ptr) -> ptr [binding=internal, inline_hint=yes] {
   block ^b0:
     return ptr %p0
 }

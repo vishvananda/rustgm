@@ -9,7 +9,7 @@ function @rgc$4_62617365$23_706133315f6465726976655f726f6f74735f6c6f63616c$f$4_7
     %t2 = call i1 @rgc$4_62617365$23_706133315f6465726976655f726f6f74735f6c6f63616c$internal$rg.60.i5(%t0, %t1)
     return i1 %t2
 }
-function @rgc$4_62617365$23_706133315f6465726976655f726f6f74735f6c6f63616c$internal$rg.60.i5(%p0 : ptr, %p1 : ptr) -> i1 [binding=internal] {
+function @rgc$4_62617365$23_706133315f6465726976655f726f6f74735f6c6f63616c$internal$rg.60.i5(%p0 : ptr, %p1 : ptr) -> i1 [binding=internal, inline_hint=yes] {
   slot $s0 : ptr
   slot $s1 : ptr
   slot $s2 : i1
@@ -47,7 +47,7 @@ function @rgc$4_62617365$23_706133315f6465726976655f726f6f74735f6c6f63616c$inter
     %t12 = load i1 $s2
     return i1 %t12
 }
-function @rgc$4_62617365$23_706133315f6465726976655f726f6f74735f6c6f63616c$internal$rg.51(%p0 : ptr, %p1 : ptr) -> i1 {
+function @rgc$4_62617365$23_706133315f6465726976655f726f6f74735f6c6f63616c$internal$rg.51(%p0 : ptr, %p1 : ptr) -> i1 [inline_hint=yes] {
   slot $s0 : ptr
   slot $s1 : ptr
   slot $s2 : ptr
