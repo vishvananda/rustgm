@@ -36,13 +36,10 @@ function @rg.16() -> void {
     %t10 = addr $s5
     copyobj 16x8 %t9, %t10
     %t11 = load ptr $s5
-    %t12 = addr $s5
-    %t13 = index u8 %t12, 8
-    %t14 = load i64 %t13
-    %t15 = addr $s0
-    %t16 = cmp eq ptr %t11, %t15
-    %t17 = convert trunc i1 i64 %t16
-    call void @rg.13(%t17)
+    %t12 = addr $s0
+    %t13 = cmp eq ptr %t11, %t12
+    %t14 = convert trunc i1 i64 %t13
+    call void @rg.13(%t14)
     return void
 }
 function @rg.15(%p0 : ptr, %p1 : ptr) -> void {

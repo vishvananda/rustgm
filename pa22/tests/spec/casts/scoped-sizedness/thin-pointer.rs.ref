@@ -64,9 +64,6 @@ function @rg.15.i1(%p0 : ptr) -> ptr {
     %t2 = addr $s1
     copyobj 16x8 %t1, %t2
     %t3 = load ptr $s1
-    %t4 = addr $s1
-    %t5 = index u8 %t4, 8
-    %t6 = load i64 %t5
     return ptr %t3
 }
 declare function @abort() -> void [return=noreturn]

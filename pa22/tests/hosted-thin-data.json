@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/casts/thin-data.rs",
+  "source_sha256": "8bc7980792b81fcc082c9da2790bde2eac20ce54f03e0ac96c6dc0ee8726cba0",
+  "stdout": "",
+  "lowir_checks": [
+    "@slice_data lacks load i64 ",
+    "@byte_data lacks load i64 ",
+    "@slice_data has return ptr ",
+    "@byte_data has return ptr "
+  ]
+}

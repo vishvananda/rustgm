@@ -6850,6 +6850,25 @@
       }
     },
     {
+      "path": "tests/spec/casts/thin-data.rs",
+      "source_sha256": "8bc7980792b81fcc082c9da2790bde2eac20ce54f03e0ac96c6dc0ee8726cba0",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa22.casts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/casts/unknown-pointer.rs",
       "source_sha256": "1f74404a522011165c0a379714b3d20b9731c51ceaab33fd635cb15bb6db116b",
       "exit_status": 1,

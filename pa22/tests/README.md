@@ -1,6 +1,6 @@
 # PA22 fixture ownership
 
-Every source is registered in `manifest.json`. The 435 cases contain 301
+Every source is registered in `manifest.json`. The 436 cases contain 302
 acceptances and 134 diagnosed rejections, independently checked with Rust 1.98.0
 object generation. LowIR text is the course oracle; rustc has no LowIR writer.
 
@@ -11,15 +11,21 @@ object generation. LowIR text is the course oracle; rustc has no LowIR writer.
 | projections | 13 | Normalized tail fields and multiple changed marker arguments |
 | pointers | 45 | Raw coercions, reborrows, comparisons and metadata forwarding |
 | addresses | 28 | Raw place permissions, immediate conflicts and alignment |
-| casts | 129 | Reference unsizing, metadata-preserving/discarding and integer address casts |
+| casts | 130 | Reference unsizing, metadata-preserving/discarding and integer address casts |
 | constants | 58 | Persistent backing, selected lengths, promotion and CTFE restrictions |
 | integration | 34 | Representation, reified DST bodies, UTF-8 lengths, bounds and destruction |
+
+[The thin pointer case](hosted-thin-data.json) checks the data address of
+three views of different lengths, including one empty view, and a mutable
+pointer cast through a different slice type. Inspect both functions for
+unused loads of the length. [The comparison case](spec/casts/pointer-casts/pointer-casts-execute-with-explicit-metadata/metadata-count.rs)
+still needs both words when it compares wide pointers.
 
 The `casts/scoped-sizedness` cases check a method's local `Sized` bound
 for direct pointees and struct tails. A sibling without that bound must
 still reject casts that could require unknown metadata.
 
-The 167 native executions have 162 clean successes and five declared panics.
+The 168 native executions have 163 clean successes and five declared panics.
 Another 134 positive controls compile and link without asserting runtime behavior.
 Several reify a function explicitly to force emission when safe source cannot
 construct an unsized tuple or fixed packed tail argument. An empty `main` never

@@ -10,6 +10,7 @@
     "pa18/tests/hosted-shared-borrows.json",
     "pa18/tests/hosted-shared-leaf.json",
     "pa18/tests/hosted-wrong-borrow.json",
+    "pa22/tests/hosted-thin-data.json",
     "pa26/tests/hosted-alias-variant-pattern-arguments.json",
     "pa26/tests/hosted-alias-variant-pattern.json",
     "pa26/tests/hosted-aliased-view-missing.json",

@@ -29,10 +29,7 @@ function @observed() -> u8 {
     %t12 = addr $s3
     copyobj 16x8 %t11, %t12
     %t13 = load ptr $s3
-    %t14 = addr $s3
-    %t15 = index u8 %t14, 8
-    %t16 = load i64 %t15
-    %t17 = call u8 @check_bytes(%t13)
-    return u8 %t17
+    %t14 = call u8 @check_bytes(%t13)
+    return u8 %t14
 }
 declare function @check_bytes(%p0 : ptr) -> u8

@@ -100,7 +100,7 @@ impl Lower<'_> {
                 self.objects.insert(result, slot);
                 return Ok(None);
             }
-            return Ok(Some(load_wide_pointer(build, slot).0));
+            return Ok(Some(build.load(Ty::Ptr, slot)));
         }
 
         let address = self.values[input.index()].ok_or(Missing("scalar operand"))?;

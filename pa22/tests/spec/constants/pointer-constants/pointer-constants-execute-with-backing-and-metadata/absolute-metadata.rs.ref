@@ -58,24 +58,18 @@ function @rg.19() -> void {
     %t35 = addr $s4
     copyobj 16x8 %t34, %t35
     %t36 = load ptr $s4
-    %t37 = addr $s4
-    %t38 = index u8 %t37, 8
-    %t39 = load i64 %t38
-    %t40 = copy i64 %t36
-    %t41 = cmp eq i64 %t40, 42
-    %t42 = convert trunc i1 i64 %t41
-    call void @rg.13(%t42)
-    %t43 = addr @rg.data.1
-    %t44 = addr $s5
-    copyobj 16x8 %t43, %t44
-    %t45 = load ptr $s5
-    %t46 = addr $s5
-    %t47 = index u8 %t46, 8
-    %t48 = load i64 %t47
-    %t49 = copy i64 %t45
-    %t50 = cmp eq i64 %t49, 42
-    %t51 = convert trunc i1 i64 %t50
-    call void @rg.13(%t51)
+    %t37 = copy i64 %t36
+    %t38 = cmp eq i64 %t37, 42
+    %t39 = convert trunc i1 i64 %t38
+    call void @rg.13(%t39)
+    %t40 = addr @rg.data.1
+    %t41 = addr $s5
+    copyobj 16x8 %t40, %t41
+    %t42 = load ptr $s5
+    %t43 = copy i64 %t42
+    %t44 = cmp eq i64 %t43, 42
+    %t45 = convert trunc i1 i64 %t44
+    call void @rg.13(%t45)
     return void
 }
 function @rg.13(%p0 : i1) -> void {

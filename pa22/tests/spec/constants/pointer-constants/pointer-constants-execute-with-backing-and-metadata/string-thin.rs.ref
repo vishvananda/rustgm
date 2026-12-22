@@ -17,12 +17,9 @@ function @rg.17() -> void {
     %t2 = addr $s0
     copyobj 16x8 %t1, %t2
     %t3 = load ptr $s0
-    %t4 = addr $s0
-    %t5 = index u8 %t4, 8
-    %t6 = load i64 %t5
-    %t7 = cmp eq ptr %t0, %t3
-    %t8 = convert trunc i1 i64 %t7
-    call void @rg.13(%t8)
+    %t4 = cmp eq ptr %t0, %t3
+    %t5 = convert trunc i1 i64 %t4
+    call void @rg.13(%t5)
     return void
 }
 function @rg.13(%p0 : i1) -> void {

@@ -97,8 +97,12 @@ evaluates the same cast in a constant initializer.
 Support safe reference-to-pointer coercions, pointer mutability weakening,
 array/struct-tail unsizing and the explicit casts covered by the manifest.
 Raw casts may reinterpret pointees when their metadata kinds agree; wide-to-thin
-casts discard metadata. Integer addresses require a thin pointer. Comparisons
-include slice/string lengths; ordering compares the address before metadata.
+casts discard metadata. When [extracting just the address](tests/spec/casts/thin-data.rs)
+of a slice, evaluate the input once and load only its data pointer. A cast
+that discards the length needs no separate load of it. This also applies to
+empty views and mutable pointers. Integer addresses require a thin pointer.
+Comparisons of wide pointers include the slice or string length. Ordering
+compares the address before the metadata.
 In a built-in comparison with a raw pointer on the left, coerce the
 right operand to that pointer type. A [reference to a static](tests/spec/pointers/comparisons/cast-left.rs)
 can supply its address. A reference to an incompatible pointee still fails.

@@ -82,32 +82,29 @@ function @rg.18(%p0 : ptr) -> void {
     %t20 = addr $s3
     copyobj 16x8 %t19, %t20
     %t21 = load ptr $s3
-    %t22 = addr $s3
-    %t23 = index u8 %t22, 8
-    %t24 = load i64 %t23
-    %t25 = copy i64 %t21
-    store i64 %t25, $s1
-    %t26 = load ptr $s0
-    %t27 = addr $s0
-    %t28 = index u8 %t27, 8
-    %t29 = load i64 %t28
-    %t30 = index u8 %t26, 64
-    %t31 = cmp uge i64 0, %t29
-    branch %t31, ^b1, ^b3
+    %t22 = copy i64 %t21
+    store i64 %t22, $s1
+    %t23 = load ptr $s0
+    %t24 = addr $s0
+    %t25 = index u8 %t24, 8
+    %t26 = load i64 %t25
+    %t27 = index u8 %t23, 64
+    %t28 = cmp uge i64 0, %t26
+    branch %t28, ^b1, ^b3
   block ^b3:
-    %t32 = binary mul i64 0, 64
-    %t33 = index u8 %t30, %t32
-    %t34 = copy i64 %t33
-    store i64 %t34, $s2
-    %t35 = load i64 $s2
-    %t36 = load i64 $s1
-    %t37 = binary sub i64 %t35, %t36
-    %t38 = cmp ult i64 %t35, %t36
-    branch %t38, ^b1, ^b4
+    %t29 = binary mul i64 0, 64
+    %t30 = index u8 %t27, %t29
+    %t31 = copy i64 %t30
+    store i64 %t31, $s2
+    %t32 = load i64 $s2
+    %t33 = load i64 $s1
+    %t34 = binary sub i64 %t32, %t33
+    %t35 = cmp ult i64 %t32, %t33
+    branch %t35, ^b1, ^b4
   block ^b4:
-    %t39 = cmp eq i64 %t37, 64
-    %t40 = convert trunc i1 i64 %t39
-    call void @rg.13(%t40)
+    %t36 = cmp eq i64 %t34, 64
+    %t37 = convert trunc i1 i64 %t36
+    call void @rg.13(%t37)
     return void
   block ^b1:
     call void @abort()
