@@ -1304,6 +1304,12 @@ type for `Rc::clone(&value)`. Follow the selected `Deref::Target` of
 a user-defined pointer. A known target such as `[T]` can contain an
 inferred element type, and a numeric literal can await its final width.
 
+Resolve the result of an [inferred range index](tests/spec/hosted-range-receiver/main.rs)
+before checking the next method call. In a closure, the range in
+`values.get(start..)` can determine that the borrowed result is a slice
+even if the call that supplies the closure's input comes later. Check
+the index type against the selected implementation.
+
 When an argument defaults to an [associated element type](tests/spec/hosted-open-deref/main.rs),
 a method call can determine the element through `Deref::Target`. Use
 the unique target to look up the method, then check the receiver and

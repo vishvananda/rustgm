@@ -714,6 +714,10 @@ element. The rejection cases require method lookup before the
 target is known for a box, nested shared and raw pointers, a borrowed
 element and a user-defined pointer whose second parameter is its target.
 
+[`hosted-range-receiver.json`](spec/hosted-range-receiver/main.rs)
+uses the output of a range index as the receiver of another slice call.
+Two closure calls check that the selected windows start at different offsets.
+
 `hosted-open-deref.json` obtains a mutable view through a receiver
 with an inferred element type. The call that consumes the view supplies
 the type. The controls require compatible elements and permission to

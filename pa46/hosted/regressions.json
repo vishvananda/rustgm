@@ -685,6 +685,7 @@
     "pa26/tests/hosted-reader-tail.json",
     "pa26/tests/hosted-reassigned-loop-borrow-overwrite.json",
     "pa26/tests/hosted-reassigned-loop-borrow.json",
+    "pa26/tests/hosted-range-receiver.json",
     "pa26/tests/hosted-receiver-inference-box.json",
     "pa26/tests/hosted-receiver-inference-iter.json",
     "pa26/tests/hosted-receiver-inference-nested-pointer.json",

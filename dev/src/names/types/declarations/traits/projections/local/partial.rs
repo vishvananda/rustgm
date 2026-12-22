@@ -38,12 +38,19 @@ impl LocalProjections {
         let owner = terms.find_root(owner);
         for (index, request) in self.requests[..end].iter().enumerate().rev() {
             if terms.find_root(request.result) == owner {
-                if matches!(request.selected, Some(super::Selected::Implemented(_)))
-                    || request.selected.is_none()
-                        && request.nesting == 0
-                        && terms.find_root(request.goal.subject).concrete().is_some()
-                {
+                if matches!(request.selected, Some(super::Selected::Implemented(_))) {
                     return Ok(Some(index));
+                }
+                if request.selected.is_none() && request.nesting == 0 {
+                    // A known nominal head can select the result before all
+                    // its arguments are fixed. For example, RangeFrom<_>
+                    // can reveal a slice to the next method in a chain.
+                    let subject = terms.find_root(request.goal.subject);
+                    if subject.concrete().is_some()
+                        || matches!(terms.shape(types, subject), Some(Shape::Aggregate(..)))
+                    {
+                        return Ok(Some(index));
+                    }
                 }
             } else if Self::open_callback_result(types, terms, request)
                 && terms.mentions(types, owner, request.result)?
