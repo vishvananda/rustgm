@@ -80,6 +80,14 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    with distinct local symbols. Use the library's object for its existing
    functions and statics. Two branches of a diamond may instantiate the same
    template, but they must link the shared provider just once.
+   An imported generic function marked `#[inline]` may just pass its
+   arguments unchanged to another function and return its result.
+   After specialization, check the calling convention, argument order,
+   result, side effects and drops. In the [level-zero client](tests/direct/compiled/use_relays.rs),
+   call the indexing function directly through two such wrappers.
+   Keep the wrapper available for function pointers and respect
+   `#[inline(never)]`. Use the ordinary library metadata at both provider
+   optimization levels.
    A package can [depend on itself for tests](tests/workspaces/tested/calc/Cargo.toml)
    to enable a feature. Cargo can then supply the same library under the
    same alias twice. Accept repeated bindings to the same provider, keep

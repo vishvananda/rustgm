@@ -591,7 +591,17 @@ impl BodyCrate {
             model::CodegenMode::Bootstrap
         };
         match lower.run(&prepared.order, entries, (main, startup)) {
-            Ok(()) => Ok(lower.program),
+            Ok(()) => {
+                if lower.program.hosted()
+                    && graph.source_options.bodies.inline_calls
+                        == crate::names::InlineCalls::PreferNative
+                {
+                    lower
+                        .program
+                        .forward_imported_calls(|template| graph.has_metadata_body(template));
+                }
+                Ok(lower.program)
+            }
             Err(error) => Err(lower.missing_demand.map_or(error, |(def, demander)| {
                 self.missing_demand(graph, def, demander)
             })),

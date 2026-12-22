@@ -2387,6 +2387,101 @@
       ]
     },
     {
+      "name": "compiled-generic-relays",
+      "files": [
+        "compiled/relays.rs",
+        "compiled/use_relays.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/relays.rs",
+            "--crate-type=lib",
+            "-Copt-level=0",
+            "-o",
+            "librelays0.rlib"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/relays.rs",
+            "--crate-type=lib",
+            "-Copt-level=3",
+            "-o",
+            "librelays3.rlib"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_relays.rs",
+            "--extern",
+            "relays=librelays0.rlib",
+            "-Copt-level=0",
+            "--crate-name",
+            "client0"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/relays.rs"
+          ]
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_relays.rs",
+            "--extern",
+            "relays=librelays0.rlib",
+            "-Copt-level=0",
+            "--crate-name",
+            "client0",
+            "--emit=llvm-ir"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_relays.rs",
+            "--extern",
+            "relays=librelays3.rlib",
+            "-Copt-level=0",
+            "--crate-name",
+            "client3"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_relays.rs",
+            "--extern",
+            "relays=librelays3.rlib",
+            "-Copt-level=0",
+            "--crate-name",
+            "client3",
+            "--emit=llvm-ir"
+          ],
+          "status": 0
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "client0",
+          "status": 0
+        },
+        {
+          "program": "client3",
+          "status": 0
+        }
+      ]
+    },
+    {
       "name": "compiled-boxed-receiver",
       "files": [
         "compiled/boxed_receiver.rs",

@@ -79,6 +79,14 @@ failing case keeps its folders for diagnosis.
     To check repeated work, inspect the first client's lowered functions
     before optimization. Check that the two unannotated wrappers are
     external calls and that the hinted choice is available to inline.
+  - `compiled-generic-relays` compiles the [provider](direct/compiled/relays.rs)
+    at levels zero and three, removes its source, then builds the
+    [client](direct/compiled/use_relays.rs) twice at level zero. Both runs
+    must preserve pointer identity and ownership, choose the second argument
+    in `reversed`, and count three calls. In both `client0.ll` and
+    `client3.ll`, inspect `selected` for a direct call to `element` and
+    `through_boundary` for a call to `boundary`. The same checks apply
+    when a client imports a library built before this optimization.
   - `compiled-boxed-receiver` removes the library source and instantiates
     a closure for two element types. It copies the payload through a
     temporary box, checks both returned pointers and observes one guard
