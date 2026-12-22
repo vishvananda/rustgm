@@ -383,8 +383,6 @@ function @rg.24(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
     jump ^b26
   block ^b26:
     store u8 0, $s6
-    store u8 0, $s6
-    store u8 0, $s6
     %t56 = load i64 $s1
     %t57 = cmp eq i64 %t56, 0
     branch %t57, ^b36, ^b37
@@ -418,8 +416,6 @@ function @rg.24(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
     jump ^b35
   block ^b35:
     store u8 0, $s7
-    store u8 0, $s7
-    store u8 0, $s7
     %t67 = load i64 $s0
     %t68 = cmp eq i64 %t67, 0
     branch %t68, ^b45, ^b46
@@ -452,8 +448,6 @@ function @rg.24(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   block ^b50:
     jump ^b44
   block ^b44:
-    store u8 0, $s8
-    store u8 0, $s8
     store u8 0, $s8
     return void
   block ^b22:

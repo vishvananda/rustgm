@@ -856,6 +856,30 @@ impl Body<'_, '_> {
         Ok(result)
     }
 
+    // A tail call can instantiate an equality from the return bound
+    // before checking the hidden type. Attribute a failure of that same
+    // member and declared result to the promise that introduced it.
+    fn projection_mismatch_site(&self, site: Site, left: TypeId, right: TypeId) -> Result<Site> {
+        let typed = &self.checker.typed;
+        if let Some((_, output)) = self.opaque_return
+            && let Shape::Opaque(id, ..) = typed.types.get(output)
+            && let Shape::Projection(member, ..) = typed.types.get(left)
+            && let tail = self.reborrow_source(self.regions.root)
+            && let Syntax::Call(callee, _) = self.checker.syntax(tail)
+            && (tail == site || tail.child(callee) == site)
+        {
+            let declaration = typed.opaque_declaration(id)?;
+            if declaration.bounds.iter().any(|&(_, predicate)| {
+                matches!(predicate, Predicate::ProjectionEq(projection, result)
+                    if result == right && matches!(typed.types.get(projection),
+                        Shape::Projection(item, base, ..) if item == member && base == output))
+            }) {
+                return Ok(declaration.source);
+            }
+        }
+        Ok(site)
+    }
+
     pub(super) fn finish_projection_equalities(&mut self) -> Result<()> {
         let Some(mut equations) = self.scratch.local_projections.equations.take() else {
             return Ok(());
@@ -900,7 +924,8 @@ impl Body<'_, '_> {
                 (left, right),
                 Some(witness),
             )? {
-                return Err(self.checker.error(site, "incompatible types"));
+                let source = self.projection_mismatch_site(site, left, right)?;
+                return Err(self.checker.error(source, "incompatible types"));
             }
             if let Some((checkpoint, revision)) = scratch
                 && !work.proof.has_region_evidence(witness)

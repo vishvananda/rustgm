@@ -10,14 +10,13 @@ function @rg.38() -> void {
   slot $s8 : obj<4x4>
   slot $s9 : obj<4x4>
   slot $s10 : ptr
-  slot $s11 : ptr
+  slot $s11 : obj<4x4>
   slot $s12 : obj<4x4>
-  slot $s13 : obj<4x4>
+  slot $s13 : obj<1x1>
   slot $s14 : obj<1x1>
   slot $s15 : obj<1x1>
   slot $s16 : obj<1x1>
-  slot $s17 : obj<1x1>
-  slot $s18 : obj<20x4>
+  slot $s17 : obj<20x4>
   block ^b0:
     %t0 = addr $s7
     call void @rg.26(%t0, 4)
@@ -40,56 +39,54 @@ function @rg.38() -> void {
     store ptr %t11, $s10
     %t12 = load ptr $s10
     %t13 = call ptr @rg.37(%t12)
-    store ptr %t13, $s11
-    %t14 = load ptr $s11
-    %t15 = addr $s12
-    call void @rg.29(%t15, %t14)
-    %t16 = addr $s12
-    %t17 = addr $s3
-    copyobj 4x4 %t16, %t17
-    %t18 = addr $s0
-    %t19 = addr $s13
-    call void @rg.29(%t19, %t18)
-    %t20 = load i32 $s13
-    store i32 %t20, $s4
+    %t14 = addr $s11
+    call void @rg.29(%t14, %t13)
+    %t15 = addr $s11
+    %t16 = addr $s3
+    copyobj 4x4 %t15, %t16
+    %t17 = addr $s0
+    %t18 = addr $s12
+    call void @rg.29(%t18, %t17)
+    %t19 = load i32 $s12
+    store i32 %t19, $s4
+    %t20 = addr $s13
+    call void @rg.31(%t20, 3)
     %t21 = addr $s14
-    call void @rg.31(%t21, 3)
-    %t22 = addr $s15
+    %t22 = addr $s13
+    call void @rg.36(%t21, %t22)
     %t23 = addr $s14
-    call void @rg.36(%t22, %t23)
-    %t24 = addr $s15
-    %t25 = addr $s5
-    copyobj 1x1 %t24, %t25
+    %t24 = addr $s5
+    copyobj 1x1 %t23, %t24
+    %t25 = addr $s15
+    call void @rg.31(%t25, 5)
     %t26 = addr $s16
-    call void @rg.31(%t26, 5)
-    %t27 = addr $s17
+    %t27 = addr $s15
+    call void @rg.36(%t26, %t27)
     %t28 = addr $s16
-    call void @rg.36(%t27, %t28)
-    %t29 = addr $s17
-    %t30 = addr $s6
-    copyobj 1x1 %t29, %t30
-    %t31 = load i32 $s1
-    %t32 = load i32 $s2
-    %t33 = load i32 $s3
-    %t34 = load i32 $s4
-    %t35 = load u8 $s5
-    %t36 = load u8 $s6
-    store i32 %t31, $s18
-    %t37 = addr $s18
-    %t38 = index u8 %t37, 4
-    store i32 %t32, %t38
-    %t39 = addr $s18
-    %t40 = index u8 %t39, 8
-    store i32 %t33, %t40
-    %t41 = addr $s18
-    %t42 = index u8 %t41, 12
-    store i32 %t34, %t42
-    %t43 = addr $s18
-    %t44 = index u8 %t43, 16
-    store u8 %t35, %t44
-    %t45 = addr $s18
-    %t46 = index u8 %t45, 17
-    store u8 %t36, %t46
+    %t29 = addr $s6
+    copyobj 1x1 %t28, %t29
+    %t30 = load i32 $s1
+    %t31 = load i32 $s2
+    %t32 = load i32 $s3
+    %t33 = load i32 $s4
+    %t34 = load u8 $s5
+    %t35 = load u8 $s6
+    store i32 %t30, $s17
+    %t36 = addr $s17
+    %t37 = index u8 %t36, 4
+    store i32 %t31, %t37
+    %t38 = addr $s17
+    %t39 = index u8 %t38, 8
+    store i32 %t32, %t39
+    %t40 = addr $s17
+    %t41 = index u8 %t40, 12
+    store i32 %t33, %t41
+    %t42 = addr $s17
+    %t43 = index u8 %t42, 16
+    store u8 %t34, %t43
+    %t44 = addr $s17
+    %t45 = index u8 %t44, 17
+    store u8 %t35, %t45
     return void
 }
 function @rg.26(%p0 : ptr, %p1 : i32) -> void {

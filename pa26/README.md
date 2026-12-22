@@ -35,7 +35,22 @@ arguments, associated output, and ordinary method requirements.
   `match`, or `loop` operand coerces its result to it, so it can fix the
   operand's type before the operator is selected, and the operator's
   result must then coerce to the same type. A call, path, or borrow
-  operand gets no type from it.
+  operand gets no type from it. When a call returns a reference consumed
+  by `Neg` or `Not`, evaluate the call once and pass its returned pointer
+  directly to the operator. See [the call operand](tests/spec/operators/unary-uncoerced-reference.rs).
+- Pass an expected result through nested unary operators to a block,
+  including a labeled block. Check each operator using the resulting
+  operand type. For [inferred closure operands](tests/spec/hosted-deferred-operands/main.rs),
+  use the first call to resolve open types before numeric fallback.
+  A shift count may have a different width and an overloaded operation
+  may return a type distinct from either input. Prove the selected
+  operator and its associated output in each case.
+- For [loop and labeled exits](tests/spec/hosted-coercion-joins/main.rs),
+  find a common reference target and adjust each exit independently.
+  A later array element can provide the wide destination for earlier
+  elements. Retain the selected dereference calls and object metadata,
+  including in casts inside a closure.
+
 - For shared indexing, borrow the receiver, evaluate the index, and dereference
   the selected `Index` call's returned reference as a place. Use `IndexMut`
   for writes and mutable borrows, with the same `Index::Output` and the
@@ -795,6 +810,12 @@ function item can implement the parser trait through its callable signature.
 Infer the item's input and both parsers' common error type before checking a
 callback on that error. The bound must still hold for every input lifetime.
 The `wrong_error` case gives the second parser a fixed, incompatible error type.
+
+Check [competing methods](tests/spec/hosted-callable-lookup/competing.rs)
+before choosing one. An implementation requiring a callback to return
+`Result<T, u8>` cannot use a function returning `Result<u32, u16>`, even
+while `T` is unknown. When both methods apply, reject the ambiguous call
+and allow the caller to name the intended trait explicitly.
 
 A [transaction callback](tests/spec/hosted-transaction-callback/main.rs)
 can call another function that borrows the same mutable context.

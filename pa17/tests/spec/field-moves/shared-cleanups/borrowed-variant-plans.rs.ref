@@ -930,20 +930,6 @@ function @rg.38(%p0 : ptr, %p1 : ptr) -> void {
     store u8 0, $s17
     store u8 0, $s18
     store u8 0, $s19
-    store u8 0, $s13
-    store u8 0, $s14
-    store u8 0, $s15
-    store u8 0, $s16
-    store u8 0, $s17
-    store u8 0, $s18
-    store u8 0, $s19
-    store u8 0, $s13
-    store u8 0, $s14
-    store u8 0, $s15
-    store u8 0, $s16
-    store u8 0, $s17
-    store u8 0, $s18
-    store u8 0, $s19
     return void
   block ^b55:
     call void @abort()
@@ -1135,8 +1121,6 @@ function @rg.40(%p0 : ptr, %p1 : ptr) -> void {
     call void @rg.drop.2(%t10)
     jump ^b8
   block ^b8:
-    store u8 0, $s2
-    store u8 0, $s2
     store u8 0, $s2
     %t11 = addr $s0
     call void @rg.drop.2(%t11)

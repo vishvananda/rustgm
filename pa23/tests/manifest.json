@@ -8860,6 +8860,93 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/conversions/open-storage/late-input.rs",
+      "source_sha256": "7640c87a2b485cee511d5c971654629094ac888347c890de206156dda262eeda",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/open-storage/bad-bound.rs",
+      "source_sha256": "1426d5ba6bcd0d23073083c84f2105c1eb00f53e8f53efafabbf8cb0caf51ac8",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/conversions/open-storage/virtual-result.rs",
+      "source_sha256": "980f4d115ec8d3ed3faf1da65b80e32e39147214c791fa260a3855531694991d",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/open-storage/ambiguous.rs",
+      "source_sha256": "1822212af2392dc20b24289ab73d54e5c22b83a000838d873c186e411407cb42",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/conversions/open-storage/tail.rs",
+      "source_sha256": "676d9e2b35f04184892fae1ac01dbe1d2f8c54e73fbb84c1b981792adba260a7",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

@@ -54,6 +54,21 @@ impl Body<'_, '_> {
             } else {
                 false
             };
+            if self.checker.for_lowir
+                && self.scratch.closure_body
+                && self.scratch.terms.variable_class(root) == Some(super::Class::Any)
+                && let Some(Shape::Reference(mutable, region @ super::Region::Pending(_), _)) = to
+            {
+                // A reference cast borrows the input for its result. Keep
+                // that endpoint in the inferred signature while the caller
+                // determines the source pointee and its deref adjustments.
+                let referent = self.scratch.terms.variable(super::Class::Any);
+                let input = self
+                    .scratch
+                    .terms
+                    .defer_structure(Shape::Reference(mutable, region, referent), &[]);
+                self.unify(root, input, site)?;
+            }
             let operation = match (from, to) {
                 (Some(Shape::Aggregate(..)), Some(Shape::Aggregate(..)))
                     if self.coerce_unsized_value((operand, site), root, target)? =>
@@ -63,19 +78,7 @@ impl Body<'_, '_> {
                 (Some(Shape::Reference(..)), Some(Shape::Reference(..)))
                     if self.checker.for_lowir =>
                 {
-                    let (actual, depth) =
-                        self.deref_coercion(root, target, Some((operand, site)))?;
-                    let actual = self.shape(actual);
-                    let (root, from) = self.coerce_reference_target(
-                        (operand, site),
-                        actual,
-                        (target, to),
-                        (root, depth),
-                    )?;
-                    let from = Reference::from_shape(from).ok_or(Missing("reference shape"))?;
-                    let to = Reference::from_shape(to).ok_or(Missing("reference shape"))?;
-                    self.reference_cast(site, operand, (root, from), (target, to))?;
-                    PendingOp::Known(Operation::Cast(Cast::ReferenceUnsize, root, target))
+                    self.cast_reference(site, operand, root, target, to)?
                 }
                 (Some(Shape::Item(def, signature, ..)), Some(Shape::Function { .. })) => self
                     .cast_item_pointer(
@@ -112,6 +115,15 @@ impl Body<'_, '_> {
             if matches!(operation, PendingOp::Cast(..))
                 && self.checker.for_lowir
                 && (to.is_none() && matches!(from, Some(Shape::Item(..) | Shape::Aggregate(..)))
+                    || from.is_none()
+                        && matches!(
+                            to,
+                            Some(
+                                Shape::Reference(..)
+                                    | Shape::Aggregate(..)
+                                    | Shape::Function { .. }
+                            )
+                        )
                     || matches!(to, Some(Shape::Pointer(_, pointee))
                             if self.scratch.terms.find_root(pointee).concrete().is_none()))
             {
@@ -124,6 +136,28 @@ impl Body<'_, '_> {
             term: target,
             diverges: source.diverges,
         })
+    }
+
+    fn cast_reference(
+        &mut self,
+        site: Site,
+        operand: Site,
+        root: Term,
+        target: Term,
+        to: Option<Shape<Term>>,
+    ) -> Result<PendingOp> {
+        let (actual, depth) = self.deref_coercion(root, target, Some((operand, site)))?;
+        let actual = self.shape(actual);
+        let (root, from) =
+            self.coerce_reference_target((operand, site), actual, (target, to), (root, depth))?;
+        let from = Reference::from_shape(from).ok_or(Missing("reference shape"))?;
+        let to = Reference::from_shape(to).ok_or(Missing("reference shape"))?;
+        self.reference_cast(site, operand, (root, from), (target, to))?;
+        Ok(PendingOp::Known(Operation::Cast(
+            Cast::ReferenceUnsize,
+            root,
+            target,
+        )))
     }
 
     fn cast_item_pointer(
@@ -178,6 +212,15 @@ impl Body<'_, '_> {
                 unreachable!();
             };
             let target_shape = self.shape(target).1;
+            if matches!(target_shape, Some(Shape::Reference(..)))
+                && let (root, Some(Shape::Reference(..))) = self.shape(source)
+                && let Syntax::Cast(operand, _) = self.checker.syntax(site)
+            {
+                let operation =
+                    self.cast_reference(site, site.child(operand), root, target, target_shape)?;
+                self.scratch.operations[index as usize].1 = operation;
+                continue;
+            }
             // A later use of a local can supply the destination of a cast
             // written as `as _`. Apply the same coercion as a written target
             // at the original operand, including its metadata adjustment.

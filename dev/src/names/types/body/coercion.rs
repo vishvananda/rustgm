@@ -1037,6 +1037,13 @@ impl Body<'_, '_> {
             (Some(Shape::Array(a, _) | Shape::DependentArray(a, _)), Some(Shape::Slice(b))) => {
                 (a, b, true)
             }
+            (_, None) if a != b && self.scratch.terms.is_deferred_object(b) && source.is_some() => {
+                self.defer_object_conversion(diagnostic, a, b, !to.mutable);
+                return Ok(ReferenceRelation {
+                    nested_regions: true,
+                    unsize: true,
+                });
+            }
             (_, Some(Shape::Object(..)))
                 if a != b
                     && self.checker.for_lowir

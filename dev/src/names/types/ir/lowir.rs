@@ -1355,7 +1355,8 @@ impl Lower<'_> {
                 )?;
             }
             let cleanup = exceptions.begin_drops(model, block, id, &mut build);
-            for statement in model.statements(block) {
+            let statements = model.statements(block);
+            for (position, statement) in statements.iter().enumerate() {
                 match statement.kind {
                     Instruction::Eval(id) => {
                         let protected = match block.terminator {
@@ -1439,6 +1440,11 @@ impl Lower<'_> {
                         self.destroy_parts(body, index, &mut build)?;
                     }
                     Instruction::DropFlag(index, initialized) => {
+                        if !initialized
+                            && Self::flag_overwritten(&statements[position + 1..], index)
+                        {
+                            continue;
+                        }
                         let value = build.int(u128::from(initialized));
                         let flag = self.drop_flag(&mut build, index);
                         build.store_memory(Ty::U8, value, flag);

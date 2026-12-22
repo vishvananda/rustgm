@@ -248,20 +248,29 @@ impl Body<'_, '_> {
         };
         if source.is_some()
             && self.scratch.closure_body
-            && !self.checker.inspect_traits
             && matches!(
                 left_shape,
-                Some(Shape::Primitive(
+                None | Some(Shape::Primitive(
                     Primitive::Integer(_) | Primitive::Float(_)
                 ))
             )
-            && right_shape.is_none()
-            && self.scratch.terms.variable_class(right.0) == Some(Class::Any)
+            && (right_shape.is_none()
+                && self.scratch.terms.variable_class(right.0) == Some(Class::Any)
+                || left_shape.is_none()
+                    && self.scratch.terms.variable_class(left.0) == Some(Class::Any)
+                    && matches!(
+                        right_shape,
+                        Some(Shape::Primitive(
+                            Primitive::Integer(_) | Primitive::Float(_)
+                        ))
+                    ))
         {
             // A unique comparison header may constrain a closure input
             // before an enclosing call defaults its literal argument. Keep
             // the ordinary comparison obligation and do not guess the RHS.
-            if let Some(expected) = self.infer_operator_input(site, definition, subject)? {
+            if left_shape.is_some()
+                && let Some(expected) = self.infer_operator_input(site, definition, subject)?
+            {
                 self.unify(other, expected, site)?;
             } else {
                 self.scratch

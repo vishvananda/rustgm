@@ -129,32 +129,32 @@ impl TraitProof {
         (binders, projection, result): (u32, TypeId, TypeId),
         (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),
         assumptions: &Assumptions,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         use crate::names::source_bindings::Role;
 
         let types = &checker.typed.types;
         let Shape::Projection(member, subject, List::EMPTY, inputs) = types.get(projection) else {
-            return Ok(());
+            return Ok(true);
         };
         if checker.graph.role(Role::FnOnceOutput) != Some(member) {
-            return Ok(());
+            return Ok(true);
         }
         let Shape::Parameter(parameter, _) = types.get(subject) else {
-            return Ok(());
+            return Ok(true);
         };
         let Some(Argument::Type(callback)) = checker.generics.argument(owner, arguments, parameter)
         else {
-            return Ok(());
+            return Ok(true);
         };
         let [Argument::Type(tuple)] = types.arguments.get(inputs) else {
-            return Ok(());
+            return Ok(true);
         };
         let tuple = tuple.resolved_type()?;
         let Shape::Tuple(parameters) = types.get(tuple) else {
-            return Ok(());
+            return Ok(true);
         };
         if types.contains_projection(tuple) || types.contains_projection(result) {
-            return Ok(());
+            return Ok(true);
         }
         let callback = terms.find_root(callback);
         let (signature, inputs_only) = match terms.shape(types, callback) {
@@ -174,7 +174,7 @@ impl TraitProof {
                     callback.resolved_type()?,
                     binders,
                 ) else {
-                    return Ok(());
+                    return Ok(true);
                 };
                 // The quantified trait supplies only the inputs. Its Output
                 // equation is checked separately by the complete proof.
@@ -188,7 +188,7 @@ impl TraitProof {
                 });
                 (signature.into(), true)
             }
-            _ => return Ok(()),
+            _ => return Ok(true),
         };
         // FnOnce's tuple and Output share the same binder. Keep that
         // binder around both sides so no bound region becomes an argument.
@@ -245,7 +245,43 @@ impl TraitProof {
         if matches!(result, Err(Failure::Budget)) {
             return Err(checker.error(source, Failure::Budget.message()));
         }
-        Ok(())
+        Ok(inputs_only
+            || result.is_ok()
+            || !Self::conflicting_outputs(&checker.typed.types, terms, signature, expected))
+    }
+
+    // Matching a callback may leave one result argument unsolved. Two
+    // different concrete types in another argument still disprove the
+    // equality, even after rolling back tentative input bindings.
+    fn conflicting_outputs(
+        types: &store::Types,
+        terms: &Terms,
+        actual: Term,
+        expected: Term,
+    ) -> bool {
+        let output = |signature| {
+            let Shape::Function { result, .. } = terms.shape(types, terms.find_root(signature))?
+            else {
+                return None;
+            };
+            let result = terms.find_root(result);
+            let Shape::Aggregate(def, _, _, arguments) = terms.shape(types, result)? else {
+                return None;
+            };
+            Some((def, terms.item_arguments(types, result, arguments)))
+        };
+        let (Some((left, args)), Some((right, slots))) = (output(actual), output(expected)) else {
+            return false;
+        };
+        left == right
+            && args.iter().zip(slots).any(|(&a, &b)| {
+                let (Argument::Type(a), Argument::Type(b)) = (a, b) else {
+                    return false;
+                };
+                let shape = |t| terms.shape(types, terms.find_root(t));
+                matches!((shape(a), shape(b)),
+                (Some(Shape::Primitive(x)), Some(Shape::Primitive(y))) if x != y)
+            })
     }
 
     // In `for<'a> fn(&'a mut T)`, the item's T belongs to its caller.

@@ -140,11 +140,8 @@ impl TraitWork {
         })
     }
 
-    pub(super) fn unsettled_dispatches(&self) -> impl Iterator<Item = &Obligation> {
-        self.pending
-            .iter()
-            .chain(self.parked_obligations())
-            .filter(|(_, goal)| matches!(goal.origin, Some(GoalOrigin::Dispatch { .. })))
+    pub(super) fn unsettled_uses(&self) -> impl Iterator<Item = &Obligation> {
+        self.pending.iter().chain(self.parked_obligations())
     }
 
     pub(super) fn call_operand_types(&self, site: Site) -> impl Iterator<Item = Argument> {
@@ -2085,13 +2082,31 @@ impl Body<'_, '_> {
             .any(|(_, goal)| dispatch_takes(terms, goal, input))
     }
 
+    // A path such as Type::make supplies Self before its first operand.
+    // With Trait::make, inferring Self from the expected result alone
+    // cannot turn a function item argument into a function pointer.
+    pub(super) fn path_supplies_self(&self, source: Site) -> bool {
+        let terms = &self.scratch.terms;
+        self.scratch
+            .trait_work
+            .pending
+            .last()
+            .is_some_and(|(site, goal)| {
+                *site == source
+                    && matches!(goal.origin, Some(GoalOrigin::Dispatch { .. }))
+                    && terms
+                        .shape(&self.checker.typed.types, terms.find_root(goal.subject))
+                        .is_some()
+            })
+    }
+
     /// Selects the pending method dispatch goals whose trait arguments
     /// still include `input` before an argument meets it. rustc resolves
     /// that input with the call's obligations first, so a unique
     /// implementation fixes it and the argument coerces to the header's
-    /// type. A caller premise for the trait, quantified or not, instead
-    /// fixes the input once the operand is checked, and an unproven goal
-    /// stays pending. A type parameter of the method itself, as `B` of
+    /// type. A single premise can also determine a coercion target,
+    /// including a borrow under a binder. Leave associated type inputs
+    /// to projection solving and keep unproven goals pending. A type parameter of the method itself, as `B` of
     /// `fold<B, F>`, is no trait input: its argument infers it.
     ///
     /// Only the dispatch goal moves. The method's callable bounds, such as
@@ -2107,8 +2122,9 @@ impl Body<'_, '_> {
         while let Some((site, goal)) = self.scratch.trait_work.pending.get(index) {
             let work = &self.scratch.trait_work;
             if dispatch_takes(&self.scratch.terms, goal, input)
-                && work.assumptions.matching(goal.definition).is_empty()
-                && !work.assumptions.has_quantified_trait(goal.definition)
+                && (work.assumptions.matching(goal.definition).is_empty()
+                    && !work.assumptions.has_quantified_trait(goal.definition)
+                    || self.premise_coercion_input(goal, input))
             {
                 let (site, goal) = (*site, goal.clone());
                 self.scratch.trait_work.proof.open_header_lifetimes = true;

@@ -160,13 +160,13 @@ impl Body<'_, '_> {
                         | BinaryOp::BitXor
                 )
             );
+        let assign = matches!(operator, Operator::Binary(op) if op.precedence() == crate::operator::ASSIGNMENT);
         if source.is_some()
-            && (shift || same_width)
+            && (shift || same_width || assign)
             && self.scratch.closure_body
-            && !self.checker.inspect_traits
             && let Some(other) = input
-            && (self.open_numeric_pair(subject.term, other)
-                || self.open_numeric_pair(other, subject.term))
+            && (self.unresolved_operator_output(subject.term)
+                || self.unresolved_operator_output(other))
         {
             // The first call of |index| stride * index may supply an
             // unsuffixed literal. Keep the operand open for overloads.
@@ -175,7 +175,7 @@ impl Body<'_, '_> {
                 definition,
                 subject.term,
                 other,
-                Some(result),
+                (!assign).then_some((result, shift, method)),
             ));
         }
         if (shift || same_width)
@@ -206,17 +206,6 @@ impl Body<'_, '_> {
         }))
     }
 
-    fn open_numeric_pair(&mut self, known: Term, open: Term) -> bool {
-        let terms = &self.scratch.terms;
-        terms.variable_class(terms.find_root(open)) == Some(Class::Any)
-            && matches!(
-                self.shape(known).1,
-                Some(Shape::Primitive(
-                    Primitive::Integer(_) | Primitive::Float(_)
-                ))
-            )
-    }
-
     pub(in crate::names::types::body) fn infer_numeric_operands(&mut self) -> Result<()> {
         let Some(pending) = self.scratch.deferred_numeric_operands.take() else {
             return Ok(());
@@ -244,12 +233,34 @@ impl Body<'_, '_> {
             // A caller may immediately use the closure's result in
             // another operation. Primitive arithmetic and shifts return
             // the left operand's type, including for unequal shift widths.
-            if let Some(output) = output
-                && self.shape(output).1.is_none()
-                && let Some(left) = self.numeric_operator_operand(subject)
-                && self.numeric_operator_operand(other).is_some()
+            let Some((output, shift, method)) = output else {
+                continue;
+            };
+            if let Some(left) = self.numeric_operator_operand(subject)
+                && let Some(right) = self.numeric_operator_operand(other)
             {
+                if !shift {
+                    self.unify(left, right, site)?;
+                }
                 self.unify(output, left, site)?;
+            } else if self.shape(output).1.is_none()
+                && let Some(Shape::Item(_, signature, ..)) = self.checker.typed.definitions
+                    [method.index()]
+                .map(|ty| self.checker.typed.types.get(ty))
+                && let Shape::Function { result, .. } = self.checker.typed.types.get(signature)
+                && let Shape::Projection(member, ..) = self.checker.typed.types.get(result)
+                && let Some(lhs) = self.known_method_subject(site, subject)?
+                && let Some(rhs) = self.known_method_subject(site, other)?
+            {
+                // An overload need not return either operand. Use the
+                // selected implementation's associated type once the
+                // caller has supplied both inputs.
+                let types = &mut self.checker.typed.types;
+                let inputs = types.arguments.intern(&[Argument::Type(rhs.into())]);
+                let projection =
+                    types.intern(Shape::Projection(member, lhs, store::List::EMPTY, inputs));
+                let result = self.normalize_required_type(site, projection)?;
+                self.unify(output, result.into(), site)?;
             }
         }
         Ok(())

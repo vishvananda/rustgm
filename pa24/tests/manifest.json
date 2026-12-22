@@ -30308,6 +30308,112 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/bound-inputs/function.rs",
+      "source_sha256": "3a2d4c56a861c92f03f951e372791d75b51b9520bb4feb91aadff55c0acca340",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.function-pointer-coercions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/bound-inputs/capture.rs",
+      "source_sha256": "5634e06a84e54bc5974dbf3d9e852915edd246a53b8f03b75d0f922813881f66",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.function-pointer-coercions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/bound-inputs/casts.rs",
+      "source_sha256": "b1328dc5b46d7f0830ed994bc5829e93c4571c3228e7cd603becd130867c85b4",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.function-pointer-coercions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/bound-inputs/cast-escape.rs",
+      "source_sha256": "101ebef593209648e3fa5e0863e855f90e492c0c4b9950a272855bc6c9e82e9c",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.function-pointer-coercions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/bound-inputs/trait-result.rs",
+      "source_sha256": "cb6b84e0048dee6b63d3bcf2f822d7876c42ab06502205a74d20f8ebe0363979",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.function-pointer-coercions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/bound-inputs/adapter.rs",
+      "source_sha256": "e42d692b7f533241d6516b42db3155a90072017ec2038b6729aa74eeb004d42e",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.function-pointer-coercions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

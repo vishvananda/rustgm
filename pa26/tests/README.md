@@ -13,6 +13,11 @@ can be inferred from a parameter bound such as
 `Option<&'static u32>`. A reference to a local variable cannot
 satisfy either requirement.
 
+The [operator inputs](spec/hosted-deferred-operands/main.rs) include a
+borrowed number, a shift count, a user-defined multiplier, and a string
+concatenation. The [coercion cases](spec/hosted-coercion-joins/main.rs)
+exercise both exit paths and read through converted references.
+
 A [worker borrowing a map](spec/hosted-scoped-map/main.rs)
 can share `&Mutex<BTreeMap<u8, u64>>` across threads. A previous
 `Send` or `Sync` check in another function must leave all field
@@ -362,6 +367,12 @@ and the rejection tries to keep it for the static lifetime.
 `hosted-callable-pair.json` executes both results of a parser pair whose
 second component is a generic function item. `hosted-callable-pair-wrong-error.json`
 requires rejection when the second component returns a different error type.
+
+[Competing callback bounds](spec/hosted-callable-lookup/competing.rs)
+leave one method for the wide error type. The narrow error type supports
+both traits. Run once with the qualified call, then pass `--cfg ambiguous`
+to check that the unqualified call fails.
+
 `hosted-borrowed-try.json` checks success and early return for a callback
 that borrows a temporary C string or UTF-8 string after `?`.
 `hosted-parser-closure.json` checks a parser closure whose two branches

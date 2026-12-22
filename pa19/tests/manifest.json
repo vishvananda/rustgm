@@ -20294,6 +20294,42 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/trait-argument-coercion/caller-slice.rs",
+      "source_sha256": "096ba19a883130818a6939ef269ead08c6fd4ca7a0d79fb102c0d2641fe7028f",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa19.call-argument-context"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-argument-coercion/competing-slices.rs",
+      "source_sha256": "518790b83070ce364386e7ca8e9175bb2ceb9892edef394b9c5a4f680cfedbec",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa19.call-argument-context"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

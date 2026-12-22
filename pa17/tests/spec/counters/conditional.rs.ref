@@ -46,8 +46,6 @@ function @rg.19(%p0 : i1) -> u8 {
     jump ^b5
   block ^b5:
     store u8 0, $s3
-    store u8 0, $s3
-    store u8 0, $s3
     %t8 = load u8 $s1
     return u8 %t8
 }

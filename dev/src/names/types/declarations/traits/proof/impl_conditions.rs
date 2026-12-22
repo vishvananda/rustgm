@@ -48,11 +48,13 @@ impl TraitProof {
         let mut retain_recursive_shape = recursive.is_some();
         let mut sibling_equalities = self.equalities.len();
         let len = checker.owner_predicates(owner).len();
-        Self::infer_condition_inputs(
+        if !Self::infer_condition_inputs(
             (checker, source, terms),
             assumptions,
             (owner, lifetimes, arguments),
-        )?;
+        )? {
+            return Ok(Conditions::Rejected(None));
+        }
         proved.sort_unstable();
         for index in 0..len {
             let (_, predicate) = checker.owner_predicates(owner)[index];
@@ -524,25 +526,27 @@ impl TraitProof {
         (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         (owner, lifetimes, arguments): (DefId, &[Region], &mut [Argument]),
-    ) -> Result<()> {
+    ) -> Result<bool> {
         if !checker.for_lowir
             || checker.inspect_traits
             || !checker.has_associated_equations()
             || complete_projection_arguments(checker, source, terms, arguments)?
         {
-            return Ok(());
+            return Ok(true);
         }
         for index in 0..checker.owner_predicates(owner).len() {
             let (_, predicate) = checker.owner_predicates(owner)[index];
             if let Predicate::ProjectionEq(left, right) = predicate {
                 // This impl can determine the captures of the very
                 // closure supplying an input or returning its result.
-                Self::infer_callback_signature(
+                if !Self::infer_callback_signature(
                     (checker, source, terms),
                     (0, left, right),
                     (owner, lifetimes, arguments),
                     assumptions,
-                )?;
+                )? {
+                    return Ok(false);
+                }
                 Self::infer_open_condition_equation(
                     checker,
                     source,
@@ -554,16 +558,18 @@ impl TraitProof {
             } else if let Predicate::ForAll(id) = predicate {
                 let clause = checker.typed.quantified(id);
                 if let Predicate::ProjectionEq(left, right) = clause.predicate {
-                    Self::infer_callback_signature(
+                    if !Self::infer_callback_signature(
                         (checker, source, terms),
                         (clause.regions, left, right),
                         (owner, lifetimes, arguments),
                         assumptions,
-                    )?;
+                    )? {
+                        return Ok(false);
+                    }
                 }
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     fn settle_condition_arguments(

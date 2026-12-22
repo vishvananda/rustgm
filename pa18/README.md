@@ -217,6 +217,12 @@ empty LowIR when it demands no concrete instance.
 module visibility. It uses PA13's selected-pattern format. The other
 inspection commands retain their original obligations.
 
+A constructor can take a thin reference [returned by a call](tests/spec/arguments/branch-lifetimes/borrowed-first.rs)
+directly as a field value. Preserve the borrow and the return convention
+without a separate store and reload of the argument. When computing field
+addresses, two consecutive identical index instructions in a block can
+share one result.
+
 The LowIR dialect, entry adapter `main`, aggregate calling convention, globals,
 scalar operations and cleanup vocabulary are inherited from PA11–PA17. Ordinary
 bodies retain `rg.D` names, where D is the resolved declaration identity.

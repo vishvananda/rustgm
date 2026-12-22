@@ -446,7 +446,12 @@ impl Lower<'_> {
                 }
                 Rvalue::Constrain(input) => {
                     uses[input.index()] |= uses[index]
-                        & (USED | DIRECT_THIN_ADDRESS | DEREFERENCED | RETURNED | ADDRESS_CAST);
+                        & (USED
+                            | DIRECT_THIN_ADDRESS
+                            | DEREFERENCED
+                            | RETURNED
+                            | ADDRESS_CAST
+                            | FORWARDED);
                 }
                 Rvalue::Aggregate(id) => {
                     let fields = model.aggregates[id as usize].fields.clone();
@@ -524,8 +529,16 @@ impl Lower<'_> {
                             matches!(self.source.types.get(ty), Shape::Reference(_, Region::Pending(region), _)
                                 if crate::names::types::body::closure::is_shared_input(region))
                         });
-                        let forwarded_call = forward_call_arguments
-                            && matches!(model.value(body, input).kind, Rvalue::Call { .. });
+                        // A constructor consumes a returned pointer as the
+                        // field value. Its argument needs no separate slot.
+                        let forwarded_call = (forward_call_arguments || field_start.is_some())
+                            && match model.value(body, input).kind {
+                                Rvalue::Call { .. } => true,
+                                Rvalue::Constrain(source) => {
+                                    matches!(model.value(body, source).kind, Rvalue::Call { .. })
+                                }
+                                _ => false,
+                            };
                         if forwarded_call {
                             uses[input.index()] |= FORWARDED;
                         } else if index >= fixed

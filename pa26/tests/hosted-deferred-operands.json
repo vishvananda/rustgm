@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-deferred-operands/main.rs",
+  "source_sha256": "38766f2b298d438580475901c73cd2164e99a852391f47ac5b2d7dab1a9c049d",
+  "stdout": "3 5 12 true\nfalse 9 ab\n"
+}

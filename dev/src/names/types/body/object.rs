@@ -9,7 +9,54 @@ use crate::names::types::declarations::traits::{
 use crate::names::types::regions::{quantified::Clause, substitute};
 use crate::names::types::store::{List, ObjectBound, ObjectInputs};
 
+pub(super) struct OpenConversion {
+    source: Site,
+    lifetime_site: Site,
+    concrete: Term,
+    object: Term,
+    shared: bool,
+}
+
 impl Body<'_, '_> {
+    pub(super) fn finish_object_conversions(&mut self) -> Result<()> {
+        let Some(mut conversions) = self.scratch.object_conversions.take() else {
+            return Ok(());
+        };
+        for conversion in conversions.drain(..) {
+            let concrete = self.finish_term(conversion.concrete)?;
+            let object = self.finish_term(conversion.object)?;
+            self.relate_object_storage_at(
+                conversion.source,
+                conversion.lifetime_site,
+                concrete.into(),
+                object,
+                conversion.shared,
+            )?;
+        }
+        self.scratch.object_conversions.restore(conversions);
+        Ok(())
+    }
+
+    pub(super) fn defer_object_conversion(
+        &mut self,
+        source: Site,
+        concrete: Term,
+        object: Term,
+        shared: bool,
+    ) {
+        let lifetime_site = self.reborrow_source(source);
+        self.scratch
+            .object_conversions
+            .ensure()
+            .push(OpenConversion {
+                source,
+                lifetime_site,
+                concrete,
+                object,
+                shared,
+            });
+    }
+
     pub(super) fn object_closure_hint(&mut self, site: Site, object: Term) -> Result<Option<Term>> {
         let types = &self.checker.typed.types;
         let terms = &self.scratch.terms;
@@ -312,6 +359,29 @@ impl Body<'_, '_> {
                 ))
         {
             self.infer_object_storage_inputs(source, concrete, bounds)?;
+            // The coercion fixes the metadata kind now, but a later use of the
+            // source may still determine its generic arguments. Prove the
+            // conversion with those arguments before publishing the body.
+            if matches!(shape, Some(Shape::Aggregate(..) | Shape::Reference(..)))
+                && self
+                    .scratch
+                    .terms
+                    .finish_known(&mut self.checker.typed.types, concrete)
+                    .map_err(|failure| self.checker.error(source, failure.message()))?
+                    .is_none()
+            {
+                self.scratch
+                    .object_conversions
+                    .ensure()
+                    .push(OpenConversion {
+                        source,
+                        lifetime_site,
+                        concrete,
+                        object: object.into(),
+                        shared,
+                    });
+                return Ok(());
+            }
         }
         let storage = self.finish_term(concrete)?;
         let concrete = if shared {

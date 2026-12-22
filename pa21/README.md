@@ -171,6 +171,14 @@ A matching hidden representation does not make two opaque declarations equal.
 Return values must establish one compatible hidden type and satisfy its declared
 bounds through ordinary body typing.
 
+Use the [public bound](tests/spec/opaque/bound-inputs/element.rs)
+of an opaque receiver to determine the argument coercion, even for a
+projected return type. In the defining body, prove the result's bounds
+before defaulting a [literal inside a constructor](tests/spec/opaque/bound-inputs/hidden-literal.rs).
+A [higher-ranked bound](tests/spec/binders/argument-coercion/reborrow.rs)
+opens a fresh lifetime for each call. Reborrow a mutable argument as shared
+for that call and permit a later write when the borrow has ended.
+
 A [default argument that uses `Self`](tests/spec/opaque/default-self/)
 refers to the result itself. In `fn key(n: u32) -> impl Pair`, the
 bound `Pair<Rhs = Self>` lets callers pair two results of `key`.
@@ -284,6 +292,10 @@ For a [pair of opaque values](tests/spec/opaque/primitive-results/cases/lowir/pa
 a public `Output = u8` determines a type argument of `pair`. The enclosing
 return type can determine the error type of both operands later. Reject
 [an incompatible error type](tests/spec/opaque/primitive-results/cases/lowir/wrong-error.rs).
+When the returned call supplies a different error type from the one
+promised by `impl Parser<..., Error = E>`, report the mismatch at the
+declared return bound. Inserting another adapter inside the call must
+leave that location unchanged.
 
 Implement edition-2024 generic capture and explicit `use<...>` capture bounds
 under the pinned rules. Preserve type, const and lifetime capture, including

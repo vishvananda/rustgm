@@ -673,6 +673,23 @@ LowIR instances.
   a callback's result. Use the inner call's bounds to infer the remaining
   arguments, including the error type. An incompatible element or error
   type must fail ([nested collection](tests/spec/pending-callback-inputs/gather/)).
+  Point to the inner collection call when its element requirement
+  fails after the outer result type becomes known.
+  A [method bound](tests/spec/bound-inputs/function.rs) can give a closure
+  its parameter types and the function pointer it must coerce to.
+  Reject a [capturing closure](tests/spec/bound-inputs/capture.rs) in
+  that same position.
+
+  The expected type of a [trait constructor's result](tests/spec/bound-inputs/trait-result.rs)
+  can also expose a function pointer input. For a closure that
+  [casts its argument](tests/spec/bound-inputs/casts.rs), wait for the caller
+  to determine the input type before checking the cast. Preserve the
+  input borrow on a returned slice and reject a [slice that escapes](tests/spec/bound-inputs/cast-escape.rs).
+  When [building a reader](tests/spec/bound-inputs/adapter.rs), let a
+  function item determine its stored input independently of the borrow
+  used for each call. Exclude a competing method whose associated type
+  requires an implementation missing on that input.
+
   A closure may [borrow an empty slot](tests/spec/borrowed-fallback/borrow.rs)
   before its element type is known. If a call inside the closure determines
   that type, check its lifetime in the body that owns the slot. The borrow

@@ -529,8 +529,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     jump ^b141
   block ^b141:
     store u8 0, $s51
-    store u8 0, $s51
-    store u8 0, $s51
     jump ^b126
   block ^b126:
     %t61 = load u32 $s46
@@ -564,10 +562,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
   block ^b148:
     jump ^b142
   block ^b142:
-    store u8 0, $s52
-    store u8 0, $s53
-    store u8 0, $s52
-    store u8 0, $s53
     store u8 0, $s52
     store u8 0, $s53
     jump ^b1
@@ -675,8 +669,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     jump ^b153
   block ^b153:
     store u8 0, $s54
-    store u8 0, $s54
-    store u8 0, $s54
     jump ^b109
   block ^b109:
     %t115 = load u32 $s40
@@ -710,10 +702,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
   block ^b160:
     jump ^b154
   block ^b154:
-    store u8 0, $s55
-    store u8 0, $s56
-    store u8 0, $s55
-    store u8 0, $s56
     store u8 0, $s55
     store u8 0, $s56
     jump ^b1
@@ -821,8 +809,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     jump ^b165
   block ^b165:
     store u8 0, $s57
-    store u8 0, $s57
-    store u8 0, $s57
     jump ^b92
   block ^b92:
     %t169 = load u32 $s34
@@ -856,10 +842,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
   block ^b172:
     jump ^b166
   block ^b166:
-    store u8 0, $s58
-    store u8 0, $s59
-    store u8 0, $s58
-    store u8 0, $s59
     store u8 0, $s58
     store u8 0, $s59
     jump ^b1
@@ -967,8 +949,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     jump ^b177
   block ^b177:
     store u8 0, $s60
-    store u8 0, $s60
-    store u8 0, $s60
     jump ^b75
   block ^b75:
     %t223 = load u32 $s28
@@ -1002,10 +982,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
   block ^b184:
     jump ^b178
   block ^b178:
-    store u8 0, $s61
-    store u8 0, $s62
-    store u8 0, $s61
-    store u8 0, $s62
     store u8 0, $s61
     store u8 0, $s62
     jump ^b1
@@ -1113,8 +1089,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     jump ^b189
   block ^b189:
     store u8 0, $s63
-    store u8 0, $s63
-    store u8 0, $s63
     jump ^b58
   block ^b58:
     %t277 = load u32 $s22
@@ -1148,10 +1122,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
   block ^b196:
     jump ^b190
   block ^b190:
-    store u8 0, $s64
-    store u8 0, $s65
-    store u8 0, $s64
-    store u8 0, $s65
     store u8 0, $s64
     store u8 0, $s65
     jump ^b1
@@ -1259,8 +1229,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     jump ^b201
   block ^b201:
     store u8 0, $s66
-    store u8 0, $s66
-    store u8 0, $s66
     jump ^b41
   block ^b41:
     %t331 = load u32 $s16
@@ -1294,10 +1262,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
   block ^b208:
     jump ^b202
   block ^b202:
-    store u8 0, $s67
-    store u8 0, $s68
-    store u8 0, $s67
-    store u8 0, $s68
     store u8 0, $s67
     store u8 0, $s68
     jump ^b1
@@ -1405,8 +1369,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     jump ^b213
   block ^b213:
     store u8 0, $s69
-    store u8 0, $s69
-    store u8 0, $s69
     jump ^b24
   block ^b24:
     %t385 = load u32 $s10
@@ -1440,10 +1402,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
   block ^b220:
     jump ^b214
   block ^b214:
-    store u8 0, $s70
-    store u8 0, $s71
-    store u8 0, $s70
-    store u8 0, $s71
     store u8 0, $s70
     store u8 0, $s71
     jump ^b1
@@ -1551,8 +1509,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     jump ^b225
   block ^b225:
     store u8 0, $s72
-    store u8 0, $s72
-    store u8 0, $s72
     jump ^b7
   block ^b7:
     %t439 = load u32 $s4
@@ -1586,10 +1542,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
   block ^b232:
     jump ^b226
   block ^b226:
-    store u8 0, $s73
-    store u8 0, $s74
-    store u8 0, $s73
-    store u8 0, $s74
     store u8 0, $s73
     store u8 0, $s74
     jump ^b1

@@ -107,6 +107,12 @@ LowIR after the destruction proof succeeds. A source error exits 1 with a
 diagnostic and empty standard output. Implement the proof and lowering in
 your Rust frontend.
 
+In a [conditional initialization](tests/spec/counters/conditional.rs),
+omit a redundant drop flag clear when another write to the same flag
+follows in the same block with only storage-live and flag markers between
+them. Keep the clear if a path can observe it first. Check both paths by
+counting destructor calls.
+
 Consume typed statement, cleanup and flag events; never reparse rendered proof
 text. Shared destructor glue is emitted on demand as `rg.drop.N`, with one
 pointer parameter and no result. `N` identifies the selected recipe in deterministic

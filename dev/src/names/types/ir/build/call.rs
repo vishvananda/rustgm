@@ -1,6 +1,6 @@
 use super::{
     AdjustmentPath, AggregateOp, BorrowKind, Builder, CallArgs, Children, NEVER, NodeId, Operation,
-    Place, ProjectionKind, Rvalue, Shape, Syntax, Task, Terminator, TypeId, UNIT, ValueId,
+    Place, ProjectionKind, Rvalue, Shape, Syntax, Task, Terminator, TypeId, UNIT, UnaryOp, ValueId,
 };
 use crate::names::types::ir::build::BuildResult;
 use crate::source::output_index;
@@ -291,7 +291,15 @@ impl Builder<'_> {
                 callee,
                 args: operands,
                 symbolic_result,
-                forward_call_arguments: operator_rhs.is_some() && !index_result,
+                // A by-value unary operator consumes its operand just as a
+                // binary operator does. A reference returned by a call is
+                // already a value, even though there is no right operand.
+                forward_call_arguments: !index_result
+                    && (operator_rhs.is_some()
+                        || matches!(
+                            self.syntax(source),
+                            Syntax::Unary(UnaryOp::Negate | UnaryOp::Not, _)
+                        )),
                 index_result,
             },
         );

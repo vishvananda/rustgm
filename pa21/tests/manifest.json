@@ -18041,6 +18041,66 @@
         "default_lints": true
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/argument-coercion/reborrow.rs",
+      "source_sha256": "a150a8138aa69717039e9187aadf32c5cceceafbd4274c9af2cf6a53dad20962",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/bound-inputs/element.rs",
+      "source_sha256": "8b3340cad1adbafa9a61e5a6e3e6bb3733497877eb876412add25ba534e393df",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa21.opaque"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/bound-inputs/hidden-literal.rs",
+      "source_sha256": "d28fcffbb9df4660f991136bc15e5aa18c79142bd75f281b8d9e36846b45c1bf",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa21.opaque"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

@@ -152,10 +152,6 @@ function @rg.19(%p0 : i1) -> void {
   block ^b22:
     store u8 0, $s13
     store u8 0, $s14
-    store u8 0, $s13
-    store u8 0, $s14
-    store u8 0, $s13
-    store u8 0, $s14
     %t54 = load u8 $s1
     %t55 = cmp eq u8 %t54, 1
     %t56 = convert trunc i1 i64 %t55

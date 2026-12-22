@@ -170,6 +170,15 @@ prove the declared bounds in the caller's environment. Check generic
 parameters, outlives promises and [equalities with an inherited member](tests/spec/members/inherited-equality-reject.rs).
 A caller cannot acquire a missing `Copy` bound by writing a binding.
 
+Keep the type variables in an object conversion connected to the body.
+A [later use](tests/spec/conversions/open-storage/late-input.rs) can fix
+the source type, and a [virtual call's expected result](tests/spec/conversions/open-storage/virtual-result.rs)
+can fix the argument in `dyn Sample<_>`. Resolve an omitted associated
+binding even in a [struct tail](tests/spec/conversions/open-storage/tail.rs).
+Prove the full implementation and lifetime requirements before emitting
+a vtable. Reject a [failed bound](tests/spec/conversions/open-storage/bad-bound.rs)
+or an [ambiguous target](tests/spec/conversions/open-storage/ambiguous.rs).
+
 Before unsizing a shared reference, a covariant field can use a
 [shorter borrow](tests/spec/lifetimes/shorten-view-inline.rs). Check
 [mutable storage](tests/spec/lifetimes/shorten-view-mutable.rs) and

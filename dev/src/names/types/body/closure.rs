@@ -1512,7 +1512,7 @@ impl Body<'_, '_> {
         let mut subject_dependencies = Vec::new();
         let mut children: Vec<_> = self.scratch.pending_closures.iter().rev().collect();
         while let Some(child) = children.pop() {
-            let work = match &child.state {
+            let (work, output) = match &child.state {
                 State::Checked(checked) => {
                     children.extend(checked.children.iter().rev());
                     continue;
@@ -1521,20 +1521,28 @@ impl Body<'_, '_> {
                     let Some(scratch) = deferred.scratch.full() else {
                         continue;
                     };
-                    scratch
+                    (scratch, terms.find_root(deferred.output))
                 }
             };
             children.extend(work.pending_closures.iter().rev());
-            for (source, goal) in work.trait_work.unsettled_dispatches() {
+            for (source, goal) in work.trait_work.unsettled_uses() {
                 let subject = terms.find_root(goal.subject);
-                if terms.shape(&self.checker.typed.types, subject).is_some() {
+                let dispatch = matches!(
+                    goal.origin,
+                    Some(declarations::traits::GoalOrigin::Dispatch { .. })
+                );
+                let result_bound = subject == output && !goal.arguments.is_empty();
+                if !result_bound
+                    && (!dispatch || terms.shape(&self.checker.typed.types, subject).is_some())
+                {
                     continue;
                 }
                 subject_dependencies.clear();
                 terms
                     .dependencies(
                         &self.checker.typed.types,
-                        std::iter::once(Argument::Type(subject)),
+                        std::iter::once(Argument::Type(subject))
+                            .chain(goal.arguments.iter().copied().filter(|_| result_bound)),
                         &mut subject_dependencies,
                     )
                     .ok()?;
@@ -1557,7 +1565,9 @@ impl Body<'_, '_> {
                     None,
                 );
                 terms.resolve_checkpoint(checkpoint, false);
-                if matches!(proof, Ok(declarations::traits::Outcome::Deferred)) {
+                if matches!(proof, Ok(declarations::traits::Outcome::Deferred)) && dispatch
+                    || result_bound && matches!(proof, Ok(declarations::traits::Outcome::Missing))
+                {
                     return Some(*source);
                 }
             }
@@ -1707,7 +1717,7 @@ impl Body<'_, '_> {
         // Keep untyped parameters eligible for trait selection until
         // that call determines the operator's input types.
         let input = self.scratch.terms.variable(Class::Any);
-        if self.scratch.closure_parent.is_some() && self.checker.graph.has_source_sysroot() {
+        if self.checker.graph.has_source_sysroot() {
             self.scratch.terms.mark_open_operator_operand(input);
         }
         input

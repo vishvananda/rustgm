@@ -2547,6 +2547,38 @@ impl TraitProof {
             lifetimes,
         };
         if !projections.is_empty() {
+            // An open trait argument can delay matching a header such as
+            // Read<I, (O, I::Part)> for Taken<F, I, O>. The receiver may
+            // already fix I, in which case the projection still requires
+            // I to implement its declaring trait.
+            if matches!(goal.origin, Some(GoalOrigin::MethodProbe))
+                && let Some(assumptions) = inputs.assumptions
+            {
+                for projection in &projections {
+                    if projection.depth == 0
+                        && projection.regions == List::EMPTY
+                        && projection.arguments.is_empty()
+                        && projection.family.is_none()
+                        && let Some(ty) = terms.find_root(projection.subject).concrete()
+                        && matches!(checker.typed.types.get(ty), Shape::Primitive(_))
+                    {
+                        let required = Goal {
+                            definition: checker.typed.types.declaring_trait(projection.member),
+                            subject: ty.into(),
+                            lifetimes: List::EMPTY,
+                            arguments: Vec::new(),
+                            assumption_only: false,
+                            origin: None,
+                        };
+                        if self
+                            .check_premise(checker, source, terms, assumptions, &required)?
+                            .is_none()
+                        {
+                            return Ok(Err(Failure::Mismatch));
+                        }
+                    }
+                }
+            }
             return self.match_projected_header(
                 (checker, source, terms),
                 inputs,

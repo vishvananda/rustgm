@@ -177,6 +177,35 @@ impl Body<'_, '_> {
         Ok(found)
     }
 
+    pub(super) fn premise_coercion_input(&self, goal: &Goal, input: Term) -> bool {
+        let terms = &self.scratch.terms;
+        let types = &self.checker.typed.types;
+        let Some(subject) = terms.find_root(goal.subject).concrete() else {
+            return false;
+        };
+        if !self.checker.for_lowir || !matches!(types.get(subject), Shape::Parameter(..)) {
+            return false;
+        }
+        let mut candidates = self
+            .bound_receiver_applications(subject)
+            .filter(|(bound, _)| bound.definition == goal.definition);
+        let Some((bound, _)) = candidates.next() else {
+            return false;
+        };
+        candidates.next().is_none()
+            && types
+                .arguments
+                .get(bound.arguments)
+                .iter()
+                .zip(&goal.arguments)
+                .any(|(&formal, &actual)| {
+                    matches!((formal,actual),(Argument::Type(ty),Argument::Type(written))
+                    if terms.find_root(written)==input && ty.concrete().is_some_and(|ty|
+                    !types.contains_projection(ty) && matches!(types.get(ty),
+                        Shape::Reference(..)|Shape::Pointer(..)|Shape::Function{..})))
+                })
+    }
+
     fn bound_receiver_applications(
         &self,
         subject: TypeId,
@@ -290,8 +319,16 @@ impl Body<'_, '_> {
                     .get(arguments)
                     .iter()
                     .any(|&argument| {
+                        let types = &self.checker.typed.types;
+                        // A unique premise can supply the target of a
+                        // coercion. Otherwise an array or closure argument
+                        // would fix the open input to its unadjusted type.
                         matches!(argument, Argument::Type(ty)
-                        if ty.may_contain_projection(&self.checker.typed.types))
+                        if ty.may_contain_projection(types)
+                            || self.checker.for_lowir && ty.concrete().is_some_and(|ty| {
+                                matches!(types.get(ty), Shape::Reference(..)
+                                    | Shape::Function { .. } | Shape::Pointer(..))
+                            }))
                     }))
         {
             // These premises supply the trait inputs before checking the

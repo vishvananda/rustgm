@@ -70,8 +70,6 @@ function @rg.18(%p0 : i1) -> void {
     %t24 = index u8 %t23, 2
     call void @rg.drop.0(%t24)
     store u8 0, $s3
-    store u8 0, $s3
-    store u8 0, $s3
     return void
 }
 function @rg.15(%p0 : ptr, %p1 : u8) -> void {

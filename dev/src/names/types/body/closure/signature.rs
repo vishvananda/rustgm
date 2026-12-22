@@ -497,7 +497,9 @@ impl Body<'_, '_> {
                 matches!(
                     fact,
                     RegionFact::Variable {
-                        origin: RegionOrigin::CallArgument | RegionOrigin::ResultArgument,
+                        origin: RegionOrigin::CallArgument
+                            | RegionOrigin::ResultArgument
+                            | RegionOrigin::Annotation,
                         ..
                     }
                 )
@@ -546,7 +548,9 @@ impl Body<'_, '_> {
             let pattern = index < parameter_end && matches!(origin, RegionOrigin::PatternInput);
             let from_call = matches!(
                 origin,
-                RegionOrigin::CallArgument | RegionOrigin::ResultArgument
+                RegionOrigin::CallArgument
+                    | RegionOrigin::ResultArgument
+                    | RegionOrigin::Annotation
             ) && call_regions
                 .as_ref()
                 .is_some_and(|(inputs, _, _)| inputs.contains(&region));

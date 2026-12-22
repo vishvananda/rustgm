@@ -1,6 +1,6 @@
 # PA19 fixture ownership
 
-The manifest owns 1,354 fixtures, with 473 semantic inspection cases and 881
+The manifest owns 1,356 fixtures, with 473 semantic inspection cases and 883
 LowIR cases. Expected outcomes were recorded before compiler probes and reference
 creation. The source corpus comes from the independently qualified maintainer
 trait/method tests, with `maintainer_origin` preserving each source's origin.

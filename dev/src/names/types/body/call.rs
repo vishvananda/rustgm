@@ -112,6 +112,7 @@ struct ArgumentContext {
     opaque_argument: Option<ReborrowTarget>,
     bound_receiver: bool,
     receiver_dispatch: bool,
+    path_dispatch: bool,
     defer: DeferredBorrows,
     later_borrows: LaterBorrows,
     scope: ArgumentScope,
@@ -195,6 +196,7 @@ struct ReceiverBinding {
 #[derive(Clone, Copy)]
 struct CallContext {
     has_trait_context: bool,
+    path_dispatch: bool,
     relates_operand_lifetimes: bool,
     unsize_result: bool,
 }
@@ -434,6 +436,10 @@ impl Body<'_, '_> {
             self.check_call_arity(site, signature, parameters, arguments, offset, variadic)?;
         let hint = hint.filter(|_| !projected);
         let closure_input = self.closure_argument_context(operand.1);
+        let path_dispatch = has_trait_context
+            && receiver.is_none()
+            && self.checker.for_lowir
+            && self.path_supplies_self(callee_source);
         let hints = self.prepare_result_hint(
             (site, callee_source),
             (callable, result),
@@ -465,6 +471,9 @@ impl Body<'_, '_> {
                 signature,
                 parameters,
             )?;
+            if argument_count == 0 && self.checker.for_lowir {
+                self.infer_adapter_receiver(callee_source, result)?;
+            }
         }
         let CheckedCallInputs {
             diverges,
@@ -499,6 +508,7 @@ impl Body<'_, '_> {
                 },
                 context: CallContext {
                     has_trait_context,
+                    path_dispatch,
                     relates_operand_lifetimes,
                     unsize_result: hints.unsize,
                 },
@@ -707,6 +717,7 @@ impl Body<'_, '_> {
             context:
                 CallContext {
                     has_trait_context,
+                    path_dispatch,
                     relates_operand_lifetimes,
                     unsize_result,
                 },
@@ -767,6 +778,7 @@ impl Body<'_, '_> {
             opaque_argument,
             bound_receiver: reborrow_bound_receiver,
             receiver_dispatch: receiver.is_some(),
+            path_dispatch,
             defer: DeferredBorrows {
                 reborrow: receiver.is_none()
                     && self.defer_call_reborrows(
@@ -1560,7 +1572,12 @@ impl Body<'_, '_> {
         context: &mut ArgumentContext,
     ) -> Result<Value> {
         let trait_call = context.trait_inputs != TraitCallInputs::None;
-        if trait_call && context.receiver_dispatch && self.is_open_call_type_argument(parameter) {
+        if trait_call
+            && (context.receiver_dispatch
+                || context.path_dispatch
+                || index != 0 && self.checker.for_lowir)
+            && self.is_open_call_type_argument(parameter)
+        {
             // The receiver has fixed Self. A unique implementation can fix
             // a trait input before the argument is checked and coerced to it.
             self.advance_dispatch_input(parameter)?;

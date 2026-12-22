@@ -168,6 +168,7 @@ impl Annotation<'_, '_> {
         bounds: impl Iterator<Item = Option<(Site, Option<Children>, Site)>>,
     ) -> Result<Term> {
         let mut principal = None;
+        let mut open_inputs = None;
         let mut explicit = None;
         let mut markers = Vec::new();
         let mut equations = Vec::new();
@@ -275,8 +276,34 @@ impl Annotation<'_, '_> {
             }
             // An omitted argument in `&mut dyn Trait` follows ordinary path
             // elision. Only the object lifetime defaults to the reference.
-            let (application, written) =
-                self.trait_path_application(path, UNIT, definition, quantifier.is_none())?;
+            let (application, written) = if self.local
+                && quantifier.is_none()
+                && !builtin_callable
+                && self.checker.for_lowir
+            {
+                let (goal, written) = self.trait_path_goal(path, UNIT, definition, true)?;
+                let types = &mut self.checker.typed.types;
+                let application = goal
+                    .resolve(types, self.terms)
+                    .map_err(|failure| self.checker.error(path, failure.message()))?;
+                let application = if let Some(application) = application {
+                    application
+                } else {
+                    // Build the full object contract with formal type arguments.
+                    // Applying the open arguments afterwards preserves sharing
+                    // with inherited bounds and later uses of the object.
+                    open_inputs = Some((definition, goal.arguments));
+                    Application {
+                        subject: UNIT,
+                        definition,
+                        lifetimes: goal.lifetimes,
+                        arguments: self.checker.typed.traits.identities[&definition].arguments,
+                    }
+                };
+                (application, written)
+            } else {
+                self.trait_path_application(path, UNIT, definition, quantifier.is_none())?
+            };
             if quantifier.is_some() {
                 binder = self.frames.pop();
             }
@@ -382,7 +409,22 @@ impl Annotation<'_, '_> {
                 .filter(|&region| seen.insert(region))
                 .map(ObjectBound::SelfOutlives),
         );
-        self.publish_object_bounds(lifetime, normalized, contract.deferred)
+        let object = self.publish_object_bounds(lifetime, normalized, contract.deferred)?;
+        let Some((definition, arguments)) = open_inputs else {
+            return Ok(object);
+        };
+        let Some(template) = object.concrete() else {
+            return Err(self.checker.error(site, "type annotations needed"));
+        };
+        let generics = &self.checker.generics;
+        generics::substitute::Substitute::new(
+            &mut self.checker.typed.types,
+            self.terms,
+            self.checker.graph,
+            site,
+            |parameter| generics.argument(definition, &arguments, parameter),
+        )
+        .apply_once(template)
     }
 
     fn publish_object_bounds(

@@ -18,6 +18,20 @@ enum Tag {
 }
 
 impl Lower<'_> {
+    // Storage can go live immediately before a complete value initializes
+    // all its parts. No other flag write can observe the initial clear.
+    // Look only within a short run of these markers in the same block.
+    pub(super) fn flag_overwritten(rest: &[super::super::Statement], index: u32) -> bool {
+        for statement in rest.iter().take(8) {
+            match statement.kind {
+                Instruction::DropFlag(other, _) if other == index => return true,
+                Instruction::DropFlag(..) | Instruction::Live(_) => {}
+                _ => break,
+            }
+        }
+        false
+    }
+
     pub(super) fn prepare_drop_flags(
         &mut self,
         body: &Body,

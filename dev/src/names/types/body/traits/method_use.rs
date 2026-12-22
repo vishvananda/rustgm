@@ -4,6 +4,57 @@ use super::{
 };
 
 impl Body<'_, '_> {
+    // An adapter that stores the type of its callback's borrowed input
+    // can have no operands at all. Infer that type from the function
+    // item, leaving its independent lifetime in the caller's frame.
+    pub(in crate::names::types::body) fn infer_adapter_receiver(
+        &mut self,
+        site: Site,
+        result: Term,
+    ) -> Result<()> {
+        let terms = &self.scratch.terms;
+        let types = &self.checker.typed.types;
+        let Some((source, goal)) = self.scratch.trait_work.pending.last() else {
+            return Ok(());
+        };
+        let result = terms.find_root(result);
+        if *source != site || result.concrete().is_some() || goal.arguments.is_empty() {
+            return Ok(());
+        }
+        let Some(Shape::Item(_, signature, ..)) = terms.shape(types, terms.find_root(goal.subject))
+        else {
+            return Ok(());
+        };
+        let Some(Shape::Function { binders: 2.., .. }) =
+            terms.shape(types, terms.find_root(signature))
+        else {
+            return Ok(());
+        };
+        let Some(Shape::Aggregate(_, _, _, list)) = terms.shape(types, result) else {
+            return Ok(());
+        };
+        let inputs = terms.item_arguments(types, result, list);
+        let pending: Vec<_> = goal
+            .arguments
+            .iter()
+            .filter_map(|&argument| {
+                let Argument::Type(input) = argument else {
+                    return None;
+                };
+                let input = terms.find_root(input);
+                (terms.variable_class(input) == Some(Class::Any)
+                    && inputs
+                        .iter()
+                        .any(|&arg| matches!(arg, Argument::Type(t) if terms.find_root(t)==input)))
+                .then_some(input)
+            })
+            .collect();
+        for input in pending {
+            self.advance_borrowed_dispatch(site, input, true, None)?;
+        }
+        Ok(())
+    }
+
     // A function item used as a receiver can take a borrowed argument
     // or supply one to the closure of a chained adapter. Keep any
     // named caller lifetime outside the function's own binder.

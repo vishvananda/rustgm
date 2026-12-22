@@ -216,14 +216,6 @@ function @rg.23(%p0 : ptr) -> void {
     store u8 0, $s4
     store u8 0, $s5
     store u8 0, $s6
-    store u8 0, $s3
-    store u8 0, $s4
-    store u8 0, $s5
-    store u8 0, $s6
-    store u8 0, $s3
-    store u8 0, $s4
-    store u8 0, $s5
-    store u8 0, $s6
     return void
 }
 function @rg.22(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {

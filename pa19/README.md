@@ -125,6 +125,13 @@ and a `&mut Program` argument, alone or in a tuple, coerces to `&Program`
 under a fresh lifetime. A second implementation leaves the input to the
 argument's own type (`tests/spec/trait-argument-coercion/`).
 
+A unique [caller bound](tests/spec/trait-argument-coercion/caller-slice.rs)
+can supply the slice type for an array argument. Apply it to both
+`reader.read(values)` and `Read::read(&reader, values)` after the first
+operand establishes the receiver. A pair of
+[competing bounds](tests/spec/trait-argument-coercion/competing-slices.rs)
+cannot choose a slice type by declaration order.
+
 A unique compatible impl may expose a partial type constructor or array length
 before every parameter is resolved. Retain that candidate and its unfinished
 conditions while other body goals determine the remaining inputs. Partial input

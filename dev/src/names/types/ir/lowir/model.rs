@@ -1059,6 +1059,19 @@ impl Builder {
     }
 
     pub(super) fn index(&mut self, ty: Ty, base: Operand, offset: Operand) -> Operand {
+        // A place probe and the following field read can ask for the
+        // same address. Reuse only the preceding instruction in this block.
+        if let Some(&Inst::Index(out, IndexType::Scalar(previous), ptr, amount)) =
+            self.body.insts.last()
+            && (ty, base, offset) == (previous, ptr, amount)
+            && self
+                .body
+                .blocks
+                .last()
+                .is_none_or(|block| (block.end as usize) < self.body.insts.len())
+        {
+            return out;
+        }
         self.define(|out| Inst::Index(out, IndexType::Scalar(ty), base, offset))
     }
 

@@ -1,15 +1,15 @@
 # PA23 fixtures
 
-The manifest owns 555 course-authored LowIR fixtures. Of these, 348 accept and 207 reject.
+The manifest owns 560 course-authored LowIR fixtures. Of these, 351 accept and 209 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 161 native execution controls and 187 explicit
+oracles. Accepted inputs include 164 native execution controls and 187 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
 | Family | Cases | Responsibility |
 | --- | ---: | --- |
 | annotations | 59 | Dyn compatibility, associated bindings, quantified principals and default binding time |
-| conversions | 68 | Concrete implementations, equalities and object coercion proof |
+| conversions | 73 | Concrete implementations, equalities and object coercion proof |
 | members | 78 | Intrinsic object evidence, method selection and scoped requirements |
 | markers | 167 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |

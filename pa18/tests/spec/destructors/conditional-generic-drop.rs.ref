@@ -52,8 +52,6 @@ function @rg.19.i3(%p0 : ptr) -> void {
     jump ^b5
   block ^b5:
     store u8 0, $s2
-    store u8 0, $s2
-    store u8 0, $s2
     return void
 }
 function @rg.13(%p0 : i1) -> void {
@@ -100,8 +98,6 @@ function @rg.19.i6(%p0 : ptr) -> void {
     call void @rg.drop.0(%t5)
     jump ^b5
   block ^b5:
-    store u8 0, $s2
-    store u8 0, $s2
     store u8 0, $s2
     return void
 }

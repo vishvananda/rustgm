@@ -84,8 +84,6 @@ function @rg.18(%p0 : ptr, %p1 : i1) -> void {
     jump ^b7
   block ^b7:
     store u8 0, $s3
-    store u8 0, $s3
-    store u8 0, $s3
     return void
   block ^b4:
     call void @abort()

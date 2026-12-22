@@ -1606,7 +1606,7 @@ impl Body<'_, '_> {
                 continue;
             };
             if bound.subject != declaration.application
-                || bound.arguments == List::EMPTY
+                || !prove_bound && bound.arguments == List::EMPTY
                 || bound.lifetimes != List::EMPTY
             {
                 continue;

@@ -2895,57 +2895,75 @@ impl Body<'_, '_> {
         (layers, referents, autoref): (&[ReceiverLayer], &[Term], bool),
         unavailable: &mut Option<DefId>,
     ) -> Result<Option<LexicalSelection>> {
-        let mut selected = None;
-        let count = self.checker.trait_visibility.get(candidates).len();
-        for index in 0..count {
-            let definition = self.checker.trait_visibility.get(candidates)[index];
-            let Some(&declaration) = self
-                .checker
-                .typed
-                .traits
-                .method_names
-                .get(&(definition, name))
-            else {
-                continue;
-            };
-            if !autoref && self.skip_legacy_iterator_receiver(site, declaration, referents[0])? {
-                continue;
-            }
-            let Some((_, depth)) = self.method_receiver_shape(declaration) else {
-                continue;
-            };
-            let depth = depth as usize;
-            if depth > layers.len() {
-                continue;
-            }
-            if !self.receiver_layers(site, declaration, &layers[..depth])? {
-                continue;
-            }
-            let candidate = if depth == 0 && autoref {
-                self.spend_method_candidate(site)?;
-                self.probe_lexical(
-                    site,
-                    definition,
-                    declaration,
-                    referents[0],
-                    Some(layers[0] == ReceiverLayer::Mutable),
-                )?
-            } else {
-                let subject = referents[depth - usize::from(autoref)];
-                self.lexical_implementation(site, subject, definition, declaration)?
-            };
-            let Some(candidate) = candidate else { continue };
-            if self.library_method_unavailable(declaration, site) {
-                unavailable.get_or_insert(declaration);
-                continue;
-            }
-            if selected.replace(candidate).is_some() {
-                return Err(self
+        let mut advanced = false;
+        'lookup: loop {
+            let mut selected = None;
+            let count = self.checker.trait_visibility.get(candidates).len();
+            for index in 0..count {
+                let definition = self.checker.trait_visibility.get(candidates)[index];
+                let Some(&declaration) = self
                     .checker
-                    .error(site, "multiple applicable methods for this receiver"));
+                    .typed
+                    .traits
+                    .method_names
+                    .get(&(definition, name))
+                else {
+                    continue;
+                };
+                if !autoref
+                    && self.skip_legacy_iterator_receiver(site, declaration, referents[0])?
+                {
+                    continue;
+                }
+                let Some((_, depth)) = self.method_receiver_shape(declaration) else {
+                    continue;
+                };
+                let depth = depth as usize;
+                if depth > layers.len() {
+                    continue;
+                }
+                if !self.receiver_layers(site, declaration, &layers[..depth])? {
+                    continue;
+                }
+                let candidate = if depth == 0 && autoref {
+                    self.spend_method_candidate(site)?;
+                    self.probe_lexical(
+                        site,
+                        definition,
+                        declaration,
+                        referents[0],
+                        Some(layers[0] == ReceiverLayer::Mutable),
+                    )?
+                } else {
+                    let subject = referents[depth - usize::from(autoref)];
+                    self.lexical_implementation(site, subject, definition, declaration)?
+                };
+                let Some(candidate) = candidate else { continue };
+                if self.library_method_unavailable(declaration, site) {
+                    unavailable.get_or_insert(declaration);
+                    continue;
+                }
+                if selected.replace(candidate).is_some() {
+                    // A previous method can still owe the type of a field of
+                    // this receiver. Settle those obligations once and repeat
+                    // lookup before calling two tentative matches ambiguous.
+                    if !advanced
+                        && self.has_open_callable_traits()
+                        && referents
+                            .iter()
+                            .any(|&term| self.scratch.terms.find_root(term).concrete().is_none())
+                    {
+                        self.advance_callable_traits()?;
+                        advanced = true;
+                        continue 'lookup;
+                    }
+                    return Err(self
+                        .checker
+                        .error(site, "multiple applicable methods for this receiver"));
+                }
             }
+            return Ok(selected);
         }
-        Ok(selected)
     }
 
     /// Whether `method` belongs to a library feature this crate has not

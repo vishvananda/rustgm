@@ -196,7 +196,11 @@ impl Body<'_, '_> {
     /// Only a result that implements `CoerceUnsized` can widen after the call.
     /// Any other result takes the hint first, as rustc's expected inputs do,
     /// and each argument then coerces to its input under that hint.
-    fn result_can_widen(&mut self, site: Site, owner: DefId) -> Result<bool> {
+    pub(in crate::names::types::body) fn result_can_widen(
+        &mut self,
+        site: Site,
+        owner: DefId,
+    ) -> Result<bool> {
         let coerce = self
             .checker
             .graph

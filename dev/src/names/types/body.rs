@@ -63,7 +63,7 @@ use super::{
 
 // Operator inputs shared with an enclosing closure call. Comparisons
 // have a fixed boolean result and need only the input equation.
-type NumericOperands = (Site, DefId, Term, Term, Option<Term>);
+type NumericOperands = (Site, DefId, Term, Term, Option<(Term, bool, DefId)>);
 
 type PatternSelection = (Site, Option<TypeId>);
 
@@ -279,6 +279,7 @@ pub(super) struct BodyScratch {
     call_coercions: Vec<std::ops::Range<usize>>,
     pending_variadic_arguments: Vec<(Site, Term)>,
     object_arguments: Option<Box<call::ObjectArguments>>,
+    object_conversions: OnDemand<Vec<object::OpenConversion>>,
     unsizing_values: OnDemand<Vec<coercion::UnsizingValue>>,
     deferred_call_borrows: Vec<u32>,
     opaque_result_borrows: OnDemand<Vec<u32>>,
@@ -687,6 +688,7 @@ impl<'a, 'g> Body<'a, 'g> {
         self.finish_deferred_callable_inference()?;
         self.infer_numeric_operands()?;
         self.finish_capture_formations()?;
+        self.finish_object_conversions()?;
         self.finish_projection_and_callable_types()?;
         self.finish_deferred_object_arguments()?;
         self.finish_unsizing_values()?;
@@ -2542,6 +2544,7 @@ impl<'a, 'g> Body<'a, 'g> {
         let mut common = Reference::from_shape(first_shape).ok_or(Missing("reference shape"))?;
         let mut next = self.scratch.reference_breaks[first.get() as usize - 1].next;
         let mut distinct = false;
+        let mut deref = false;
         while let Some(id) = next {
             let &ReferenceBreak {
                 source,
@@ -2552,11 +2555,13 @@ impl<'a, 'g> Body<'a, 'g> {
             let (term, shape) = self.shape(term);
             if term != first_term {
                 distinct = true;
-                let joined = self.reference_join(
-                    common,
-                    Reference::from_shape(shape).ok_or(Missing("reference shape"))?,
-                    site,
-                )?;
+                let arm = Reference::from_shape(shape).ok_or(Missing("reference shape"))?;
+                if let Some(target) = self.deref_branch_target(site, common, arm)? {
+                    common = target;
+                    deref = true;
+                    continue;
+                }
+                let joined = self.reference_join(common, arm, site)?;
                 if self.checker.for_lowir && joined.referent != common.referent {
                     return Err(self.checker.error(source, "incompatible types"));
                 }
@@ -2576,6 +2581,12 @@ impl<'a, 'g> Body<'a, 'g> {
                 next: following,
             } = &self.scratch.reference_breaks[id.get() as usize - 1];
             next = following;
+            if deref {
+                // Only the selected destination is shared. Each exit needs
+                // its own dereference calls and borrow adjustments.
+                self.coerce(term, target, source, site)?;
+                continue;
+            }
             let actual =
                 Reference::from_shape(self.shape(term).1).ok_or(Missing("reference shape"))?;
             let relation = self.relate_referents(actual, common, source)?;

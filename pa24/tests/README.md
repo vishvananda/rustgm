@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1,657 source files, with 1,076 accepted
-and 581 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1,663 source files, with 1,080 accepted
+and 583 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 975 runtime comparisons, five
+The accepted native classifications comprise 979 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime

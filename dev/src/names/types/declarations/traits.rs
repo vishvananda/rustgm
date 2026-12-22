@@ -2548,6 +2548,22 @@ impl Annotation<'_, '_> {
                 Vec::new(),
             ));
         }
+        let (goal, constraints) =
+            self.trait_path_goal(site, subject, definition, elide_lifetimes)?;
+        let types = &mut self.checker.typed.types;
+        goal.resolve(types, self.terms)
+            .map_err(|failure| self.checker.error(site, failure.message()))?
+            .map(|goal| (goal, constraints))
+            .ok_or_else(|| self.checker.error(site, UNSATISFIED))
+    }
+
+    fn trait_path_goal(
+        &mut self,
+        site: Site,
+        subject: TypeId,
+        definition: DefId,
+        elide_lifetimes: bool,
+    ) -> Result<(Goal, Vec<Site>)> {
         let (arguments, constraints) = self.trait_path_arguments(site)?;
         if !constraints.is_empty() && self.checker.graph.auto_marker(definition).is_some() {
             return Err(self
@@ -2561,11 +2577,7 @@ impl Annotation<'_, '_> {
             arguments,
             (&[], RegionOrigin::Annotation, elide_lifetimes),
         )?;
-        let types = &mut self.checker.typed.types;
-        goal.resolve(types, self.terms)
-            .map_err(|failure| self.checker.error(site, failure.message()))?
-            .map(|goal| (goal, constraints))
-            .ok_or_else(|| self.checker.error(site, UNSATISFIED))
+        Ok((goal, constraints))
     }
 
     fn projection_trait_goal(

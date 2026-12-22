@@ -221,10 +221,21 @@ impl Body<'_, '_> {
             Syntax::Block(BlockFlavor::Plain | BlockFlavor::Unsafe, ..)
                 | Syntax::If(..)
                 | Syntax::Match(..)
+                | Syntax::Label(..)
                 | Syntax::Loop(..)
         );
         let target = expected.filter(|_| coerces);
-        let value = self.expression(operand, target, reachable);
+        // A second unary operator passes the same expectation on to its
+        // operand. Only the innermost coercion site adjusts its value.
+        let hint = if matches!(
+            self.checker.syntax(leaf),
+            Syntax::Unary(UnaryOp::Negate | UnaryOp::Not, _)
+        ) {
+            expected
+        } else {
+            target
+        };
+        let value = self.expression(operand, hint, reachable);
         self.negated_operand = previous;
         let mut value = value?;
         if let Some(target) = target {

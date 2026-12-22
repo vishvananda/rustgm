@@ -35,8 +35,6 @@ function @rg.18(%p0 : i1) -> void {
     jump ^b5
   block ^b5:
     store u8 0, $s2
-    store u8 0, $s2
-    store u8 0, $s2
     return void
 }
 function @rg.15(%p0 : ptr, %p1 : u8) -> void {

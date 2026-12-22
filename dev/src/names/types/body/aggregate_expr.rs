@@ -229,7 +229,7 @@ impl Body<'_, '_> {
                     // Reuse it as the element lifetime without a reborrow.
                     self.coerce(value.term, element, source, site)?;
                     infer_storage = false;
-                } else if self.checker.for_lowir && self.array_join_candidate(value.term)
+                } else if self.checker.for_lowir && self.array_join_candidate(site, value.term)?
                     || matches!(
                         self.shape(value.term).1,
                         Some(Shape::Item(..) | Shape::Closure(..))
@@ -430,15 +430,26 @@ impl Body<'_, '_> {
         Ok((result != input).then_some(result))
     }
 
-    fn array_join_candidate(&mut self, element: Term) -> bool {
+    fn array_join_candidate(&mut self, site: Site, element: Term) -> Result<bool> {
         if self.storage_join_candidate(element) {
-            return true;
+            return Ok(true);
+        }
+        if let Some(Shape::Aggregate(owner, ..)) = self.shape(element).1
+            && self
+                .checker
+                .graph
+                .role(crate::names::source_bindings::Role::CoerceUnsized)
+                .is_some()
+        {
+            return self.result_can_widen(site, owner);
         }
         // A nongeneric wrapper may implement Deref. A later element
         // can supply its target, as in an array of &String and &str.
-        matches!(self.shape(element).1, Some(Shape::Reference(_, _, inner))
+        Ok(
+            matches!(self.shape(element).1, Some(Shape::Reference(_, _, inner))
             if matches!(self.shape(inner).1, Some(Shape::Aggregate(..)))
-                && self.checker.graph.role(crate::names::source_bindings::Role::Deref).is_some())
+                && self.checker.graph.role(crate::names::source_bindings::Role::Deref).is_some()),
+        )
     }
 
     fn join_array_storage(
@@ -476,6 +487,10 @@ impl Body<'_, '_> {
                 }
             }
             Ok(None)
+        } else if matches!(lshape, Some(Shape::Aggregate(..)))
+            && self.unsizing_result_hint(site, left, right)?
+        {
+            Ok(Some(right))
         } else if let Some(joined) = self.function_join(left, lshape, right, rshape) {
             Ok(Some(joined))
         } else {

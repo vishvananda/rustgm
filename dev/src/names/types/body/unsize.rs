@@ -20,6 +20,11 @@ impl Body<'_, '_> {
         let (right, to_shape) = self.shape(to.referent);
         let same_referent = left == right;
         if !same_referent
+            && !self.scratch.terms.is_deferred_object(right)
+            && !matches!(
+                (from_shape, to_shape),
+                (Some(Shape::Slice(_)), Some(Shape::Slice(_)))
+            )
             && !can_widen_storage(from_shape, to_shape)
             && !abstract_storage(from_shape, to_shape)
         {
@@ -300,6 +305,7 @@ impl Body<'_, '_> {
             lifetime_site = self.transparent(lifetime_site.child(value));
         }
         for _ in 0..128 {
+            self.complete_object_referents(left, right, site)?;
             let shapes = (self.shape(left).1, self.shape(right).1);
             let object = match shapes {
                 (Some(Shape::Aggregate(_, nominal, ..)), Some(Shape::Aggregate(_, target, ..)))
