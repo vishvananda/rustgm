@@ -1244,6 +1244,17 @@ impl Annotation<'_, '_> {
             seen.remove(&trait_def);
             self.self_projection_traits = Some(Box::new(seen));
         }
+        // Two paths can reach the same trait with different arguments.
+        // The names above coincide, but the two projections are distinct.
+        if let (Some(source), Some(owner)) = (self.signature_source, self.projection_owner)
+            && self.projection_parent == Some(trait_def)
+            && let Some(&identity) = self.checker.typed.traits.identities.get(&trait_def)
+            && identity.arguments != List::EMPTY
+            && let self_def = self.checker.typed.traits.schemas[&trait_def].self_def
+            && self.checker.method_has_self_trait_bound(source, self_def)
+        {
+            self.declaration_shorthand(site, (self_def, name), (owner, identity.subject), 0)?;
+        }
         let results = self.checker.typed.traits.results()?;
         if self
             .self_projection_traits

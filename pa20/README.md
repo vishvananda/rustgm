@@ -291,20 +291,25 @@ annotation. Check field values against the resulting type arguments
 and lifetimes. If the associated type stays abstract, the field names
 alone cannot determine the struct.
 
-Inside a trait implementation, `Self::Member` names the implementation's own
-member, its selected type. A trait method's clause instantiated at the
-implementation names the same member as `<Self as Trait>::Member`. Without a
-Self bound that projection normalizes to the selected type, so the
-implementation method may write either spelling. A Self bound on the trait
-method that implies the implementation's own trait, as generic-array 0.14's
-`inverted_zip` has in `Self: MappedGenericSequence<T, U>`, keeps the projection
-rigid. rustc then compares the clauses as written: the implementation's clause
-meets the promise only where it writes `Self::Member` in the places where the
-trait's clause names the member. The trait method supplies this bound even
-when the implementation omits it or uses the member in a parameter type.
-Writing the selected type in its place rejects (E0276), as does a clause
-the trait method's clauses do not imply
-(`tests/spec/contracts/member-requirements/`).
+Inside a generic trait implementation, `Self::Member` normally resolves to
+the implementation's selected type. A trait method's bound can imply the
+implementation's own trait, directly or through a supertrait, as
+`Self: MappedGenericSequence<T, U>` does in generic-array 0.14's
+`inverted_zip`. Compare the signature and clauses with the member still
+abstract. An [explicit projection](tests/spec/contracts/member-requirements/lowir/projected-parameter.rs)
+can match `Self::Member`. Writing the selected type in its place can make
+the [signature incompatible](tests/spec/contracts/member-requirements/lowir/selected-parameter.rs)
+(E0053) or a clause stronger than the trait promises (E0276).
+
+Check the [body](tests/spec/contracts/member-requirements/lowir/assumed-supertrait.rs)
+under the bounds the implementation method declares. With the same
+`Self` bound, it cannot treat a parameter of type `Self::Member` as the
+selected type without proof of equality. If it
+[omits the bound](tests/spec/contracts/member-requirements/lowir/omitted-parent.rs),
+the signature still owes the trait's contract, but the body can select
+the implementation's definition. If the bounds supply two applications
+of the same trait with [different arguments](tests/spec/contracts/member-requirements/lowir/ambiguous-parent.rs),
+the shorthand is ambiguous.
 
 Support inherent associated type aliases on concrete closed owners when the
 source enables `inherent_associated_types`. A type and function of the same

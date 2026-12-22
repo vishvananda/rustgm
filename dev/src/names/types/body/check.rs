@@ -275,7 +275,7 @@ impl Checker<'_> {
         }
         let Shape::Function {
             binders,
-            result,
+            mut result,
             unsafe_,
             abi,
             ..
@@ -325,11 +325,28 @@ impl Checker<'_> {
         body.start_function_assumptions(f, binders)?;
         body.retain_signature_projection_assumptions(f)?;
         body.check_privacy(f.source, f.signature)?;
+        let mut written = None;
+        if let Some(Shape::Function {
+            parameters,
+            result: output,
+            ..
+        }) = body.checker.assumed_method_signature(
+            f.source,
+            f.def,
+            &body.scratch.trait_work.assumptions,
+        ) {
+            written = Some(parameters);
+            result = output;
+            body.return_type = Some(output.into());
+        }
         let mut normalized_inputs = false;
         for index in f.parameters.0..f.parameters.1 {
             let parameter = body.checker.typed.parameters[index as usize];
             let pattern = f.body.child(parameter.source);
-            let ty = body.normalize_parameter_type(pattern, parameter.ty)?;
+            let input = written.map_or(parameter.ty, |parameters| {
+                body.checker.typed.types.lists.get(parameters)[parameter.index as usize]
+            });
+            let ty = body.normalize_parameter_type(pattern, input)?;
             if ty != parameter.ty
                 && body.checker.for_lowir
                 && !body.scratch.retain_template

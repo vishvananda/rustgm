@@ -1441,7 +1441,9 @@ impl Annotation<'_, '_> {
             } else {
                 self.terms.nominal(types, def, index, regions, &arguments)
             };
-            if self.checker.inspect_traits {
+            if self.checker.inspect_traits
+                || self.projection_parent.is_some() && self.signature_source.is_some()
+            {
                 self.retain_original_nominal(site, result, &explicit);
             }
             return Ok(result);

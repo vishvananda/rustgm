@@ -33663,6 +33663,126 @@
         "default_lints": true
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/assumed-parent.rs",
+      "exit_status": 1,
+      "input": "file",
+      "mode": "--emit-lowir",
+      "features": [
+        "pa20.contracts"
+      ],
+      "source_sha256": "030213fd443b7c40ffbfabc8617e17055db0c0f067686b360d79b290db1eb788",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/assumed-supertrait.rs",
+      "exit_status": 1,
+      "input": "file",
+      "mode": "--emit-lowir",
+      "features": [
+        "pa20.contracts"
+      ],
+      "source_sha256": "724a71fc84c9f69bfe9f815bebb09e5910f13c6277efa8153d4b28628782d4cf",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/selected-parameter.rs",
+      "exit_status": 1,
+      "input": "file",
+      "mode": "--emit-lowir",
+      "features": [
+        "pa20.contracts"
+      ],
+      "source_sha256": "4f21e768a62f1b6555719af1928dec79e7fdf9187a8fee385bcf306ad6de7602",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/projected-parameter.rs",
+      "exit_status": 0,
+      "input": "file",
+      "mode": "--emit-lowir",
+      "features": [
+        "pa20.contracts"
+      ],
+      "source_sha256": "98b402a894dc56806172465d8203ab82333c5140a666187110e4b159c0f9b88a",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/omitted-parent.rs",
+      "exit_status": 0,
+      "input": "file",
+      "mode": "--emit-lowir",
+      "features": [
+        "pa20.contracts"
+      ],
+      "source_sha256": "1341c6e1c2a930e294f7a81161b567c9349960a76a3c3469115fa8d0f7768f2b",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/projected-return.rs",
+      "exit_status": 1,
+      "input": "file",
+      "mode": "--emit-lowir",
+      "features": [
+        "pa20.contracts"
+      ],
+      "source_sha256": "c9f4eeb470b297873e6a01b121ce0477dfb7ea6462f002d391668c07a8b42ff9",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/ambiguous-parent.rs",
+      "exit_status": 1,
+      "input": "file",
+      "mode": "--emit-lowir",
+      "features": [
+        "pa20.contracts"
+      ],
+      "source_sha256": "2764195d2d69e6be27014ca0405d74beb6cd740106206ddc15f3c05a15af4c97",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }

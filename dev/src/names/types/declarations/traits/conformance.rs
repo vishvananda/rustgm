@@ -13,6 +13,34 @@ mod families;
 mod return_bounds;
 
 impl Checker<'_> {
+    fn written_method_signature(&self, source: Site) -> Option<TypeId> {
+        let (written, _) = self.typed.normalized_node(source)?;
+        let Shape::Item(_, signature, ..) = self.typed.types.get(written) else {
+            return None;
+        };
+        Some(signature)
+    }
+
+    // An override can omit the trait's Self bound. Its body uses the
+    // written projection only if its own environment repeats the header.
+    pub(in crate::names::types) fn assumed_method_signature(
+        &self,
+        source: Site,
+        method: DefId,
+        assumptions: &Assumptions,
+    ) -> Option<Shape<TypeId>> {
+        let signature = self.written_method_signature(source)?;
+        let owner = self.typed.associated.trait_impl_method_owner(method)?;
+        let goal = self
+            .typed
+            .traits
+            .results
+            .as_ref()?
+            .impl_application(owner)?;
+        (!goal.has_concrete_inputs(&self.typed.types) && assumptions.contains(goal))
+            .then(|| self.typed.types.get(signature))
+    }
+
     /// Inside a trait implementation, `Self::Member` names the member's
     /// selected type, while a trait's clause instantiated at the
     /// implementation names `<Self as Trait>::Member`. A premise repeating
@@ -383,15 +411,8 @@ impl Conformance {
             (implementation.owner, method.declaration),
             (rigid, scoped_promises, schema.self_def),
         )?;
-        let types = &checker.typed.types;
-        let lifetimes = types.region_lists.get(goal.lifetimes).to_vec();
-        let arguments = types.arguments.get(goal.arguments).to_vec();
-        let universals = self.method_regions(
-            checker,
-            method,
-            source,
-            (&lifetimes, implementation.universals),
-        )?;
+        let arguments = checker.typed.types.arguments.get(goal.arguments).to_vec();
+        let universals = self.method_regions(checker, method, source, implementation)?;
         if checker.inspect_traits && universals != 0 {
             self.retain_comparison_result_scope(checker, expected, goal.definition, universals);
         }
@@ -415,6 +436,13 @@ impl Conformance {
             (&mut self.promises, &mut self.selected_promises),
         )?;
         environment.extra = &self.declared_arguments;
+        let actual = Self::scope_signature(
+            &mut environment,
+            (expected, actual),
+            (goal, rigid),
+            (&self.promises, &self.selected_arguments),
+            (&mut self.assumptions, &mut self.signature_substitution),
+        )?;
         if environment
             .checker
             .typed
@@ -703,6 +731,59 @@ impl Conformance {
             source,
             (trait_proof, terms, proof),
         )
+    }
+
+    // The trait's promises can shadow selection even when the override
+    // omits the Self bound, or a supertrait supplies it indirectly.
+    fn scope_signature(
+        environment: &mut TypeEnvironment<'_, '_, '_>,
+        (expected, actual): (TypeId, TypeId),
+        (goal, rigid): (Application, usize),
+        (promises, selected): (&Clauses, &Bindings),
+        (assumptions, scratch): (
+            &mut Assumptions,
+            &mut super::super::generics::substitute::Scratch,
+        ),
+    ) -> Result<TypeId> {
+        let arguments = environment.extra;
+        if arguments.len() == rigid
+            || goal.has_concrete_inputs(&environment.checker.typed.types)
+            || !promises.iter().any(|&(_, predicate)| {
+                matches!(predicate, Predicate::Trait(bound) if bound.subject == goal.subject)
+            })
+        {
+            return Ok(actual);
+        }
+        let source = environment.source;
+        assumptions.clear();
+        assumptions.extend_predicates(environment.checker, source, promises)?;
+        if !assumptions.contains(goal) {
+            return Ok(actual);
+        }
+        // Compare the projections as written. When they already agree,
+        // keep the ordinary selected signature in the semantic listing.
+        environment.extra = &arguments[..rigid];
+        let written = environment
+            .checker
+            .written_method_signature(source)
+            .unwrap_or(actual);
+        if written != actual
+            && environment.checker.listing.semantics
+            && environment
+                .type_substitution()
+                .function_shape(expected, scratch)?
+                == Self::selected_type_substitution(
+                    selected,
+                    environment.checker,
+                    &mut environment.terms,
+                    source,
+                )
+                .function_shape(written, scratch)?
+        {
+            environment.extra = arguments;
+            return Ok(actual);
+        }
+        Ok(written)
     }
 
     fn select_result_arguments(
@@ -1509,8 +1590,14 @@ impl Conformance {
         checker: &Checker<'_>,
         method: Dispatch,
         source: Site,
-        (captures, impl_binders): (&[Region], u32),
+        implementation: Implementation,
     ) -> Result<u32> {
+        let impl_binders = implementation.universals;
+        let captures = checker
+            .typed
+            .types
+            .region_lists
+            .get(implementation.application.lifetimes);
         let expected = checker.method_early(method.declaration, u32::try_from(captures.len())?);
         let actual = checker.method_early(method.selected, impl_binders);
         if expected.len() != actual.len() {

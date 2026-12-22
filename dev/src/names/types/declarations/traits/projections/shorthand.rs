@@ -157,28 +157,25 @@ impl Annotation<'_, '_> {
                     // the trait lookup before using that definition directly.
                     let name = self.checker.graph.def(member_def).name;
                     let selected = self.impl_shorthand(site, owner, name, goal, true)?;
-                    if let Some((declaration, application)) = selected
-                        && self.checker.family(declaration).is_some()
-                    {
-                        let nesting = u32::try_from(self.frames.len().saturating_sub(1))?;
-                        let mut found = Some((declaration, application));
-                        self.rebase_shorthand(&mut found, nesting);
-                        return self.apply_shorthand(site, member, found, nesting).map(Some);
-                    }
-                    if self.checker.for_lowir
+                    let assumed = self
+                        .projection_assumptions
+                        .is_some_and(|scope| scope.contains(goal))
+                        && !goal.has_concrete_inputs(&self.checker.typed.types);
+                    let bound = self.checker.for_lowir
                         && self.checker.graph.has_source_sysroot()
                         && matches!(
                             self.projection_requirement,
                             super::ProjectionRequirement::Bound(_)
                         )
-                        && let Some(selected) = selected
-                        && let Some(method) = self.signature_source
-                        && self.checker.method_has_self_trait_bound(method, owner)
+                        && self.signature_source.is_some_and(|method| {
+                            self.checker.method_has_self_trait_bound(method, owner)
+                        });
+                    if let Some((declaration, _)) = selected
+                        && (self.checker.family(declaration).is_some() || assumed || bound)
                     {
                         // An in-scope premise can leave this result abstract.
-                        // Keep the written projection until the bound is proved.
                         let nesting = u32::try_from(self.frames.len().saturating_sub(1))?;
-                        let mut found = Some(selected);
+                        let mut found = selected;
                         self.rebase_shorthand(&mut found, nesting);
                         return self.apply_shorthand(site, member, found, nesting).map(Some);
                     }
@@ -214,9 +211,10 @@ impl Annotation<'_, '_> {
                         );
                         return Ok(Some(result.into()));
                     }
-                    if (self.checker.inspect_traits
-                        && self.projection_parent == Some(owner)
+                    if (self.projection_parent == Some(owner)
                         && self.signature_source.is_some()
+                        && (self.checker.inspect_traits
+                            || !goal.has_concrete_inputs(&self.checker.typed.types))
                         || (self.checker.inspect_traits || self.checker.constants.inspect)
                             && self.projection_owner.is_some_and(|def| {
                                 self.checker.typed.traits.constant_owner(def).is_some()
@@ -231,8 +229,8 @@ impl Annotation<'_, '_> {
                             == Some(member_def)
                         && let Some(result) = self.checker.typed.definitions[member_def.index()]
                     {
-                        // The resolver already selected this impl's definition.
-                        // Preserve the written application in the declaration.
+                        // Keep both shapes. A method's own premises can
+                        // still make the written projection rigid.
                         let mut application = Some((member, goal));
                         self.rebase_shorthand(
                             &mut application,
@@ -616,7 +614,7 @@ impl Annotation<'_, '_> {
         Ok(found)
     }
 
-    fn declaration_shorthand(
+    pub(super) fn declaration_shorthand(
         &mut self,
         site: Site,
         key: (DefId, NameId),
