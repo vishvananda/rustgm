@@ -169,6 +169,68 @@ fn hosted_invoke_skips_only_empty_unwind_paths() {
     ));
 }
 
+#[cfg(test)]
+#[test]
+fn single_drop_keeps_the_normal_successor_out_of_the_handler() {
+    // An executable can observe the panic and the replacement, but
+    // cannot tell which continuation is reachable from the handler.
+    let normal = BlockId::new(1);
+    let cleanup = BlockId::new(2);
+    for replace in [false, true] {
+        let mut build = Builder::new(3);
+        build.mode = model::CodegenMode::Hosted;
+        build.begin_drop_sequence(true);
+        let save = build.allocate_block();
+        let done = build.allocate_block();
+        build.end(End::Jump(done));
+        build.current = done;
+        let slot = build.slot(Ty::Ptr);
+        let mut exceptions = Exceptions::default();
+        let handler = DropHandler {
+            save,
+            stop: None,
+            done,
+        };
+        let mut finish =
+            |build: &mut Builder| exceptions.finish_single_drop(build, normal, cleanup);
+        build.drop_handlers.push(handler);
+        build.unwind_protected = true;
+        assert!(finish(&mut build).is_none());
+        build.unwind_protected = false;
+        build.drop_handlers.push(handler);
+        assert!(finish(&mut build).is_none());
+        build.drop_handlers.pop();
+        build.store(Ty::Ptr, Operand::NULL, slot);
+        build.store(Ty::Ptr, Operand::NULL, slot);
+        assert!(finish(&mut build).is_none());
+        build.body.insts.pop();
+        if !replace {
+            build.body.insts.pop();
+        }
+        let landing = build.body.insts.len();
+        assert!(matches!(finish(&mut build), Some(End::Jump(next)) if next == cleanup));
+        assert!(matches!(
+            build.body.blocks.last().map(|block| &block.terminator),
+            Some(End::Jump(next)) if *next == normal
+        ));
+        assert_eq!(build.current, save);
+        assert!(build.drop_handlers.is_empty());
+        assert!(build.drop_unwind.is_none());
+        let saved = &build.body.insts[landing..];
+        if replace {
+            assert!(matches!(
+                saved,
+                [Inst::Exception(_), Inst::EhEnd, Inst::Store(_, _, model::Memory::Slot(place)), Inst::Store(..)] if *place == slot
+            ));
+        } else {
+            assert!(matches!(
+                saved,
+                [Inst::Exception(_), Inst::EhEnd, Inst::Store(..)]
+            ));
+        }
+    }
+}
+
 impl Exceptions {
     pub(super) fn collect(
         model: &Model,
@@ -303,6 +365,56 @@ impl Exceptions {
         self.exit.filter(|_| !self.propagates)
     }
 
+    // After a single destructor, a panic must go to cleanup and only a
+    // normal return can continue. Sharing a block that tests a pending
+    // exception would make the ordinary continuation reachable from the
+    // handler. A replacement, if present, must be installed on both exits.
+    fn finish_single_drop(
+        &mut self,
+        build: &mut Builder,
+        normal: BlockId,
+        cleanup: BlockId,
+    ) -> Option<End> {
+        if build.mode != model::CodegenMode::Hosted
+            || build.unwind_protected
+            || build.drop_unwind != Some(true)
+        {
+            return None;
+        }
+        let [
+            DropHandler {
+                save,
+                stop: None,
+                done,
+            },
+        ] = build.drop_handlers[..]
+        else {
+            return None;
+        };
+        if build.current != done {
+            return None;
+        }
+        // Only duplicate one nonthrowing write. Its operands precede the
+        // void drop call, so they dominate both the return and the landing.
+        let first = build.body.blocks.last()?.end as usize;
+        let write = match build.body.insts[first..] {
+            [] => None,
+            [Inst::Store(ty, value, place)] => Some(Inst::Store(ty, value, place)),
+            [Inst::CopyObj(index)] => Some(Inst::CopyObj(index)),
+            _ => return None,
+        };
+        build.drop_unwind = None;
+        build.drop_handlers.clear();
+        build.end(End::Jump(normal));
+        build.current = save;
+        let exception = build.exception();
+        build.body.insts.push(Inst::EhEnd);
+        build.body.insts.extend(write);
+        let slot = self.resume_slot(build);
+        build.store(Ty::Ptr, exception, slot);
+        Some(End::Jump(cleanup))
+    }
+
     pub(super) fn end_drop_scope(
         &mut self,
         lower: &mut Lower<'_>,
@@ -310,6 +422,9 @@ impl Exceptions {
         normal: BlockId,
         cleanup: BlockId,
     ) -> LowerResult<End> {
+        if let Some(end) = self.finish_single_drop(build, normal, cleanup) {
+            return Ok(end);
+        }
         Ok(
             if let Some((exception, pending)) = build.end_drop_sequence()? {
                 let done = build.allocate_block();

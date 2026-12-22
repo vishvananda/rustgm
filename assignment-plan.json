@@ -896,7 +896,7 @@
         "std-artifact",
         "c-abi"
       ],
-      "scope": "Full unwind cleanup, double panic, personalities and C-unwind interoperability; separate from earlier required abort runtime.",
+      "scope": "Unwind cleanup on scope exit and replacement, including a panicking destructor, double panic, personalities and C-unwind interoperability. Retain the earlier abort runtime.",
       "requirements": [],
       "manifest": "pa40/tests/units/unwind.json",
       "exit": "Qualify real runtime/backend unwind semantics and cleanup consumers.",

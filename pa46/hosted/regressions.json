@@ -814,6 +814,7 @@
     "pa32/tests/hosted-record-niches.json",
     "pa40/tests/hosted-enum-drop-unwind.json",
     "pa40/tests/hosted-partial-record.json",
+    "pa40/tests/hosted-replacement-unwind.json",
     "pa40/tests/hosted-resume.json",
     "pa40/tests/hosted-stack-cleanup.json",
     "pa41/tests/hosted-dead-code-cycle-reachable.json",

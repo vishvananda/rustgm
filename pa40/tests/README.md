@@ -16,6 +16,14 @@ foreign unwinding.
   bounds and overflow guards, normal destruction, compound and array
   cleanup, interrupted expression results, replacing an owned value and
   double panic.
+- [Replacing an item](spec/hosted-replacement-unwind/main.rs) tests
+  both exits from the old item's destructor. Even after the panic the
+  caller sees item 2, but the statement following the assignment runs
+  only on success. The log records the old item, guard and replacement
+  in that order. The [hosted fixture](hosted-replacement-unwind.json)
+  also drops a local at the end of an inner scope. A panic must skip
+  the next statement and still drop the outer guard. Check the payload
+  and log at both optimization levels.
 - [The generic reader](spec/hosted-resume/main.rs) runs a successful read,
   an out-of-bounds access and a panic carrying `37u32` for each of two
   owner types. The caller records `1` for the integer owner and `21` for

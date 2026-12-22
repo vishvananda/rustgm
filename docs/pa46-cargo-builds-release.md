@@ -58,7 +58,7 @@ Each example lives in the assignment that owns its language features.
 The separate Cargo suite checks interactions that depend on the driver or
 on how libraries are packaged.
 
-The 848 hosted examples include a [PA26 pair](../pa26/tests/spec/hosted-box-slot-valid/main.rs)
+The 849 hosted examples include a [PA26 pair](../pa26/tests/spec/hosted-box-slot-valid/main.rs)
 that replaces one of two boxes while the first box's contents are borrowed.
 Replacing the second box is legal. [Replacing the first](../pa26/tests/spec/hosted-box-slot-reject/main.rs)
 would invalidate a later read. Other examples check [permission to call
@@ -70,7 +70,7 @@ whose first poll needs both a capture and an argument.
 
 The Cargo suite requires all 132 outcomes to match fresh Rust 1.98.0
 results. Run it again with the packaged reference from a clean student
-export. With the installed standard library, 527 hosted examples must
+export. With the installed standard library, 528 hosted examples must
 run successfully and 321 must be rejected as declared.
 
 Use the [pinned backend](../backend.lock.json) and a release build for

@@ -15,6 +15,12 @@
       }
     },
     {
+      "id": "hosted-replacement-unwind",
+      "files": {
+        "tests/spec/hosted-replacement-unwind/main.rs": "97f9a6035820b5261c00383752f755c6876e9f10b1d8d054365a3c5c03296fe4"
+      }
+    },
+    {
       "id": "hosted-resume",
       "files": {
         "tests/spec/hosted-resume/main.rs": "fdce9dbb948c2f44aca301eb592d02236d8825e381e6e47c82543d6e4219993d"

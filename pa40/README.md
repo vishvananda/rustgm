@@ -41,6 +41,17 @@ destruction or a replacement still needs storing, complete that work
 before resuming. Protect a boundary that must terminate unwinding even
 when there are no local destructors.
 
+In [a replacement through a reference](tests/spec/hosted-replacement-unwind/main.rs),
+the new value is already available when the old destructor runs. Install
+it on either exit from the destructor. After a panic, the next action is
+cleanup. Only a normal return can continue to the next statement. If the
+only remaining work is a single nonthrowing store, each exit can perform
+its own store. This keeps later ordinary calls out of the handler path.
+Evaluate the destination and the new value just once. When a single
+local goes out of scope without a replacement, the same two exits
+apply. Skip the store and keep the outer scope's cleanup on the
+exceptional path.
+
 At the start of a drop sequence the pending exception is empty. The
 first drop in that same block needs just one call. A loop over array
 elements can reach the same call again with a panic pending. In that
