@@ -321,6 +321,10 @@ impl ObjectCopy {
             || middle.transfers != 2
             || self.target != next.source
             || self.size != next.size
+            // Keep the whole chain for weakly aligned objects. Joining
+            // even its private suffix may split a small packed field
+            // into bytes and force the consumer to rebuild the word.
+            || self.size.min(8) > u64::from(self.align.min(next.align))
             || self.source == next.target
         {
             return false;
@@ -328,11 +332,7 @@ impl ObjectCopy {
         let disjoint = match (self.source.kind(), next.target.kind()) {
             (OperandKind::Slot(_), OperandKind::Slot(_)) => true,
             (OperandKind::Slot(slot), _) | (_, OperandKind::Slot(slot)) => {
-                // For a weakly aligned access through a pointer, preserve
-                // the snapshot boundary. Joining it to a packed field
-                // can make the consumer split and reassemble every byte.
                 !uses[slot as usize].exposed
-                    && self.size.min(8) <= u64::from(self.align.min(next.align))
             }
             _ => false,
         };

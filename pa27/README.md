@@ -141,7 +141,9 @@ writing the new one.
 
 The two-byte input to `pair` has only byte alignment. Preserve that
 guarantee when shortening a chain. A pointer into the middle of an
-array can start at an odd address.
+array can start at an odd address. You may retain the full sequence
+of snapshots for a weakly aligned object, including copies between
+private slots after the initial read.
 
 ## Unions
 
