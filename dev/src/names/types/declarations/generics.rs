@@ -1441,9 +1441,7 @@ impl Annotation<'_, '_> {
             } else {
                 self.terms.nominal(types, def, index, regions, &arguments)
             };
-            if self.checker.inspect_traits
-                || self.projection_parent.is_some() && self.signature_source.is_some()
-            {
+            if self.retains_written_projections() {
                 self.retain_original_nominal(site, result, &explicit);
             }
             return Ok(result);
@@ -1451,23 +1449,60 @@ impl Annotation<'_, '_> {
         if callable_alias {
             return self.apply_closed_callable_alias(site, def, ty, &lifetimes, &arguments);
         }
+        let result = self.apply_alias(site, def, ty, &lifetimes, &arguments)?;
+        // An alias can hide a projection of Self inside another projection.
+        // Substitute its original arguments without selecting any members.
+        if self.projection_parent.is_some()
+            && self.signature_source.is_some()
+            && let Some(result) = result.concrete()
+        {
+            let mut changed = false;
+            for (&child, argument) in explicit.iter().zip(&mut arguments) {
+                if let Argument::Type(current) = *argument
+                    && let Some(original) = self.checker.typed.source_type(child, current)
+                {
+                    *argument = original.into();
+                    changed = true;
+                }
+            }
+            if changed
+                && let Some(original) = self
+                    .substitute_generic_type(site, def, ty, &lifetimes, &arguments)?
+                    .concrete()
+            {
+                self.checker
+                    .typed
+                    .retain_normalized_node(site, original, result);
+            }
+        }
+        Ok(result)
+    }
+
+    fn apply_alias(
+        &mut self,
+        site: Site,
+        def: DefId,
+        ty: TypeId,
+        lifetimes: &[Region],
+        arguments: &[Argument],
+    ) -> Result<Term> {
         if self.checker.generics.projection_aliases.contains(&def) {
             return self.apply_projected_type(
                 site,
                 def,
                 ty,
-                (&lifetimes, &arguments),
+                (lifetimes, arguments),
                 super::traits::projections::ProjectionSubstitution::Alias,
                 None,
             );
         }
         // An unresolved term belongs to the current inference unit. Only
         // canonical argument lists can be shared across uses.
-        let key = self.application_key(def, ty, &lifetimes, &arguments);
+        let key = self.application_key(def, ty, lifetimes, arguments);
         if let Some(result) = key.and_then(|key| self.checker.generics.applications.get(&key)) {
             return Ok((*result).into());
         }
-        let result = self.substitute_generic_type(site, def, ty, &lifetimes, &arguments)?;
+        let result = self.substitute_generic_type(site, def, ty, lifetimes, arguments)?;
         if let Some((key, result)) = key.zip(result.concrete()) {
             self.checker.generics.applications.insert(key, result);
         }

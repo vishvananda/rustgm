@@ -2732,7 +2732,7 @@ impl Annotation<'_, '_> {
             let argument = match (parameter.kind, explicit.get(index).copied()) {
                 (GenericKind::Type, Some(argument)) => {
                     let ty = self.lower_type_argument(argument, 0, parameter.def, &regions)?;
-                    if projection_source.is_some() && self.checker.inspect_traits {
+                    if projection_source.is_some() && self.retains_written_projections() {
                         original = self.checker.typed.source_type(argument, ty).map(Into::into);
                     }
                     Argument::Type(ty)

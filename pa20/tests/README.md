@@ -79,9 +79,9 @@ both an annotated variable and a returned value, generic owners and
 explicit trait qualification. Three controls reject a wrong result type,
 generic arguments on a constant and use of the constant as a function.
 
-The manifest registers 2,029 exact text-oracle cases. The semantic lane has
-543 accepted and 100 rejected cases. The LowIR lane has 845 accepted and
-541 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 2,033 exact text-oracle cases. The semantic lane has
+543 accepted and 100 rejected cases. The LowIR lane has 847 accepted and
+543 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter

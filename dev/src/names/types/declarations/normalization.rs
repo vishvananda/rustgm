@@ -71,6 +71,11 @@ impl TypedCrate {
 }
 
 impl Annotation<'_, '_> {
+    pub(super) fn retains_written_projections(&self) -> bool {
+        self.checker.inspect_traits
+            || self.projection_parent.is_some() && self.signature_source.is_some()
+    }
+
     pub(super) fn retain_original_nominal(&mut self, site: Site, result: Term, children: &[Site]) {
         let Some(result) = result.concrete() else {
             return;

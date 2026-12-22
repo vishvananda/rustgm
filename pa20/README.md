@@ -308,6 +308,12 @@ can match `Self::Member`. Writing the selected type in its place can make
 the [signature incompatible](tests/spec/contracts/member-requirements/lowir/selected-parameter.rs)
 (E0053) or a clause stronger than the trait promises (E0276).
 
+Keep the same `Self::Item` inside a parameter, a bound on
+`Packet<Self::Item>` and a [return type alias](tests/spec/contracts/member-requirements/lowir/aliased-result.rs).
+If `Extract<P>` names `<P as Unpack>::Value`, expanding
+`Extract<Packet<Self::Item>>` must give the same result as
+[writing the projection directly](tests/spec/contracts/member-requirements/lowir/qualified-result.rs).
+
 Check the [body](tests/spec/contracts/member-requirements/lowir/assumed-supertrait.rs)
 under the bounds the implementation method declares. With the same
 `Self` bound, it cannot treat a parameter of type `Self::Member` as the

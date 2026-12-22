@@ -161,11 +161,14 @@ impl Annotation<'_, '_> {
                         .projection_assumptions
                         .is_some_and(|scope| scope.contains(goal))
                         && !goal.has_concrete_inputs(&self.checker.typed.types);
+                    // A where clause can use the projection on either side
+                    // of the colon, including inside its receiver type.
                     let bound = self.checker.for_lowir
                         && self.checker.graph.has_source_sysroot()
                         && matches!(
                             self.projection_requirement,
                             super::ProjectionRequirement::Bound(_)
+                                | super::ProjectionRequirement::ContainingType(_)
                         )
                         && self.signature_source.is_some_and(|method| {
                             self.checker.method_has_self_trait_bound(method, owner)

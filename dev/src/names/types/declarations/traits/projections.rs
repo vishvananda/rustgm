@@ -1358,7 +1358,7 @@ impl Annotation<'_, '_> {
         if retain_contract {
             self.retain_partial_projection_contract(declaration, &goal)?;
         }
-        let original_subject = if self.checker.inspect_traits {
+        let original_subject = if self.retains_written_projections() {
             self.checker.typed.source_type(subject_site, subject)
         } else {
             None
@@ -1822,7 +1822,7 @@ impl Annotation<'_, '_> {
             }
             let result =
                 self.normalize_scoped_callable(site, original, declaration, application, written)?;
-            if self.checker.inspect_traits
+            if self.retains_written_projections()
                 && let ProjectionUse::Written { subject, arguments } = usage
                 && (subject.is_some() || arguments.is_some())
             {

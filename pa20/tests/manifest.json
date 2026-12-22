@@ -33843,6 +33843,78 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/aliased-result.rs",
+      "exit_status": 0,
+      "input": "file",
+      "mode": "--emit-lowir",
+      "features": [
+        "pa20.contracts"
+      ],
+      "source_sha256": "1bc64716cb35db5040a817036d937f579250f2ac3528c5d751af5041078129e0",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/aliased-selected.rs",
+      "exit_status": 1,
+      "input": "file",
+      "mode": "--emit-lowir",
+      "features": [
+        "pa20.contracts"
+      ],
+      "source_sha256": "c83ebb0adc068bbc243304e7dcac207261e87e21af2370d164c86e2c007b9307",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/qualified-result.rs",
+      "exit_status": 0,
+      "input": "file",
+      "mode": "--emit-lowir",
+      "features": [
+        "pa20.contracts"
+      ],
+      "source_sha256": "cc2892c063b7deb80bc9694d1b87ec4cc06166d74faf0141d68642f0c259bee3",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/qualified-selected.rs",
+      "exit_status": 1,
+      "input": "file",
+      "mode": "--emit-lowir",
+      "features": [
+        "pa20.contracts"
+      ],
+      "source_sha256": "d9a769ee88bbdf52662aacca53bcd6f2dc6bd65c286e20c25fbbcd4dfeb4d8e6",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }
