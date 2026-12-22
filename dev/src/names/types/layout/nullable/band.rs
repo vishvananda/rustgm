@@ -1,9 +1,97 @@
 use super::{
-    ALIGNED, Aggregates, Graph, Layout, Layouts, Nominal, Nullable, REFERENCES, Record, Repr,
-    TypeId, Types, align_up, compact,
+    ALIGNED, Aggregates, Carrier, Graph, Layout, Layouts, Nominal, Nullable, REFERENCES, Record,
+    Repr, TypeId, Types, align_up, compact,
 };
 
 impl Layouts {
+    // An impossible variant takes no part in layout only if all its
+    // fields also have size zero and byte alignment. Even an impossible
+    // variant can impose storage or alignment on the enclosing enum.
+    pub(super) fn single_payload(
+        &mut self,
+        types: &Types,
+        aggregates: &Aggregates,
+        graph: &Graph,
+        ty: TypeId,
+        nominal: &Nominal,
+    ) -> Option<Layout> {
+        let mut selected = None;
+        for id in nominal.variants.clone() {
+            let fields = aggregates.variants[id as usize].fields.clone();
+            let mut absent = false;
+            for field in fields {
+                let layout = self.get(aggregates.field_type(ty, field))?;
+                if layout.size != 0 || layout.align() != 1 {
+                    absent = false;
+                    break;
+                }
+                absent |= !layout.inhabited();
+            }
+            if !absent && selected.replace(id).is_some() {
+                return None;
+            }
+        }
+        let Some(id) = selected else {
+            return Some(Layout {
+                flags: super::ZERO_FIELDS,
+                ..Layout::scalar(0)
+            });
+        };
+        let fields = aggregates.variants[id as usize].fields.clone();
+        let first = &aggregates.variants[nominal.variants.start as usize];
+        let last = &aggregates.variants[(nominal.variants.end - 1) as usize];
+        let all = first.fields.start..last.fields.end;
+        let (applied, start) = self.nominal_offsets(types, aggregates, ty, nominal, &all);
+        let base = start + (fields.start - all.start) as usize;
+        let offsets = if applied {
+            compact::Offsets::Applied(base)
+        } else {
+            compact::Offsets::Declared(base)
+        };
+        let fields_by_type = fields.clone().map(|field| aggregates.field_type(ty, field));
+        let layout = self
+            .compact_record(types, fields_by_type, offsets, 0)
+            .ok()?
+            .layout(0)?;
+        self.sole_variants
+            .get_or_insert_with(Box::default)
+            .insert(ty, id);
+        // No invalid value was spent to encode the absent variants.
+        if layout.inhabited()
+            && let Some(niche) = self.compact_carrier(types, aggregates, graph, ty, fields, layout)
+        {
+            self.carriers.insert(ty, niche);
+        }
+        Some(layout)
+    }
+
+    // An alternate variant may occupy space wholly before or wholly
+    // after the tag word. Trial offsets are published only on success.
+    pub(super) fn beside_carrier(
+        &mut self,
+        types: &Types,
+        fields: impl ExactSizeIterator<Item = TypeId> + Clone,
+        offsets: &mut [u64],
+        carrier: Carrier,
+        primary: Layout,
+    ) -> Option<Layout> {
+        if carrier.offset != 0 {
+            let before = self
+                .compact_record(types, fields.clone(), compact::Offsets::Trial(offsets), 0)
+                .ok()?
+                .layout(0)?;
+            if before.size <= carrier.offset && before.align() <= primary.align() {
+                return Some(before);
+            }
+        }
+        let prefix = u32::try_from(carrier.offset + carrier.bytes(types) as u64).ok()?;
+        let after = self
+            .compact_record(types, fields, compact::Offsets::Trial(offsets), prefix)
+            .ok()?
+            .layout(0)?;
+        (after.size <= primary.size && after.align() <= primary.align()).then_some(after)
+    }
+
     pub(super) fn multi_niche(
         &mut self,
         types: &Types,
@@ -49,12 +137,12 @@ impl Layouts {
             let layout = self.get(field_ty)?;
             if let Some(niche) = self.field_niche(types, aggregates, field_ty, layout, graph)
                 && let Some((carrier, remaining)) = niche.reserve_count(types, count)
-                && candidate.is_none_or(|(_, prefix, _, _)| carrier.bytes(types) < prefix)
+                && candidate.is_none_or(|(_, available, _, _)| niche.available(types) > available)
             {
-                candidate = Some((field, carrier.bytes(types), carrier, remaining));
+                candidate = Some((field, niche.available(types), carrier, remaining));
             }
         }
-        let (carrier_field, prefix, carrier, remaining) = candidate?;
+        let (carrier_field, _, carrier, remaining) = candidate?;
         let first = &aggregates.variants[nominal.variants.start as usize];
         let last = &aggregates.variants[(nominal.variants.end - 1) as usize];
         let all = first.fields.start..last.fields.end;
@@ -84,18 +172,13 @@ impl Layouts {
         {
             let fields = aggregates.variants[variant as usize].fields.clone();
             let start = (fields.start - all.start) as usize;
-            let alternative = self
-                .compact_record(
-                    types,
-                    fields.clone().map(|id| aggregates.field_type(ty, id)),
-                    compact::Offsets::Trial(&mut offsets[start..start + fields.len()]),
-                    u32::try_from(prefix).ok()?,
-                )
-                .ok()?
-                .layout(0)?;
-            if alternative.size > result.size || alternative.align() > result.align() {
-                return None;
-            }
+            let alternative = self.beside_carrier(
+                types,
+                fields.clone().map(|id| aggregates.field_type(ty, id)),
+                &mut offsets[start..start + fields.len()],
+                carrier,
+                result,
+            )?;
             result.flags |= alternative.flags & (REFERENCES | ALIGNED);
         }
         let (specialized, start) = self.nominal_offsets(types, aggregates, ty, nominal, &all);

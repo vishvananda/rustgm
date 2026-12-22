@@ -473,16 +473,15 @@ impl Evaluation<'_, '_> {
         let error = |s| self.checker.error(source, s);
         let info = &self.checker.typed.aggregates;
         let variants = info.nominals[nominal as usize].variants.clone();
-        let niche = self
+        let layouts = &self
             .memory_layout
             .as_ref()
             .ok_or(Missing("constant memory layout"))?
-            .layouts
-            .nullable
-            .get(&ty);
-        let variant = if let Some(niche) = niche {
+            .layouts;
+        let variant = if let Some(niche) = layouts.nullable.get(&ty) {
             let types = &self.checker.typed.types;
             let bytes = niche.carrier.bytes(types);
+            let offset = offset + usize::try_from(niche.carrier.offset)?;
             if !image.fully_initialized(offset..offset + bytes) {
                 return Err(error("nullable carrier word is not fully initialized"));
             }
@@ -507,7 +506,7 @@ impl Evaluation<'_, '_> {
                 .map_err(error)?;
             self.image_variant(nominal, bits, tag.width(), source)?
         } else {
-            variants.start
+            layouts.sole_variant(ty).unwrap_or(variants.start)
         };
         let count = self.checker.typed.aggregates.variants[variant as usize]
             .fields
@@ -732,6 +731,7 @@ impl Evaluation<'_, '_> {
             let owner = aggregates.variants[variant as usize].owner;
             let first = aggregates.nominals[owner as usize].variants.start;
             let bytes = niche.carrier.bytes(&self.checker.typed.types);
+            let offset = offset + usize::try_from(niche.carrier.offset)?;
             if let Some(bits) = niche.encoded(first, variant, u32::try_from(bytes * 8)?) {
                 image.write_scalar(offset, bytes, bits);
             }

@@ -12,6 +12,7 @@ use crate::source::Missing;
 
 #[derive(Clone, Copy)]
 enum Tag {
+    Known(u32),
     Nullable(Operand, Ty, crate::names::types::layout::Nullable),
     Integer(Operand, Ty, IntType),
 }
@@ -587,11 +588,15 @@ impl Lower<'_> {
     fn load_drop_tag(&self, build: &mut Builder, address: Address, ty: TypeId) -> Option<Tag> {
         if let Some(nullable) = self.layouts.nullable.get(&ty) {
             let native = self.carrier_type(nullable.carrier.base);
+            let address = address.offset(build, nullable.carrier.offset);
             return Some(Tag::Nullable(
                 build.load_memory(native, address.memory),
                 native,
                 *nullable,
             ));
+        }
+        if let Some(variant) = self.layouts.sole_variant(ty) {
+            return Some(Tag::Known(variant));
         }
         let tag = self.layouts.get(ty)?.tag?;
         let (native, _) = super::integer(tag);
@@ -604,6 +609,7 @@ impl Lower<'_> {
 
     fn drop_tag_matches(&self, build: &mut Builder, tag: Tag, variant: u32) -> Operand {
         match tag {
+            Tag::Known(only) => build.int(u128::from(only == variant)),
             Tag::Nullable(value, native, niche) => {
                 self.test_niche(build, niche, native, value, variant)
             }

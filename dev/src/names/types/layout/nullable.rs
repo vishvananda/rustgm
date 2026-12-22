@@ -54,6 +54,8 @@ impl Nullable {
 pub(in crate::names::types) struct Carrier {
     pub(in crate::names::types) base: TypeId,
     invalid: [u8; 16],
+    // Relative to the start of the enum, also for a nested carrier.
+    pub(in crate::names::types) offset: u64,
 }
 
 impl Carrier {
@@ -61,6 +63,7 @@ impl Carrier {
         Self {
             base,
             invalid: invalid.to_ne_bytes(),
+            offset: 0,
         }
     }
 
@@ -78,23 +81,24 @@ impl Carrier {
 }
 
 #[cfg(test)]
-const _: () = assert!(std::mem::size_of::<Carrier>() == 20);
+const _: () = assert!(std::mem::size_of::<Carrier>() == 32);
 #[cfg(test)]
-const _: () = assert!(std::mem::size_of::<Nullable>() == 24);
+const _: () = assert!(std::mem::size_of::<Nullable>() == 40);
 
 #[derive(Clone, Copy)]
 pub(super) enum Niche {
     Single(Carrier),
-    Boolean,
+    Boolean(u64),
     Scalar {
         base: TypeId,
         start: [u8; 16],
         end: [u8; 16],
+        offset: u64,
     },
 }
 
 #[cfg(test)]
-const _: () = assert!(std::mem::size_of::<Niche>() == 40);
+const _: () = assert!(std::mem::size_of::<Niche>() == 48);
 
 impl Niche {
     fn scalar(base: TypeId, start: u128, end: u128) -> Self {
@@ -102,6 +106,36 @@ impl Niche {
             base,
             start: start.to_ne_bytes(),
             end: end.to_ne_bytes(),
+            offset: 0,
+        }
+    }
+
+    fn at(mut self, displacement: u64) -> Self {
+        let offset = match &mut self {
+            Self::Single(carrier) => &mut carrier.offset,
+            Self::Boolean(offset) | Self::Scalar { offset, .. } => offset,
+        };
+        // Both come from checked field offsets within the same object.
+        *offset += displacement;
+        self
+    }
+
+    fn available(self, types: &Types) -> u128 {
+        match self {
+            Self::Single(_) => 1,
+            Self::Boolean(_) => 254,
+            Self::Scalar {
+                base, start, end, ..
+            } => {
+                let Shape::Primitive(kind) = types.get(base) else {
+                    unreachable!()
+                };
+                let mask = u128::MAX >> (128 - primitive_size(kind) * 8);
+                u128::from_ne_bytes(start)
+                    .wrapping_sub(u128::from_ne_bytes(end))
+                    .wrapping_sub(1)
+                    & mask
+            }
         }
     }
 
@@ -110,19 +144,34 @@ impl Niche {
     }
 
     fn reserve_count(self, types: &Types, count: u32) -> Option<(Carrier, Option<Self>)> {
-        let (base, start, end) = match self {
+        let (base, start, end, offset) = match self {
             Self::Single(carrier) => return (count == 1).then_some((carrier, None)),
-            Self::Boolean => {
+            Self::Boolean(offset) => {
                 if count > 254 {
                     return None;
                 }
                 let storage = Primitive::Integer(IntType::U8).ty();
-                let rest = (count < 254).then(|| Self::scalar(storage, 0, u128::from(1 + count)));
-                return Some((Carrier::new(storage, 2), rest));
+                let rest = (count < 254)
+                    .then(|| Self::scalar(storage, 0, u128::from(1 + count)).at(offset));
+                return Some((
+                    Carrier {
+                        offset,
+                        ..Carrier::new(storage, 2)
+                    },
+                    rest,
+                ));
             }
-            Self::Scalar { base, start, end } => {
-                (base, u128::from_ne_bytes(start), u128::from_ne_bytes(end))
-            }
+            Self::Scalar {
+                base,
+                start,
+                end,
+                offset,
+            } => (
+                base,
+                u128::from_ne_bytes(start),
+                u128::from_ne_bytes(end),
+                offset,
+            ),
         };
         let Shape::Primitive(kind) = types.get(base) else {
             unreachable!()
@@ -131,8 +180,7 @@ impl Niche {
         let mask = u128::MAX >> (128 - width);
         let count = u128::from(count);
         let edge = invalid_value(start, end, width)?;
-        let available = start.wrapping_sub(end).wrapping_sub(1) & mask;
-        if count > available {
+        if count > self.available(types) {
             return None;
         }
         let (invalid, start, end) = if edge == start.wrapping_sub(1) & mask {
@@ -141,8 +189,15 @@ impl Niche {
         } else {
             (edge, start, end.wrapping_add(count) & mask)
         };
-        let remaining = invalid_value(start, end, width).map(|_| Self::scalar(base, start, end));
-        Some((Carrier::new(base, invalid), remaining))
+        let remaining =
+            invalid_value(start, end, width).map(|_| Self::scalar(base, start, end).at(offset));
+        Some((
+            Carrier {
+                offset,
+                ..Carrier::new(base, invalid)
+            },
+            remaining,
+        ))
     }
 }
 
@@ -211,6 +266,13 @@ impl Layouts {
         {
             return None;
         }
+        if graph.compact_layout()
+            && nominal.variants.len() > 1
+            && !nominal.variants_info.fieldless
+            && let Some(layout) = self.single_payload(types, aggregates, graph, ty, nominal)
+        {
+            return Some(layout);
+        }
         let [first, second] = aggregates.variants(index) else {
             return if graph.compact_layout()
                 && !nominal.variants_info.fieldless
@@ -274,7 +336,7 @@ impl Layouts {
                         ty,
                         nominal,
                         &alternate.fields,
-                        (u32::try_from(carrier.bytes(types)).ok()?, &mut layout),
+                        (carrier, &mut layout),
                     )
                     .is_none()
             {
@@ -282,17 +344,7 @@ impl Layouts {
             }
             let primary = nominal.variants.start + u32::from(!from_first);
             self.nullable.insert(ty, Nullable { carrier, primary });
-            // An impossible alternative such as Result<Infallible, E>::Ok
-            // never consumes a tag. Its enclosing enum may use that value.
-            if alternate_empty
-                && graph.compact_layout()
-                && alternate.fields.clone().any(|field| {
-                    self.get(aggregates.field_type(ty, field))
-                        .is_some_and(|layout| !layout.inhabited())
-                })
-            {
-                self.carriers.insert(ty, niche);
-            } else if source && let Some(remaining) = remaining {
+            if source && let Some(remaining) = remaining {
                 self.carriers.insert(ty, remaining);
             }
             layout.flags |= INHABITED;
@@ -347,10 +399,8 @@ impl Layouts {
         ty: TypeId,
         nominal: &Nominal,
         fields: &std::ops::Range<u32>,
-        (prefix, layout): (u32, &mut Layout),
+        (carrier, layout): (Carrier, &mut Layout),
     ) -> Option<()> {
-        // The niche is at byte zero. An alternate payload may use the
-        // space after the carrier, but cannot expand the shared storage.
         let mut inline = [0u64; 8];
         let mut wide;
         let offsets = if let Some(offsets) = inline.get_mut(..fields.len()) {
@@ -359,16 +409,14 @@ impl Layouts {
             wide = vec![0; fields.len()];
             wide.as_mut_slice()
         };
-        let mut record = Record::new(prefix);
-        for (field, offset) in fields.clone().zip(offsets.iter_mut()) {
-            let item = self.get(aggregates.field_type(ty, field))?;
-            if !item.inhabited() {
-                return None;
-            }
-            *offset = record.field(item, Repr::default())?;
-        }
-        let alternate = record.layout(0)?;
-        if alternate.size > layout.size || alternate.align() > layout.align() {
+        let alternate = self.beside_carrier(
+            types,
+            fields.clone().map(|field| aggregates.field_type(ty, field)),
+            offsets,
+            carrier,
+            *layout,
+        )?;
+        if !alternate.inhabited() {
             return None;
         }
         layout.flags |= alternate.flags & (REFERENCES | ALIGNED);
@@ -386,9 +434,9 @@ impl Layouts {
         Some(())
     }
 
-    // A compact enum can test the invalid values of a leading field.
-    // Prefer the current order. Try one packing with a different leading
-    // field only if that can expose a niche without growing the record.
+    // Select the widest band of invalid values. Among equally aligned
+    // fields prefer it at the front, without disturbing the layout of a
+    // tail that must unsize in place. Other carriers keep their offsets.
     fn compact_carrier(
         &mut self,
         types: &Types,
@@ -398,31 +446,24 @@ impl Layouts {
         fields: std::ops::Range<u32>,
         record: Layout,
     ) -> Option<Niche> {
-        let mut candidate: Option<(u32, u32, Niche)> = None;
-        let mut movable = true;
+        let mut best = None;
+        let mut available = 0;
         for field in fields.clone() {
             let field_ty = aggregates.field_type(ty, field);
             let layout = self.get(field_ty)?;
-            if layout.size == 0 {
-                movable = false;
-                continue;
-            }
-            let offset = self.field_offset(ty, field);
-            if offset == 0 {
-                if let Some(niche) = self.field_niche(types, aggregates, field_ty, layout, graph) {
-                    return Some(niche);
-                }
-            } else if movable
-                && candidate.is_none_or(|(align, ..)| layout.align() > align)
+            if layout.size > 0
                 && let Some(niche) = self.field_niche(types, aggregates, field_ty, layout, graph)
+                && niche.available(types) > available
             {
-                candidate = Some((layout.align(), field, niche));
+                available = niche.available(types);
+                best = Some((field, layout.align(), niche));
             }
         }
-        if !movable {
-            return None;
+        let (field, align, niche) = best?;
+        let offset = self.field_offset(ty, field);
+        if offset == 0 || align < record.align() {
+            return Some(niche.at(offset));
         }
-        let (_, field, niche) = candidate?;
         let mut inline = [0u64; 16];
         let mut wide;
         let trial = if let Some(offsets) = inline.get_mut(..fields.len()) {
@@ -433,7 +474,7 @@ impl Layouts {
         };
         let packed = self.leading_record(types, aggregates, ty, fields.clone(), field, trial)?;
         if packed.size != record.size || packed.align() != record.align() {
-            return None;
+            return Some(niche.at(offset));
         }
         let offsets = if let Some(&(start, base)) = self.applied_offsets.get(&ty) {
             &mut self.applied_field_offsets[(start + fields.start - base) as usize..]
@@ -460,7 +501,10 @@ impl Layouts {
             && !repr.simd
             && repr.packed == 0
             && repr.align == 0;
-        if nominal.is_union || !(repr.transparent || ordinary) {
+        if nominal.is_union
+            || matches!(types.get(ty), Shape::Aggregate(def, ..) if Some(def) == aggregates.unsafe_cell)
+            || !(repr.transparent || ordinary)
+        {
             return;
         }
         let [variant] = aggregates.variants(index) else {
@@ -526,6 +570,32 @@ impl Layouts {
         }
     }
 
+    pub(super) fn tuple_carrier(
+        &mut self,
+        types: &Types,
+        aggregates: &Aggregates,
+        graph: &Graph,
+        ty: TypeId,
+        fields: &[TypeId],
+        start: u32,
+    ) {
+        let mut available = 0;
+        let mut best = None;
+        for (index, &field) in fields.iter().enumerate() {
+            if let Some(layout) = self.get(field)
+                && layout.size > 0
+                && let Some(niche) = self.field_niche(types, aggregates, field, layout, graph)
+                && niche.available(types) > available
+            {
+                available = niche.available(types);
+                best = Some(niche.at(self.tuple_offsets[start as usize + index]));
+            }
+        }
+        if let Some(niche) = best {
+            self.carriers.insert(ty, niche);
+        }
+    }
+
     fn field_niche(
         &mut self,
         types: &Types,
@@ -539,25 +609,13 @@ impl Layouts {
         // Hidden. Its invalid patterns must select the same payload.
         let mut ty = types.revealed(ty).unwrap_or(ty);
         let mut layout = layout;
-        // The element at byte zero has the same invalid patterns in a
-        // nonempty array or tuple as it has on its own. Follow the physical
-        // offsets, since a compact tuple may reorder its prefix.
-        while graph.compact_layout() && layout.size != 0 && layout.inhabited() {
-            let first = match types.get(ty) {
-                Shape::Array(element, _) => element,
-                Shape::Tuple(list) => {
-                    let fields = types.lists.get(list);
-                    let offsets = &self.tuple_offsets[layout.tuple_start as usize..];
-                    fields
-                        .iter()
-                        .copied()
-                        .zip(offsets)
-                        .find_map(|(field, &offset)| {
-                            (offset == 0 && self.get(field)?.size != 0).then_some(field)
-                        })?
-                }
-                _ => break,
-            };
+        // Arrays use the first element. Tuple and nominal layouts
+        // already published their best carrier in physical coordinates.
+        while graph.compact_layout()
+            && layout.size != 0
+            && layout.inhabited()
+            && let Shape::Array(first, _) = types.get(ty)
+        {
             ty = types.revealed(first).unwrap_or(first);
             layout = self.get(ty)?;
         }
@@ -611,7 +669,7 @@ impl Layouts {
             Shape::Function { .. } => Some(Niche::Single(Carrier::new(ty, 0))),
             // The tag needs access to all payload bytes, including bit
             // patterns outside the range of the logical scalar type.
-            Shape::Primitive(Primitive::Bool) if source => Some(Niche::Boolean),
+            Shape::Primitive(Primitive::Bool) if source => Some(Niche::Boolean(0)),
             Shape::Primitive(Primitive::Char) if source => Some(Niche::scalar(
                 Primitive::Integer(IntType::U32).ty(),
                 0,

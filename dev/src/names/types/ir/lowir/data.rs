@@ -887,7 +887,13 @@ impl Lower<'_> {
             if let Some(bits) = niche.encoded(first, variant, native.width())
                 && bits != 0
             {
-                plan.scalar(offset, align, data_type(native), bits);
+                let tag = niche.carrier.offset;
+                plan.scalar(
+                    offset + tag,
+                    align.min(1 << tag.trailing_zeros().min(31)),
+                    data_type(native),
+                    bits,
+                );
             }
         } else if let Some(tag) = self.layouts.get(ty).ok_or(Missing("constant layout"))?.tag {
             let native = primitive(Primitive::Integer(tag))

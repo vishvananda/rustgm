@@ -550,6 +550,17 @@ impl Body<'_, '_> {
                     views[index],
                     RegionCoercion::SameShape,
                 ));
+                let open = 1 - index;
+                if let Some(view) = self.open_comparison_view(site, roots[open], roots[index]) {
+                    let (operand, value) = operands[open];
+                    self.scratch.region_coercions.push((
+                        operand,
+                        value.term,
+                        view,
+                        RegionCoercion::SameShape,
+                    ));
+                    views[open] = view;
+                }
                 return Ok(Some((views[0], views[1])));
             }
             return Ok(None);
@@ -610,6 +621,38 @@ impl Body<'_, '_> {
         }
         self.borrow_comparison_views(site, operands, [left, right], authored)
             .map(Some)
+    }
+
+    // In `&result.as_ref() == &Ok(item)` the error type is still open,
+    // but the success field already borrows from the iterator. Compare
+    // that field through a fresh covariant view too. Equating its region
+    // with the iterator's would keep the local borrow across iterations.
+    fn open_comparison_view(
+        &mut self,
+        site: Site,
+        mut open: Term,
+        mut known: Term,
+    ) -> Option<Term> {
+        let mut shared = Vec::new();
+        loop {
+            let left = self.shape(open);
+            let right = self.shape(known);
+            if let (Some(Shape::Reference(false, region, a)), Some(Shape::Reference(false, _, b))) =
+                (left.1, right.1)
+            {
+                shared.push(region);
+                (open, known) = (a, b);
+                continue;
+            }
+            let mut view = self.fresh_nominal_join(site, left, right, None)?;
+            for region in shared.into_iter().rev() {
+                view = self
+                    .scratch
+                    .terms
+                    .defer_structure(Shape::Reference(false, region, view), &[]);
+            }
+            return Some(view);
+        }
     }
 
     fn borrow_comparison_views(

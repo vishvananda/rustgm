@@ -67,6 +67,13 @@ def fixture(manifest):
     optimized = plan.get("also_test_installed_o3", False)
     if type(optimized) is not bool or (optimized and "compile_error" in plan):
         raise ValueError(f"invalid also_test_installed_o3 in {manifest}")
+    if "installed_o3_overflow_checks" in plan and (
+            not optimized or type(plan["installed_o3_overflow_checks"]) is not bool):
+        raise ValueError(f"invalid installed_o3_overflow_checks in {manifest}")
+    if "lowir_checks" in plan:
+        if not optimized:
+            raise ValueError(f"LowIR checks require installed -O3 execution in {manifest}")
+        lowir_checks(plan["lowir_checks"])
     cfg = plan.get("cfg", [])
     if not isinstance(cfg, list) or any(not isinstance(flag, str) or not flag.isidentifier() for flag in cfg):
         raise ValueError(f"invalid cfg names in {manifest}")
@@ -79,10 +86,11 @@ def fixture(manifest):
 
 
 def compile_options(plan, *, optimized=False):
+    overflow = "no" if optimized and not plan.get("installed_o3_overflow_checks", True) else "yes"
     return [*(f"--cfg={flag}" for flag in plan.get("cfg", [])),
             f"--edition={plan['edition']}", f"--target={plan['target']}",
             *(["-Copt-level=3"] if optimized else []),
-            f"-Cpanic={plan['panic_strategy']}", "-Coverflow-checks=yes", "-Cdebug-assertions=off"]
+            f"-Cpanic={plan['panic_strategy']}", f"-Coverflow-checks={overflow}", "-Cdebug-assertions=off"]
 
 
 def bootstrap_env(plan):
@@ -271,6 +279,55 @@ def batch_sources(cases, folder):
     return inputs, guests, selectors
 
 
+def lowir_checks(rows):
+    """Each check names a definition, its direct-call graph or the whole module."""
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("expected nonempty LowIR checks")
+    checks = []
+    for row in rows:
+        match = (re.fullmatch(r"(@[^\s(),]+|\*) (has|lacks|reaches|avoids) (.+)", row)
+                 if isinstance(row, str) else None)
+        if not match:
+            raise ValueError(f"invalid LowIR check {row!r}")
+        symbol, verb, expression = match.groups()
+        if symbol == "*" and verb in ("reaches", "avoids"):
+            raise ValueError(f"call graph requires a named function in {row!r}")
+        try:
+            checks.append((symbol, verb, re.compile(expression, re.MULTILINE)))
+        except re.error as error:
+            raise ValueError(f"invalid LowIR pattern in {row!r}") from error
+    return checks
+
+
+def check_lowir(text, rows):
+    functions = {match[1]: match[0] for match in re.finditer(
+        r"^function (@[^\s(),]+)\(.*?^\}", text, re.MULTILINE | re.DOTALL)}
+    calls = re.compile(r"\b(?:call|invoke)\s+\S+\s+(@[^\s(),]+)\(")
+
+    def search(symbol, verb, pattern):
+        if symbol == "*":
+            return pattern.search(text) is not None
+        if symbol not in functions:
+            raise ValueError(f"LowIR is missing function {symbol}")
+        seen, stack = set(), [symbol]
+        while stack:
+            target = stack.pop()
+            if target in seen or target not in functions:
+                continue
+            seen.add(target)
+            body = functions[target]
+            if pattern.search(body):
+                return True
+            if verb in ("reaches", "avoids"):
+                stack.extend(calls.findall(body))
+        return False
+
+    failed = [row for row, (symbol, verb, pattern) in zip(rows, lowir_checks(rows), strict=True)
+              if search(symbol, verb, pattern) != (verb in ("has", "reaches"))]
+    if failed:
+        raise ValueError("failed LowIR checks\n" + "\n".join(failed))
+
+
 def qualify_installed(app, manifests, out, *, cpu_policy):
     """Exercise the PA46 command line and its compiled std for every crate."""
     from grade_cargo import toolchain
@@ -296,6 +353,12 @@ def qualify_installed(app, manifests, out, *, cpu_policy):
                           environment=bootstrap_env(plan))
                 if not rejection and not missing:
                     compare(check, "rustgm-run", binary, plan)
+                if optimized and "lowir_checks" in plan:
+                    output = check.folder / "program.lowir"
+                    check.run("rustgm-lowir", [compiler, *options, "--emit=llvm-ir", source, "-o", output],
+                              environment=bootstrap_env(plan))
+                    check_lowir(output.read_text(), plan["lowir_checks"])
+                    output.unlink()
             if rejection:
                 coverage({"executed": [], "compile_only": {}, "rejected": [name]})
             elif missing:

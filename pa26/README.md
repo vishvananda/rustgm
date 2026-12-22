@@ -79,6 +79,13 @@ Both comparison operands are borrowed in source order. Each borrow views its
 operand through a supertype, so `Option<&'static str>` compares with
 `Option<&'a str>` without requiring `'a: 'static`. An invariant operand type
 or an implementation for a named lifetime still constrains the operands.
+When one type argument is still unknown, as in
+[`result.as_ref() == Ok(item)`](tests/spec/hosted-open-comparison/main.rs),
+give the known reference fields a fresh covariant view for the comparison.
+This lets a borrow end on each loop iteration. A [reference used
+after a write](tests/spec/hosted-open-comparison-loan/main.rs) still
+prevents the write.
+
 When a [comparison](tests/spec/inferred-operand/option.rs) determines
 the element type of an empty option, infer its lifetime from the borrow
 for the comparison. A later assignment may supply a shorter borrow,
@@ -468,6 +475,14 @@ target from a later use of the local, even inside `Some`. Apply the
 unsizing coercion at the original cast. A boxed array can become a boxed
 slice, and a boxed or shared value can become a trait object only if
 its concrete type implements the trait.
+
+For [owned tails](tests/spec/hosted-owned-tails/main.rs), infer the
+sized input to `Box::new` or `Rc::new` before widening the result.
+Follow nested last fields to infer the array element type from a slice
+or prove the concrete value implements the expected trait. Keep all
+prefix fields at the same offsets. Reject a [different element
+type](tests/spec/hosted-owned-tail-elements/main.rs) even if the
+surrounding record matches.
 
 When [erasing a boxed value](tests/spec/hosted-box-markers/main.rs)
 to `Box<dyn Any + Send + Sync>`, prove both markers for the concrete

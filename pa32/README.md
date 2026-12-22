@@ -94,6 +94,20 @@ supplies the tag, use its actual position and width. An impossible
 variant needs no separate tag value. An empty slice is distinct from
 a missing slice. The example leaves ordinary Rust field order open.
 
+Exercise the [compact layout program](tests/spec/hosted-compact-layouts/main.rs)
+against pinned Rust. Keep a possibly unsized tail last. For a default
+enum, a variant with no possible value and no storage or alignment
+requirement can be omitted. When just one variant remains, its payload
+requires no discriminator. For other enums, compare the available
+invalid values in the fields and allow alternate payloads to fit on
+either side of the chosen field.
+
+In [a pair of a word and a boolean](tests/spec/hosted-offset-niches/main.rs)
+the tag can lie away from byte zero. Carry its offset through a nested
+option, constant storage, matching, discriminant reads and cleanup.
+`UnsafeCell` hides the invalid values of its contents. A mutation through
+a shared reference must never be able to change the surrounding variant.
+
 Start with a client that imports core and calls one method. Grow the number
 of unused methods in a small provider, then vary the number of calls on a
 fixed receiver. Compare the bodies actually loaded and the work per call.

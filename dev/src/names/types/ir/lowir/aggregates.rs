@@ -727,11 +727,16 @@ impl Lower<'_> {
     ) -> Result<()> {
         let target = Address::slot(slot, layout.align());
         let _carrier = self.store_tag(build, slot, ty, layout, variant);
-        let nonnull_niche = self.layouts.nullable.get(&ty).is_some_and(|niche| {
-            variant == niche.primary
-                && niche.carrier.invalid() == 0
-                && self.carrier_type(niche.carrier.base) == Ty::Ptr
-        });
+        let nonnull_at = self
+            .layouts
+            .nullable
+            .get(&ty)
+            .filter(|niche| {
+                variant == niche.primary
+                    && niche.carrier.invalid() == 0
+                    && self.carrier_type(niche.carrier.base) == Ty::Ptr
+            })
+            .map(|niche| niche.carrier.offset);
         let range = self.source.aggregates.variants[variant as usize]
             .fields
             .clone();
@@ -748,14 +753,13 @@ impl Lower<'_> {
                 self.require_nonzero(build, field, operand);
                 // Preserve the non-null fact only on the active data arm.
                 // The same storage can hold a null discriminator on other arms.
-                if nonnull_niche && offset == 0 && native == Ty::Ptr {
+                if nonnull_at == Some(offset) && native == Ty::Ptr {
                     let reference = build.nonnull(operand);
                     build.store_memory(native, reference, target.memory);
                     continue;
                 }
             }
-            if nonnull_niche
-                && offset == 0
+            if nonnull_at == Some(offset)
                 && self.values[value.index()].is_none()
                 && let Some(field_layout) = self.object_layout(ty)
             {
@@ -934,11 +938,16 @@ impl Lower<'_> {
                 .address(body, place, build)?
                 .ok_or(Missing("pattern input address"))?;
             let native = self.carrier_type(nullable.carrier.base);
+            let address = address.offset(build, nullable.carrier.offset);
             let value = build.load_memory(native, address.memory);
             return Ok(self.test_niche(build, *nullable, native, value, variant));
         }
         let Some(tag) = layout.tag else {
-            return Ok(build.int(1));
+            let matches = self
+                .layouts
+                .sole_variant(ty)
+                .is_none_or(|only| only == variant);
+            return Ok(build.int(u128::from(matches)));
         };
         let address = self
             .address(body, place, build)?
@@ -1071,15 +1080,15 @@ impl Lower<'_> {
                     && self.abi_tag(ty) == Some(Ty::I128)
                 {
                     let zero = build.int(0);
-                    if native.width() < 64 {
+                    if native.width() < 64 || nullable.carrier.offset != 0 {
                         build.store(Ty::I64, zero, slot);
                     }
-                    build.store(native, invalid, slot);
                     let tail = Address::slot(slot, layout.align()).offset(build, 8);
                     build.store_memory(Ty::I64, zero, tail.memory);
-                } else {
-                    build.store(native, invalid, slot);
                 }
+                let tag =
+                    Address::slot(slot, layout.align()).offset(build, nullable.carrier.offset);
+                build.store_memory(native, invalid, tag.memory);
             } else {
                 carrier = Some(nullable.carrier.base);
             }
@@ -1118,7 +1127,13 @@ impl Lower<'_> {
         }
         if let Some(nullable) = self.layouts.nullable.get(&source) {
             let native = self.carrier_type(nullable.carrier.base);
-            let value = build.load_memory(native, address());
+            let address = Address {
+                memory: address(),
+                align: 1,
+                metadata: None,
+            }
+            .offset(build, nullable.carrier.offset);
+            let value = build.load_memory(native, address.memory);
             let invalid = build.niche_value(native, nullable.carrier.invalid());
             let range = &nominal.variants;
             let primary = nullable.primary - range.start;
@@ -1167,7 +1182,11 @@ impl Lower<'_> {
             (from, value)
         } else {
             let kind = nominal.repr.integer.unwrap_or(IntType::Isize);
-            let bits = self.source.aggregates.discriminant(nominal.variants.start);
+            let only = self
+                .layouts
+                .sole_variant(source)
+                .unwrap_or(nominal.variants.start);
+            let bits = self.source.aggregates.discriminant(only);
             (super::integer(kind), build.int(bits))
         };
         Ok(build.scalar_cast(Cast::IntegerToInteger, to, from, value))

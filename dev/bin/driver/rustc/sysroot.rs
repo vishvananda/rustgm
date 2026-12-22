@@ -14,6 +14,9 @@ pub(super) struct Hosted {
     pub(super) libraries: Libraries,
 }
 
+// Bump when the native layout or calling convention of installed Rust
+// libraries changes. Metadata alone cannot detect mismatched field offsets.
+const HOSTED_ABI: &str = "# rustgm hosted ABI 2\n";
 const ABORT: &str = "hosted-abort";
 const UNWIND: &str = "hosted-unwind";
 const TEST: &str = "hosted-unwind-test";
@@ -152,6 +155,9 @@ impl Sysroot {
                 &error,
             )
         })?;
+        let crates = crates.strip_prefix(HOSTED_ABI).ok_or_else(|| {
+            Error::usage("incompatible installed RustGM libraries; rebuild with `make toolchain`")
+        })?;
         for key in crates.lines() {
             if crate::names::LibraryIdentity::new(key, "source").is_none() {
                 return Err(Error::usage("invalid hosted crate name"));
@@ -175,7 +181,7 @@ impl Sysroot {
         if matches!(name, TEST | MACRO_HOST) {
             self.install(libraries, UNWIND)?;
         }
-        let mut manifest = String::new();
+        let mut manifest = String::from(HOSTED_ABI);
         for key in crate_keys(&options) {
             if !libraries.imports.contains_key(key) {
                 manifest.push_str(key);

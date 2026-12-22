@@ -61,8 +61,16 @@ impl TraitProof {
             return Ok(None);
         };
         let checkpoint = terms.checkpoint();
+        let equalities = self.equalities.len();
         let result = (|| {
-            if !self.infer_object_tail(checker, source, terms, assumptions, goal.subject, target)? {
+            if !self.infer_unsized_tail(
+                checker,
+                source,
+                terms,
+                assumptions,
+                goal.subject,
+                target,
+            )? {
                 return Ok(None);
             }
             let Some(application) = goal
@@ -74,11 +82,15 @@ impl TraitProof {
             self.prove_pointee_unsize(checker, source, terms, assumptions, application)
                 .map(Some)
         })();
-        terms.resolve_checkpoint(checkpoint, matches!(result, Ok(Some(Outcome::Proven(_)))));
+        let proven = matches!(result, Ok(Some(Outcome::Proven(_))));
+        if !proven {
+            self.equalities.truncate(equalities);
+        }
+        terms.resolve_checkpoint(checkpoint, proven);
         result
     }
 
-    fn infer_object_tail(
+    fn infer_unsized_tail(
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,
@@ -94,6 +106,24 @@ impl TraitProof {
                 return Ok(false);
             }
             match (terms.shape(types, from), types.get(to)) {
+                (
+                    Some(Shape::Array(element, _) | Shape::DependentArray(element, _)),
+                    Shape::Slice(wanted),
+                ) => {
+                    // Nested array tails get the same element context as
+                    // a direct array. The enclosing proof still checks
+                    // every prefix before committing these bindings.
+                    return Ok(matches!(
+                        self.relate_unsize_elements(
+                            checker,
+                            source,
+                            terms,
+                            element,
+                            wanted.into()
+                        )?,
+                        Outcome::Proven(_)
+                    ));
+                }
                 (Some(Shape::Aggregate(..)), Shape::Object(_, bounds)) => {
                     return self.infer_object_arguments(
                         (checker, source, terms),

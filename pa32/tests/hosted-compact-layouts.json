@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-compact-layouts/main.rs",
+  "source_sha256": "917a917f754460eb6808f4b7633d282bd8135f30a2bf73532ef8378a5977dc22",
+  "stdout": "Reorder 8x4\nReorder2 16x8\nTag8 2x1\nTag16 4x2\nTag32 12x4\nTag64 16x8\nMixed 8x4\nNicheMulti 16x8\nNicheBool 1x1\nNested 12x4\nStr 24x8\nExpr 32x8\nSigned 1x1\nOption<Signed> 1x1\nOption<u8> 2x1\nOption<u32> 8x4\nOption<u64> 16x8\nOption<bool> 1x1\nOption<char> 4x4\nOption<Option<bool>> 1x1\nOption<String> 24x8\nOption<Box<u8>> 8x8\nOption<Tag32> 12x4\nOption<Vec<u8>> 24x8\nOption<(u32, bool)> 8x4\nResult<u32, ()> 8x4\nResult<u64, String> 24x8\nResult<(), String> 24x8\nResult<Box<u8>, String> 24x8\nOption<std::num::NonZeroU32> 4x4\nOption<&str> 16x8\nOption<std::cmp::Ordering> 1x1\n(u8, u32, u8) 8x4\n(u8, u64) 16x8\n[Option<u32>; 4] 32x4\nstd::borrow::Cow<'static, str> 24x8\nHashMap<u32, u32> 48x8\nBTreeMap<u32, u32> 24x8\nVecDeque<u8> 32x8\nstd::io::Error 8x8\nRc<str> 16x8\nRefCell<Vec<u8>> 32x8\nRefCell<u8> 16x8\nOption<RefCell<u8>> 24x8\nNever 4x4\nResult<Infallible, String> 24x8\nResult<u32, Infallible> 4x4\nOption<Infallible> 0x1\nControlFlow<Result<Infallible, String>, u32> 24x8\nOption<Result<Infallible, bool>> 1x1\nResult<Infallible, Infallible> 0x1\nResult<(Infallible, u32), u32> 8x4\nThree 8x4\nWide 8x8\nSome(Reorder(3, 2, 1)) [None, Some(Reorder(1, 2, 3))]\nSome(Reorder2(4, 3, 2, 1)) [None, Some(Reorder2(1, 2, 3, 4))]\nSome(A(255)) [None, Some(B(1)), Some(A(1))]\nSome(A(65535)) [None, Some(B), Some(A(0))]\nSome(C) [None, Some(B(1, 0)), Some(A(1))]\nSome(A(18446744073709551615)) [None, Some(B), Some(A(0))]\nSome(C(4, 5, 6)) [None, Some(B(3)), Some(A(1, 2))]\nSome(C) [None, Some(B(2)), Some(A(1, 2))]\nSome(A(true)) [None, Some(B), Some(C), Some(A(false))]\nSome(A(C)) [None, Some(B), Some(C), Some(A(A(1)))]\nSome(D(1)) [None, Some(B), Some(C), Some(A(\"x\"))]\nSome(Unit) [None, Some(Bin(Unit, Lit(2), 3)), Some(Name(\"n\")), Some(List([Unit, Lit(5)])), Some(Lit(1))]\nSome(High) [None, Some(Zero), Some(Low)]\nSome((3, 2, 1)) [None, Some((1, 2, 3))]\nSome(Some('\\u{10ffff}')) [None, Some(None), Some(Some('\\0'))]\nSome(None) [None, Some(Some(false)), Some(Some(true))]\nA(11, 22)\nB(21)\nC true\nA(\"abc\") D(10)\n[Some(5), Some(8), None, Some(8)]\n3 true\n5 0\n-3 100 0\n4\nSome(Some(0)) [None, Some(Some(1))]\nSome(Some(0)) [None, Some(None), Some(Some(1))]\nSome(Some(0)) [None, Some(Some(1))]\nSome(Ok(6)) [None, Some(Ok(5))]\nErr(\"why\") true\n101\nnot odd:3\ndrop odd 3\nnot odd:3\ndrop odd 3\nnot odd:7\ndrop odd 7\nbroke odd:7\ndrop odd 7\ntook first:1\ndrop first 1\n2\ndrop row 1\ndrop row 2\ntrue Some(9) [Some(Err(13)), None, Some(Err(0))]\ndrop second 2\n1 2 3 [4, 5, 6] 0\n7 8 9 tail:10\ndrop tail 10\nu16 44 2 2\ncell:11\n3 5 [7, 8]\ndrop cell 11\nD(77) 77 (1, 33752069, 6)\n[A(true), B, C, A(false)] [Some(\"one\"), None, Some(\"\")] [A(B(1, 2)), B, C, A(C)] A(\"\")\n[Some('\\u{10ffff}'), None, Some('\\0')]\nSome(B)\n",
+  "lowir_checks": [
+    "@last_of has index u8 %t0, 5",
+    "@beside_of has load i64 %t0",
+    "@beside_of has index u8 %t\\d+, 8",
+    "@is_unset reaches cmp ne u8 %t\\d+, 2",
+    "@is_failure avoids load i64",
+    "@is_failure reaches branch 0,"
+  ]
+}

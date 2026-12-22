@@ -110,6 +110,9 @@ pub(super) struct Layouts {
     /// an object method's thin receiver needs.
     pub(super) wide_transparent_pointers: HashSet<TypeId>,
     pub(super) nullable: HashMap<TypeId, nullable::Nullable>,
+    // Specialized enums whose other variants are absent. The surviving
+    // variant keeps its declaration identity even without a stored tag.
+    sole_variants: Option<Box<HashMap<TypeId, u32>>>,
     pub(super) required_nonzero: HashMap<u32, TypeId>,
 }
 
@@ -1430,7 +1433,7 @@ impl Layouts {
                     && matches!(
                         self.carriers.get(&ty),
                         Some(nullable::Niche::Single(carrier))
-                            if carrier.invalid() == 0
+                            if carrier.offset == 0 && carrier.invalid() == 0
                                 && matches!(
                                     types.get(carrier.base),
                                     Shape::Pointer(..)
@@ -1540,6 +1543,10 @@ impl Layouts {
     pub(super) fn tuple_offset(&self, ty: TypeId, index: u32) -> u64 {
         let layout = self.get(ty).unwrap_or_else(|| self.unsized_prefixes[&ty]);
         self.tuple_offsets[(layout.tuple_start + index) as usize]
+    }
+
+    pub(super) fn sole_variant(&self, ty: TypeId) -> Option<u32> {
+        self.sole_variants.as_ref()?.get(&ty).copied()
     }
 
     pub(super) fn get(&self, ty: TypeId) -> Option<Layout> {
@@ -1742,6 +1749,9 @@ impl Layouts {
                     self.unsized_prefixes.insert(ty, layout);
                     return Ok(());
                 }
+                if graph.compact_layout() && layout.size > 0 && layout.inhabited() {
+                    self.tuple_carrier(types, aggregates, graph, ty, fields, start);
+                }
                 layout
             }
             Shape::Aggregate(def, index, _, _) => {
@@ -1813,67 +1823,36 @@ impl Layouts {
             .map_or(0..0, |(first, last)| first.fields.start..last.fields.end);
         let (specialized, offset_start) =
             self.nominal_offsets(types, aggregates, ty, nominal, &field_range);
-        if graph.compact_layout()
-            && !nominal.is_enum
+        let compact = graph.compact_layout()
             && !nominal.is_union
             && !repr.c
             && !repr.transparent
-            && repr.packed == 0
-            && types.sized(ty)
-            && types.sized(nominal.ty)
-            && field_range.len() > 1
-        {
-            let fields = field_range.map(|field| aggregates.field_type(ty, field));
-            let offsets = if specialized {
-                compact::Offsets::Applied(offset_start)
-            } else {
-                compact::Offsets::Declared(offset_start)
-            };
-            let mut layout = self
-                .compact_record(types, fields, offsets, 0)
-                .map_err(|message| graph.type_diagnostic(nominal.source, message))?
-                .layout(0)
-                .ok_or_else(overflow)?;
-            if repr.align != 0 {
-                layout.flags |= ALIGNED;
-                layout.raise_alignment(repr.align);
-                layout.size = align_up(layout.size, layout.align()).ok_or_else(overflow)?;
-            }
-            return Ok(layout);
-        }
+            && repr.integer.is_none()
+            && repr.packed == 0;
+        // A coercion changes only metadata. Pack the same sized prefix
+        // on both sides and place the final field at its own alignment,
+        // before rounding the size of the complete record.
+        let fixed_tail = !nominal.is_enum && (!types.sized(nominal.ty) || !types.sized(ty));
         let mut transparent_pointer = None;
         let mut wide_pointer = false;
-        let compact_variants = graph.compact_layout()
-            && nominal.is_enum
-            && !repr.c
-            && !repr.transparent
-            && repr.integer.is_none()
-            && repr.packed == 0
-            && types.sized(ty);
         for variant in variants {
-            if compact_variants && variant.fields.len() > 1 {
-                let first = offset_start + (variant.fields.start - field_range.start) as usize;
+            let mut fields = variant.fields.clone();
+            let mut record = if compact && fields.len() > 1 + usize::from(fixed_tail) {
+                let first = offset_start + (fields.start - field_range.start) as usize;
                 let offsets = if specialized {
                     compact::Offsets::Applied(first)
                 } else {
                     compact::Offsets::Declared(first)
                 };
-                let fields = variant
-                    .fields
-                    .clone()
-                    .map(|field| aggregates.field_type(ty, field));
-                let payload = self
-                    .compact_record(types, fields, offsets, tag_bytes)
+                let end = fields.end - u32::from(fixed_tail);
+                let prefix = (fields.start..end).map(|field| aggregates.field_type(ty, field));
+                fields.start = end;
+                self.compact_record(types, prefix, offsets, tag_bytes)
                     .map_err(|message| graph.type_diagnostic(nominal.source, message))?
-                    .layout(0)
-                    .ok_or_else(overflow)?;
-                result.size = result.size.max(payload.size);
-                result.raise_alignment(payload.align());
-                result.flags |= payload.flags;
-                continue;
-            }
-            let mut record = Record::new(if repr.c { 0 } else { tag_bytes });
-            for field in variant.fields.as_usize() {
+            } else {
+                Record::new(if repr.c { 0 } else { tag_bytes })
+            };
+            for field in fields.as_usize() {
                 let field_type = aggregates.field_type(ty, u32::try_from(field)?);
                 let item = self.field_layout(types, field_type).ok_or_else(|| {
                     graph.type_diagnostic(

@@ -127,6 +127,17 @@ impl Body<'_, '_> {
             if from == to {
                 continue;
             }
+            // A record with a slice or object tail can be the pointee
+            // itself. Its applied storage may still be pending here. Only
+            // the enclosing pointer needs CoerceUnsized in this case.
+            if let Some(Shape::Aggregate(_, id, ..)) = terms.shape(types, to)
+                && !types.sized(self.checker.typed.aggregates.nominals[id as usize].ty)
+                && self.unsized_result_tail(site, to)?
+            {
+                return self.result_can_widen(site, owner);
+            }
+            let terms = &self.scratch.terms;
+            let types = &self.checker.typed.types;
             // Pin<Box<T>> can widen even though Box<dyn Trait> is sized.
             // Follow matching wrappers before using a result hint to
             // infer the producer's inputs. Every layer must support
@@ -173,7 +184,7 @@ impl Body<'_, '_> {
                 // A slice can have an unknown element while its unsized
                 // shape is already known. Infer the producer's array first.
                 return self.result_can_widen(site, owner);
-            } else if terms.has_deferred_objects() && self.deferred_object_tail(site, to)? {
+            } else if terms.has_deferred_objects() && self.unsized_result_tail(site, to)? {
                 // Keep the producer's operands sized while the enclosing
                 // coercion supplies the target object's pending bounds.
                 return Ok(true);
@@ -194,13 +205,18 @@ impl Body<'_, '_> {
         self.checker.has_nominal_candidate(site, coerce, owner)
     }
 
-    fn deferred_object_tail(&mut self, site: Site, mut ty: Term) -> Result<bool> {
+    fn unsized_result_tail(&mut self, site: Site, mut ty: Term) -> Result<bool> {
         for _ in 0..128 {
             let (root, shape) = self.shape(ty);
             if self.scratch.terms.is_deferred_object(root) {
                 return Ok(true);
             }
             match shape {
+                Some(
+                    Shape::Slice(_) | Shape::Object(..) | Shape::Primitive(store::Primitive::Str),
+                ) => {
+                    return Ok(true);
+                }
                 Some(Shape::Aggregate(_, nominal, ..)) => {
                     let Some(field) = self.checker.typed.aggregates.struct_tail(nominal) else {
                         break;

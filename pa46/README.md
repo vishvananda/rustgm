@@ -44,7 +44,12 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    test-specific crates. Install the checked metadata and optimized native
    objects under `lib/rustlib/x86_64-unknown-linux-gnu/lib`. A later
    invocation must work with the installed artifacts alone, even when the
-   library sources are absent.
+   library sources are absent. Keep a version for the installed Rust ABI
+   with those objects. Reject a sysroot built with incompatible field
+   layouts or calling conventions before linking. To test this, compile
+   a small `Vec<u32>` program with `--sysroot` pointing at the previous
+   layout and then at a freshly built installation. Only the second build
+   should produce an executable.
    Build the procedural-macro bridge's server once against the unwind
    libraries. Install its checked metadata and optimized object alongside
    them. Only macro hosts need this extension. Link each generated harness
@@ -271,6 +276,22 @@ are saved, so it only runs again after its inputs change. See
   serde_json) with build scripts and derive macros. The [application](tests/workspaces/serde/app/src/main.rs)
   decodes an untagged revision from a number or a label. It must
   also reject a boolean that matches neither variant.
+
+## Inspect optimized LowIR
+
+Some [hosted cases](hosted/regressions.json) also check the optimized
+LowIR of their own crate. Run the installed compiler at both `-O0` and
+`-O3` and compare the programs with pinned Rust. A manifest can disable
+overflow checks for the optimized run with
+`installed_o3_overflow_checks`. Use the same options with
+`--emit=llvm-ir` to inspect the textual LowIR before native optimization.
+
+Each `lowir_checks` entry names a symbol, an operation and a regular
+expression. `has` and `lacks` inspect just that definition, or the whole
+module for `*`. `reaches` and `avoids` also follow direct calls in the
+module. A missing entry function fails even a negative check. For
+example, [the layout checks](../pa32/tests/hosted-compact-layouts.json)
+inspect the field offsets and how an optional boolean is tested.
 
 ## Reproduce a crate regression
 

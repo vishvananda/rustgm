@@ -190,3 +190,45 @@ class InstalledFixtures(TestCase):
                              ["pa41-hosted-edition-safety-legacy"])
             self.assertEqual(coverage.call_args_list[1].args[0]["rejected"],
                              ["pa41-hosted-edition-safety-modern"])
+
+
+class HostedLowIR(TestCase):
+    PROGRAM = """\
+function @entry() -> void {
+  block ^b0:
+    call void @helper()
+    return void
+}
+function @helper() -> void {
+  block ^b0:
+    call void @entry()
+    return void
+}
+function @other() -> void {
+  block ^b0:
+    unreachable
+}
+"""
+
+    def test_scope_and_recursion(self):
+        from check_hosted_fixture import check_lowir
+        check_lowir(self.PROGRAM, ["* has unreachable", "@entry has ^function @entry",
+                                  "@entry lacks call void @entry", "@entry reaches call void @entry",
+                                  "@entry avoids unreachable"])
+        for row in ["@entry has unreachable", "@helper avoids call void", "@other reaches call void",
+                    "@missing lacks unreachable", "@missing avoids call void"]:
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                check_lowir(self.PROGRAM, [row])
+
+    def test_bad_checks(self):
+        from check_hosted_fixture import lowir_checks
+        for rows in [[], [4], ["* reaches x"], ["bad"], ["@entry has ["]]:
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                lowir_checks(rows)
+
+    def test_optimized_overflow_flag(self):
+        from check_hosted_fixture import compile_options
+        plan = {"edition": "2024", "target": "x86_64-unknown-linux-gnu",
+                "panic_strategy": "abort", "installed_o3_overflow_checks": False}
+        self.assertIn("-Coverflow-checks=yes", compile_options(plan))
+        self.assertIn("-Coverflow-checks=no", compile_options(plan, optimized=True))
