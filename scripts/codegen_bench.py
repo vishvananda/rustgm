@@ -24,15 +24,20 @@ from storage import check_space, minimum_reserve
 SOURCE = ROOT / 'tests/codegen'
 TARGET = 'x86_64-unknown-linux-gnu'
 ORDER = ('base', 'base', 'base', 'candidate', 'candidate', 'base')
+LOWERING = {f'lowering-{name}': name for name in
+            ('lookup', 'insert', 'contains', 'tree', 'words', 'vectors', 'library')}
 CASES = {
     'minimal': 0, 'control': 2_500_000, 'scan': 30_000, 'lookup': 25_000, 'active': 25_000,
     'empty': 768, 'rows': 384, 'tree': 2_000,
     'snapshot': 1_200, 'hash': 96, 'undo': 90_000, 'table': 0,
     'journal': 90_000, 'journal-call': 90_000,
+    **dict.fromkeys(LOWERING, 0),
 }
 
 
 def client(name):
+    if name in LOWERING:
+        return 'lowering'
     return name if name in ('minimal', 'table', 'journal', 'journal-call') else 'bench'
 
 
@@ -173,7 +178,9 @@ def build(root, folder, app, sysroot, level, linker, units, metadata):
             args = ['--crate-type=rlib', *source_args(unit)]
             compile_unit(unit, args, 'libmodels.rlib', False)
         else:
-            args = [*source_args(unit), '--extern', 'models=../models/libmodels.rlib']
+            args = source_args(unit)
+            if unit != 'lowering':
+                args += ['--extern', 'models=../models/libmodels.rlib']
             compile_unit(unit, args, 'program', True)
         if metadata:
             compile_unit(unit + '.meta', [*args, '--emit=metadata'], 'only.rmeta', False)
@@ -184,10 +191,15 @@ def execute(folder, images, cases):
     records = {}
     for name in cases:
         executable = images / client(name) / 'program'
-        args = [name, str(CASES[name])] if CASES[name] else []
+        if name in LOWERING:
+            args = [LOWERING[name]]
+            checksum = re.escape(LOWERING[name].encode()) + rb' [0-9a-f]{16}\n'
+        else:
+            args = [name, str(CASES[name])] if CASES[name] else []
+            checksum = rb'[0-9]+\n'
         sample = measured(folder / name, executable, args, dict(os.environ))
         answer = (folder / name / 'stdout').read_bytes()
-        if not re.fullmatch(rb'[0-9]+\n', answer):
+        if not re.fullmatch(checksum, answer):
             raise ValueError(f'invalid checksum in {folder / name}')
         sample['checksum'] = answer.decode().strip()
         records[name] = sample

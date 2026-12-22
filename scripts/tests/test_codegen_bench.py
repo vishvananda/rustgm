@@ -92,6 +92,21 @@ class CodegenBench(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'journal variants disagree'):
                 bench.execute(self.root, self.root, (direct, separate))
 
+    def test_lowering_program_checks_its_case_and_hex_result(self):
+        def run(folder, program, args, env):
+            self.assertEqual(program, self.root / 'lowering/program')
+            self.assertEqual(args, [folder.name.removeprefix('lowering-')])
+            folder.mkdir()
+            (folder / 'stdout').write_bytes(b'lookup 0123456789abcdef\n')
+            return {}
+
+        with patch.object(bench, 'measured', side_effect=run):
+            result = bench.execute(self.root, self.root, ['lowering-lookup'])
+            self.assertEqual(result['lowering-lookup']['checksum'], 'lookup 0123456789abcdef')
+            with self.assertRaisesRegex(ValueError, 'invalid checksum'):
+                bench.execute(self.root, self.root, ['lowering-insert'])
+        self.assertEqual(bench.client('lookup'), 'bench')
+
     def test_disassembly_uses_each_measured_image(self):
         images = {'base': self.root / '0-base', 'candidate': self.root / '1-candidate'}
         units = ('minimal', 'bench')

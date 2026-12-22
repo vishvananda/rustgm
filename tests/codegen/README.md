@@ -1,7 +1,7 @@
 # Native compiler performance checks
 
 Use `make perf-codegen` to compare a prebuilt RustGM with the pinned rustc.
-It builds one small Rust library and five clients. It needs Linux x86-64,
+It builds one small Rust library and six clients. It needs Linux x86-64,
 hardware instruction counters, the pinned Rust toolchain, GCC and GNU
 `size`. Inputs, linker arguments, raw measurements and the summary stay
 in `obj/codegen-bench/<run>/`. This is a maintainer tool. When the shared
@@ -20,6 +20,7 @@ make perf-codegen CODEGEN_ARGS='--baseline obj/old/bin/rustgm --candidate obj/ne
 make perf-codegen CODEGEN_ARGS='--level 0 --case lookup'
 make perf-codegen CODEGEN_ARGS='--level 0 --case minimal --also-metadata'
 make perf-codegen CODEGEN_ARGS='--case minimal --case active'
+make perf-codegen CODEGEN_ARGS='--case lowering-vectors --case lowering-tree --case control'
 make perf-codegen CODEGEN_ARGS='--case table --rows 1024'
 make perf-codegen CODEGEN_ARGS='--case active --run-only --assembly'
 make perf-codegen CODEGEN_ARGS='--case journal --case journal-call --run-only --assembly'
@@ -56,10 +57,22 @@ make perf-codegen CODEGEN_ARGS='--baseline obj/toolchain/bin/rustgm --candidate 
 | `journal`, `journal-call` | Copying a record before a generic update, saving it on change and rolling back, with the observation barrier in the caller or a separate function |
 | `table` | Lowering imported defaults into distinct static initializers with sparse nonempty overrides |
 
+The [lowering program](lowering.rs) from v1opus uses one executable for
+seven workloads. The runner checks both the case name and the hexadecimal
+checksum against the pinned rustc run.
+
+| Case | Work |
+| --- | --- |
+| `lowering-lookup`, `lowering-insert` | Hash table probes and growth |
+| `lowering-contains`, `lowering-words` | Searching formatted lines and scanning identifiers |
+| `lowering-tree` | Following indices and evaluating nodes in an arena |
+| `lowering-vectors` | Growing and transforming vectors |
+| `lowering-library` | Ordered maps, boxed strings and formatting |
+
 Choose cases by the compiler path under investigation. The `minimal`,
 `table`, `journal` and `journal-call` cases each have their own executable.
-The other cases share `bench`. Selecting one of those shortens execution
-and retains the same compiler input. Compare `table` at 64
+The remaining cases in the first table share `bench`. Selecting one of those
+shortens execution and retains the same compiler input. Compare `table` at 64
 and 1,024 rows to see how much compiler work, static data, symbol space and
 relocation space each row adds. Its short execution checks the table contents.
 
