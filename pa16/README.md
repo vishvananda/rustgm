@@ -168,6 +168,14 @@ function, compare a [write through an alias](tests/spec/loans/guard-alias-write.
 with a read and a write to an unrelated local. Track the tested place through
 the guard, including mutations that could change which pattern matched.
 
+For a `ref mut` pattern, including one inferred from a mutable reference,
+start the borrow when the pattern binds. The guard sees a read-only view
+of that binding. A [shared reborrow](tests/spec/guard-reborrow/success-arm.rs)
+can live into the chosen arm. While it is live, reject writes through the
+binding or the original place. A failed attempt ends the binding's storage,
+so [a fallback arm](tests/spec/guard-reborrow/failed-arm.rs) cannot use
+that reborrow. A copied `ref` binding can still refer to the original place.
+
 ## Text contract
 
 ```text

@@ -5183,6 +5183,76 @@
       }
     },
     {
+      "path": "tests/spec/guard-reborrow/success-arm.rs",
+      "exit_status": 0,
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/failed-arm.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/write-binding.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/write-original.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/read-original.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
       "path": "tests/spec/loans/cursor-reassigned-from-returned-variant.rs",
       "exit_status": 0,
       "features": [

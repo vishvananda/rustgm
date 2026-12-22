@@ -257,6 +257,7 @@ struct Scratch {
     captured_binding: bool,
     guard_tests: Vec<(PatternId, Option<Place>)>,
     guard_choices: Vec<PatternId>,
+    guard_borrows: HashMap<u32, (DefId, LocalId)>,
     next_guard_choice: u32,
     saved_choices: Vec<(PatternId, selected::Choice)>,
     saved_storage: Vec<LocalId>,
@@ -766,6 +767,7 @@ impl<'a> Builder<'a> {
         scratch.matches.clear();
         scratch.capture_places.clear();
         scratch.next_guard_choice = 0;
+        scratch.guard_borrows.clear();
         scratch.implicit_mutable.clear();
         scratch.call_temporaries.clear();
         model.temporary_ends.clear();

@@ -1,8 +1,9 @@
 use super::super::super::patterns::{Arm as SelectedArm, Kind};
 use super::selected::CapturePhase;
 use super::{
-    BlockId, Builder, DereferenceUse, Edges, Guard, Instruction, Join, LocalId, LocalRole,
-    MatchArms, NodeId, PatternId, Place, PlaceExpression, ProjectionKind, Shape, Task, Terminator,
+    BlockId, BorrowKind, Builder, DereferenceUse, Edges, Guard, Instruction, Join, LocalId,
+    LocalRole, MatchArms, NodeId, PatternId, Place, PlaceExpression, ProjectionKind, Rvalue, Shape,
+    Task, Terminator,
 };
 use crate::names::types::ir::build::BuildResult;
 use crate::source::{Missing, output_index};
@@ -272,7 +273,15 @@ impl Builder<'_> {
             }
         }
         self.model.guard_bindings.push(place);
-        self.emit(source, Instruction::BindView(local, place));
+        let origin = if let Some(&(_, held)) = self.scratch.guard_borrows.get(&id) {
+            let ty = self.model.locals[self.body.locals.first() + held.index()].ty;
+            let value = self.eval(source, ty, Rvalue::Borrow(place, BorrowKind::Mutable));
+            self.emit(source, Instruction::Store(Place::Local(held), value));
+            self.project(source, Place::Local(held), ty)
+        } else {
+            place
+        };
+        self.emit(source, Instruction::BindView(local, origin));
         Ok(())
     }
 
@@ -316,6 +325,14 @@ impl Builder<'_> {
             .choices
             .extend(self.scratch.saved_choices.drain(success.choices..));
         self.scratch.capture_locals.clear();
+        if !self.scratch.guard_borrows.is_empty() {
+            for id in self.model.guards[success.guard as usize].views.clone() {
+                if let Some((def, held)) = self.scratch.guard_borrows.remove(&id) {
+                    self.scratch.locals[def.index()] = Some(held);
+                    self.scratch.capture_locals.insert(def, held);
+                }
+            }
+        }
         self.enter(success.block);
         if self.current.is_none() {
             self.end_scope(success.join.scope, success.source);

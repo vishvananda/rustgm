@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use super::{
     AggregateOp, BOX_PAYLOAD, BorrowKind, Budget, Check, Context, DefId, LoanFacts, LocalId,
-    PathId, Place, ProjectionKind, Rvalue, Shape, SliceProjection, ValueId,
+    LocalRole, PathId, Place, ProjectionKind, Rvalue, Shape, SliceProjection, ValueId,
 };
 pub(super) use crate::names::types::store::array_length as offset;
 
@@ -211,6 +211,16 @@ impl Places {
                         }
                     }
                 }
+                if !mutable
+                    && start != end
+                    && cx.body.guard_index.is_some()
+                    && self[path].dereference
+                    && let Some(anchor) = self.guard_storage(cx, self[path].root)
+                {
+                    for slot in start..end {
+                        self.capture_paths.insert(slot, anchor);
+                    }
+                }
                 if start != end {
                     self.generated.insert(id, start);
                 }
@@ -254,8 +264,24 @@ impl Places {
         Ok(())
     }
 
-    // A mutable capture reserves its reference slot as well as the
-    // referent. Keep this path out of the produced pointer's provenance.
+    // A shared reborrow of a guard's exclusive reference needs the guard
+    // binding's storage. Copying a shared pattern reference does not.
+    fn guard_storage(&self, cx: &Context<'_>, root: Root) -> Option<PathId> {
+        let Root::Local(local) = root else {
+            return None;
+        };
+        let data = &cx.model.locals(cx.body)[local.index()];
+        if let LocalRole::GuardView(view) = data.role
+            && cx.model.guard_views[view as usize].by_ref
+            && matches!(cx.types.get(data.ty), Shape::Reference(true, ..))
+        {
+            return self.root_path(root);
+        }
+        None
+    }
+
+    // Captures and guard reborrows may need a slot as well as the referent.
+    // Keep this path out of the produced pointer's provenance.
     pub(super) fn capture_path(&self, loan: u32) -> Option<PathId> {
         self.capture_paths.get(&loan).copied()
     }

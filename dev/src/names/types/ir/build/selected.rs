@@ -381,6 +381,22 @@ impl Builder<'_> {
                             self.model.guard_views.len(),
                         ))
                     });
+                    if self.typed.loan_profile
+                        && let LocalRole::GuardView(id) = role
+                        && matches!(capture, Capture::Ref(_, true))
+                    {
+                        // A mutable pattern borrow already exists while the guard
+                        // runs. Its view and the chosen arm share this binding.
+                        let held = self.local(
+                            node.source.node,
+                            local,
+                            Some(def),
+                            LocalRole::Binding { initialized: false },
+                        );
+                        self.model.locals[self.body.locals.first() + held.index()].mutable =
+                            mutable;
+                        self.scratch.guard_borrows.insert(id, (def, held));
+                    }
                     let binding = self.local(node.source.node, local, Some(def), role);
                     if let Some(guard) = guard {
                         self.model.guard_views.push(GuardView {
@@ -712,6 +728,12 @@ impl Builder<'_> {
                 if matches!(phase, CapturePhase::GuardView) {
                     let binding = self.scratch.capture_locals[&def];
                     self.bind_view(source, binding, place.ok_or(Missing("lowered place"))?)?;
+                    return Ok(());
+                }
+                if self.typed.loan_profile
+                    && matches!(phase, CapturePhase::GuardSuccess)
+                    && matches!(capture, Capture::Ref(_, true))
+                {
                     return Ok(());
                 }
                 let binding = self
