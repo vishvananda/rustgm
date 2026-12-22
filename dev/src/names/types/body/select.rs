@@ -88,6 +88,7 @@ pub(super) struct Selection {
     ranges: Vec<PendingRange>,
     borrow: PatternBorrow,
     through_reference: bool,
+    infer_array: bool,
     pub(super) track_borrow_origins: bool,
     borrow_origins: Option<Box<PatternOrigins>>,
 }
@@ -846,8 +847,13 @@ impl<'g> Body<'_, 'g> {
         invalid: bool,
         subject: Option<Site>,
     ) -> Result<PatternId> {
-        let pattern = self.select_pattern(site, input, subject)?;
-        Ok(self.record_binding(site, pattern, invalid))
+        // Only an ordinary let initializer can be constrained to an array
+        // by a fixed-length pattern. A match or a parameter must already
+        // distinguish an array from a slice before checking the elements.
+        self.scratch.selection.infer_array = subject.is_some();
+        let pattern = self.select_pattern(site, input, subject);
+        self.scratch.selection.infer_array = false;
+        Ok(self.record_binding(site, pattern?, invalid))
     }
 
     pub(super) fn select_iteration_binding(
@@ -1616,6 +1622,9 @@ impl<'g> Body<'_, 'g> {
                 (element, Some(len))
             }
             Some(Shape::Slice(element)) => (element, None),
+            None if !self.scratch.selection.infer_array => {
+                return Err(self.checker.error(site, "type annotations needed"));
+            }
             None if rest.is_none() => {
                 let element = self.scratch.terms.variable(Class::Any);
                 let array = self.make_array(element, required);

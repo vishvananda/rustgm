@@ -33611,6 +33611,58 @@
         "default_lints": true
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/inferred-self/by-use.rs",
+      "source_sha256": "8f932b5f71b49f289adb8a14feb7fda600b5fdb14a1499409da3f48f2ccc5dc1",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/inferred-self/ambiguous.rs",
+      "source_sha256": "6dfc6615645abee8dbe26a0e9592cd2518f41bdbee6047c3ebc27e7ec60ea9d6",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/inferred-self/missing.rs",
+      "source_sha256": "849c36fc74a069fd9bb63ec097dc9d27a18ffc130ebaf402bdc786ca20bcb83c",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

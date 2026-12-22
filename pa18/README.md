@@ -31,6 +31,14 @@ binders: supplying a late lifetime explicitly is invalid. Resolution of a bare
 path in an argument follows Rust's type/const ambiguity rules; a const block can
 select the value namespace explicitly.
 
+A fixed [array pattern in a local binding](tests/spec/arguments/array-pattern/local.rs)
+can tell a generic initializer the array length and leave the element type
+to later uses. A [match arm](tests/spec/arguments/array-pattern/open-match.rs)
+or [conditional pattern](tests/spec/arguments/array-pattern/open-condition.rs)
+needs to know whether its input is an array or a slice before checking
+the elements. Apply this rule to a [variant field](tests/spec/arguments/array-pattern/nested.rs)
+even when the enum is known.
+
 An enum named in a [unit pattern](tests/spec/constructors/qualified/explicit.rs)
 carries its arguments into the match. Infer an [omitted argument](tests/spec/constructors/qualified/inferred.rs)
 from the scrutinee and reject a [conflicting one](tests/spec/constructors/qualified/different.rs).

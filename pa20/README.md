@@ -338,6 +338,13 @@ Outside that module, consider a [visible trait constant](tests/spec/constants/me
 of the same name. An [implementation for an unrelated type](tests/spec/constants/member-lookup/private-unavailable.rs)
 does not grant access.
 
+For an associated constant declared as `Self`, use the written receiver
+as the expression type. A [call or later assignment](tests/spec/constants/inferred-self/by-use.rs)
+can then fill in the argument of `<Cell<_> as Seed>::START`. Require a
+unique applicable implementation once the argument is known. Reject an
+[unresolved choice](tests/spec/constants/inferred-self/ambiguous.rs)
+and a [receiver with no implementation](tests/spec/constants/inferred-self/missing.rs).
+
 As in a free constant, an elided reference lifetime in an associated constant's
 type is `'static` when its trait or impl has no lifetime in scope
 (`tests/spec/constants/constant/lowir/elided-static.rs`).

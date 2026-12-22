@@ -1226,10 +1226,11 @@ impl Body<'_, '_> {
         (explicit, resumed): (bool, bool),
         context: ConstantContext,
     ) -> bool {
+        // A constant declared as Self has the receiver's type even before
+        // dispatch. Its use can constrain a hole in the written receiver.
         explicit
             && !resumed
             && !self.const_query
-            && self.checker.graph.has_source_sysroot()
             && goal.arguments.is_empty()
             && goal.lifetimes == List::EMPTY
             && matches!(context, ConstantContext::Expression { .. })

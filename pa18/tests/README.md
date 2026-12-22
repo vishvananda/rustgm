@@ -6,7 +6,7 @@ promoted from maintainer tests or authored for the public generic contract.
 `maintainer_origin` records that provenance. No upstream diagnostic or IR is
 used as a RustGM oracle.
 
-Of the 578 cases, 360 accept and 218 reject. Accepted cases include 347
+Of the 582 cases, 361 accept and 221 reject. Accepted cases include 348
 executed programs, six code-generation-only cases,
 four pattern inspections and three library object checks.
 The former method, associated-item and opaque boundaries belong to their later

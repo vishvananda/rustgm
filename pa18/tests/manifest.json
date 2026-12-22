@@ -9105,6 +9105,70 @@
       "features": [
         "pa18.demand"
       ]
+    },
+    {
+      "path": "tests/spec/arguments/array-pattern/local.rs",
+      "source_sha256": "387988ba96345eb716a73f7f19ac67833d19e4e7876ea5a1c28bba7d0b34d437",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa18.arguments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/arguments/array-pattern/open-match.rs",
+      "source_sha256": "b27ea890479cf86d435f084566c3d88a1d02fc989e268b619187cb773e36aafb",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa18.arguments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/arguments/array-pattern/open-condition.rs",
+      "source_sha256": "7e71494e92d56f96cdef387935898a648603c1e35bc736cea0eb84929ab4274d",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa18.arguments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/arguments/array-pattern/nested.rs",
+      "source_sha256": "352e6e2b18458faa3cce8a83edbabfa867e2a16259b775a0bafa776fdd69315c",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa18.arguments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }
