@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-compact-reads/main.rs",
+  "source_sha256": "31e72ec75d571d4a4ff127d449068113f84abb3be4c1f84763b347ce77ca5029",
+  "stdout": "compact reads ok\n",
+  "lowir_checks": [
+    "@read_row has ^function @read_row\\(.*\\) -> i128",
+    "@read_row lacks copyobj",
+    "@read_row lacks load i128",
+    "@read_three has ^function @read_three\\(.*\\) -> u32",
+    "@read_three lacks copyobj",
+    "@read_three lacks load u32"
+  ]
+}

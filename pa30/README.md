@@ -79,6 +79,14 @@ unaligned bytes and padding safely. The same program calls a C function
 that takes and returns a mixed record. Apply the C classification at
 both ends of that call.
 
+In [the compact read example](tests/spec/hosted-compact-reads/main.rs),
+a three-byte array and a twelve-byte record each return in a wider
+register. When a read supplies only the return value, assemble it
+directly from the source bytes. Keep every load inside the object,
+including the last element of a slice. Avoid copying into a wider
+stack temporary. Capture the value when the return expression runs,
+before a destructor can change the source.
+
 ## Build and run a C interoperation example
 
 The [Rust fixture](tests/spec/aggregate-abi/interop.rs) calls a

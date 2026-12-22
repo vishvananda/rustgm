@@ -1474,6 +1474,14 @@ impl Lower<'_> {
                         frame.ok_or(Missing("generator frame"))?,
                         value,
                     )?,
+                Terminator::Return(value)
+                    if matches!(
+                        self.result_places.get(value.index()),
+                        Some(result_places::Destination::Packed(_))
+                    ) =>
+                {
+                    End::Return(Some(self.operand(value)?))
+                }
                 Terminator::Return(value) => {
                     if let Some(ty) = wide_result {
                         let value = if let Some(&slot) = self.objects.get(&value) {
@@ -1598,6 +1606,16 @@ impl Lower<'_> {
         let returned = if rust_storage && param == 1 {
             self.returned_binding(body)
         } else {
+            if rust_storage
+                && !body.deferred_locals
+                && let Some(layout) = self.object_layout(body.result)
+                && layout.size < 16
+                && !layout.size.is_power_of_two()
+                && let Some(tag) = self.abi_tag(body.result)
+                && layout.size < u64::from(tag.width() / 8)
+            {
+                self.plan_results(body, result_places::Destination::Packed(tag));
+            }
             None
         };
         let mut saved_locals = Vec::new();
@@ -1948,6 +1966,20 @@ impl Lower<'_> {
                     .address(body, place, build)?
                     .ok_or(Missing("read address"))?;
                 if let Some(layout) = self.object_layout(value.ty) {
+                    // A sole-use load of a short object can form the
+                    // return register directly. Read exactly the source
+                    // bytes here, before cleanup can change the place.
+                    if let Some(&result_places::Destination::Packed(tag)) =
+                        self.result_places.get(id.index())
+                    {
+                        return Ok(Some(self.abi_load_memory(
+                            build,
+                            value.ty,
+                            tag,
+                            source.memory,
+                            source.align,
+                        )));
+                    }
                     if self.forward_read(body, id, place, layout, source) {
                         return Ok(None);
                     }

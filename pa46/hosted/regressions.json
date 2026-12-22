@@ -803,6 +803,7 @@
     "pa28/tests/hosted-parameter-facts.json",
     "pa30/tests/hosted-aggregate-slots.json",
     "pa30/tests/hosted-compact-aggregates.json",
+    "pa30/tests/hosted-compact-reads.json",
     "pa31/tests/hosted-call-trait-missing.json",
     "pa31/tests/hosted-call-trait-reject.json",
     "pa31/tests/hosted-call-trait-valid.json",

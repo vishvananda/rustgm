@@ -33,7 +33,7 @@ impl Lower<'_> {
             return slot;
         }
         if self.result_places.is_empty() && self.frame_saved.is_none() && !body.deferred_locals {
-            self.plan_results(body, false);
+            self.plan_results(body, Destination::Other);
         }
         let value = self.source.model.value(body, input);
         if matches!(
@@ -74,7 +74,7 @@ impl Lower<'_> {
                         .is_some_and(|layout| layout.size > 16)
             })
         {
-            self.plan_results(body, false);
+            self.plan_results(body, Destination::Other);
         }
         for &(from, to) in self.merge_homes.iter().rev() {
             let Some(layout) = self.object_layout(locals[from.index()].ty) else {
@@ -302,7 +302,7 @@ impl Lower<'_> {
             return false;
         }
         if self.result_places.is_empty() {
-            self.plan_results(body, false);
+            self.plan_results(body, Destination::Other);
         }
         match self.result_places[id.index()] {
             Destination::Transfer => {}

@@ -11,6 +11,7 @@ pub(super) enum Destination {
     Unused,
     Other,
     Returned,
+    Packed(super::Ty),
     Store(Place),
     Argument,
     Transfer,
@@ -32,10 +33,10 @@ impl Destination {
 }
 
 impl Lower<'_> {
-    // Scan once, lazily on the first indirect result. Only a single
+    // Scan once for object destinations. Only a single
     // consumer may own its storage. Include implicit uses by cleanup and
     // projections, which need a separate address for the temporary.
-    pub(super) fn plan_results(&mut self, body: &Body, returning: bool) {
+    pub(super) fn plan_results(&mut self, body: &Body, returning: Destination) {
         use Destination::{Binding, Field, Other, Unused};
         let model = &self.source.model;
         let values = &model.values[body.values.indices()];
@@ -121,8 +122,12 @@ impl Lower<'_> {
                 };
             }
             match block.terminator {
-                Terminator::Return(v) if returning && values[v.index()].ty == body.result => {
-                    uses[v.index()].record(Destination::Returned);
+                Terminator::Return(v)
+                    if values[v.index()].ty == body.result
+                        && (!matches!(returning, Destination::Packed(_))
+                            || matches!(values[v.index()].kind, Rvalue::Read(..))) =>
+                {
+                    uses[v.index()].record(returning);
                 }
                 Terminator::Return(v) | Terminator::Yield(v, _) => uses[v.index()] = Other,
                 _ => {}
@@ -192,7 +197,7 @@ impl Lower<'_> {
         if body.deferred_locals || self.frame_saved.is_some() {
             return None;
         }
-        self.plan_results(body, true);
+        self.plan_results(body, Destination::Returned);
         if self.source.types.storage_needs_drop(body.result) {
             return None;
         }
@@ -280,7 +285,7 @@ impl Lower<'_> {
             return None;
         }
         if self.result_places.is_empty() {
-            self.plan_results(body, false);
+            self.plan_results(body, Destination::Other);
         }
         let target = self.result_places[id.index()];
         let ty = self.source.model.value(body, id).ty;
