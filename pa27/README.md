@@ -56,6 +56,13 @@ For a pointer into an allocation, all bytes of a published reference
 must lie inside that allocation. A zero-length view can start one past
 the last element.
 
+When [reborrowing the same slice](tests/spec/hosted-slice-reborrow/main.rs)
+through a raw pointer, keep the address and length together. If the reborrow
+is the only use of the dereference, copy the two words as a single value
+in hosted code. Capture them before any change to the source pointer. A
+subslice has its own starting address and length. In all cases, the bytes
+of the referenced elements stay in place.
+
 In [a table with empty slices](tests/spec/hosted-empty-slice-storage/main.rs),
 an empty slice still has a nonnull data pointer aligned for its element
 type. For an anonymous zero-length array, the element alignment itself
@@ -131,6 +138,10 @@ Use the weaker alignment. Preserve reads at their evaluation points,
 including across pointer writes and calls. The windows in `slide` overlap
 in both directions. Each assignment must read the entire old row before
 writing the new one.
+
+The two-byte input to `pair` has only byte alignment. Preserve that
+guarantee when shortening a chain. A pointer into the middle of an
+array can start at an odd address.
 
 ## Unions
 

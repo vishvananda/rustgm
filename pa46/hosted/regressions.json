@@ -793,6 +793,7 @@
     "pa27/tests/hosted-raw-slice-length.json",
     "pa27/tests/hosted-result-places.json",
     "pa27/tests/hosted-scalar-slots.json",
+    "pa27/tests/hosted-slice-reborrow.json",
     "pa27/tests/hosted-static-sync-cell.json",
     "pa27/tests/hosted-static-sync-nested.json",
     "pa27/tests/hosted-static-sync-union.json",

@@ -937,7 +937,7 @@ struct Lower<'a> {
     reference_uses: Vec<u8>,
     reference_slots: Option<Box<HashMap<ValueId, (BlockId, Slot)>>>,
     zero_locals: Vec<bool>,
-    addressed: Vec<bool>,
+    addressed: Vec<references::Demand>,
     projections: Vec<Option<Address>>,
     selections: HashMap<super::ProjectionId, Selection>,
     projection_work: Vec<super::ProjectionId>,

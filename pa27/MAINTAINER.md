@@ -59,9 +59,14 @@ needs stays required through PA32–PA37 and PA45.
 
 ## Required implementation
 
+For row 27.7, [whole slice reborrows](tests/hosted-slice-reborrow.json)
+exercise shared and mutable raw pointers, including a view at the end
+of an array. Keep the original wide value together in hosted LowIR.
+
 For row 27.5, [record transfers](tests/hosted-copy-chain.json) cover
-private temporaries, mutation between snapshots and assignments through
-overlapping raw pointers. Inspect the hosted LowIR before optimization.
+private temporaries, byte-aligned pairs, mutation between snapshots and
+assignments through overlapping raw pointers. Inspect the hosted LowIR
+before optimization.
 
 The SIMD lane-limit consumer belongs to PA42's existing SIMD representation
 contract. This assignment supplies ordinary unsafe-language prerequisites;

@@ -9,6 +9,15 @@ use crate::names::types::ir::lowir::LowerResult;
 use crate::names::types::store::Region;
 use crate::source::Missing;
 
+// A direct reborrow can take a snapshot of the wide pointer itself at
+// the dereference. Every other consumer needs the projected address.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Demand {
+    Unused,
+    SliceBorrow(ValueId),
+    Address,
+}
+
 const USED: u8 = 1;
 const DIRECT_STORE: u8 = 2;
 const DIRECT_THIN_ADDRESS: u8 = 4;
@@ -130,10 +139,14 @@ impl Lower<'_> {
         }) {
             return Ok(());
         }
-        self.addressed.resize(projections.len(), false);
-        let mark = |addressed: &mut [bool], place| {
+        self.addressed.resize(projections.len(), Demand::Unused);
+        let reborrow = self.program.hosted()
+            && self.generator_result.is_none()
+            && !body.deferred_locals
+            && !body.has(Body::CAPTURE_RECEIVER);
+        let mark = |addressed: &mut [Demand], place| {
             if let Place::Projection(id) = place {
-                addressed[id.index()] = true;
+                addressed[id.index()] = Demand::Address;
             }
         };
         let blocks = model.blocks(body);
@@ -152,6 +165,14 @@ impl Lower<'_> {
                                 ) =>
                         {
                             place
+                        }
+                        Rvalue::Borrow(Place::Projection(view), _)
+                            if reborrow
+                                && self.addressed[view.index()] == Demand::Unused
+                                && self.slice_reborrow(body, &projections[view.index()], id)? =>
+                        {
+                            self.addressed[view.index()] = Demand::SliceBorrow(id);
+                            continue;
                         }
                         Rvalue::Borrow(place, _)
                         | Rvalue::VariantTest(place, _)
@@ -214,11 +235,30 @@ impl Lower<'_> {
             }
         }
         for (index, projection) in projections.iter().enumerate().rev() {
-            if self.addressed[index] {
+            if self.addressed[index] != Demand::Unused {
                 mark(&mut self.addressed, projection.base);
             }
         }
         Ok(())
+    }
+
+    fn slice_reborrow(&self, body: &Body, view: &Projection, id: ValueId) -> LowerResult<bool> {
+        // A subslice, an array coercion or a change of trait object may
+        // need new metadata. Only relay an identical slice or str view.
+        Ok(matches!(view.kind, ProjectionKind::Dereference { .. })
+            && matches!(
+                self.source.types.get(view.ty),
+                Shape::Slice(_) | Shape::Primitive(Primitive::Str)
+            )
+            && matches!(view.base, Place::Local(_) | Place::Temporary(_))
+            && self
+                .source
+                .pointer_target(self.source.model.value(body, id).ty)
+                == Some(view.ty)
+            && self
+                .source
+                .pointer_target(self.place_type(body, view.base)?)
+                == Some(view.ty))
     }
 
     pub(super) fn prepare_spills(&mut self, body: &Body) {
@@ -796,6 +836,14 @@ impl Lower<'_> {
         id: ValueId,
         build: &mut Builder,
     ) -> LowerResult<Option<Operand>> {
+        if let Place::Projection(view) = place
+            && self.addressed.get(view.index()) == Some(&Demand::SliceBorrow(id))
+        {
+            // The dereference already captured both words before any
+            // intervening assignment to the original wide pointer.
+            debug_assert!(self.objects.contains_key(&id));
+            return Ok(None);
+        }
         let address = self.require_address(body, place, build)?;
         let pointer = build.memory_address(address.memory);
         Ok(if self.wide_pointer(ty) {

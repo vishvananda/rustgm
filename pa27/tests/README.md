@@ -32,10 +32,16 @@ a new field directly when its storage has the required alignment. A packed
 field can have weaker alignment. An assignment to an existing value must
 allow the call to read the old value before replacing it.
 
+[Slice reborrows](hosted-slice-reborrow.json) check that relaying a
+complete wide pointer preserves its two words without splitting them.
+The program also shortens a string, mutates a subrange and replaces a
+slice binding after saving the previous view.
+
 [The copy chain example](hosted-copy-chain.json) checks adjacent transfers through a
 binding and through both arms of a match. Running the example also checks
 a write through a raw pointer between snapshots and overlapping windows
-whose starting positions differ by one word.
+whose starting positions differ by one word. The example also reads
+two-byte windows at adjacent addresses.
 
 [Byte replacement](hosted-scalar-slots.json) checks both the addressed
 word and the loop variable after zero through four iterations. The

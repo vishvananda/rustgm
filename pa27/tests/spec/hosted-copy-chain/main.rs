@@ -52,7 +52,25 @@ pub fn slide(values: &mut [u64; 5], forward: bool) {
     }
 }
 
+#[inline(never)]
+fn pair(input: &[u8; 2]) -> Option<u8> {
+    let first = *input;
+    let second = first;
+    match second {
+        [1, value] => Some(value),
+        _ => None,
+    }
+}
+
 fn main() {
+    let bytes = [0u8, 1, 0x80, 0xff];
+    // Each pointer covers two bytes. The middle window need only be
+    // byte aligned. Reading the pair must preserve both bytes.
+    unsafe {
+        assert_eq!(pair(&*bytes.as_ptr().cast::<[u8; 2]>()), None);
+        assert_eq!(pair(&*bytes.as_ptr().add(1).cast::<[u8; 2]>()), Some(0x80));
+        assert_eq!(pair(&*bytes.as_ptr().add(2).cast::<[u8; 2]>()), None);
+    }
     let mut live = [1, 2, 3, 4];
     assert_eq!(pass_row(&live), 49);
     assert_eq!(choose_row(Ok(live)), 49);

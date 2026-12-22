@@ -4,6 +4,7 @@ use crate::syntax::BinaryOp;
 
 use super::super::{AggregateOp, ProjectionId, ProjectionKind};
 use super::model::{Binary, Cmp, ElementIndex};
+use super::references::Demand;
 use super::{
     Body, Builder, Cast, End, IntType, LocalRole, Lower, Memory, Operand, Place, Primitive,
     ScalarType, Shape, Slot, Ty, TypeId, ValueId,
@@ -392,7 +393,12 @@ impl Lower<'_> {
             projection.kind,
             ProjectionKind::Dereference { .. } | ProjectionKind::OwnedDeref { .. }
         ) {
-            if self.addressed[id.index()] {
+            if let Demand::SliceBorrow(value) = self.addressed[id.index()] {
+                let base = self.require_address(body, projection.base, build)?;
+                let snapshot = build.object(16, 8);
+                build.copy_object(16, base.align.min(8), base.memory, Memory::Slot(snapshot));
+                self.objects.insert(value, snapshot);
+            } else if self.addressed[id.index()] == Demand::Address {
                 let address = if let ProjectionKind::OwnedDeref { owner } = projection.kind {
                     let (field, payload) = self
                         .source
@@ -478,7 +484,10 @@ impl Lower<'_> {
             .get(element)
             .ok_or(Missing("indexed element layout"))?;
         let stride = layout.size;
-        let address_used = self.addressed.get(id.index()).copied().unwrap_or(false);
+        let address_used = self
+            .addressed
+            .get(id.index())
+            .is_some_and(|demand| *demand != Demand::Unused);
         let borrowed_base = matches!(projection.base, Place::Projection(id)
             if matches!(self.source.model.projection(body, id).kind, ProjectionKind::Dereference { .. }));
         // A guard view supplies the base pointer for the indexed place. Take
