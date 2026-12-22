@@ -73,6 +73,14 @@ may omit it. A `path`
 fragment, or a `ty` fragment that is a plain path, is a whole module-style path:
 a use path (whose separator can only introduce a group or glob), a `pub(in ...)`
 restriction or an item macro path. Such a path cannot carry generic arguments.
+
+Settle nested statement expansions from the inside out. An
+[empty final invocation](tests/spec/statement-forwarding/empty-output.rs)
+contributes no tail. When the last remaining statement is an expression
+without a semicolon, show it as the tail, including when it came through
+a [forwarded statement](tests/spec/expansion/fragment-forwarded-starts.rs).
+Keep the original invocation records for both expansions.
+
 Eager builtins wait for expanded argument facts; source includes cache parsed
 fragments. Keep source provenance, expansion ancestry and syntax hygiene
 distinct. Every library I/O or environment dependency is an explicit provider

@@ -1,1 +1,1 @@
-ERROR: file 0: 260: array pattern requires an array or slice type
+ERROR: file 0: 260: type annotations needed

@@ -127,7 +127,7 @@ node 74 1208 1224 macro 73 20
 node 75 1226 1227 literal 2
 value 2 integer 1226 1227 infer 1
 node 76 1229 1238 name "statement"
-node 77 1276 1305 expansion [86] tail=-
+node 77 1276 1305 expansion [] tail=86
 node 78 1229 1274 expansion [] tail=77
 node 79 1276 1281 name "count"
 node 80 1285 1292 name "private"
@@ -136,7 +136,7 @@ node 82 1297 1303 name "shared"
 node 83 1297 1305 call 82 []
 node 84 1285 1305 binary + 81 83
 node 85 1276 1305 binary += 79 84
-node 86 1276 1305 statement 85
+node 86 1276 1305 group 85
 node 87 1276 1305 expansion [86] tail=-
 capture 0 18 50 11 "{ { $item:item } => { $item }; }"
 capture 1 81 186 35 "{\n    { $vis:vis fn $name:ident () -> $result:ty; } => { item! { $vis fn $name () -> $result { 0 } } };\n}"

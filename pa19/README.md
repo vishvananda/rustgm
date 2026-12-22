@@ -264,7 +264,9 @@ local trait from `Sub` to `Add` should leave its role unchanged. Use a slice
 pattern to inspect a returned slice here. A slice pattern reads its input's
 shape, so first make the trait progress that can still determine a call's
 result: a selected bound or a unique implementation fixes `value.pick()`'s
-open trait argument, while two candidate bounds leave it ambiguous. A literal
+open trait argument, while [two candidate bounds](tests/spec/receiver-bounds/bound-argument-slice-pattern-two-bounds.rs)
+leave it ambiguous. If the shape remains unknown, report that the match needs
+type annotations. A literal
 pattern also constrains such a result, as in rustc. A string literal relates
 `&'static str` to its input without resolving it first, so `"true"` fixes the
 open referent of `flag.view()` to `str` before the pending goal selects
