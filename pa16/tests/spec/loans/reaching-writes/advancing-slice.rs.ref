@@ -846,29 +846,24 @@ function @rg.13(%p0 : ptr, %p1 : ptr) -> void {
     %t27 = addr $s5
     %t28 = addr $s2
     copyobj 16x8 %t27, %t28
-    %t29 = load ptr $s2
-    %t30 = addr $s2
-    %t31 = index u8 %t30, 8
-    %t32 = load i64 %t31
-    store ptr %t29, $s6
-    %t33 = addr $s6
-    %t34 = index u8 %t33, 8
-    store i64 %t32, %t34
+    %t29 = addr $s2
+    %t30 = addr $s6
+    copyobj 16x8 %t29, %t30
     store i1 1, $s7
-    %t35 = addr $s7
-    %t36 = index u8 %t35, 8
-    %t37 = addr $s6
-    copyobj 16x8 %t37, %t36
-    %t38 = addr $s7
-    %t39 = addr $s1
-    copyobj 24x8 %t38, %t39
+    %t31 = addr $s7
+    %t32 = index u8 %t31, 8
+    %t33 = addr $s6
+    copyobj 16x8 %t33, %t32
+    %t34 = addr $s7
+    %t35 = addr $s1
+    copyobj 24x8 %t34, %t35
     jump ^b1
   block ^b1:
-    %t40 = addr $s1
-    %t41 = addr $s8
-    copyobj 24x8 %t40, %t41
-    %t42 = addr $s8
-    copyobj 24x8 %t42, %p0
+    %t36 = addr $s1
+    %t37 = addr $s8
+    copyobj 24x8 %t36, %t37
+    %t38 = addr $s8
+    copyobj 24x8 %t38, %p0
     return void
   block ^b8:
     unreachable

@@ -467,31 +467,21 @@ function @rg.20(%p0 : ptr, %p1 : ptr, %p2 : i1) -> void {
     %t99 = addr $s28
     %t100 = addr $s7
     copyobj 16x8 %t99, %t100
-    %t101 = load ptr $s5
-    %t102 = addr $s5
-    %t103 = index u8 %t102, 8
-    %t104 = load i64 %t103
-    store ptr %t101, $s29
+    %t101 = addr $s5
+    %t102 = addr $s29
+    copyobj 16x8 %t101, %t102
+    %t103 = addr $s7
+    %t104 = addr $s30
+    copyobj 16x8 %t103, %t104
     %t105 = addr $s29
-    %t106 = index u8 %t105, 8
-    store i64 %t104, %t106
-    %t107 = load ptr $s7
-    %t108 = addr $s7
-    %t109 = index u8 %t108, 8
-    %t110 = load i64 %t109
-    store ptr %t107, $s30
-    %t111 = addr $s30
-    %t112 = index u8 %t111, 8
-    store i64 %t110, %t112
-    %t113 = addr $s29
-    %t114 = addr $s31
-    copyobj 16x8 %t113, %t114
-    %t115 = addr $s31
-    %t116 = index u8 %t115, 16
-    %t117 = addr $s30
-    copyobj 16x8 %t117, %t116
-    %t118 = addr $s31
-    copyobj 32x8 %t118, %p0
+    %t106 = addr $s31
+    copyobj 16x8 %t105, %t106
+    %t107 = addr $s31
+    %t108 = index u8 %t107, 16
+    %t109 = addr $s30
+    copyobj 16x8 %t109, %t108
+    %t110 = addr $s31
+    copyobj 32x8 %t110, %p0
     return void
 }
 function @rg.17(%p0 : ptr) -> u8 {

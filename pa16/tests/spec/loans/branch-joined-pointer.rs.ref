@@ -687,29 +687,24 @@ function @rg.18(%p0 : ptr, %p1 : ptr, %p2 : ptr, %p3 : i1) -> void {
   block ^b24:
     store u8 %t127, %t125
     %t129 = load ptr $s9
-    %t130 = load ptr $s13
-    %t131 = addr $s13
-    %t132 = index u8 %t131, 8
-    %t133 = load i64 %t132
-    store ptr %t130, $s32
-    %t134 = addr $s32
-    %t135 = index u8 %t134, 8
-    store i64 %t133, %t135
+    %t130 = addr $s13
+    %t131 = addr $s32
+    copyobj 16x8 %t130, %t131
     store ptr %t129, $s33
-    %t136 = addr $s33
-    %t137 = index u8 %t136, 8
-    %t138 = addr $s32
-    copyobj 16x8 %t138, %t137
-    %t139 = addr $s33
-    %t140 = addr $s12
-    copyobj 24x8 %t139, %t140
+    %t132 = addr $s33
+    %t133 = index u8 %t132, 8
+    %t134 = addr $s32
+    copyobj 16x8 %t134, %t133
+    %t135 = addr $s33
+    %t136 = addr $s12
+    copyobj 24x8 %t135, %t136
     jump ^b16
   block ^b16:
-    %t141 = addr $s12
-    %t142 = addr $s34
-    copyobj 24x8 %t141, %t142
-    %t143 = addr $s34
-    copyobj 24x8 %t143, %p0
+    %t137 = addr $s12
+    %t138 = addr $s34
+    copyobj 24x8 %t137, %t138
+    %t139 = addr $s34
+    copyobj 24x8 %t139, %p0
     return void
   block ^b21:
     call void @abort()
