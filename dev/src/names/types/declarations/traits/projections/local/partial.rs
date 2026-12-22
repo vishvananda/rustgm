@@ -104,20 +104,31 @@ impl LocalProjections {
     // keep their own associated equalities ahead of blanket impls.
     pub(super) fn fixed_projection_head(
         checker: &Checker<'_>,
-        terms: &Terms,
+        terms: &mut Terms,
         subject: Term,
-    ) -> bool {
+        (site, nesting): (Site, u32),
+    ) -> Result<bool> {
+        // A receiver under a callable binder may still gain a caller
+        // borrow. Wait for substitution to lift that borrow before
+        // extracting a projected component of the receiver.
+        if nesting != 0
+            && terms
+                .has_free_bound_regions(&checker.typed.types, subject)
+                .map_err(|failure| checker.error(site, failure.message()))?
+        {
+            return Ok(false);
+        }
         let shape = terms.shape(&checker.typed.types, terms.find_root(subject));
         if let Some(Shape::Opaque(id, ..)) = shape {
             let decl = checker.typed.opaque_by_id(id);
-            return checker
+            return Ok(checker
                 .contextual_call_signature(
                     decl.bounds.iter().map(|&(_, predicate)| predicate),
                     |ty| ty == decl.application,
                 )
-                .is_some();
+                .is_some());
         }
-        matches!(
+        Ok(matches!(
             shape,
             Some(
                 Shape::Primitive(_)
@@ -126,7 +137,7 @@ impl LocalProjections {
                     | Shape::DependentArray(..)
                     | Shape::Slice(_)
             )
-        )
+        ))
     }
 
     pub(super) fn preview_inferred_result(

@@ -291,6 +291,7 @@ struct Walk<'a> {
     region_arguments: Option<RegionArguments<'a>>,
     defer_call_references: bool,
     defer_signature: bool,
+    signature_binders: u32,
     deferred: DeferredShapes,
     reverse_tuples: bool,
     projections: ProjectionMode<'a>,
@@ -320,6 +321,7 @@ impl<'a, A: Fn(DefId) -> Option<Argument>> Substitute<'a, A> {
                 region_arguments: None,
                 defer_call_references: false,
                 defer_signature: false,
+                signature_binders: 0,
                 deferred: DeferredShapes::default(),
                 reverse_tuples: false,
                 projections: ProjectionMode::Resolve,
@@ -617,6 +619,9 @@ impl<'a, A: Fn(DefId) -> Option<Argument>> Substitute<'a, A> {
         scratch: &mut Scratch,
     ) -> Result<Term> {
         self.walk.defer_signature = defer_signature;
+        if let Shape::Function { binders, .. } = self.walk.types.get(signature) {
+            self.walk.signature_binders = binders;
+        }
         self.apply_reusing(signature, scratch)
     }
 
@@ -898,6 +903,17 @@ impl Walk<'_> {
         Ok(())
     }
 
+    fn caller_hole(&self, formal: TypeId, actual: Term, depth: u32) -> bool {
+        actual.concrete().is_none()
+            && self.region_arguments.is_none()
+            && self.depth(depth) == 1
+            && matches!(self.types.get(formal), Shape::Parameter(..))
+            && self
+                .terms
+                .variable_class(self.terms.find_root(actual))
+                .is_some()
+    }
+
     fn finish(&mut self, lookup: &Lookup<'_>, ty: TypeId, depth: u32) -> Result<Term> {
         self.scratch.children.clear();
         let shape = match self.types.get(ty) {
@@ -991,15 +1007,8 @@ impl Walk<'_> {
                 // A generic item used as a callback may infer T in &T only
                 // after signature substitution. A still-open T couldn't be
                 // shifted into the callback's frame by shift_inserted.
-                if selected.concrete().is_none()
-                    && self.region_arguments.is_none()
-                    && matches!(lifetime, Region::Bound { depth: 0, .. })
-                    && self.depth(depth) == 1
-                    && matches!(self.types.get(target), Shape::Parameter(..))
-                    && self
-                        .terms
-                        .variable_class(self.terms.find_root(selected))
-                        .is_some()
+                if matches!(lifetime, Region::Bound { depth: 0, .. })
+                    && self.caller_hole(target, selected, depth)
                 {
                     let reference = self.terms.defer_structure(reference, &[]);
                     self.terms.retain_caller_child(reference);
@@ -1057,7 +1066,25 @@ impl Walk<'_> {
                 return self.finish_object(lookup, ty, region, bounds, depth);
             }
             Shape::Aggregate(def, index, regions, arguments) => {
-                let selected = self.select_arguments(lookup, arguments, depth)?;
+                let mut selected = self.select_arguments(lookup, arguments, depth)?;
+                // In Fn(View<&mut T, T>), the same T may be unknown under
+                // both the reference and the nominal when we collect the
+                // obligation. Both acquire the caller's lifetime later.
+                if self.signature_binders != 0 && self.types.has_regions(ty) {
+                    for (&formal, actual) in self
+                        .types
+                        .arguments
+                        .get(arguments)
+                        .iter()
+                        .zip(&mut selected)
+                    {
+                        if let (Argument::Type(formal), Argument::Type(ty)) = (formal, actual)
+                            && self.caller_hole(formal.resolved_type()?, *ty, depth)
+                        {
+                            *ty = self.terms.caller_argument(*ty);
+                        }
+                    }
+                }
                 let regions = self.select_regions(regions, depth);
                 if self.deferred.nominals {
                     return Ok(self.terms.defer_nominal(def, index, regions, &selected));

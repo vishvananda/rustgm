@@ -2060,6 +2060,7 @@ impl Body<'_, '_> {
         let Shape::Function {
             binders,
             parameters,
+            result,
             ..
         } = shape
         else {
@@ -2102,6 +2103,34 @@ impl Body<'_, '_> {
         }
         if slots.is_empty() {
             return (signature, Vec::new());
+        }
+        // A helper can reborrow an input before it becomes a field of
+        // the result. Keep a distinct caller slot for that reborrow so
+        // the body exports the outlives edge along with the signature.
+        let mut flow = None;
+        for &target in &walk.summary(typed, result).free {
+            if !matches!(target, Region::Pending(_)) || pending.contains(&target) {
+                continue;
+            }
+            let flow = flow.get_or_insert_with(|| {
+                let mut flow = OutputSources::new(
+                    typed,
+                    (root, binders),
+                    &typed.regions[first_fact..],
+                    &[],
+                    false,
+                );
+                flow.index();
+                flow
+            });
+            let mut supplied = false;
+            if flow.visit(target, |origin| {
+                supplied |= slots.iter().any(|&(input, _)| input == origin);
+            }) && supplied
+            {
+                slots.push((target, next));
+                next += 1;
+            }
         }
         for &(region, index) in &slots {
             self.checker.typed.regions.push(RegionFact::equality(
@@ -2249,6 +2278,9 @@ impl Body<'_, '_> {
             && self.shape(expected).1.is_none()
             && match self.shape(result).1 {
                 Some(Shape::Reference(false, Region::Static, _)) => true,
+                Some(shape @ Shape::Aggregate(_, _, _, List::EMPTY)) => {
+                    self.nominal_arm_can_shorten(result, shape)
+                }
                 Some(Shape::Reference(..) | Shape::Tuple(_)) => {
                     self.shared_callback_output(expected)
                 }
@@ -2263,6 +2295,8 @@ impl Body<'_, '_> {
             let (actual, shape) = self.shape(result);
             let view = if let Some(reference) = super::super::Reference::from_shape(shape) {
                 Some(self.fresh_reference_join(source, reference))
+            } else if matches!(shape, Some(Shape::Aggregate(..))) {
+                self.fresh_nominal_local(source, actual)?
             } else if self.joins_tuple_storage(actual, shape) {
                 self.fresh_tuple_storage(source, actual)?
             } else {

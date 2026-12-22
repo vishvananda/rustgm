@@ -377,15 +377,17 @@ impl Solver {
                                 self.paths.push(longer);
                             }
                         }
+                        // A quantified input's own well-formedness may
+                        // already guarantee the borrow of a caller variable.
+                        _ if longer == end
+                            || self.assumption_reaches(end, longer, assumptions, &mut work)? => {}
                         Node::Variable(_) => {
                             if require_static.is_empty() {
                                 require_static.resize(nodes.len(), false);
                             }
                             require_static[longer as usize] = true;
                         }
-                        _ if longer != end
-                            && !self.assumption_reaches(end, longer, assumptions, &mut work)? =>
-                        {
+                        _ => {
                             // A path through inference variables still demands the
                             // rigid endpoint. Its last edge alone loses that target.
                             if let Some(edges) = rejected.as_mut() {
@@ -399,7 +401,6 @@ impl Solver {
                             }
                             failure = Some(failure.map_or(index, |old| prefer(old, index)));
                         }
-                        _ => {}
                     }
                     index = self.required.links[index as usize];
                 }

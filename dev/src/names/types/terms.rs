@@ -174,6 +174,9 @@ enum Entry {
         captured: bool,
     },
     Link(Term),
+    // A deferred nominal argument points into the caller's frame.
+    // Inference follows the link. Publication also lifts the argument.
+    CallerArgument(Term),
     Shape(u32),
     ShapeWithCallerChild(u32),
     ShapeWithCallerInputs(u32),
@@ -259,6 +262,14 @@ const OBJECT_INPUT: u32 = 1 << 30;
 const INVARIANT_INPUT: u32 = FAMILY_INPUT | OBJECT_INPUT;
 #[cfg(test)]
 const _: () = assert!(std::mem::size_of::<Pair>() == 12);
+
+fn lift_caller_type(types: &mut Types, ty: TypeId) -> TypeId {
+    use super::regions::substitute::{Substituter, shift};
+    Substituter::default().rewrite(types, ty, 0, &|region, nesting| match region {
+        Region::Bound { depth, .. } if depth >= nesting => shift(region, 1),
+        _ => region,
+    })
+}
 
 fn captures_inner_region(region: Region, depth: u32) -> bool {
     matches!(region, Region::Bound { depth: binder, .. } if binder < depth)
@@ -672,7 +683,7 @@ impl Terms {
         let mut root = term;
         while root.concrete().is_none() {
             match self.entries[root.0 as usize] {
-                Entry::Link(next) => root = next,
+                Entry::Link(next) | Entry::CallerArgument(next) => root = next,
                 _ => break,
             }
         }
@@ -683,13 +694,16 @@ impl Terms {
         let root = self.find_root(term);
         let mut current = term;
         while current != root {
-            let Entry::Link(next) = self.entries[current.0 as usize] else {
-                unreachable!()
+            current = match self.entries[current.0 as usize] {
+                Entry::CallerArgument(next) => next,
+                Entry::Link(next) => {
+                    if next != root {
+                        self.set_entry(current, Entry::Link(root));
+                    }
+                    next
+                }
+                _ => unreachable!(),
             };
-            if next != root {
-                self.set_entry(current, Entry::Link(root));
-            }
-            current = next;
         }
         root
     }
@@ -815,6 +829,10 @@ impl Terms {
                 self.entries[signature.0 as usize],
                 Entry::ShapeWithCallerChild(_) | Entry::ShapeWithCallerInputs(_)
             )
+    }
+
+    pub(super) fn caller_argument(&mut self, term: Term) -> Term {
+        self.push(Entry::CallerArgument(term))
     }
 
     pub(super) fn retain_caller_child(&mut self, term: Term) {
@@ -1678,8 +1696,6 @@ impl Terms {
             ));
         }
         if let Entry::ShapeWithCallerChild(_) = self.entries[term.0 as usize] {
-            use super::regions::substitute::{Substituter, shift};
-
             // A closure result or inferred referent shared with the caller
             // settles in the caller's frame. Shift it under the signature's
             // binder on publication, after its type is known.
@@ -1688,11 +1704,7 @@ impl Terms {
             else {
                 unreachable!()
             };
-            *child =
-                Substituter::default().rewrite(types, *child, 0, &|region, nesting| match region {
-                    Region::Bound { depth, .. } if depth >= nesting => shift(region, 1),
-                    _ => region,
-                });
+            *child = lift_caller_type(types, *child);
         }
         Ok(types.intern(shape))
     }
@@ -1706,6 +1718,13 @@ impl Terms {
         self.generic_children.clear();
         for index in 0..self.arguments.get(arguments).len() {
             let argument = match self.arguments.get(arguments)[index] {
+                Argument::Type(ty)
+                    if ty.concrete().is_none()
+                        && matches!(self.entries[ty.0 as usize], Entry::CallerArgument(_)) =>
+                {
+                    let ty = resolve(self, ty).concrete().ok_or(Failure::Unresolved)?;
+                    Argument::Type(lift_caller_type(types, ty).into())
+                }
                 Argument::Type(ty) => Argument::Type(resolve(self, ty)),
                 Argument::Const(value) => match self.const_root(value) {
                     ConstArgument::Infer(_) => return Err(Failure::Unresolved),
@@ -1785,7 +1804,7 @@ impl Terms {
                         .extend(self.walk.iter().map(|&child| (child, false)));
                     continue;
                 }
-                Entry::Link(_) => unreachable!(),
+                Entry::Link(_) | Entry::CallerArgument(_) => unreachable!(),
             };
             self.set_entry(term, Entry::Link(ty.into()));
         }

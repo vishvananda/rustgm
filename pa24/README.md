@@ -330,8 +330,11 @@ LowIR instances.
 - A [callback view](tests/spec/projection-inputs/) can use a projected
   default such as `<Borrow<&'v mut T> as Raw>::Elem`. When checking
   `for<'v> FnOnce(View<'v, T>)`, the borrow in the input gives
-  `T: 'v` at each invocation. Requiring `T: 'static` or returning the
-  borrowed input still needs a separate proof.
+  `T: 'v` at each invocation. If [`T` is a reference](tests/spec/projection-inputs/borrowed.rs),
+  keep its caller lifetime in both the referent and the projected element.
+  A callback receiving [just the element](tests/spec/projection-inputs/element.rs)
+  may use it for that lifetime. Requiring [`'static`](tests/spec/projection-inputs/element-static-reject.rs)
+  or returning the borrowed view still needs a separate proof.
 - A [wrapper](tests/spec/wrapped-output/) can implement a trait with
   `type Output = R` when its callback implements `FnOnce() -> R`.
   Infer the result before using its fields or methods, including when
@@ -452,8 +455,10 @@ LowIR instances.
   borrowed tuple field in a result. Infer the [tuple fields](tests/spec/mapped-tuple-fields/tuple.rs)
   even when their lifetimes are still open. A lifetime inferred while
   checking the mapper constrains its caller, just as one inferred
-  before checking the mapper does. The mapper cannot
-  [return the field as static](tests/spec/mapped-tuple-fields/tuple-reject.rs)
+  before checking the mapper does. A [helper](tests/spec/mapped-tuple-fields/reborrow.rs)
+  may reborrow that field. A helper that returns [independent static data](tests/spec/mapped-tuple-fields/shorten.rs)
+  can supply a shorter covariant result without demanding a static input.
+  The mapper cannot [return the field as static](tests/spec/mapped-tuple-fields/tuple-reject.rs)
   unless its input permits that.
   A [nested callback](tests/spec/nested-parser-inputs/closure.rs)
   can determine the referent of an outer `&mut _` parameter. The data

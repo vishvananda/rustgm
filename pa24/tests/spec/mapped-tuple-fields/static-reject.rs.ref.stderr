@@ -1,1 +1,1 @@
-ERROR: file 0: 965: required lifetime does not outlive its target
+ERROR: file 0: 951: required lifetime does not outlive its target

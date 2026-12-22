@@ -1078,14 +1078,12 @@ impl LocalProjections {
                 element
             };
             return Ok(Some((Selected::PendingBuiltin, result)));
-        } else if inputs == ProjectionInputs::Fixed
+        } else if (inputs == ProjectionInputs::Fixed
             && !(checker.for_lowir
                 && !checker.inspect_traits
-                && Self::fixed_projection_head(checker, terms, goal.subject))
+                && Self::fixed_projection_head(checker, terms, goal.subject, (site, nesting))?))
+            || self.await_caller_premise(checker, terms, assumptions, (site, goal))
         {
-            // A structured receiver can expose a result shape with its current inputs.
-            return Ok(None);
-        } else if self.await_caller_premise(checker, terms, assumptions, (site, goal)) {
             return Ok(None);
         } else if terms
             .shape(&checker.typed.types, terms.find_root(goal.subject))
@@ -2472,9 +2470,12 @@ impl LocalProjections {
                 ProjectionInputs::Infer => terms
                     .shape(&checker.typed.types, terms.find_root(request.goal.subject))
                     .is_some(),
-                ProjectionInputs::Fixed => {
-                    Self::fixed_projection_head(checker, terms, request.goal.subject)
-                }
+                ProjectionInputs::Fixed => Self::fixed_projection_head(
+                    checker,
+                    terms,
+                    request.goal.subject,
+                    (request.site, request.nesting),
+                )?,
             };
         // An equation also needs the result shape of a header that is
         // already selected but still has open inputs. Preview its inferred
