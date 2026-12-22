@@ -185,10 +185,8 @@ impl Lower<'_> {
     }
 
     fn weak_static_cell(&mut self, target: u32) -> LowerResult<u32> {
-        // Rust's extern_weak static holds the address of the optional ELF
-        // symbol. Keep the private relocation cell opaque to LowIR's
-        // readonly folding, which can turn an indirect call through a weak
-        // address into a load from the target itself.
+        // The Rust static is a cell containing the optional ELF symbol's
+        // address. Only the symbol itself has weak binding.
         self.program
             .weak_globals
             .get_or_insert_with(Box::default)
@@ -201,6 +199,7 @@ impl Lower<'_> {
             }),
         )?;
         let cell = output_index(self.program.constants.len())?;
+        self.program.weak_cells.ensure().insert(cell);
         self.program.constants.push(ConstantObject {
             size: 8,
             align: 8,

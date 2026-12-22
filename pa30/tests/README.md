@@ -11,6 +11,10 @@ array. Check the named fields after a reference mutates one copy.
 The installed compiler runs this case at levels 0 and 3. A slot used
 only by a return can otherwise disappear during optimization.
 
+The [weak callback test](hosted-weak-callback.json) calls the C library's
+`abs` through a weak import and checks a missing callback in the same
+program. Run both installed optimization levels to exercise symbol folding.
+
 A program that imports C symbols names its host providers in
 `native.providers`. The native check compiles each one with
 `cc -std=c11 -O0 -c` and links the same objects into the rustc executable and

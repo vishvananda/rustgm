@@ -52,6 +52,14 @@ object is a declaration of external storage. Exported storage keeps its
 initializer and the callbacks or other symbols it reaches. Forming an
 address and loading a foreign value keep their distinct checks.
 
+For an [optional C callback](tests/spec/hosted-weak-callback/main.rs),
+an `extern_weak` static contains the symbol's address when present and
+null when absent. Give the declaration weak binding. Keep the cell that
+holds the relocation writable and externally bound, even in a standalone
+program. Load the address once and call it directly after the null check.
+A second load through that address would read the function's machine code.
+Check both cases with and without optimization.
+
 ## Aggregate calls
 
 For supported nonempty `repr(C)` records, classify arguments and results
