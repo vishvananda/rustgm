@@ -6,13 +6,18 @@ promoted from maintainer tests or authored for the public generic contract.
 `maintainer_origin` records that provenance. No upstream diagnostic or IR is
 used as a RustGM oracle.
 
-Of the 577 cases, 359 accept and 218 reject. Accepted cases include 346
+Of the 578 cases, 360 accept and 218 reject. Accepted cases include 347
 executed programs, six code-generation-only cases,
 four pattern inspections and three library object checks.
 The former method, associated-item and opaque boundaries belong to their later
 owning assignments; PA21 accepts the migrated opaque-return source.
 Growing generic demand requires rustc object generation;
 metadata alone cannot demonstrate the expected recursion rejection.
+The [tuple and callback](spec/demand/nested-substitutions.rs) use the
+same type parameter at two binder depths. An integer call before and after
+a call with mutable references checks that a substitution belongs to one
+argument list. The [hosted test](hosted-nested-substitutions.json) exercises
+both unoptimized and optimized code.
 The [borrowed arguments](spec/demand/shared-borrows.rs) pass through
 the same generic helper as repeated integers. The
 [wrong result](spec/demand/wrong-borrow.rs) would give one argument

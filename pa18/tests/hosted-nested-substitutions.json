@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/demand/nested-substitutions.rs",
+  "source_sha256": "fa01210b1c3aa3a793b7ea29b4e22adfed1f7861e2db7b8ca7e646bd81e4596f",
+  "stdout": ""
+}

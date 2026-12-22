@@ -100,9 +100,70 @@ impl DeferredFamily {
     }
 }
 
+// Most walks only substitute a parameter and its enclosing type. Keep
+// a few results inline, then move to a table once for a wider signature.
+// The context distinguishes occurrences under different binders.
+type SubstitutionKey = (TypeId, u32);
+
+enum Substituted {
+    Inline([Option<(SubstitutionKey, Term)>; 3]),
+    Table(HashMap<SubstitutionKey, Term>),
+}
+
+impl Default for Substituted {
+    fn default() -> Self {
+        Self::Inline([None; 3])
+    }
+}
+
+impl Substituted {
+    fn get(&self, key: SubstitutionKey) -> Option<Term> {
+        match self {
+            Self::Inline(entries) => {
+                for entry in entries {
+                    let (found, value) = (*entry)?;
+                    if found == key {
+                        return Some(value);
+                    }
+                }
+                None
+            }
+            Self::Table(table) => table.get(&key).copied(),
+        }
+    }
+
+    fn insert(&mut self, key: SubstitutionKey, value: Term) {
+        match self {
+            Self::Inline(entries) => {
+                for entry in &mut *entries {
+                    if entry.is_none_or(|(found, _)| found == key) {
+                        *entry = Some((key, value));
+                        return;
+                    }
+                }
+                let mut table = HashMap::default();
+                table.reserve(entries.len() + 1);
+                table.extend(entries.iter().flatten().copied());
+                table.insert(key, value);
+                *self = Self::Table(table);
+            }
+            Self::Table(table) => {
+                table.insert(key, value);
+            }
+        }
+    }
+
+    fn clear(&mut self) {
+        match self {
+            Self::Inline(entries) => entries.fill(None),
+            Self::Table(table) => table.clear(),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(in crate::names::types) struct Scratch {
-    substituted: HashMap<(TypeId, u32), Term>,
+    substituted: Substituted,
     pending: Vec<Work>,
     children: Vec<Term>,
     object: Option<Box<ObjectSubstitution>>,
@@ -127,7 +188,7 @@ impl Scratch {
     fn clear(&mut self) {
         // A wide signature should not set the cost of later narrow calls.
         const RETAIN: usize = 256;
-        if self.substituted.capacity() > RETAIN
+        if matches!(&self.substituted, Substituted::Table(table) if table.capacity() > RETAIN)
             || self.pending.capacity() > RETAIN
             || self.children.capacity() > RETAIN
         {
@@ -612,8 +673,7 @@ impl Walk<'_> {
     fn selected(&self, ty: TypeId, depth: u32) -> Term {
         self.scratch
             .substituted
-            .get(&(ty, depth))
-            .copied()
+            .get((ty, depth))
             .unwrap_or(ty.into())
     }
 
@@ -634,7 +694,7 @@ impl Walk<'_> {
                 .ok_or_else(|| self.budget_error())?;
             match work {
                 Work::Visit(ty, depth)
-                    if self.needed(ty) && !self.scratch.substituted.contains_key(&(ty, depth)) =>
+                    if self.needed(ty) && self.scratch.substituted.get((ty, depth)).is_none() =>
                 {
                     self.schedule(lookup, ty, depth)?;
                 }
@@ -1274,7 +1334,7 @@ impl Walk<'_> {
                 .lists
                 .get(list)
                 .iter()
-                .map(|&ty| substituted.get(&(ty, depth)).copied().unwrap_or(ty.into())),
+                .map(|&ty| substituted.get((ty, depth)).unwrap_or(ty.into())),
         );
     }
 }

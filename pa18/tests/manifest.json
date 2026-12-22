@@ -9054,6 +9054,25 @@
       ]
     },
     {
+      "path": "tests/spec/demand/nested-substitutions.rs",
+      "source_sha256": "fa01210b1c3aa3a793b7ea29b4e22adfed1f7861e2db7b8ca7e646bd81e4596f",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa18.demand"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/demand/shared-borrows.rs",
       "source_sha256": "f2178420375fbce5b9156a90a4bf5392a65b56ffb9b135a2da8a5478a2f44a76",
       "exit_status": 0,

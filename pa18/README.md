@@ -252,6 +252,15 @@ and implicit constructor template discovery and all ordinary proofs, an empty
 template set permits ordinary lowering to follow dependencies without a second
 generic demand walk.
 
+When substituting a type, reuse a result only with the same arguments
+and binder context. In [this example](tests/spec/demand/nested-substitutions.rs),
+`T` occurs both in a tuple and inside `fn(T) -> T`. Carry the caller's
+lifetime through the nested function type. The borrow returned by
+`update` must still reach the second variable. The surrounding calls
+use `u16` and two different callbacks. Keep each call's selected function
+even when the two calls share a specialization. If you store a few results
+inline, preserve their keys and results when a wider type needs a table.
+
 Allow up to 128 simultaneously active distinct instances per declaration,
 100,000 instantiated bodies overall, and 64 MB of retained body and contract
 storage under its accounting. Callable dependency traversal and selected cleanup

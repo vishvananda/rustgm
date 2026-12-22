@@ -5,6 +5,7 @@
     "pa17/tests/hosted-variant-plans.json",
     "pa18/tests/hosted-direct-and-pointer.json",
     "pa18/tests/hosted-growing-function.json",
+    "pa18/tests/hosted-nested-substitutions.json",
     "pa18/tests/hosted-repeated-cleanup.json",
     "pa18/tests/hosted-shared-borrows.json",
     "pa18/tests/hosted-shared-leaf.json",
