@@ -593,7 +593,8 @@ The negative cases check escape, callback lifetime and result constraints.
 slice methods and the element type of a collection built through a callback.
 
 `hosted-projected-pairs-*.json` checks parser results with a projected
-field, including both tuple orders and a borrowed slice.
+field, including both tuple orders and a borrowed slice. If the parser
+lacks a required bound, reject the call to `map` during method lookup.
 
 `hosted-mapped-references-*.json` checks a reference cast after
 `find` or `first` and rejects a borrow that escapes the collection.

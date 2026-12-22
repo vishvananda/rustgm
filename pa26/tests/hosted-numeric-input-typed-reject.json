@@ -8,6 +8,6 @@
   "compile_error": {
     "rustc_status": 1,
     "rustc": "error[E0277]",
-    "rustgm": "associated type requires an unambiguous validated implementation"
+    "rustgm": "incompatible types"
   }
 }

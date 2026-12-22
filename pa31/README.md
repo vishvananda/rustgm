@@ -109,7 +109,8 @@ actual source signatures and selected bodies.
   can appear before its principal trait. Resolve the trait and its bounds
   before checking the implementation. If a box has two `AsRef` implementations,
   a cast to `&dyn Read` can select the one returning that exact reference.
-  An unconstrained call remains ambiguous.
+  An unconstrained call remains ambiguous. Ask for a type annotation
+  when both target types provide the requested method.
 
 - For [a borrowed collection passed to an `AsRef<[T]>` parameter](tests/spec/hosted-forwarded-slices/main.rs),
   the implementation for a reference requires its referent to implement

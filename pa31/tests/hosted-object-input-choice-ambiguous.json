@@ -11,6 +11,6 @@
   "compile_error": {
     "rustc_status": 1,
     "rustc": "error[E0282]",
-    "rustgm": "no applicable method for this receiver"
+    "rustgm": "type annotations needed"
   }
 }

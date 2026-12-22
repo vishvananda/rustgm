@@ -8,6 +8,6 @@
   "compile_error": {
     "rustc_status": 1,
     "rustc": "error[E0599]",
-    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+    "rustgm": "no applicable method for this receiver"
   }
 }

@@ -167,7 +167,9 @@ the implementation before the literal defaults to `i32`. Check both
 operand orders and the [result of the call](tests/spec/hosted-numeric-input/reverse.rs).
 A [user-defined operand](tests/spec/hosted-numeric-input/overload.rs)
 can select another implementation. A shift count can have a different
-width from the value being shifted.
+width from the value being shifted. An [explicit `u32` index](tests/spec/hosted-numeric-input/typed-reject.rs)
+cannot be inferred as `usize`. Report the incompatible operands of
+`stride * index` even when the closure is called by a macro.
 
 In a sort callback, `(key(a), a).cmp(&(key(b), b))` can shorten both
 borrows to the comparison. In a nested closure, a later call can supply
