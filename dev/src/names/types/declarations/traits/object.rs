@@ -693,6 +693,39 @@ fn lower_independent_object_bound(
             },
             |_| application.subject.into(),
         ),
+        None if inputs.binders > 1 => {
+            // A bound slot's name and declaration order are immaterial.
+            // Number only used locals, in input order, and apply the same
+            // permutation to the associated result under this binder.
+            let slots = std::cell::RefCell::new(HashMap::default());
+            let rename = |region, nesting| {
+                if let Region::Bound { depth, index } = region
+                    && depth == nesting
+                {
+                    let mut slots = slots.borrow_mut();
+                    let next = crate::arena_index::offset(slots.len());
+                    Region::Bound {
+                        depth,
+                        index: *slots.entry(index).or_insert(next),
+                    }
+                } else {
+                    region
+                }
+            };
+            substitutions.reset();
+            let lifetimes = substitutions.regions(types, inputs.lifetimes, 0, &rename);
+            let arguments = substitutions.arguments(types, inputs.arguments, 0, &rename);
+            let result = substitutions.rewrite(types, subject, 0, &rename);
+            let binders = crate::arena_index::offset(slots.into_inner().len());
+            bound.map(
+                |_| ObjectInputs {
+                    binders,
+                    lifetimes,
+                    arguments,
+                },
+                |_| result.into(),
+            )
+        }
         None => bound,
         _ => unreachable!(),
     }

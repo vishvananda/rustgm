@@ -231,6 +231,7 @@
   "tests/spec/raw-shared-reference/symbolic-zst.rs",
   "tests/spec/raw-shared-reference/transparent-tail-cast.rs",
   "tests/spec/raw-shared-reference/transparent-tail-index.rs",
+  "tests/spec/raw-shared-reference/uninhabited.rs",
   "tests/spec/raw-shared-reference/uninitialized.rs",
   "tests/spec/raw-shared-reference/writable-alias.rs",
   "tests/spec/raw-slice-index/byte-literal.rs",
@@ -4015,6 +4016,28 @@
    "native": {
     "kind": "codegen",
     "reason": "Callable ABI/safety identity and ordinary lowering; selected independent native controls are in foreign_conventions.rs."
+   }
+  },
+  {
+   "path": "tests/spec/callable-safety/array-join.rs",
+   "source_sha256": "df8c429eba41f4a027b90470c61e2f5351a1930cab2e3d881987d04e79ca28ec",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.callable-safety"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
    }
   },
   {
@@ -8940,6 +8963,24 @@
     "kind": "program",
     "status": 1,
     "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/uninhabited.rs",
+   "source_sha256": "66221cc4a50cd99579867171517bd505c933e5def204881bdf79484080c161a5",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
    }
   }
  ]

@@ -1612,7 +1612,14 @@ impl Types {
     // captured lifetimes unused during destruction, even if the revealed
     // storage needs no destructor.
     pub(super) fn opaque_drop_borrows(&self, ty: TypeId) -> bool {
-        self.needs_drop(ty) && self.has_regions(ty) && matches!(self.get(ty), Shape::Opaque(..))
+        self.needs_drop(ty)
+            && self.has_regions(ty)
+            && (matches!(self.get(ty), Shape::Opaque(..))
+                || self.opaque_storage.is_some()
+                    && matches!(
+                        self.get(ty),
+                        Shape::Tuple(_) | Shape::Array(..) | Shape::Aggregate(..)
+                    ))
     }
 
     pub(super) fn storage_needs_drop(&self, id: TypeId) -> bool {

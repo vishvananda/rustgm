@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-object-tail-metadata/main.rs",
+  "source_sha256": "6d285383713f1df74ab3d81e2d392496ed3c21a6927dd1c33f54ce81290a8032",
+  "rustc_bootstrap": true,
+  "stdout": "3 17 4 4\n"
+}

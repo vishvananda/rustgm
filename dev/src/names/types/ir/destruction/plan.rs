@@ -626,7 +626,8 @@ impl Planner {
                     // transferred value's source storage after that local.
                     recipes.select(typed, layouts, local.ty)?;
                     recipes.select(typed, layouts, initializer)?;
-                } else if !self.parts.contains(id)
+                } else if model.plan_destruction
+                    && !self.parts.contains(id)
                     && slot.is_some_and(|slot| self.planned[slot.get() as usize - 1])
                     && model.storage_needs_drop(&typed.types, local.ty)
                 {
@@ -1120,6 +1121,7 @@ impl Planner {
             typed,
             layouts,
             recipes,
+            runtime: model.plan_destruction,
             copies: &model.scoped_copies,
             selected: &mut model.destruction,
         };
@@ -1470,13 +1472,14 @@ pub(super) struct Emitter<'a> {
     pub(super) typed: &'a TypedCrate,
     pub(super) layouts: &'a Layouts,
     pub(super) recipes: &'a mut Recipes,
+    runtime: bool,
     copies: &'a crate::fasthash::HashSet<TypeId>,
     pub(super) selected: &'a mut Selected,
 }
 
 impl Emitter<'_> {
     fn storage_needs_drop(&self, ty: TypeId) -> bool {
-        self.typed.types.storage_needs_drop(ty) && !self.copies.contains(&ty)
+        self.runtime && self.typed.types.storage_needs_drop(ty) && !self.copies.contains(&ty)
     }
 
     fn destroy(

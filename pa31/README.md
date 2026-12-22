@@ -89,11 +89,15 @@ actual source signatures and selected bodies.
   a raw pointer. Substitute the last field's type before selecting the
   metadata. A slice needs its length, including zero, and a trait object
   needs its vtable.
+  For a [record ending in a trait object](tests/spec/hosted-object-tail-metadata/main.rs),
+  the metadata reports the size and alignment of the concrete tail.
 
 - When [dropping a record with an unsized last field](tests/spec/hosted-record-tail-drop/main.rs),
   pass the slice length or vtable to the record's own destructor. Preserve
   that metadata even for a slice of trivial elements. Use the tail's
   actual alignment to locate the field before running its destructor.
+  [Unsizing a boxed record](tests/spec/hosted-boxed-tail-drop/main.rs)
+  preserves the prefix fields, including the lifetimes of borrowed fields.
 
 - A [function pointer parameter](tests/spec/hosted-object-input-choice/main.rs)
   such as `&dyn Data` can select which `AsRef` implementation a boxed
@@ -124,6 +128,8 @@ actual source signatures and selected bodies.
   has the alignment of its elements. With `offset_of_slice`, use that
   alignment to compute its offset without a length. Reject a trait
   object field whose alignment depends on its vtable.
+  For [nested records](tests/spec/source-offset-of/hosted/nested-slice-field.rs),
+  follow the last field to determine whether the alignment is known.
 
 - Pass a [pair of machine words](tests/spec/hosted-compact-receivers/main.rs)
   through a trait object, a capturing closure and a function pointer.

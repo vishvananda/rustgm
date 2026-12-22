@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/source-offset-of/hosted/nested-slice-field.rs",
+  "source_sha256": "5467afe4ab02d9a633bbfeb3b223661c3da333054d4d69bc52653365e5fcc6d3",
+  "rustc_bootstrap": true,
+  "stdout": "4 0\n"
+}

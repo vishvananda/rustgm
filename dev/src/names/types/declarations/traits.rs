@@ -719,6 +719,34 @@ impl Checker<'_> {
             if let Some(def) = lower.checker.resolved_type(path)
                 && lower.checker.trait_bound_identity(def)
             {
+                // A source Fn bound has a single tuple parameter and an
+                // Output equation, including when it is a supertrait.
+                if lower.advanced_bounds()
+                    && let Some(output) = lower.source_call_bound_output(path, def)
+                {
+                    lower.lower_call_trait_bound(
+                        (bound, path),
+                        self_type,
+                        (def, Some(output)),
+                        None,
+                        false,
+                    )?;
+                    for (site, predicate) in lower.predicates.drain(..) {
+                        if let Predicate::Trait(goal) = predicate {
+                            lower.checker.record_const_bound(
+                                Some(owner),
+                                site,
+                                constant,
+                                goal,
+                                true,
+                            )?;
+                            traits.push((site, goal));
+                        } else {
+                            builtins.push((site, predicate));
+                        }
+                    }
+                    continue;
+                }
                 let (goal, constraints) =
                     lower.trait_application_and_constraints(path, self_type, def)?;
                 traits.push((bound, goal));

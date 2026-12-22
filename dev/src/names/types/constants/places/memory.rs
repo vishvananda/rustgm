@@ -355,6 +355,11 @@ impl Evaluation<'_, '_> {
             };
             return Err(self.checker.error(source, message));
         }
+        if !layout.inhabited() {
+            return Err(self
+                .checker
+                .error(source, "constant reference requires inhabited storage"));
+        }
         self.check_byte_range(extent, layout.size, source)
     }
 

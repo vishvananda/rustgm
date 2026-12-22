@@ -1215,7 +1215,8 @@ impl Body<'_, '_> {
             self.scratch
                 .terms
                 .include_creator_bindings(&mut signature.context_holes);
-            let ty = self.anchor_context_regions(ty, &signature.context_holes, start.regions);
+            let ty =
+                self.anchor_context_regions(ty, &signature.context_holes, start.regions, captures);
             let (ty, settled) =
                 self.bind_settled_hole_inputs(ty, source, &signature.context_holes, start.regions);
             let mut caller_slots = caller_slots;
@@ -1268,7 +1269,9 @@ impl Body<'_, '_> {
                         (true, hint.is_some())
                     }
                     Some(Shape::Opaque(..)) => (false, true),
-                    None => (false, hint.is_some()),
+                    // An unconstrained result can acquire a borrow from a
+                    // parameter when a later call chooses the input type.
+                    None => (false, hint.is_some() || parameters != List::EMPTY),
                     _ => (false, false),
                 },
                 _ => (false, false),

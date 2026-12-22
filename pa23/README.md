@@ -15,6 +15,9 @@ existing LowIR backend contract.
   marker-only objects and aliases. Distinguish user traits from builtin markers
   by resolved identity. Retain the binding time of defaulted object lifetimes,
   including defaults supplied by container parameters and supertraits.
+  [Permuting bound lifetimes](tests/spec/lifetimes/binder-order.rs)
+  or leaving one unused preserves the object type. Two independent
+  lifetime slots still differ from [one repeated slot](tests/spec/lifetimes/binder-repeat-reject.rs).
   A function pointer in a local annotation introduces its own lifetime
   binder. In `fn(&dyn Query, &Ask) -> u32`, the object borrows for the
   first reference's lifetime. A function requiring `&'static dyn Query`

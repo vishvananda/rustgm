@@ -9117,6 +9117,40 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/lifetimes/binder-order.rs",
+      "source_sha256": "4e37d6980ec87525ac732277c4e73bddfd9a110e9214b629220619f9fabb73c2",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Method selection checks a higher-ranked trait object in an unused function."
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/binder-repeat-reject.rs",
+      "source_sha256": "d1d134c943bc19dc09ca3d882a5f4413082f9c564ecef85be73872d6588853b4",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }

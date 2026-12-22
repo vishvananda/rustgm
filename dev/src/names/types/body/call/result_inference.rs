@@ -1406,6 +1406,7 @@ impl Body<'_, '_> {
         }
         let terms = &self.scratch.terms;
         let mut sites = crate::fasthash::HashSet::default();
+        let mut receivers = crate::fasthash::HashSet::default();
         let parked = pending
             .is_none()
             .then_some(&self.scratch.trait_work)
@@ -1425,6 +1426,12 @@ impl Body<'_, '_> {
                 )
             {
                 sites.insert(*site);
+                if matches!(
+                    terms.shape(&self.checker.typed.types, root),
+                    Some(Shape::Opaque(..))
+                ) {
+                    receivers.insert(root);
+                }
             }
         }
         if sites.is_empty() {
@@ -1433,12 +1440,18 @@ impl Body<'_, '_> {
         let mut progress = false;
         for index in 0..self.scratch.generic_items.len() {
             let (site, item) = self.scratch.generic_items[index];
-            if !sites.contains(&site) {
-                continue;
-            }
-            let (item, Some(Shape::Item(def, _, arguments, _))) = self.shape(item) else {
+            let (item, Some(Shape::Item(def, signature, arguments, _))) = self.shape(item) else {
                 continue;
             };
+            // Dispatch is recorded at the method call, while the producer's
+            // equality belongs to the callee that returned this receiver.
+            // A different call of the same producer has its own captures.
+            let produces_receiver = !receivers.is_empty()
+                && matches!(self.shape(signature).1,Some(Shape::Function{result,..})
+                    if receivers.contains(&self.scratch.terms.find_root(result)));
+            if !sites.contains(&site) && !produces_receiver {
+                continue;
+            }
             let predicates = self.scratch.generic_predicates.get(&(site, def));
             let declared = self.checker.owner_predicates(def);
             let equations: Vec<_> = predicates
@@ -1552,16 +1565,26 @@ impl Body<'_, '_> {
                 terms.shape(types, root),
                 Some(Shape::Opaque(..) | Shape::Aggregate(..) | Shape::Tuple(..))
             ) && self.scratch.generic_predicates.contains_key(&(source, def));
-            if root.concrete().is_none()
-                && matches!(
-                    terms.shape(types, root),
-                    Some(
-                        Shape::Opaque(..)
-                            | Shape::Aggregate(..)
-                            | Shape::Tuple(..)
-                            | Shape::Item(..)
-                    )
-                )
+            // A settled opaque operand can forward its output through
+            // another projection (e.g. impl Action<I, Output = F::Output>).
+            // Preview it once the caller has supplied its input.
+            let preview = match terms.shape(types, root) {
+                Some(Shape::Opaque(..)) if root.concrete().is_some() => {
+                    if let Shape::Parameter(parameter, _) = types.get(right)
+                        && let Some(Argument::Type(output)) =
+                            self.function_argument(def, actuals, parameter)
+                    {
+                        terms.variable_class(terms.find_root(output)) == Some(Class::Any)
+                    } else {
+                        false
+                    }
+                }
+                Some(
+                    Shape::Opaque(..) | Shape::Aggregate(..) | Shape::Tuple(..) | Shape::Item(..),
+                ) => root.concrete().is_none(),
+                _ => false,
+            };
+            if preview
                 && (specialized || !types.has_regions(left) && !types.has_regions(right))
                 && !self.checker.typed.traits.method_traits.contains_key(&def)
                 && !self.checker.inherent.methods.contains_key(&def)

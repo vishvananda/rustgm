@@ -1031,8 +1031,7 @@ impl<'a> Builder<'a> {
         let store = &self.typed.types;
         self.body.record(
             Body::DESTRUCTION,
-            self.model.plan_destruction && store.needs_drop(ty)
-                || store.opaque_drop_borrows(ty) && !store.storage_needs_drop(ty),
+            self.model.plan_destruction && store.needs_drop(ty) || store.opaque_drop_borrows(ty),
         );
         let local = LocalId::new(self.model.locals.len() - self.body.locals.first());
         self.model.locals.push(Local {

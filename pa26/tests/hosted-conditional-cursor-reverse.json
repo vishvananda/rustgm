@@ -8,6 +8,6 @@
   "compile_error": {
     "rustc_status": 1,
     "rustc": "lifetime may not live long enough",
-    "rustgm": "local may be uninitialized or moved at this read"
+    "rustgm": "required lifetime does not outlive its target"
   }
 }

@@ -796,8 +796,52 @@ impl TypedCrate {
             if model.reference_operation.is_some() {
                 self.place_contracts(graph, model, proof, Some(alignments))?;
             }
+            self.require_copy_reads(model, proof, instance)?;
             proof.check_body(self, graph, function, facts)?;
             self.prove_capabilities(graph, model, proof, instance)?;
+        }
+        Ok(())
+    }
+
+    // Selection ignores lifetimes when classifying a read. Prove the
+    // selected impl's conditions where the place is read by value, not
+    // when its type is only mentioned, borrowed or destructured.
+    fn require_copy_reads(
+        &self,
+        model: &Model,
+        proof: &mut Proof,
+        instance: Option<&Instance>,
+    ) -> Result<()> {
+        let body = model.current_body()?;
+        let Some(candidates) = self
+            .contracts
+            .conditional_copies
+            .as_ref()
+            .and_then(|all| all.get(&body.source))
+        else {
+            return Ok(());
+        };
+        let mut reads = HashMap::default();
+        for statement in &model.statements[model.statement_start..] {
+            if let Instruction::Eval(id) = statement.kind {
+                let value = model.value(body, id);
+                if matches!(
+                    value.kind,
+                    Rvalue::Read(Place::Local(_) | Place::Projection(_), ReadKind::Move)
+                ) {
+                    reads
+                        .entry(value.ty)
+                        .or_insert(body.source.child(statement.source));
+                }
+            }
+        }
+        for candidate in candidates {
+            let ty = instance.map_or(candidate.ty, |instance| instance.ty(candidate.ty));
+            if let Some(&site) = reads.get(&ty) {
+                for &predicate in &candidate.regions {
+                    proof.predicate(self, predicate, false, site);
+                }
+            }
         }
         Ok(())
     }

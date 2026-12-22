@@ -273,13 +273,11 @@ impl Body<'_, '_> {
         } else {
             return Ok(None);
         };
-        // An annotated mutable reference is a reborrow. Route it through
-        // ordinary initializer coercion and capture the place it borrows.
+        // Reborrowing a mutable reference, even as a shared one, needs
+        // ordinary initializer coercion and capture of the borrowed place.
         if let Some(expected) = annotation
-            && matches!(
-                self.shape(expected).1,
-                Some(super::Shape::Reference(true, ..))
-            )
+            && let Some(super::Shape::Reference(mutable, ..)) = self.shape(expected).1
+            && (mutable || matches!(self.shape(term).1, Some(super::Shape::Reference(true, ..))))
         {
             return Ok(None);
         }

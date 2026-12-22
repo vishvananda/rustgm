@@ -1946,6 +1946,7 @@ impl Body<'_, '_> {
         signature: TypeId,
         holes: &[Term],
         first_fact: usize,
+        captures: &CapturedRegions,
     ) -> TypeId {
         let typed = &self.checker.typed;
         if holes.is_empty() || !typed.types.has_regions(signature) {
@@ -1964,15 +1965,40 @@ impl Body<'_, '_> {
         {
             return signature;
         }
-        let anchors = storage_anchors(
+        let mut anchors = storage_anchors(
             typed,
             self.regions.root,
             binders,
             &typed.regions[first_fact..],
         );
+        // A shared borrow of a captured outer place has a caller-visible
+        // witness, even if the callback's result contains no borrow.
+        if let Some(uses) = self.scratch.capture_uses.as_mut()
+            && !uses.moving
+            && uses.borrows.is_some()
+        {
+            for &region in &walk.summary(typed, signature).free {
+                if let Some(&path) = uses
+                    .borrows
+                    .as_ref()
+                    .and_then(|borrows| borrows.origins.get(&region))
+                    && uses.shared_capture(path)
+                    && let std::collections::hash_map::Entry::Vacant(anchor) = anchors.entry(region)
+                    && let Some(borrows) = uses.borrows.as_mut()
+                    && let Region::Bound { index, .. } = *borrows
+                        .anchors
+                        .entry(path)
+                        .or_insert_with(|| captures.reserve_borrow())
+                {
+                    anchor.insert(index);
+                }
+            }
+        }
         if anchors.is_empty() {
             return signature;
         }
+        let binders = binders.max(captures.end());
+        self.universal_slots = self.universal_slots.max(binders);
         let anchor = |region: Region, depth| match region {
             Region::Pending(_) => anchors
                 .get(&region)

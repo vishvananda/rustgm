@@ -247,35 +247,44 @@ impl TraitProof {
         if decl.trait_result || goal.lifetimes != List::EMPTY {
             return Ok(false);
         }
-        // An open producer can promise Fn while a blanket impl
-        // requires FnMut. Keep the callable premise pending until
-        // the caller supplies the remaining captures.
-        if let Some(required) = checker.graph.source_call_kind(goal.definition)
-            && let Some((signature, _)) = checker.contextual_call_signature(
-                decl.bounds.iter().map(|&(_, predicate)| predicate),
-                |ty| ty == decl.application,
-            )
-            && signature.kind() <= required
-        {
-            return Ok(true);
-        }
+        // The tuple in a producer's Fn bound also supplies the inputs
+        // to a blanket impl's FnMut or FnOnce requirement. Never take a
+        // higher-ranked input out of its binder for inference.
+        let promise = checker
+            .graph
+            .source_call_kind(goal.definition)
+            .and_then(|required| {
+                let (signature, binders) = checker.contextual_call_signature(
+                    decl.bounds.iter().map(|&(_, predicate)| predicate),
+                    |ty| ty == decl.application,
+                )?;
+                (signature.kind() <= required).then_some((signature.kind(), binders))
+            });
+        let promised_kind = match promise {
+            Some((kind, 0)) => Some(kind),
+            Some(_) => return Ok(true),
+            None => None,
+        };
         let mut bounds = decl
             .bounds
             .iter()
             .filter_map(|(_, predicate)| match predicate {
                 Predicate::Trait(application)
                     if application.subject == decl.application
-                        && application.definition == goal.definition =>
+                        && (application.definition == goal.definition
+                            || promised_kind.is_some_and(|kind| {
+                                checker.graph.source_call_kind(application.definition) == Some(kind)
+                            })) =>
                 {
                     Some(*application)
                 }
                 _ => None,
             });
         let Some(bound) = bounds.next() else {
-            return Ok(false);
+            return Ok(promised_kind.is_some());
         };
         if bounds.next().is_some() {
-            return Ok(false);
+            return Ok(promised_kind.is_some());
         }
         // A receiver can owe an associated equality before its
         // captured type settles, even when the trait takes no inputs.
@@ -371,7 +380,7 @@ impl TraitProof {
             }
         }
         terms.resolve_checkpoint(checkpoint, matched);
-        Ok(matched)
+        Ok(matched || promised_kind.is_some())
     }
 
     // A discarded success value has no pattern from which to learn

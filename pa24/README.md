@@ -19,6 +19,8 @@ LowIR instances.
   with an [annotated reborrow](tests/spec/captures/discard-reborrow.rs).
   The reborrow needs access to the referent when the closure runs. Check
   whether capturing that access conflicts with an existing loan.
+  Coercing a captured `&mut T` to a [discarded shared reference](tests/spec/captures/discard-reborrow-reject.rs)
+  also borrows the referent. Keep that loan live through the closure's last use.
 - Give each closure expression a distinct anonymous identity. Infer its inputs
   and result from annotations, calls and contextual callable requirements.
   A [match assigned back to a capture](tests/spec/match-write/write-back.rs)
@@ -481,6 +483,13 @@ LowIR instances.
   the borrow for `I` while the function determines its referent. This
   lets an array borrow coerce to a slice. A [returned slice](tests/spec/borrowed-dispatch/borrow.rs)
   still borrows that array and cannot [escape](tests/spec/borrowed-dispatch/escape-reject.rs).
+  When a [wrapped closure](tests/spec/wrapped-inputs/static.rs) forwards a
+  method argument through a generic function, the result keeps the
+  argument's lifetime. A [short borrow](tests/spec/wrapped-inputs/escape-reject.rs)
+  cannot supply a static result.
+  This also applies when [one opaque result](tests/spec/wrapped-inputs/relay.rs)
+  exposes the associated output of another. Resolve that output using
+  the lifetime of the actual argument.
   A [factory that returns a parser](tests/spec/borrowed-adapters/adapter.rs)
   can wrap a generic function whose associated output borrows the input.
   Resolve that output before determining which borrows the parser carries.
@@ -576,7 +585,9 @@ LowIR instances.
   becomes the lifetime it stands for. A reborrow of a captured slice that
   the accumulator receives is named by the capture it equals, in the
   signature and in the hole. A borrow of a body local or of a moved capture
-  has no caller name and stays rejected. An input hole that only the body
+  has no caller name and stays rejected. A borrow of an
+  [enclosing local](tests/spec/context-hole-lifetimes/enclosing-local.rs)
+  can instead use the lifetime of the shared capture. An input hole that only the body
   settles, as digest's `buf.try_into().map(|buf| finalize_into(self, buf))`
   makes `try_into`'s open target `&mut Output<D>`, takes a lifetime the caller
   owns, just as for a written or elided annotation of the input. The caller
@@ -593,6 +604,8 @@ LowIR instances.
   the end of the binding's scope unless the caller knows that the
   callback implements [Copy](tests/spec/opaque-drop/shared-copy.rs)
   or has already moved it away.
+  The same rule applies to a [tuple field](tests/spec/opaque-drop/tuple-reject.rs).
+  Accessing a sibling leaves the opaque value in place.
   When a callback returns a tuple, a record moved out of the tuple
   can take a shorter lifetime in a new local. Check the record's variance
   and keep any borrowed value alive through the last use of that field,

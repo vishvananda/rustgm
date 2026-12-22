@@ -3878,6 +3878,28 @@
    }
   },
   {
+   "path": "tests/spec/callable-safety/array-join.rs",
+   "source_sha256": "df8c429eba41f4a027b90470c61e2f5351a1930cab2e3d881987d04e79ca28ec",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.callable-safety"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
    "path": "tests/spec/capture-precision/packed-copy.rs",
    "source_sha256": "8f7595da514ef53536f2ef50298e87e552dd85a28ac11d216e8bd8bd9bc0fec6",
    "exit_status": 0,

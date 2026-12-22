@@ -87,6 +87,11 @@ indexed closure, check whether the call needs a mutable receiver before
 choosing between `Index` and `IndexMut`. Exercise manual `Copy` implementations
 against the hosted declarations as in [the wrapper test](tests/spec/hosted-copy-u8/main.rs).
 
+For an [implementation restricted to a lifetime](tests/spec/hosted-conditional-copy/main.rs),
+check the lifetime at each by-value read, including the first read of a
+wrapper such as `Option<Byte<'a>>`. Borrowing the wrapper or reading just
+its reference field does not require copying the wrapper.
+
 ## Comparisons and library values
 
 Support the graded `PartialEq`, `Eq`, `PartialOrd`, and `Ord` cases.
@@ -594,6 +599,11 @@ The initial pair alone need not determine that lifetime.
 In a [parser pair](tests/spec/hosted-opaque-operand/main.rs) the second
 operand supplies the output type through its own opaque bound. This
 inference also applies when callable types implement the parsing trait.
+For a [returned callback](tests/spec/hosted-opaque-call-input/main.rs),
+match the argument against the input tuple of its public `Fn` bound.
+A shared reference to that callback and adapters that forward its output
+preserve the argument's lifetime. A supertrait such as `Fn(I) -> I`
+also constrains the output.
 When a [parser factory](tests/spec/hosted-opaque-invocation/main.rs)
 returns `impl Fn`, invoking it can determine the input type. Use
 the result of `and_then` to determine the remaining output and error types.

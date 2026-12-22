@@ -232,7 +232,7 @@ impl Body<'_, '_> {
                 } else if self.checker.for_lowir && self.array_join_candidate(site, value.term)?
                     || matches!(
                         self.shape(value.term).1,
-                        Some(Shape::Item(..) | Shape::Closure(..))
+                        Some(Shape::Item(..) | Shape::Closure(..) | Shape::Function { .. })
                     )
                 {
                     // A later element can widen a reference, a function item

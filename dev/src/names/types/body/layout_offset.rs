@@ -136,7 +136,24 @@ impl Body<'_, '_> {
                 }
             };
         }
-        match self.shape(owner).1 {
+        let alignment = if let (field, Some(Shape::Aggregate(..) | Shape::Tuple(_))) =
+            self.shape(owner)
+            && let Some(ty) = field.concrete()
+        {
+            self.checker.prepare_storage_use(ty)?;
+            let typed = &self.checker.typed;
+            if typed.types.sized(ty) {
+                field
+            } else {
+                typed
+                    .aggregates
+                    .terminal_storage(&typed.types, ty)
+                    .map_or(field, Into::into)
+            }
+        } else {
+            owner
+        };
+        match self.shape(alignment).1 {
             Some(Shape::Slice(element)) => {
                 if !self.offset_feature(site, "offset_of_slice") {
                     return Err(self.checker.error(

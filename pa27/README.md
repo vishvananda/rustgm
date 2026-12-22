@@ -16,6 +16,8 @@ validity requirements.
   supplies permission to descendant expressions and closures. A nested item
   starts its own context. A call to an unsafe function requires permission,
   including selected methods and calls through function pointers.
+  Infer an [array of safe and unsafe pointers](tests/spec/callable-safety/array-join.rs)
+  with a common unsafe function pointer type, even when the safe pointer comes first.
 - Apply the edition's `unsafe_op_in_unsafe_fn` policy to operations in unsafe
   functions. Lexical lint levels for this policy and `static_mut_refs` can
   reach nested items independently of unsafe permission. An explicit unsafe
@@ -79,6 +81,8 @@ Check the byte extent separately from the element count, as in
 Without an allocation, the extent must be zero. The address must still
 be nonnull and aligned. An empty slice of an uninhabited type is valid
 because it contains no elements. Even one such element would be invalid.
+An [allocation-backed pointer](tests/spec/raw-shared-reference/uninhabited.rs)
+also cannot form a reference to an uninhabited value, even at size zero.
 When a reference to an array becomes a slice, carry the array length
 into the metadata word even if each element occupies zero bytes.
 Reading the length needs only the metadata word. Keeping that word

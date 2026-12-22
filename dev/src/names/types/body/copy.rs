@@ -462,11 +462,22 @@ impl Body<'_, '_> {
         let outcome =
             work.proof
                 .prove(self.checker, site, terms, &work.assumptions, &goal, None)?;
-        Ok((matches!(outcome, Outcome::Proven(_))
-            && self
+        if !matches!(outcome, Outcome::Proven(_))
+            || !self
                 .checker
-                .copy_requirements_are_formed(ty, &work.proof, true))
-        .then_some(&work.proof.requirements))
+                .copy_requirements_are_formed(ty, &work.proof, true)
+        {
+            return Ok(None);
+        }
+        // Matching an impl for a fixed lifetime, including inside a type
+        // argument of another Copy impl, also requires its slot equalities.
+        for &(left, right) in &work.proof.equalities {
+            work.proof.requirements.extend([
+                Predicate::Region(left, right),
+                Predicate::Region(right, left),
+            ]);
+        }
+        Ok(Some(&work.proof.requirements))
     }
 }
 

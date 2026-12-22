@@ -398,12 +398,19 @@ impl TraitProof {
         checker.prepare_application(to)?;
         let aggregates = &checker.typed.aggregates;
         let mut fields = aggregates.variants(nominal)[0].fields.clone();
-        if !fields
-            .by_ref()
-            .take_while(|&field| field != tail)
-            .all(|field| aggregates.field_type(from, field) == aggregates.field_type(to, field))
-        {
-            return Ok(Outcome::Missing);
+        // A prefix field can carry separately inferred lifetimes. Relate
+        // its complete type and retain the resulting lifetime equations.
+        for field in fields.by_ref().take_while(|&field| field != tail) {
+            let left = aggregates.field_type(from, field);
+            let right = aggregates.field_type(to, field);
+            if left != right
+                && !matches!(
+                    self.relate_unsize_elements(checker, source, terms, left.into(), right.into())?,
+                    Outcome::Proven(_)
+                )
+            {
+                return Ok(Outcome::Missing);
+            }
         }
         let from = aggregates.field_type(from, tail);
         let to = aggregates.field_type(to, tail);

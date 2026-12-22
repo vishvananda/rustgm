@@ -756,8 +756,7 @@ impl Checker<'_> {
         // An instance may first name a generic record behind a raw pointer.
         // Its width alone cannot tell a slice length from a trait vtable.
         let pointee = goal.subject;
-        if !self.typed.types.thin_pointee(pointee)
-            && let Shape::Aggregate(_, _, _, arguments) = self.typed.types.get(pointee)
+        if let Shape::Aggregate(_, _, _, arguments) = self.typed.types.get(pointee)
             && arguments != List::EMPTY
             && !self.typed.types.has_parameters(pointee)
             && !self.typed.aggregates.has_applied_fields(pointee)

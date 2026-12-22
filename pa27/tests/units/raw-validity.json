@@ -71,6 +71,7 @@
     "tests/spec/raw-shared-reference/symbolic-zst.rs",
     "tests/spec/raw-shared-reference/transparent-tail-cast.rs",
     "tests/spec/raw-shared-reference/transparent-tail-index.rs",
+    "tests/spec/raw-shared-reference/uninhabited.rs",
     "tests/spec/raw-shared-reference/uninitialized.rs",
     "tests/spec/raw-shared-reference/writable-alias.rs",
     "tests/spec/raw-slice-index/byte-literal.rs",
@@ -2775,6 +2776,24 @@
         "kind": "program",
         "status": 1,
         "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/raw-shared-reference/uninhabited.rs",
+      "source_sha256": "66221cc4a50cd99579867171517bd505c933e5def204881bdf79484080c161a5",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
       }
     }
   ]

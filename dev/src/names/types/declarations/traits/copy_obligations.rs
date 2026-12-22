@@ -207,7 +207,7 @@ impl Checker<'_> {
         let mut nested = None;
         // Formation checked the receiver and its type arguments. A body
         // also has the lifetime facts for recursively selected Copy impls.
-        proof.equalities.is_empty()
+        (allow_outlives || proof.equalities.is_empty())
             && proof.requirements.iter().all(|&predicate| match predicate {
                 Predicate::WellFormed(input) => {
                     input == ty
