@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-copy-chain/main.rs",
+  "source_sha256": "0f5980478b2f442b4ba6f30b170c901387fb629c0ef965f0dda7ab07b07d35fb",
+  "stdout": "copy chains ok\n",
+  "lowir_checks": [
+    "@pass_row lacks copyobj 32x\\d+ \\S+, (\\$s\\d+)\\s+copyobj 32x\\d+ \\1,",
+    "@choose_row lacks copyobj 32x\\d+ \\S+, (\\$s\\d+)\\s+copyobj 32x\\d+ \\1,"
+  ]
+}

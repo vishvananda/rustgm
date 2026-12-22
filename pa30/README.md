@@ -87,6 +87,14 @@ unaligned bytes and padding safely. The same program calls a C function
 that takes and returns a mixed record. Apply the C classification at
 both ends of that call.
 
+In [the compact return example](tests/spec/hosted-compact-relay/main.rs),
+one Rust function returns a small value for the next Rust function to
+consume. A three-byte array fits in four bytes, and a nine-byte result
+fits in sixteen. Forward the register value when the complete object
+has traveled unchanged through private copies. Its spare bytes lie
+outside the Rust object. Preserve a separate snapshot across mutation,
+and respect the exact size of an object behind a pointer.
+
 In [the compact read example](tests/spec/hosted-compact-reads/main.rs),
 a three-byte array and a twelve-byte record each return in a wider
 register. When a read supplies only the return value, assemble it

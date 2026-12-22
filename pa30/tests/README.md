@@ -5,6 +5,10 @@ sidecars of its 143 cases; see the
 [release record](../../docs/pa30-c-abi-release.md) for its deferred list. Every
 other family here is unpublished.
 
+[Compact returns](hosted-compact-relay.json) exercise three-byte arrays
+and both variants of a nine-byte result. Check the calls before
+optimization and run the mutation case at both optimization levels.
+
 The [hosted aggregate test](hosted-aggregate-slots.json) exercises
 a one-word C return and two successive by-value calls with a nested
 array. Check the named fields after a reference mutates one copy.

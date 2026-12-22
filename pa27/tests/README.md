@@ -32,6 +32,11 @@ a new field directly when its storage has the required alignment. A packed
 field can have weaker alignment. An assignment to an existing value must
 allow the call to read the old value before replacing it.
 
+[The copy chain example](hosted-copy-chain.json) checks adjacent transfers through a
+binding and through both arms of a match. Running the example also checks
+a write through a raw pointer between snapshots and overlapping windows
+whose starting positions differ by one word.
+
 [Byte replacement](hosted-scalar-slots.json) checks both the addressed
 word and the loop variable after zero through four iterations. The
 immutable seed has the same value in both branches. The loop variable

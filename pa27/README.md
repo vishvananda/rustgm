@@ -123,6 +123,15 @@ observe. On replacement, finish evaluating the new value before
 destroying the old one. Follow both branches of a join and distinguish
 a last move from a copy whose source remains live.
 
+In [the copy chain](tests/spec/hosted-copy-chain/main.rs), pass the
+selected row to the next call without copying it through another private
+slot. Two consecutive transfers of the same bytes can become one when
+the intermediate slot has no other use and the endpoints are disjoint.
+Use the weaker alignment. Preserve reads at their evaluation points,
+including across pointer writes and calls. The windows in `slide` overlap
+in both directions. Each assignment must read the entire old row before
+writing the new one.
+
 ## Unions
 
 Lay out each union field at offset zero. Initialize exactly the selected field

@@ -4,7 +4,9 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use super::{Builder, Callee, End, Function, Inst, Memory, Operand, OperandKind, Slot, Ty};
+use super::{
+    Builder, Callee, End, Function, Inst, Memory, ObjectCopy, Operand, OperandKind, Slot, Ty,
+};
 
 // A recursive visitor can exhaust a 2 MiB thread stack after just
 // a few dozen calls even when each branch constructs a modest record.
@@ -294,6 +296,50 @@ impl Accesses {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct SlotAccess {
+    exposed: bool,
+    indirect: bool,
+    transfers: u8,
+}
+
+impl SlotAccess {
+    fn addressed(self) -> bool {
+        self.exposed || self.indirect
+    }
+}
+
+impl ObjectCopy {
+    // Copying via a private temporary is a valid way to move overlapping
+    // bytes. Bypass it only if the remaining copy cannot overlap.
+    fn bypass(&mut self, next: &Self, uses: &[SlotAccess]) -> bool {
+        let OperandKind::Slot(index) = self.target.kind() else {
+            return false;
+        };
+        let middle = uses[index as usize];
+        if middle.addressed()
+            || middle.transfers != 2
+            || self.target != next.source
+            || self.size != next.size
+            || self.source == next.target
+        {
+            return false;
+        }
+        let disjoint = match (self.source.kind(), next.target.kind()) {
+            (OperandKind::Slot(_), OperandKind::Slot(_)) => true,
+            (OperandKind::Slot(slot), _) | (_, OperandKind::Slot(slot)) => {
+                !uses[slot as usize].exposed
+            }
+            _ => false,
+        };
+        if disjoint {
+            self.target = next.target;
+            self.align = self.align.min(next.align);
+        }
+        disjoint
+    }
+}
+
 impl Function {
     fn instructions(&self, index: usize) -> &[Inst] {
         let first = if index == 0 {
@@ -418,6 +464,39 @@ impl Function {
         Some(points)
     }
 
+    // A full transfer can go straight to the final destination when no
+    // instruction or jump separates the copies. Preserve block boundaries
+    // even for empty blocks and do not move a read across a side effect.
+    fn bypass_private_copies(&mut self, uses: &[SlotAccess]) {
+        let mut blocks = self.blocks.iter_mut().peekable();
+        let mut at = 0;
+        let mut kept = 0;
+        let mut prior: Option<usize> = None;
+        self.insts.retain(|inst| {
+            while let Some(block) = blocks.next_if(|block| block.end == at) {
+                block.end = kept;
+                prior = None;
+            }
+            at += 1;
+            if let Inst::CopyObj(index) = *inst {
+                let (earlier, tail) = self.copies.split_at_mut(index as usize);
+                if let Some(first) = prior
+                    && earlier[first].bypass(&tail[0], uses)
+                {
+                    return false;
+                }
+                prior = Some(index as usize);
+            } else {
+                prior = None;
+            }
+            kept += 1;
+            true
+        });
+        for block in blocks {
+            block.end = kept;
+        }
+    }
+
     // In a chain of by-value transfers an exact word is often already
     // available from an earlier store. Never load an aggregate as an
     // integer to discover that word. Padding need not be initialized.
@@ -428,16 +507,46 @@ impl Function {
         // Only trust observations of slots that cannot be written through
         // an alias. A direct call argument can name an object without an
         // explicit instruction taking its address.
-        let mut escaped = vec![false; self.slots.len()];
+        let mut uses = vec![SlotAccess::default(); self.slots.len()];
         for arg in &self.args {
             if let OperandKind::Slot(index) = arg.kind() {
-                escaped[index as usize] = true;
+                uses[index as usize].exposed = true;
             }
         }
-        for inst in &self.insts {
-            if let Inst::SlotAddr(_, slot) | Inst::IndirectAddr(_, slot) = *inst {
-                escaped[slot.index() as usize] = true;
+        for block in &self.blocks {
+            if let End::Return(Some(value)) = block.terminator
+                && let OperandKind::Slot(index) = value.kind()
+            {
+                uses[index as usize].exposed = true;
             }
+        }
+        let mut adjacent = false;
+        let mut copying = false;
+        for inst in &self.insts {
+            match *inst {
+                Inst::SlotAddr(_, slot) => uses[slot.index() as usize].exposed = true,
+                // An indirect Rust call can modify its private transfer slot,
+                // but the address lives only for that call, as in frame sharing.
+                Inst::IndirectAddr(_, slot) => uses[slot.index() as usize].indirect = true,
+                Inst::Load(_, _, Memory::Slot(slot)) | Inst::Store(_, _, Memory::Slot(slot)) => {
+                    uses[slot.index() as usize].transfers = u8::MAX;
+                }
+                Inst::CopyObj(index) => {
+                    let copy = &self.copies[index as usize];
+                    for address in [copy.source, copy.target] {
+                        if let OperandKind::Slot(slot) = address.kind() {
+                            let count = &mut uses[slot as usize].transfers;
+                            *count = count.saturating_add(1);
+                        }
+                    }
+                    adjacent |= copying;
+                }
+                _ => {}
+            }
+            copying = matches!(*inst, Inst::CopyObj(_));
+        }
+        if adjacent {
+            self.bypass_private_copies(&uses);
         }
         let mut stores = vec![None; self.slots.len()];
         let mut start = 0;
@@ -455,7 +564,7 @@ impl Function {
                         };
                         let dst = dst as usize;
                         stores[dst] = if let OperandKind::Slot(src) = copy.source.kind()
-                            && !escaped[src as usize]
+                            && !uses[src as usize].addressed()
                             && let Some((at, ty, value)) = stores[src as usize]
                             && at == block.id
                             && self.slots[dst] == Ty::Object

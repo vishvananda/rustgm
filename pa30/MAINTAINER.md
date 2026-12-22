@@ -92,6 +92,10 @@ needs stays required through PA32–PA37 and PA45.
 
 C ABI, repr attributes, linkage and imported/exported declarations.
 
+For row 30.6, [small Rust arguments](tests/hosted-compact-relay.json)
+check that compatible returned values can supply a subsequent call
+without reloading the padded slot. Keep the C classification separate.
+
 The [PA42 wide SIMD boundary control](../pa42/tests/spec/asm-native/backend-gaps.json)
 checks 256-bit vectors inside C structs and the memory boundary for a struct with
 an additional integer field. Rust and an independent C++ caller exercise both

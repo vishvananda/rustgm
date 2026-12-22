@@ -177,6 +177,12 @@ impl Lower<'_> {
                     if c_abi {
                         let value = build.load(tag, slot);
                         build.pack_float(tag, value)
+                    } else if let Some((size, value)) = build.returned_argument(slot, tag)
+                        && self
+                            .object_layout(value_type(input))
+                            .is_some_and(|layout| layout.size == size)
+                    {
+                        value
                     } else {
                         self.abi_load_slot(build, value_type(input), tag, slot)
                     }

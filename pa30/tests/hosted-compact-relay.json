@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-compact-relay/main.rs",
+  "source_sha256": "813ede733cf73b22083c3c854dc2716582f57ad05f676d94238b38ce52f78dd1",
+  "stdout": "compact relay ok\n",
+  "lowir_checks": [
+    "@relay_word lacks load i128 \\$s",
+    "@relay_three lacks load u32 \\$s",
+    "@relay_word has call i128 ",
+    "@relay_three has call u32 "
+  ]
+}

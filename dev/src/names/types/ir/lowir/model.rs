@@ -959,6 +959,55 @@ impl Builder {
         Operand::slot(target)
     }
 
+    // Relay a complete small Rust return value to another Rust call. Only
+    // compiler-owned slots of the original size can represent this word.
+    // Its spare high bytes never belong to the Rust object. Keep the
+    // original carrier intact instead of loading beyond a short object.
+    pub(super) fn returned_argument(&self, slot: Slot, tag: Ty) -> Option<(u64, Operand)> {
+        let slots = self.compact_slots.get()?;
+        let OperandKind::Slot(dest) = slot.0.kind() else {
+            return None;
+        };
+        let &(size, _) = slots.get(&dest)?;
+        let width = u64::from(tag.width() / 8);
+        if size.next_power_of_two() != width {
+            return None;
+        }
+        let start = self
+            .body
+            .blocks
+            .last()
+            .map_or(0, |block| block.end as usize);
+        let mut instructions = self.body.insts[start..].iter().rev().take(8);
+        let mut expected = slot.0;
+        while let Some(inst) = instructions.next() {
+            match *inst {
+                Inst::GlobalAddr(..) | Inst::Addr(..) => {}
+                Inst::CopyObj(index) => {
+                    let copy = &self.body.copies[index as usize];
+                    if copy.target != expected || copy.size != size {
+                        return None;
+                    }
+                    expected = copy.source;
+                }
+                Inst::Store(ty, value, Memory::Slot(source))
+                    if ty == tag && source.0 == expected =>
+                {
+                    let &(original, index) = slots.get(&source.index())?;
+                    if original == size
+                        && self.body.objects[index].0 == width
+                        && matches!(instructions.next(), Some(Inst::Call(Some(out), _)) if *out == value)
+                    {
+                        return Some((size, value));
+                    }
+                    return None;
+                }
+                _ => return None,
+            }
+        }
+        None
+    }
+
     // Widen only a complete, compiler-owned slot. A pointee, a field
     // at offset zero, and an array element keep their exact byte count.
     pub(super) fn widen_slot(&mut self, memory: Memory, size: u64, width: u64) -> bool {

@@ -59,6 +59,10 @@ needs stays required through PA32–PA37 and PA45.
 
 ## Required implementation
 
+For row 27.5, [record transfers](tests/hosted-copy-chain.json) cover
+private temporaries, mutation between snapshots and assignments through
+overlapping raw pointers. Inspect the hosted LowIR before optimization.
+
 The SIMD lane-limit consumer belongs to PA42's existing SIMD representation
 contract. This assignment supplies ordinary unsafe-language prerequisites;
 PA31/40 own annotation authority and PA29 owns imported policy transport. See
