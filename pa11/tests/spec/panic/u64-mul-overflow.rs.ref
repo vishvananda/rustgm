@@ -15,8 +15,8 @@ function @rg.13(%p0 : i64, %p1 : i64) -> i64 {
     %t3 = convert zext i128 i64 %t1
     %t4 = binary mul i128 %t2, %t3
     %t5 = convert trunc i64 i128 %t4
-    %t6 = convert zext i128 i64 %t5
-    %t7 = cmp ne i128 %t4, %t6
+    %t6 = binary ushr i128 %t4, 64
+    %t7 = cmp ne i128 %t6, 0
     branch %t7, ^b1, ^b2
   block ^b2:
     return i64 %t5

@@ -123,7 +123,7 @@ impl Symbols {
                     name,
                     entry.signature,
                     if entry.kind == ExternalKind::Memory {
-                        " [linkage=c]"
+                        super::MEMORY_BOUNDARY
                     } else {
                         ""
                     }

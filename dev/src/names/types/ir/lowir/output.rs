@@ -12,6 +12,7 @@ pub(super) mod symbols;
 mod units;
 pub(crate) use units::UnitWriter;
 const NORETURN: &str = " [return=noreturn]";
+const MEMORY_BOUNDARY: &str = " [unwind=no] [linkage=c]";
 
 macro_rules! spelling {
     ($ty:ident { $($name:ident => $text:literal),+ $(,)? }) => {
@@ -438,7 +439,10 @@ impl Program {
             self.write_procedure_signature(out, procedure)?;
             let binding = match procedure.symbol {
                 Symbol::Entry => Some("role=entry"),
-                Symbol::Memory(_) => Some("linkage=c"),
+                Symbol::Memory(_) => {
+                    out.write_all(MEMORY_BOUNDARY.as_bytes())?;
+                    None
+                }
                 Symbol::Rust(def) if self.is_weak_definition(def) => {
                     Some("binding=weak, replaceable=yes")
                 }

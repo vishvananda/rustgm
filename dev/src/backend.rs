@@ -209,7 +209,7 @@ impl Parameter {
 pub struct Boundary {
     pub arity: u8,
     effects: u8,
-    unwind: u8,
+    pub unwind: u8,
     pub returns: u8,
     facts: u8,
     pub result_classes: u8,

@@ -50,6 +50,9 @@ foreign unwinding.
   missing drop changes the trace. The [companion inventory](companion-inventory.json)
   links its [fixture](hosted-stack-cleanup.json) to PA46's
   [installed-library checks](../../pa46/README.md).
+- [The slice copy](spec/hosted-copy-cleanup/main.rs) checks a panic
+  before and after a non-unwinding memory routine. The [fixture](hosted-copy-cleanup.json)
+  checks the declaration, an indirect call and the guard's drop count.
 - [The enum drop unwind program](spec/hosted-enum-drop-unwind/main.rs)
   checks unwinding from a single-payload enum variant, sibling-field cleanup
   when a multi-payload variant's first destructor panics, field cleanup

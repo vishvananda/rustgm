@@ -56,8 +56,8 @@ function @rg.14(%p0 : u8) -> void {
     %t2 = convert zext i128 i64 10
     %t3 = binary mul i128 %t1, %t2
     %t4 = convert trunc i64 i128 %t3
-    %t5 = convert zext i128 i64 %t4
-    %t6 = cmp ne i128 %t3, %t5
+    %t5 = binary ushr i128 %t3, 64
+    %t6 = cmp ne i128 %t5, 0
     branch %t6, ^b1, ^b2
   block ^b2:
     %t7 = load u8 $s0

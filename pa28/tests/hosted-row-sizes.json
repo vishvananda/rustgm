@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "installed_o3_overflow_checks": false,
+  "source": "spec/hosted-row-sizes/main.rs",
+  "source_sha256": "9d9c9beaaf194b8b6700b8b1a469e1187836de8889914b8044fdffad4a2cf23d",
+  "stdout": "row sizes ok\n",
+  "lowir_checks": [
+    "@row_bytes reaches binary ushr i128 %t\\d+, 64",
+    "@row_bytes reaches cmp ne i128 %t\\d+, 0",
+    "@clone_rows reaches call ptr @memcpy\\(",
+    "@clone_rows reaches binary ushr i128 %t\\d+, 64",
+    "* has ^declare function @memcpy\\(.*\\) -> ptr \\[unwind=no\\] \\[linkage=c\\]$"
+  ]
+}

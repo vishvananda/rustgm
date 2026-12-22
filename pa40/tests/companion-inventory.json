@@ -3,6 +3,12 @@
   "stage": "pa40",
   "suites": [
     {
+      "id": "hosted-copy-cleanup",
+      "files": {
+        "tests/spec/hosted-copy-cleanup/main.rs": "926c5a768eb21a128a13e427e86ce0c5bd2189c5b6b922c8520d4ad6c54e8bdd"
+      }
+    },
+    {
       "id": "hosted-enum-drop-unwind",
       "files": {
         "tests/spec/hosted-enum-drop-unwind/main.rs": "2447aaf8afb27c125b920a1d7f6f3fbb5b0bc115842168d3d6db293456737d50"

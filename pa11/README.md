@@ -40,6 +40,14 @@ pending, even when those constructs are unused.
 
 ## Arithmetic and casts
 
+For [unsigned 64-bit multiplication](tests/spec/integers/u64.rs), widen
+both inputs with zero extension and multiply once at 128 bits. The low
+word is the wrapped product. Shift the full product right logically by
+64 and compare the high word with zero to detect overflow. In the
+[overflow example](tests/spec/panic/u64-mul-overflow.rs), a nonzero
+high word must take the panic path. Signed multiplication still needs
+to check whether the truncated result sign-extends to the full product.
+
 Check signed and unsigned addition, subtraction, multiplication and signed
 negation at the operand width. The signed-minimum literal exception comes
 from PA9's recorded literal selection. Division/remainder reject zero divisors

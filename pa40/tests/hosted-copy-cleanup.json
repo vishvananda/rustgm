@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "also_test_installed_o3": true,
+  "installed_o3_overflow_checks": false,
+  "source": "spec/hosted-copy-cleanup/main.rs",
+  "source_sha256": "926c5a768eb21a128a13e427e86ce0c5bd2189c5b6b922c8520d4ad6c54e8bdd",
+  "stdout": "copy cleanup ok\n",
+  "lowir_checks": [
+    "* has ^declare function @memcpy\\(.*\\) -> ptr \\[unwind=no\\] \\[linkage=c\\]$",
+    "@copy_then reaches call ptr @memcpy\\(",
+    "@copy_then has eh_cleanup ",
+    "@copy_then has call void %t\\d+\\(\\) as \\(\\) -> void$"
+  ]
+}

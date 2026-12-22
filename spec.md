@@ -236,6 +236,11 @@ An explicit `--overflow-checks=no` selects wrapping integer arithmetic
 and masked shift counts while retaining bounds checks and division
 traps. Constant evaluation still uses its own overflow rules.
 
+The compiler-generated calls to `memcpy`, `memmove`, `memset` and
+`memcmp` have C linkage and cannot unwind. Publish both facts for these
+runtime declarations in text and object emission. Preserve the unwind
+edges of argument evaluation and of Rust code surrounding a transfer.
+
 Reified intrinsic bodies consume the same typed parameter representation as
 their callers. A canonical Ordering with a scalar byte ABI is already a value;
 only an actual object parameter supplies a tag address. Preserve hidden result
@@ -8527,9 +8532,11 @@ The actual source mul_with_overflow operation retains its genuine one-type Copy
 signature, caller/source/const proof and closed integer instance. Return wrapped
 target bits and a separate overflow flag using the ordinary tuple layout; overflow
 never acquires a panic path. CTFE reuses the checked/wrapping primitive evaluator.
-Native narrow products share ordinary checked multiplication's widened kernel;
-128-bit flag computation uses unsigned magnitudes, sign-dependent bounds and a
-nonzero denominator, preserving both MIN/-1 orders and zero inputs. Keep this
+Native narrow products share ordinary checked multiplication's widened kernel.
+For unsigned 64-bit inputs the low word supplies the result and a nonzero
+high word signals overflow. The 128-bit flag computation uses unsigned
+magnitudes, sign-dependent bounds and a nonzero denominator, preserving
+both MIN/-1 orders and zero inputs. Keep this
 flag-only operation separate from ordinary checked128 panic guards. See the
 [PA28 multiplication checkpoint](docs/pa28-multiply-overflow.md).
 

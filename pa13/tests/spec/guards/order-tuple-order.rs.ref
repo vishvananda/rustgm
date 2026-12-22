@@ -97,8 +97,8 @@ function @rg.15() -> i64 {
     %t23 = convert zext i128 i64 100
     %t24 = binary mul i128 %t22, %t23
     %t25 = convert trunc i64 i128 %t24
-    %t26 = convert zext i128 i64 %t25
-    %t27 = cmp ne i128 %t24, %t26
+    %t26 = binary ushr i128 %t24, 64
+    %t27 = cmp ne i128 %t26, 0
     branch %t27, ^b61, ^b62
   block ^b62:
     %t28 = load ptr $s3

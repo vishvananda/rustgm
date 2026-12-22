@@ -62,6 +62,13 @@ object files with `nm -g` to check that neither exports the private helper.
 
 ## Lowering the hosted operations
 
+For [row sizes](tests/spec/hosted-row-sizes/main.rs), use the high word
+of the widened unsigned product as in [PA11](../pa11/README.md).
+An overflowing multiplication returns the low word and a flag, even
+when ordinary arithmetic checks are disabled. Check zero, both operand
+orders and the first row count whose byte size exceeds the word.
+Cloning a vector of empty rows should skip the element copies.
+
 For [bit scans](tests/spec/hosted-bit-scans/main.rs), a narrow operand
 can be widened to a supported word and supplied with a sentinel bit.
 The zero result must be the operand's original width. Use the nonzero
@@ -73,7 +80,11 @@ overlap from proven disjointness. Use a fixed object copy for a suitable
 constant disjoint transfer. For dynamic counts, use the platform memory
 routines with the C calling convention. Keep zero-byte operations safe,
 copy the bytes of raw storage without interpreting them as typed values
-and retain the effects of volatile operations.
+and retain the effects of volatile operations. Mark the runtime
+declarations for `memcpy`, `memmove`, `memset` and `memcmp` with
+`unwind=no` and `linkage=c` in the listing and the native object path.
+This fact belongs to the compiler's calls to these routines. A Rust
+wrapper can still panic while validating its arguments.
 
 [Pointer facts](tests/spec/hosted-parameter-facts/main.rs) must follow from
 the type and the calling convention. A pointer to a known-size object

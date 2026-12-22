@@ -6,6 +6,11 @@
   The bytes before and after the cell remain protected. Check the whole
   range again after a pointer cast or offset.
 
+- Check [row byte counts](spec/hosted-row-sizes/main.rs) at the high
+  word boundary and the memory routine declarations used when cloning
+  both empty and nonempty vectors. The [fixture](hosted-row-sizes.json)
+  checks both optimization levels through the installed compiler.
+
 - Exercise [ordinary and volatile transfers](spec/hosted-compact-bytes/main.rs)
   on a record containing a byte array. Keep both neighboring bytes intact.
   Passing the record to a function through a pointer must preserve the same

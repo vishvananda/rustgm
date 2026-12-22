@@ -222,8 +222,17 @@ impl Builder {
         let b = self.convert(extend, wide, ty, b);
         let product = self.binary(Binary::Mul, wide, a, b);
         let result = self.convert(Convert::Trunc, ty, wide, product);
-        let extended = self.convert(extend, wide, ty, result);
-        let failure = self.cmp(Cmp::Ne, wide, product, extended);
+        // The low word is already the wrapped result. For an unsigned
+        // 64-bit product, only the high word determines overflow.
+        let failure = if !signed && wide == Ty::I128 {
+            let shift = self.int(64);
+            let upper = self.binary(Binary::UShr, wide, product, shift);
+            let zero = self.int(0);
+            self.cmp(Cmp::Ne, wide, upper, zero)
+        } else {
+            let extended = self.convert(extend, wide, ty, result);
+            self.cmp(Cmp::Ne, wide, product, extended)
+        };
         (result, failure)
     }
 

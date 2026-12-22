@@ -319,8 +319,8 @@ function @rg.42(%p0 : ptr, %p1 : i64) -> i64 {
     %t24 = convert zext i128 i64 10
     %t25 = binary mul i128 %t23, %t24
     %t26 = convert trunc i64 i128 %t25
-    %t27 = convert zext i128 i64 %t26
-    %t28 = cmp ne i128 %t25, %t27
+    %t27 = binary ushr i128 %t25, 64
+    %t28 = cmp ne i128 %t27, 0
     branch %t28, ^b15, ^b17
   block ^b17:
     %t29 = cmp uge i64 1, 2
@@ -339,8 +339,8 @@ function @rg.42(%p0 : ptr, %p1 : i64) -> i64 {
     %t38 = convert zext i128 i64 100
     %t39 = binary mul i128 %t37, %t38
     %t40 = convert trunc i64 i128 %t39
-    %t41 = convert zext i128 i64 %t40
-    %t42 = cmp ne i128 %t39, %t41
+    %t41 = binary ushr i128 %t39, 64
+    %t42 = cmp ne i128 %t41, 0
     branch %t42, ^b15, ^b20
   block ^b20:
     %t43 = binary add i64 %t34, %t40

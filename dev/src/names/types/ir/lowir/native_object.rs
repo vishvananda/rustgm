@@ -154,7 +154,8 @@ impl ObjectWriter {
         unit.write_data(&mut self.declarations, &mut self.definitions)?;
         for procedure in &program.procedures {
             let symbol = unit.symbol(GeneratedSymbol::Procedure(procedure.symbol))?;
-            let signature = unit.signature(procedure.signature)?;
+            let memory = matches!(procedure.symbol, Symbol::Memory(_));
+            let signature = unit.signature(procedure.signature, memory)?;
             let body = program.procedure_body(procedure);
             let naked = match procedure.symbol {
                 Symbol::Rust(def) => program
@@ -206,17 +207,15 @@ impl ObjectWriter {
                     signature,
                     binding,
                     never,
-                    c_linkage: matches!(procedure.symbol, Symbol::Memory(_)),
+                    c_linkage: memory,
                 };
                 self.declarations
                     .entry(symbol)
                     .and_modify(|prior| {
-                        if never {
+                        // Keep the runtime boundary when another unit
+                        // already imported the same external symbol.
+                        if never || memory {
                             *prior = entry;
-                        } else if matches!(procedure.symbol, Symbol::Memory(_))
-                            && let Declaration::Procedure { c_linkage, .. } = prior
-                        {
-                            *c_linkage = true;
                         }
                     })
                     .or_insert(entry);
@@ -301,7 +300,9 @@ impl Unit<'_> {
         Ok(id)
     }
 
-    fn signature(&mut self, id: SignatureId) -> io::Result<u32> {
+    // Each compiler-supplied memory routine owns its signature ID.
+    // No ordinary import or indirect call shares that ID.
+    fn signature(&mut self, id: SignatureId, memory: bool) -> io::Result<u32> {
         if let Some(&signature) = self.signatures.get(&id) {
             return Ok(signature);
         }
@@ -332,6 +333,7 @@ impl Unit<'_> {
             .collect();
         let mut boundary = abi::Boundary::default();
         boundary.arity = signature.variadic.into();
+        boundary.unwind = u8::from(memory); // CPPGM_UNWIND_NO
         boundary.returns = if signature.result_storage == ResultStorage::NonNull {
             2
         } else {

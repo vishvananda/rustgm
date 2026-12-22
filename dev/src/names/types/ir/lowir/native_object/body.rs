@@ -801,7 +801,7 @@ impl Body<'_> {
             Callee::Indirect(pointer) => {
                 inst.ops[0] = self.value(pointer)?;
                 inst.flags = CALL_SIGNATURE;
-                inst.immediate = unit.signature(call.signature)?.into();
+                inst.immediate = unit.signature(call.signature, false)?.into();
             }
         }
         if let Some(result) = result {

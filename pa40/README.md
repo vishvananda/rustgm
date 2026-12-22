@@ -41,6 +41,12 @@ destruction or a replacement still needs storing, complete that work
 before resuming. Protect a boundary that must terminate unwinding even
 when there are no local destructors.
 
+In [the slice copy example](tests/spec/hosted-copy-cleanup/main.rs),
+a length mismatch panics before the copy and a callback can panic after
+it. The memory routine itself cannot unwind. Preserve cleanup for the
+length check and the callback. The guard must run once on each path,
+including the successful zero-length copy.
+
 In [a replacement through a reference](tests/spec/hosted-replacement-unwind/main.rs),
 the new value is already available when the old destructor runs. Install
 it on either exit from the destructor. After a panic, the next action is
