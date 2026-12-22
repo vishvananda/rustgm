@@ -69,30 +69,25 @@ function @rgc$4_62617365$23_696d706f727465645f6669656c645f6f75746c69766573$f$5_6
     %t8 = index u8 %t2, %t7
     %t9 = call u8 @rgc$4_62617365$23_696d706f727465645f6669656c645f6f75746c69766573$b$0$d$9.i4(%t8)
     store u8 %t9, $s2
-    %t10 = load ptr $s0
-    %t11 = addr $s0
-    %t12 = index u8 %t11, 8
-    %t13 = load i64 %t12
-    store ptr %t10, $s3
-    %t14 = addr $s3
-    %t15 = index u8 %t14, 8
-    store i64 %t13, %t15
-    %t16 = load i64 $s1
-    %t17 = addr $s3
+    %t10 = addr $s0
+    %t11 = addr $s3
+    copyobj 16x8 %t10, %t11
+    %t12 = load i64 $s1
+    %t13 = addr $s3
+    %t14 = addr $s4
+    copyobj 16x8 %t13, %t14
+    %t15 = addr $s4
+    %t16 = index u8 %t15, 16
+    store i64 %t12, %t16
+    %t17 = load u8 $s2
     %t18 = addr $s4
-    copyobj 16x8 %t17, %t18
-    %t19 = addr $s4
-    %t20 = index u8 %t19, 16
-    store i64 %t16, %t20
-    %t21 = load u8 $s2
-    %t22 = addr $s4
-    %t23 = addr $s5
-    copyobj 24x8 %t22, %t23
-    %t24 = addr $s5
-    %t25 = index u8 %t24, 24
-    store u8 %t21, %t25
-    %t26 = addr $s5
-    copyobj 32x8 %t26, %p0
+    %t19 = addr $s5
+    copyobj 24x8 %t18, %t19
+    %t20 = addr $s5
+    %t21 = index u8 %t20, 24
+    store u8 %t17, %t21
+    %t22 = addr $s5
+    copyobj 32x8 %t22, %p0
     return void
   block ^b1:
     call void @abort()

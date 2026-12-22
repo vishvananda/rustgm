@@ -1,13 +1,50 @@
 use super::{
     Argument, Body, DefId, DerefStep, IntType, LexicalSelection, List, MethodSelection, Missing,
     Predicate, Primitive, ReceiverInspection, ReceiverLayer, ReceiverLifetimes, ReceiverLookups,
-    Region, Result, SelectedReceiver, Shape, Site, Term, Value, declarations, split_arguments,
-    store,
+    Region, Result, SelectedReceiver, Shape, Site, Syntax, Term, Value, declarations,
+    split_arguments, store,
 };
 use crate::names::source_bindings::Role;
 use declarations::receivers::receiver_step;
 
 impl Body<'_, '_> {
+    pub(super) fn skip_legacy_iterator_receiver(
+        &mut self,
+        site: Site,
+        method: DefId,
+        receiver: Term,
+    ) -> Result<bool> {
+        use crate::edition::Edition;
+        let graph = self.checker.graph;
+        let into_iter = graph.role(Role::IntoIterIntoIter).or_else(|| {
+            graph
+                .iteration
+                .as_deref()
+                .map(|(header, _)| header.into_iterator.method)
+        });
+        if into_iter != Some(method) {
+            return Ok(false);
+        }
+        let offset = match self.checker.syntax(site) {
+            Syntax::MethodCall(_, name, _) => name.start,
+            Syntax::GenericMethodCall(_, name, _) => self.checker.span(site.child(name)).start,
+            _ => return Ok(false),
+        };
+        let edition = graph.edition_at(site.file, offset);
+        if edition >= Edition::E2024 {
+            return Ok(false);
+        }
+        if matches!(
+            self.shape(receiver).1,
+            Some(Shape::Array(..) | Shape::DependentArray(..))
+        ) {
+            return Ok(edition < Edition::E2021);
+        }
+        Ok(self
+            .box_payload(site, receiver)?
+            .is_some_and(|payload| matches!(self.shape(payload).1, Some(Shape::Slice(_)))))
+    }
+
     pub(super) fn retain_receiver_borrow_origin(
         &mut self,
         site: Site,

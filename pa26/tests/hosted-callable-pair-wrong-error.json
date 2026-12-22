@@ -11,6 +11,6 @@
   "compile_error": {
     "rustc_status": 1,
     "rustc": "error[E0599]",
-    "rustgm": "associated projection inputs remain unresolved"
+    "rustgm": "no applicable method for this receiver"
   }
 }

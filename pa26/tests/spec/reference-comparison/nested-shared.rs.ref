@@ -5,7 +5,6 @@ function @rg.16() -> void {
   slot $s3 : ptr
   slot $s4 : ptr
   slot $s5 : ptr
-  slot $s6 : ptr
   block ^b0:
     store u8 3, $s0
     store u8 7, $s1
@@ -19,10 +18,8 @@ function @rg.16() -> void {
     %t4 = addr $s4
     store ptr %t4, $s5
     %t5 = addr $s5
-    store ptr %t5, $s6
-    %t6 = load ptr $s6
-    %t7 = call i1 @rg.15.i3(%t2, %t6)
-    call void @rg.13(%t7)
+    %t6 = call i1 @rg.15.i3(%t2, %t5)
+    call void @rg.13(%t6)
     return void
 }
 function @rg.15.i3(%p0 : ptr, %p1 : ptr) -> i1 {

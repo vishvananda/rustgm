@@ -30235,7 +30235,7 @@
     },
     {
       "path": "tests/spec/context-hole-lifetimes/enclosing-local.rs",
-      "source_sha256": "4f296c22d52770c9d7d329af22c26fcb735fc4cdef075cc640690b5f8d8e27a4",
+      "source_sha256": "4f32bf932b0433449dec4b347ecb972ed81b9a015ccb9de04f2977aba50796eb",
       "exit_status": 0,
       "input": "file",
       "features": [

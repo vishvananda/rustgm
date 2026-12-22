@@ -74,7 +74,11 @@ arguments, associated output, and ordinary method requirements.
   assignments. An overloaded assignment evaluates its destination before
   the right-hand side and uses the selected mutable receiver call. Preserve
   two-phase receiver reservation where applicable. A borrow for mutable
-  square indexing itself is immediate.
+  square indexing itself is immediate. When a [mutable place](tests/spec/assignment/trait-order.rs)
+  comes from a call, keep its returned address across the evaluation of
+  the right-hand side. A single reborrow for the assignment method needs
+  no extra pointer slot. Check the [generic case](tests/spec/assignment/generic-order.rs)
+  for the same order of effects.
 - Select canonical methods through the same qualified, lexical, and
   parameter-bound lookup used for user traits. Retain the usual orphan and
   overlap checks, and verify normal call and reification requirements.
@@ -826,7 +830,9 @@ In a [pair of parsers](tests/spec/hosted-callable-pair/main.rs), a generic
 function item can implement the parser trait through its callable signature.
 Infer the item's input and both parsers' common error type before checking a
 callback on that error. The bound must still hold for every input lifetime.
-The `wrong_error` case gives the second parser a fixed, incompatible error type.
+In the `wrong_error` case, the second parser returns `()` as its error.
+The first parser's error `E` is fixed by the caller, so the method cannot
+apply even if the second parser's success type is still unknown.
 
 Check [competing methods](tests/spec/hosted-callable-lookup/competing.rs)
 before choosing one. An implementation requiring a callback to return

@@ -1,6 +1,6 @@
 # PA19 fixture ownership
 
-The manifest owns 1,356 fixtures, with 473 semantic inspection cases and 883
+The manifest owns 1,357 fixtures, with 473 semantic inspection cases and 884
 LowIR cases. Expected outcomes were recorded before compiler probes and reference
 creation. The source corpus comes from the independently qualified maintainer
 trait/method tests, with `maintainer_origin` preserving each source's origin.
@@ -12,7 +12,7 @@ conformance, impl selection, caller assumptions, qualified and implicit paths,
 lexical visibility, default/required dispatch, receiver adjustments, callable
 binders, lifetime equality, generic Drop requirements and execution. Native
 programs use the same `check`/`fail` helper as their original maintainer checks.
-The LowIR cases include 386 accepted programs and 495 required rejections.
+The LowIR cases include 388 accepted programs and 496 required rejections.
 Semantic inspection contributes 457 accepted cases and 16 required early
 rejections.
 

@@ -3,8 +3,7 @@ function @rg.38() -> void {
   slot $s1 : obj<24x8>
   slot $s2 : ptr
   slot $s3 : obj<8x8>
-  slot $s4 : ptr
-  slot $s5 : obj<24x8>
+  slot $s4 : obj<24x8>
   block ^b0:
     store u16 42, $s0
     %t0 = addr $s0
@@ -13,25 +12,23 @@ function @rg.38() -> void {
     %t2 = addr $s3
     call void @rg.32(%t2, %t1)
     %t3 = addr $s0
-    store ptr %t3, $s4
-    %t4 = load ptr $s4
-    %t5 = addr $s5
-    %t6 = addr $s3
-    call void @rg.28.i3(%t5, %t6, %t4)
-    %t7 = addr $s5
+    %t4 = addr $s4
+    %t5 = addr $s3
+    call void @rg.28.i3(%t4, %t5, %t3)
+    %t6 = addr $s4
+    %t7 = addr $s1
+    copyobj 24x8 %t6, %t7
     %t8 = addr $s1
-    copyobj 24x8 %t7, %t8
-    %t9 = addr $s1
-    %t10 = index u8 %t9, 16
-    %t11 = load ptr %t10
-    %t12 = load u16 %t11
-    %t13 = cmp ne u16 %t12, 42
-    %t14 = convert trunc i1 i64 %t13
-    branch %t14, ^b1, ^b2
+    %t9 = index u8 %t8, 16
+    %t10 = load ptr %t9
+    %t11 = load u16 %t10
+    %t12 = cmp ne u16 %t11, 42
+    %t13 = convert trunc i1 i64 %t12
+    branch %t13, ^b1, ^b2
   block ^b2:
     jump ^b3
   block ^b1:
-    %t15 = call u32 @rg.37(0)
+    %t14 = call u32 @rg.37(0)
     jump ^b3
   block ^b3:
     return void

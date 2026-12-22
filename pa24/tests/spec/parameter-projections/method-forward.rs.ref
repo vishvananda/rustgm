@@ -1,13 +1,10 @@
 function @rg.26() -> void {
   slot $s0 : u8
-  slot $s1 : ptr
   block ^b0:
     store u8 7, $s0
     %t0 = addr $s0
-    store ptr %t0, $s1
-    %t1 = load ptr $s1
-    %t2 = call i1 @rg.24.i5(%t1)
-    call void @rg.13(%t2)
+    %t1 = call i1 @rg.24.i5(%t0)
+    call void @rg.13(%t1)
     return void
 }
 function @rg.24.i5(%p0 : ptr) -> i1 {

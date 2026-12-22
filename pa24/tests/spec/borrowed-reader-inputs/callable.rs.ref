@@ -60,20 +60,15 @@ function @rg.17(%p0 : ptr) -> u8 {
     %t11 = addr $s1
     store ptr %t11, $s4
     %t12 = load ptr $s4
-    %t13 = load ptr $s0
-    %t14 = addr $s0
-    %t15 = index u8 %t14, 8
-    %t16 = load i64 %t15
-    store ptr %t13, $s5
-    %t17 = addr $s5
-    %t18 = index u8 %t17, 8
-    store i64 %t16, %t18
-    %t19 = addr $s5
-    %t20 = addr $s6
-    copyobj 16x8 %t19, %t20
-    %t21 = addr $s6
-    %t22 = call u8 @rg.13.i5(%t12, %t21)
-    return u8 %t22
+    %t13 = addr $s0
+    %t14 = addr $s5
+    copyobj 16x8 %t13, %t14
+    %t15 = addr $s5
+    %t16 = addr $s6
+    copyobj 16x8 %t15, %t16
+    %t17 = addr $s6
+    %t18 = call u8 @rg.13.i5(%t12, %t17)
+    return u8 %t18
 }
 declare function @abort() -> void [return=noreturn]
 function @rg.15(%p0 : ptr, %p1 : ptr) -> void {

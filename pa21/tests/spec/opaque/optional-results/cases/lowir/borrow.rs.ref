@@ -10,7 +10,6 @@ function @rg.39() -> void {
   slot $s5 : obj<16x8>
   slot $s6 : obj<16x8>
   slot $s7 : ptr
-  slot $s8 : ptr
   block ^b0:
     store u8 42, $s0
     %t0 = addr $s0
@@ -33,20 +32,18 @@ function @rg.39() -> void {
     %t12 = addr $s6
     copyobj 16x8 %t11, %t12
     %t13 = addr @rg.data.0
-    store ptr %t13, $s7
-    %t14 = load ptr $s7
-    %t15 = addr $s6
-    %t16 = call ptr @rg.19.i9(%t15, %t14)
-    store ptr %t16, $s8
-    %t17 = load ptr $s8
-    %t18 = load u8 %t17
-    %t19 = cmp ne u8 %t18, 42
-    %t20 = convert trunc i1 i64 %t19
-    branch %t20, ^b1, ^b2
+    %t14 = addr $s6
+    %t15 = call ptr @rg.19.i9(%t14, %t13)
+    store ptr %t15, $s7
+    %t16 = load ptr $s7
+    %t17 = load u8 %t16
+    %t18 = cmp ne u8 %t17, 42
+    %t19 = convert trunc i1 i64 %t18
+    branch %t19, ^b1, ^b2
   block ^b2:
     jump ^b3
   block ^b1:
-    %t21 = call u8 @rg.40(0)
+    %t20 = call u8 @rg.40(0)
     jump ^b3
   block ^b3:
     return void

@@ -5,8 +5,7 @@ function @run() -> u8 {
   slot $s3 : obj<1x1>
   slot $s4 : obj<8x8>
   slot $s5 : obj<8x8>
-  slot $s6 : ptr
-  slot $s7 : obj<8x8>
+  slot $s6 : obj<8x8>
   block ^b0:
     %t0 = addr $s3
     call void @rgc$5_70726f6265$20_706134345f6e61746976655f7265636569766572$internal$rg.60(%t0, 7)
@@ -26,13 +25,11 @@ function @run() -> u8 {
     %t10 = call u8 @rgc$5_70726f6265$20_706134345f6e61746976655f7265636569766572$internal$rg.63(%t9)
     store u8 %t10, $s2
     %t11 = addr $s0
-    store ptr %t11, $s6
-    %t12 = load ptr $s6
-    %t13 = call ptr @rgc$5_70726f6265$20_706134345f6e61746976655f7265636569766572$internal$rg.45.i6(%t12)
-    store ptr %t13, $s7
-    %t14 = load ptr $s7
-    %t15 = call u8 @rgc$5_70726f6265$20_706134345f6e61746976655f7265636569766572$internal$rg.62(%t14)
-    return u8 %t15
+    %t12 = call ptr @rgc$5_70726f6265$20_706134345f6e61746976655f7265636569766572$internal$rg.45.i6(%t11)
+    store ptr %t12, $s6
+    %t13 = load ptr $s6
+    %t14 = call u8 @rgc$5_70726f6265$20_706134345f6e61746976655f7265636569766572$internal$rg.62(%t13)
+    return u8 %t14
 }
 function @rgc$5_70726f6265$20_706134345f6e61746976655f7265636569766572$internal$rg.60(%p0 : ptr, %p1 : u8) -> void {
   slot $s0 : u8

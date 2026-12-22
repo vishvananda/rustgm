@@ -1,8 +1,8 @@
 use super::{
     Application, Argument, Assumptions, Candidate, Checker, Class, Conditions, DefId,
-    DeferredProjection, Evidence, Failure, Goal, Implementation, List, Missing, Outcome, Predicate,
-    Region, Relation, Result, Shape, Site, Term, Terms, TraitProof, TypeId, constraints,
-    has_previewable_result, instantiate_with_projections, projections, regions, store,
+    DeferredProjection, Evidence, Failure, Goal, GoalOrigin, Implementation, List, Missing,
+    Outcome, Predicate, Region, Relation, Result, Shape, Site, Term, Terms, TraitProof, TypeId,
+    constraints, has_previewable_result, instantiate_with_projections, projections, regions, store,
     substitute_condition_type,
 };
 
@@ -279,8 +279,20 @@ impl TraitProof {
                     return false;
                 };
                 let shape = |t| terms.shape(types, terms.find_root(t));
-                matches!((shape(a), shape(b)),
-                (Some(Shape::Primitive(x)), Some(Shape::Primitive(y))) if x != y)
+                // A caller's generic parameter is rigid. An open impl
+                // variable or a projection may still acquire either shape.
+                match (shape(a), shape(b)) {
+                    (Some(Shape::Primitive(x)), Some(Shape::Primitive(y))) => x != y,
+                    (
+                        Some(Shape::Tuple(_) | Shape::Primitive(_) | Shape::Aggregate(..)),
+                        Some(Shape::Parameter(..)),
+                    )
+                    | (
+                        Some(Shape::Parameter(..)),
+                        Some(Shape::Tuple(_) | Shape::Primitive(_) | Shape::Aggregate(..)),
+                    ) => true,
+                    _ => false,
+                }
             })
     }
 
@@ -1042,9 +1054,42 @@ impl TraitProof {
         &mut self,
         (checker, source, terms): ProofContext<'_, '_>,
         inputs: super::HeaderInputs<'_>,
+        origin: Option<GoalOrigin>,
         applied: super::HeaderMatch,
         projections: Vec<DeferredProjection>,
     ) -> Result<std::result::Result<super::HeaderMatch, Failure>> {
+        // An open trait argument can delay matching a header such as
+        // Read<I, (O, I::Part)> for Taken<F, I, O>. The receiver may
+        // already fix I, in which case the projection still requires
+        // I to implement its declaring trait.
+        if matches!(origin, Some(GoalOrigin::MethodProbe))
+            && let Some(assumptions) = inputs.assumptions
+        {
+            for projection in &projections {
+                if projection.depth == 0
+                    && projection.regions == List::EMPTY
+                    && projection.arguments.is_empty()
+                    && projection.family.is_none()
+                    && let Some(ty) = terms.find_root(projection.subject).concrete()
+                    && matches!(checker.typed.types.get(ty), Shape::Primitive(_))
+                {
+                    let required = Goal {
+                        definition: checker.typed.types.declaring_trait(projection.member),
+                        subject: ty.into(),
+                        lifetimes: List::EMPTY,
+                        arguments: Vec::new(),
+                        assumption_only: false,
+                        origin: None,
+                    };
+                    if self
+                        .check_premise(checker, source, terms, assumptions, &required)?
+                        .is_none()
+                    {
+                        return Ok(Err(Failure::Mismatch));
+                    }
+                }
+            }
+        }
         // A projection in the self type can depend on a parameter fixed
         // by another equality. For example, in C::Value where C: Sink<U>
         // and F: Transform<T, Output = U>, match F and T first, then infer

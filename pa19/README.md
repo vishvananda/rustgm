@@ -132,6 +132,14 @@ operand establishes the receiver. A pair of
 [competing bounds](tests/spec/trait-argument-coercion/competing-slices.rs)
 cannot choose a slice type by declaration order.
 
+When a generic argument shortens a [fresh shared borrow](tests/spec/impl-lifetimes/rhs-elided.rs),
+check its lifetime and pass the address directly through a single safe
+reborrow. Keep any storage needed by later dereferences. For an unchanged
+[slice or string view](tests/spec/trait-inference/text-pattern-result.rs)
+passed as a value, copy the data pointer and length together at the original
+evaluation point. A subslice or a new slice built from an array still needs
+its own length.
+
 A unique compatible impl may expose a partial type constructor or array length
 before every parameter is resolved. Retain that candidate and its unfinished
 conditions while other body goals determine the remaining inputs. Partial input

@@ -172,38 +172,33 @@ function @rg.51.i6(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
     copyobj 1x1 %p1, %t0
     %t1 = addr $s1
     copyobj 16x8 %p2, %t1
-    %t2 = load ptr $s1
-    %t3 = addr $s1
-    %t4 = index u8 %t3, 8
-    %t5 = load i64 %t4
-    store ptr %t2, $s2
-    %t6 = addr $s2
-    %t7 = index u8 %t6, 8
-    store i64 %t5, %t7
-    %t8 = addr $s3
-    %t9 = addr $s2
-    call void @rg.31.i7(%t8, %t9)
-    %t10 = addr $s3
-    %t11 = addr $s4
+    %t2 = addr $s1
+    %t3 = addr $s2
+    copyobj 16x8 %t2, %t3
+    %t4 = addr $s3
+    %t5 = addr $s2
+    call void @rg.31.i7(%t4, %t5)
+    %t6 = addr $s3
+    %t7 = addr $s4
+    copyobj 16x8 %t6, %t7
+    %t8 = addr $s5
+    %t9 = addr $s4
+    call void @rg.33.i11(%t8, %t9)
+    %t10 = addr $s5
+    %t11 = addr $s6
     copyobj 16x8 %t10, %t11
-    %t12 = addr $s5
-    %t13 = addr $s4
-    call void @rg.33.i11(%t12, %t13)
-    %t14 = addr $s5
-    %t15 = addr $s6
-    copyobj 16x8 %t14, %t15
-    %t16 = addr $s0
-    %t17 = addr $s7
-    copyobj 1x1 %t16, %t17
-    %t18 = addr $s7
-    %t19 = addr $s8
-    copyobj 1x1 %t18, %t19
-    %t20 = addr $s9
-    %t21 = addr $s6
-    %t22 = addr $s8
-    call void @rg.21.i15(%t20, %t21, %t22)
-    %t23 = addr $s9
-    copyobj 8x8 %t23, %p0
+    %t12 = addr $s0
+    %t13 = addr $s7
+    copyobj 1x1 %t12, %t13
+    %t14 = addr $s7
+    %t15 = addr $s8
+    copyobj 1x1 %t14, %t15
+    %t16 = addr $s9
+    %t17 = addr $s6
+    %t18 = addr $s8
+    call void @rg.21.i15(%t16, %t17, %t18)
+    %t19 = addr $s9
+    copyobj 8x8 %t19, %p0
     return void
 }
 function @rg.13(%p0 : i1) -> void {

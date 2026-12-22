@@ -81,34 +81,29 @@ function @rg.44(%p0 : ptr, %p1 : ptr) -> void {
   block ^b0:
     %t0 = addr $s0
     copyobj 16x8 %p1, %t0
-    %t1 = load ptr $s0
-    %t2 = addr $s0
-    %t3 = index u8 %t2, 8
-    %t4 = load i64 %t3
-    store ptr %t1, $s1
-    %t5 = addr $s1
-    %t6 = index u8 %t5, 8
-    store i64 %t4, %t6
-    %t7 = addr $s1
-    %t8 = addr $s2
-    copyobj 16x8 %t7, %t8
-    %t9 = addr $s2
-    %t10 = addr $s3
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x8 %t1, %t2
+    %t3 = addr $s1
+    %t4 = addr $s2
+    copyobj 16x8 %t3, %t4
+    %t5 = addr $s2
+    %t6 = addr $s3
+    copyobj 16x8 %t5, %t6
+    %t7 = addr $s4
+    %t8 = addr $s3
+    call void @rg.32.i16(%t7, %t8)
+    %t9 = addr $s4
+    %t10 = addr $s5
     copyobj 16x8 %t9, %t10
-    %t11 = addr $s4
-    %t12 = addr $s3
-    call void @rg.32.i16(%t11, %t12)
-    %t13 = addr $s4
-    %t14 = addr $s5
-    copyobj 16x8 %t13, %t14
-    %t15 = addr $s6
-    call void @rg.20.i17(%t15, 1)
-    %t16 = addr $s7
-    %t17 = addr $s5
-    %t18 = addr $s6
-    call void @rg.33.i18(%t16, %t17, %t18)
-    %t19 = addr $s7
-    copyobj 16x8 %t19, %p0
+    %t11 = addr $s6
+    call void @rg.20.i17(%t11, 1)
+    %t12 = addr $s7
+    %t13 = addr $s5
+    %t14 = addr $s6
+    call void @rg.33.i18(%t12, %t13, %t14)
+    %t15 = addr $s7
+    copyobj 16x8 %t15, %p0
     return void
 }
 function @rg.46(%p0 : ptr) -> u8 {
@@ -200,34 +195,29 @@ function @rg.45(%p0 : ptr, %p1 : ptr) -> void {
   block ^b0:
     %t0 = addr $s0
     copyobj 16x8 %p1, %t0
-    %t1 = load ptr $s0
-    %t2 = addr $s0
-    %t3 = index u8 %t2, 8
-    %t4 = load i64 %t3
-    store ptr %t1, $s1
-    %t5 = addr $s1
-    %t6 = index u8 %t5, 8
-    store i64 %t4, %t6
-    %t7 = addr $s1
-    %t8 = addr $s2
-    copyobj 16x8 %t7, %t8
-    %t9 = addr $s2
-    %t10 = addr $s3
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x8 %t1, %t2
+    %t3 = addr $s1
+    %t4 = addr $s2
+    copyobj 16x8 %t3, %t4
+    %t5 = addr $s2
+    %t6 = addr $s3
+    copyobj 16x8 %t5, %t6
+    %t7 = addr $s4
+    %t8 = addr $s3
+    call void @rg.32.i25(%t7, %t8)
+    %t9 = addr $s4
+    %t10 = addr $s5
     copyobj 16x8 %t9, %t10
-    %t11 = addr $s4
-    %t12 = addr $s3
-    call void @rg.32.i25(%t11, %t12)
-    %t13 = addr $s4
-    %t14 = addr $s5
-    copyobj 16x8 %t13, %t14
-    %t15 = addr $s6
-    call void @rg.20.i17(%t15, 1)
-    %t16 = addr $s7
-    %t17 = addr $s5
-    %t18 = addr $s6
-    call void @rg.33.i26(%t16, %t17, %t18)
-    %t19 = addr $s7
-    copyobj 16x8 %t19, %p0
+    %t11 = addr $s6
+    call void @rg.20.i17(%t11, 1)
+    %t12 = addr $s7
+    %t13 = addr $s5
+    %t14 = addr $s6
+    call void @rg.33.i26(%t12, %t13, %t14)
+    %t15 = addr $s7
+    copyobj 16x8 %t15, %p0
     return void
 }
 function @rg.32.i16(%p0 : ptr, %p1 : ptr) -> void {

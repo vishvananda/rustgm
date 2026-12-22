@@ -8863,7 +8863,7 @@
     },
     {
       "path": "tests/spec/conversions/open-storage/late-input.rs",
-      "source_sha256": "7640c87a2b485cee511d5c971654629094ac888347c890de206156dda262eeda",
+      "source_sha256": "22c8c43a552acca1c4bfdde97f809882580fabdbfa8cae8e3503d9341a9fcf4f",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -8882,7 +8882,7 @@
     },
     {
       "path": "tests/spec/conversions/open-storage/bad-bound.rs",
-      "source_sha256": "1426d5ba6bcd0d23073083c84f2105c1eb00f53e8f53efafabbf8cb0caf51ac8",
+      "source_sha256": "5de5b169f1673f0f98618ecd446d203816b344b04f5e69c3dc0e95f0a3a5bc4f",
       "exit_status": 1,
       "input": "file",
       "features": [

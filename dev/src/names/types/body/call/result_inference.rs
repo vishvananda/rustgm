@@ -2,7 +2,8 @@ use super::super::closure::{CallableHint, ContextualCallable};
 use super::super::generics::function_argument;
 use super::{
     Argument, Body, CallTemplate, CallTrait, Class, DefId, Missing, Predicate, Region,
-    RegionOrigin, Relation, Result, Shape, Site, Syntax, Term, TypeId, declarations, store, terms,
+    RegionOrigin, Relation, Result, Shape, Site, Syntax, Term, TraitDispatch, TypeId, declarations,
+    store, terms,
 };
 use crate::names::source_bindings::Role;
 use crate::names::types::regions::quantified::Id as QuantifierId;
@@ -111,6 +112,37 @@ fn finish_known_arguments(
 }
 
 impl Body<'_, '_> {
+    pub(super) fn call_has_trait_context(&self, shape: Option<Shape<Term>>) -> bool {
+        let Some(Shape::Item(def, ..)) = shape else {
+            return false;
+        };
+        if self.checker.inspect_traits && self.checker.has_conditional_result(def) {
+            return true;
+        }
+        self.checker.has_trait_predicates()
+            && (self.checker.typed.traits.method_traits.contains_key(&def)
+                || self
+                    .checker
+                    .owner_predicates(def)
+                    .iter()
+                    .any(|&(_, predicate)| matches!(predicate, Predicate::Trait(_))))
+    }
+
+    pub(super) fn trait_dispatch(
+        &self,
+        has_trait_context: bool,
+        path: bool,
+        callee_source: Site,
+    ) -> TraitDispatch {
+        if !has_trait_context {
+            TraitDispatch::None
+        } else if path && self.checker.for_lowir && self.path_supplies_self(callee_source) {
+            TraitDispatch::ExplicitSelf
+        } else {
+            TraitDispatch::Inferred
+        }
+    }
+
     // Use both sides of a closure's argument list for contextual types.
     // Visit a call's open families only when a closure needs those inputs.
     pub(super) fn preview_callback_inputs(

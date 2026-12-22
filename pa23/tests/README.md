@@ -1,8 +1,8 @@
 # PA23 fixtures
 
-The manifest owns 560 course-authored LowIR fixtures. Of these, 351 accept and 209 reject.
+The manifest owns 572 course-authored LowIR fixtures. Of these, 357 accept and 215 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 164 native execution controls and 187 explicit
+oracles. Accepted inputs include 169 native execution controls and 188 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
@@ -10,11 +10,11 @@ claiming to execute those bodies.
 | --- | ---: | --- |
 | annotations | 59 | Dyn compatibility, associated bindings, quantified principals and default binding time |
 | conversions | 73 | Concrete implementations, equalities and object coercion proof |
-| members | 78 | Intrinsic object evidence, method selection and scoped requirements |
-| markers | 167 | Structural and explicit builtin markers, object marker sets and proof cycles |
+| members | 84 | Intrinsic object evidence, method selection and scoped requirements |
+| markers | 171 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
 | dispatch | 47 | Virtual/default/inherited calls, ABI, conditional method slots and reification |
-| lifetimes | 59 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
+| lifetimes | 61 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
 | upcasts | 29 | Supertrait conversions, raw metadata and inherited associated equalities |
 | storage | 18 | Nested dynamic tails, alignment, constants and promotion |
 | nominal-reference-casts | 5 | Selected object-tail casts, real shared/mutable dispatch and borrowed object extents |

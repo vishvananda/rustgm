@@ -98,209 +98,184 @@ function @rg.35() -> void {
     call void @rg.18(%t23)
     %t24 = addr $s19
     call void @rg.22.i10(%t24)
-    %t25 = load ptr $s0
-    %t26 = addr $s0
-    %t27 = index u8 %t26, 8
-    %t28 = load i64 %t27
-    store ptr %t25, $s20
-    %t29 = addr $s20
-    %t30 = index u8 %t29, 8
-    store i64 %t28, %t30
-    %t31 = addr $s20
-    %t32 = addr $s21
-    copyobj 16x8 %t31, %t32
-    %t33 = addr $s22
-    %t34 = addr $s19
-    %t35 = addr $s21
-    call void @rg.33.i15(%t33, %t34, %t35)
-    %t36 = addr $s22
-    %t37 = addr $s3
-    copyobj 104x8 %t36, %t37
-    %t38 = addr $s3
-    %t39 = index u8 %t38, 96
-    %t40 = load i64 %t39
-    %t41 = cmp eq i64 %t40, 1
-    %t42 = convert trunc i1 i64 %t41
-    call void @rg.18(%t42)
+    %t25 = addr $s0
+    %t26 = addr $s20
+    copyobj 16x8 %t25, %t26
+    %t27 = addr $s20
+    %t28 = addr $s21
+    copyobj 16x8 %t27, %t28
+    %t29 = addr $s22
+    %t30 = addr $s19
+    %t31 = addr $s21
+    call void @rg.33.i15(%t29, %t30, %t31)
+    %t32 = addr $s22
+    %t33 = addr $s3
+    copyobj 104x8 %t32, %t33
+    %t34 = addr $s3
+    %t35 = index u8 %t34, 96
+    %t36 = load i64 %t35
+    %t37 = cmp eq i64 %t36, 1
+    %t38 = convert trunc i1 i64 %t37
+    call void @rg.18(%t38)
     store u8 120, $s23
-    %t43 = addr $s23
-    %t44 = index u8 %t43, 1
-    store u8 121, %t44
-    %t45 = addr $s23
-    %t46 = addr $s4
-    copyobj 2x1 %t45, %t46
-    %t47 = addr $s24
-    call void @rg.22.i18(%t47)
-    %t48 = addr $s4
-    store ptr %t48, $s25
-    %t49 = addr $s26
-    %t50 = addr $s24
-    %t51 = addr $s25
-    call void @rg.33.i19(%t49, %t50, %t51)
-    %t52 = addr $s26
-    %t53 = addr $s5
-    copyobj 104x8 %t52, %t53
-    %t54 = addr $s5
-    %t55 = index u8 %t54, 96
-    %t56 = load i64 %t55
-    %t57 = cmp eq i64 %t56, 1
-    %t58 = convert trunc i1 i64 %t57
-    branch %t58, ^b4, ^b5
+    %t39 = addr $s23
+    %t40 = index u8 %t39, 1
+    store u8 121, %t40
+    %t41 = addr $s23
+    %t42 = addr $s4
+    copyobj 2x1 %t41, %t42
+    %t43 = addr $s24
+    call void @rg.22.i18(%t43)
+    %t44 = addr $s4
+    store ptr %t44, $s25
+    %t45 = addr $s26
+    %t46 = addr $s24
+    %t47 = addr $s25
+    call void @rg.33.i19(%t45, %t46, %t47)
+    %t48 = addr $s26
+    %t49 = addr $s5
+    copyobj 104x8 %t48, %t49
+    %t50 = addr $s5
+    %t51 = index u8 %t50, 96
+    %t52 = load i64 %t51
+    %t53 = cmp eq i64 %t52, 1
+    %t54 = convert trunc i1 i64 %t53
+    branch %t54, ^b4, ^b5
   block ^b5:
-    store i1 %t58, $s6
+    store i1 %t54, $s6
     jump ^b6
   block ^b4:
-    %t59 = addr $s5
-    store ptr %t59, $s27
-    %t60 = load ptr $s27
-    %t61 = call u8 @rg.34(%t60)
-    %t62 = cmp eq u8 %t61, 120
-    %t63 = convert trunc i1 i64 %t62
-    store i1 %t63, $s6
+    %t55 = addr $s5
+    store ptr %t55, $s27
+    %t56 = load ptr $s27
+    %t57 = call u8 @rg.34(%t56)
+    %t58 = cmp eq u8 %t57, 120
+    %t59 = convert trunc i1 i64 %t58
+    store i1 %t59, $s6
     jump ^b6
   block ^b6:
-    %t64 = load i1 $s6
-    call void @rg.18(%t64)
-    %t65 = load ptr $s0
-    %t66 = addr $s0
-    %t67 = index u8 %t66, 8
-    %t68 = load i64 %t67
-    store ptr %t65, $s28
-    %t69 = addr $s28
-    %t70 = index u8 %t69, 8
-    store i64 %t68, %t70
-    %t71 = addr $s28
-    %t72 = addr $s29
-    copyobj 16x8 %t71, %t72
-    %t73 = addr $s29
-    %t74 = addr $s30
-    copyobj 16x8 %t73, %t74
-    %t75 = addr $s31
-    call void @rg.22.i10(%t75)
-    %t76 = load ptr $s0
-    %t77 = addr $s0
-    %t78 = index u8 %t77, 8
-    %t79 = load i64 %t78
-    store ptr %t76, $s32
-    %t80 = addr $s32
-    %t81 = index u8 %t80, 8
-    store i64 %t79, %t81
-    %t82 = addr $s32
-    %t83 = addr $s33
-    copyobj 16x8 %t82, %t83
-    %t84 = addr $s34
-    %t85 = addr $s30
-    %t86 = addr $s31
-    %t87 = addr $s33
-    call void @rg.28.i22(%t84, %t85, %t86, %t87)
-    %t88 = addr $s34
-    %t89 = addr $s7
-    copyobj 104x8 %t88, %t89
-    %t90 = addr $s7
-    %t91 = index u8 %t90, 96
-    %t92 = load i64 %t91
-    %t93 = cmp eq i64 %t92, 2
-    %t94 = convert trunc i1 i64 %t93
-    branch %t94, ^b7, ^b8
+    %t60 = load i1 $s6
+    call void @rg.18(%t60)
+    %t61 = addr $s0
+    %t62 = addr $s28
+    copyobj 16x8 %t61, %t62
+    %t63 = addr $s28
+    %t64 = addr $s29
+    copyobj 16x8 %t63, %t64
+    %t65 = addr $s29
+    %t66 = addr $s30
+    copyobj 16x8 %t65, %t66
+    %t67 = addr $s31
+    call void @rg.22.i10(%t67)
+    %t68 = addr $s0
+    %t69 = addr $s32
+    copyobj 16x8 %t68, %t69
+    %t70 = addr $s32
+    %t71 = addr $s33
+    copyobj 16x8 %t70, %t71
+    %t72 = addr $s34
+    %t73 = addr $s30
+    %t74 = addr $s31
+    %t75 = addr $s33
+    call void @rg.28.i22(%t72, %t73, %t74, %t75)
+    %t76 = addr $s34
+    %t77 = addr $s7
+    copyobj 104x8 %t76, %t77
+    %t78 = addr $s7
+    %t79 = index u8 %t78, 96
+    %t80 = load i64 %t79
+    %t81 = cmp eq i64 %t80, 2
+    %t82 = convert trunc i1 i64 %t81
+    branch %t82, ^b7, ^b8
   block ^b8:
-    store i1 %t94, $s8
+    store i1 %t82, $s8
     jump ^b9
   block ^b7:
-    %t95 = addr $s7
-    store ptr %t95, $s35
-    %t96 = load ptr $s35
-    %t97 = call u8 @rg.34(%t96)
-    %t98 = cmp eq u8 %t97, 99
-    %t99 = convert trunc i1 i64 %t98
-    store i1 %t99, $s8
+    %t83 = addr $s7
+    store ptr %t83, $s35
+    %t84 = load ptr $s35
+    %t85 = call u8 @rg.34(%t84)
+    %t86 = cmp eq u8 %t85, 99
+    %t87 = convert trunc i1 i64 %t86
+    store i1 %t87, $s8
     jump ^b9
   block ^b9:
-    %t100 = load i1 $s8
-    call void @rg.18(%t100)
-    %t101 = load ptr $s0
+    %t88 = load i1 $s8
+    call void @rg.18(%t88)
+    %t89 = addr $s0
+    %t90 = addr $s36
+    copyobj 16x8 %t89, %t90
+    %t91 = addr $s36
+    %t92 = addr $s37
+    copyobj 16x8 %t91, %t92
+    %t93 = addr $s37
+    %t94 = addr $s38
+    copyobj 16x8 %t93, %t94
+    %t95 = addr $s39
+    call void @rg.22.i10(%t95)
+    %t96 = addr $s39
+    %t97 = addr $s40
+    copyobj 104x8 %t96, %t97
+    %t98 = addr $s40
+    %t99 = index u8 %t98, 104
+    store i64 0, %t99
+    %t100 = addr $s40
+    %t101 = index u8 %t100, 112
+    store i64 0, %t101
     %t102 = addr $s0
-    %t103 = index u8 %t102, 8
-    %t104 = load i64 %t103
-    store ptr %t101, $s36
-    %t105 = addr $s36
-    %t106 = index u8 %t105, 8
-    store i64 %t104, %t106
-    %t107 = addr $s36
-    %t108 = addr $s37
-    copyobj 16x8 %t107, %t108
-    %t109 = addr $s37
-    %t110 = addr $s38
-    copyobj 16x8 %t109, %t110
-    %t111 = addr $s39
-    call void @rg.22.i10(%t111)
-    %t112 = addr $s39
-    %t113 = addr $s40
+    %t103 = addr $s41
+    copyobj 16x8 %t102, %t103
+    %t104 = addr $s41
+    %t105 = addr $s42
+    copyobj 16x8 %t104, %t105
+    %t106 = addr $s43
+    %t107 = addr $s38
+    %t108 = addr $s40
+    %t109 = addr $s42
+    call void @rg.28.i25(%t106, %t107, %t108, %t109)
+    %t110 = addr $s43
+    %t111 = addr $s44
+    copyobj 104x8 %t110, %t111
+    %t112 = addr $s44
+    %t113 = addr $s9
     copyobj 104x8 %t112, %t113
-    %t114 = addr $s40
+    %t114 = addr $s43
     %t115 = index u8 %t114, 104
-    store i64 0, %t115
-    %t116 = addr $s40
-    %t117 = index u8 %t116, 112
-    store i64 0, %t117
-    %t118 = load ptr $s0
-    %t119 = addr $s0
-    %t120 = index u8 %t119, 8
-    %t121 = load i64 %t120
-    store ptr %t118, $s41
-    %t122 = addr $s41
-    %t123 = index u8 %t122, 8
-    store i64 %t121, %t123
-    %t124 = addr $s41
-    %t125 = addr $s42
-    copyobj 16x8 %t124, %t125
-    %t126 = addr $s43
-    %t127 = addr $s38
-    %t128 = addr $s40
-    %t129 = addr $s42
-    call void @rg.28.i25(%t126, %t127, %t128, %t129)
-    %t130 = addr $s43
-    %t131 = addr $s44
-    copyobj 104x8 %t130, %t131
-    %t132 = addr $s44
-    %t133 = addr $s9
-    copyobj 104x8 %t132, %t133
-    %t134 = addr $s43
-    %t135 = index u8 %t134, 104
-    %t136 = load i64 %t135
-    store i64 %t136, $s10
-    %t137 = addr $s9
-    %t138 = index u8 %t137, 96
-    %t139 = load i64 %t138
-    %t140 = cmp eq i64 %t139, 2
-    %t141 = convert trunc i1 i64 %t140
-    branch %t141, ^b13, ^b14
+    %t116 = load i64 %t115
+    store i64 %t116, $s10
+    %t117 = addr $s9
+    %t118 = index u8 %t117, 96
+    %t119 = load i64 %t118
+    %t120 = cmp eq i64 %t119, 2
+    %t121 = convert trunc i1 i64 %t120
+    branch %t121, ^b13, ^b14
   block ^b14:
-    store i1 %t141, $s12
+    store i1 %t121, $s12
     jump ^b15
   block ^b13:
-    %t142 = load i64 $s10
-    %t143 = cmp eq i64 %t142, 6
-    %t144 = convert trunc i1 i64 %t143
-    store i1 %t144, $s12
+    %t122 = load i64 $s10
+    %t123 = cmp eq i64 %t122, 6
+    %t124 = convert trunc i1 i64 %t123
+    store i1 %t124, $s12
     jump ^b15
   block ^b15:
-    %t145 = load i1 $s12
-    branch %t145, ^b10, ^b11
+    %t125 = load i1 $s12
+    branch %t125, ^b10, ^b11
   block ^b11:
-    store i1 %t145, $s11
+    store i1 %t125, $s11
     jump ^b12
   block ^b10:
-    %t146 = addr $s9
-    store ptr %t146, $s45
-    %t147 = load ptr $s45
-    %t148 = call u8 @rg.34(%t147)
-    %t149 = cmp eq u8 %t148, 97
-    %t150 = convert trunc i1 i64 %t149
-    store i1 %t150, $s11
+    %t126 = addr $s9
+    store ptr %t126, $s45
+    %t127 = load ptr $s45
+    %t128 = call u8 @rg.34(%t127)
+    %t129 = cmp eq u8 %t128, 97
+    %t130 = convert trunc i1 i64 %t129
+    store i1 %t130, $s11
     jump ^b12
   block ^b12:
-    %t151 = load i1 $s11
-    call void @rg.18(%t151)
+    %t131 = load i1 $s11
+    call void @rg.18(%t131)
     return void
 }
 function @rg.22.i10(%p0 : ptr) -> void {

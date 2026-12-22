@@ -2,11 +2,11 @@ trait Allowed {}
 impl Allowed for u8 {}
 impl Allowed for u16 {}
 
-struct Cell<T: Allowed>(u8, Option<T>);
+struct Cell<T: Allowed>(u8, [T; 0]);
 
 impl<T: Allowed> Cell<T> {
     fn empty() -> Self {
-        Cell(3, None)
+        Cell(3, [])
     }
 
     fn check(&self, _value: T) {}

@@ -15,10 +15,9 @@ function @rg.15() -> void {
   slot $s13 : obj<3x1>
   slot $s14 : ptr
   slot $s15 : obj<16x8>
-  slot $s16 : ptr
+  slot $s16 : obj<16x8>
   slot $s17 : obj<16x8>
   slot $s18 : obj<16x8>
-  slot $s19 : obj<16x8>
   block ^b0:
     store u8 8, $s8
     %t0 = addr $s8
@@ -76,52 +75,50 @@ function @rg.15() -> void {
     %t32 = addr $s6
     %t33 = addr $s5
     store ptr %t33, $s16
-    %t34 = load ptr $s16
-    store ptr %t34, $s17
-    %t35 = addr $s17
-    %t36 = index u8 %t35, 8
-    store i64 3, %t36
-    %t37 = addr $s17
-    call void @rg.intrinsic.write_volatile.t2(%t32, %t37)
-    %t38 = addr $s6
-    %t39 = addr $s18
-    call void @rg.intrinsic.read_volatile.t3(%t39, %t38)
-    %t40 = addr $s18
-    %t41 = addr $s7
-    copyobj 16x8 %t40, %t41
-    %t42 = load u8 $s2
-    %t43 = convert zext u32 u8 %t42
-    %t44 = addr $s2
-    %t45 = index u8 %t44, 1
-    %t46 = load u16 %t45
-    %t47 = convert zext u32 u16 %t46
-    %t48 = load u8 $s3
-    %t49 = convert zext u32 u8 %t48
-    %t50 = addr $s3
-    %t51 = index u8 %t50, 1
-    %t52 = load u16 %t51
-    %t53 = convert zext u32 u16 %t52
-    %t54 = load ptr $s7
-    %t55 = addr $s7
-    %t56 = index u8 %t55, 8
-    %t57 = load i64 %t56
-    store ptr %t54, $s19
-    %t58 = addr $s19
-    %t59 = index u8 %t58, 8
-    store i64 %t57, %t59
-    %t60 = addr $s19
-    %t61 = call i64 @rg.73.i1(%t60)
-    %t62 = load ptr $s7
-    %t63 = addr $s7
-    %t64 = index u8 %t63, 8
-    %t65 = load i64 %t64
-    %t66 = cmp uge i64 2, %t65
-    branch %t66, ^b1, ^b2
+    %t34 = addr $s16
+    %t35 = index u8 %t34, 8
+    store i64 3, %t35
+    %t36 = addr $s16
+    call void @rg.intrinsic.write_volatile.t2(%t32, %t36)
+    %t37 = addr $s6
+    %t38 = addr $s17
+    call void @rg.intrinsic.read_volatile.t3(%t38, %t37)
+    %t39 = addr $s17
+    %t40 = addr $s7
+    copyobj 16x8 %t39, %t40
+    %t41 = load u8 $s2
+    %t42 = convert zext u32 u8 %t41
+    %t43 = addr $s2
+    %t44 = index u8 %t43, 1
+    %t45 = load u16 %t44
+    %t46 = convert zext u32 u16 %t45
+    %t47 = load u8 $s3
+    %t48 = convert zext u32 u8 %t47
+    %t49 = addr $s3
+    %t50 = index u8 %t49, 1
+    %t51 = load u16 %t50
+    %t52 = convert zext u32 u16 %t51
+    %t53 = load ptr $s7
+    %t54 = addr $s7
+    %t55 = index u8 %t54, 8
+    %t56 = load i64 %t55
+    store ptr %t53, $s18
+    %t57 = addr $s18
+    %t58 = index u8 %t57, 8
+    store i64 %t56, %t58
+    %t59 = addr $s18
+    %t60 = call i64 @rg.73.i1(%t59)
+    %t61 = load ptr $s7
+    %t62 = addr $s7
+    %t63 = index u8 %t62, 8
+    %t64 = load i64 %t63
+    %t65 = cmp uge i64 2, %t64
+    branch %t65, ^b1, ^b2
   block ^b2:
-    %t67 = binary mul i64 2, 1
-    %t68 = index u8 %t62, %t67
-    %t69 = load u8 %t68
-    call void @report(%t43, %t47, %t49, %t53, %t61, %t69)
+    %t66 = binary mul i64 2, 1
+    %t67 = index u8 %t61, %t66
+    %t68 = load u8 %t67
+    call void @report(%t42, %t46, %t48, %t52, %t60, %t68)
     return void
   block ^b1:
     call void @abort()

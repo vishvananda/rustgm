@@ -71,22 +71,17 @@ function @rgc$4_62617365$18_706132395f636f6e73745f6d6574686f6473$b$22$d$78.i2(%p
     %t0 = addr $s0
     copyobj 16x8 %p1, %t0
     store u8 %p2, $s1
-    %t1 = load ptr $s0
-    %t2 = addr $s0
-    %t3 = index u8 %t2, 8
-    %t4 = load i64 %t3
-    store ptr %t1, $s2
-    %t5 = addr $s2
-    %t6 = index u8 %t5, 8
-    store i64 %t4, %t6
-    %t7 = load u8 $s1
-    %t8 = addr $s2
-    %t9 = addr $s3
-    copyobj 16x8 %t8, %t9
-    %t10 = addr $s3
-    %t11 = index u8 %t10, 16
-    store u8 %t7, %t11
-    %t12 = addr $s3
-    copyobj 24x8 %t12, %p0
+    %t1 = addr $s0
+    %t2 = addr $s2
+    copyobj 16x8 %t1, %t2
+    %t3 = load u8 $s1
+    %t4 = addr $s2
+    %t5 = addr $s3
+    copyobj 16x8 %t4, %t5
+    %t6 = addr $s3
+    %t7 = index u8 %t6, 16
+    store u8 %t3, %t7
+    %t8 = addr $s3
+    copyobj 24x8 %t8, %p0
     return void
 }

@@ -140,8 +140,7 @@ impl Lower<'_> {
             return Ok(());
         }
         self.addressed.resize(projections.len(), Demand::Unused);
-        let reborrow = self.program.hosted()
-            && self.generator_result.is_none()
+        let reborrow = self.generator_result.is_none()
             && !body.deferred_locals
             && !body.has(Body::CAPTURE_RECEIVER);
         let mark = |addressed: &mut [Demand], place| {
@@ -168,6 +167,9 @@ impl Lower<'_> {
                         }
                         Rvalue::Borrow(Place::Projection(view), _)
                             if reborrow
+                                && (self.program.hosted()
+                                    || self.reference_uses.get(id.index())
+                                        == Some(&DIRECT_THIN_ADDRESS))
                                 && self.addressed[view.index()] == Demand::Unused
                                 && self.slice_reborrow(body, &projections[view.index()], id)? =>
                         {
@@ -529,27 +531,29 @@ impl Lower<'_> {
                             matches!(self.source.types.get(ty), Shape::Reference(_, Region::Pending(region), _)
                                 if crate::names::types::body::closure::is_shared_input(region))
                         });
-                        // A constructor consumes a returned pointer as the
-                        // field value. Its argument needs no separate slot.
-                        let forwarded_call = (forward_call_arguments || field_start.is_some())
-                            && match model.value(body, input).kind {
-                                Rvalue::Call { .. } => true,
-                                Rvalue::Constrain(source) => {
-                                    matches!(model.value(body, source).kind, Rvalue::Call { .. })
-                                }
-                                _ => false,
-                            };
-                        if forwarded_call {
-                            uses[input.index()] |= FORWARDED;
+                        // A constructor can consume a returned pointer
+                        // directly. A generic call can also shorten a fresh
+                        // shared borrow without changing its address.
+                        let generic_input = schema.is_some_and(|ty| {
+                            matches!(
+                                self.source.types.get(ty),
+                                Shape::Parameter(..) | Shape::Projection(..)
+                            )
+                        });
+                        let call = forward_call_arguments || field_start.is_some();
+                        let borrow = generic_input && field_start.is_none() || shared_input;
+                        if (call || borrow)
+                            && let Some(source) =
+                                forwarded_address(model, body, input, call, borrow)
+                        {
+                            uses[source.index()] |= FORWARDED;
+                            if source != input {
+                                uses[input.index()] |= DIRECT_THIN_ADDRESS;
+                            }
                         } else if index >= fixed
                             || index == 0 && matches!(callee_type, Shape::Object(..))
                             || shared_input
-                            || schema.is_some_and(|ty| {
-                                matches!(
-                                    self.source.types.get(ty),
-                                    Shape::Parameter(..) | Shape::Projection(..)
-                                )
-                            })
+                            || generic_input
                         {
                             uses[input.index()] |= DIRECT_THIN_ADDRESS;
                         } else {
@@ -597,6 +601,9 @@ impl Lower<'_> {
                 });
             }
             _ => return Ok(false),
+        }
+        if uses == (USED | DEREFERENCED | FORWARDED) && !self.wide_reference(value.ty) {
+            return Ok(false);
         }
         // These consumers can use the already computed thin address.
         if !self.wide_reference(value.ty)
@@ -647,9 +654,6 @@ impl Lower<'_> {
                     && matches!(types.get(value.ty), Shape::Reference(false, _, ty) if ty == layout.location)
                 {
                     // Returning a caller location forwards its static address.
-                    return Ok(false);
-                }
-                if uses == FORWARDED && !self.wide_reference(value.ty) {
                     return Ok(false);
                 }
                 let target = types.callable_leaf(model.value(body, callee).ty);
@@ -1068,6 +1072,41 @@ pub(super) fn store_wide_with(
     build.store(Ty::Ptr, pointer, slot);
     let metadata = Address::slot(slot, 8).offset(build, 8);
     build.store_memory(ty, value, metadata.memory);
+}
+
+// Coercing a returned reference to the lifetime of a constructor field
+// can insert a reborrow and a type constraint. A single safe dereference
+// preserves the address. Keep the snapshot for raw or repeated dereferences.
+fn forwarded_address(
+    model: &super::super::Model,
+    body: &Body,
+    input: ValueId,
+    call: bool,
+    borrow: bool,
+) -> Option<ValueId> {
+    let value = match model.value(body, input).kind {
+        Rvalue::Constrain(source) => source,
+        _ => input,
+    };
+    match model.value(body, value).kind {
+        Rvalue::Call { .. } if call => Some(input),
+        Rvalue::Borrow(Place::Projection(id), _) => {
+            let Projection {
+                base: Place::Temporary(source),
+                kind: ProjectionKind::Dereference { raw: false, .. },
+                ..
+            } = *model.projection(body, id)
+            else {
+                return None;
+            };
+            match model.value(body, source).kind {
+                Rvalue::Call { .. } if call => Some(source),
+                Rvalue::Borrow(_, BorrowKind::Shared) if borrow => Some(source),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 fn index_result_projection(

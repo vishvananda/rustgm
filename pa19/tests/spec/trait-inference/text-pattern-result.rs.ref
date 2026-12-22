@@ -1084,27 +1084,22 @@ function @rg.36(%p0 : ptr, %p1 : ptr) -> void {
     %t5 = addr $s3
     %t6 = index u8 %t5, 8
     store i64 4, %t6
-    %t7 = load ptr $s3
-    %t8 = addr $s3
-    %t9 = index u8 %t8, 8
-    %t10 = load i64 %t9
-    store ptr %t7, $s4
-    %t11 = addr $s4
-    %t12 = index u8 %t11, 8
-    store i64 %t10, %t12
-    %t13 = addr $s5
-    %t14 = addr $s4
-    call void @rg.24.i19(%t13, %t14)
-    %t15 = addr $s5
-    %t16 = addr $s1
-    copyobj 24x8 %t15, %t16
+    %t7 = addr $s3
+    %t8 = addr $s4
+    copyobj 16x8 %t7, %t8
+    %t9 = addr $s5
+    %t10 = addr $s4
+    call void @rg.24.i19(%t9, %t10)
+    %t11 = addr $s5
+    %t12 = addr $s1
+    copyobj 24x8 %t11, %t12
     jump ^b3
   block ^b3:
-    %t17 = addr $s1
-    %t18 = addr $s6
-    copyobj 24x8 %t17, %t18
-    %t19 = addr $s6
-    copyobj 24x8 %t19, %p0
+    %t13 = addr $s1
+    %t14 = addr $s6
+    copyobj 24x8 %t13, %t14
+    %t15 = addr $s6
+    copyobj 24x8 %t15, %p0
     return void
 }
 function @rg.40(%p0 : ptr) -> u8 {

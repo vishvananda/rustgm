@@ -24,35 +24,30 @@ function @rg.37() -> void {
     %t6 = load ptr $s5
     %t7 = addr $s6
     call void @rg.36(%t7, %t6)
-    %t8 = load ptr $s6
-    %t9 = addr $s6
-    %t10 = index u8 %t9, 8
-    %t11 = load i64 %t10
-    store ptr %t8, $s7
-    %t12 = addr $s7
-    %t13 = index u8 %t12, 8
-    store i64 %t11, %t13
-    %t14 = addr $s8
-    %t15 = addr $s7
-    call void @rg.31.i7(%t14, %t15)
-    %t16 = addr $s8
-    %t17 = addr $s9
+    %t8 = addr $s6
+    %t9 = addr $s7
+    copyobj 16x8 %t8, %t9
+    %t10 = addr $s8
+    %t11 = addr $s7
+    call void @rg.31.i7(%t10, %t11)
+    %t12 = addr $s8
+    %t13 = addr $s9
+    copyobj 16x8 %t12, %t13
+    %t14 = addr $s10
+    %t15 = addr $s9
+    call void @rg.21.i10(%t14, %t15)
+    %t16 = addr $s10
+    %t17 = addr $s1
     copyobj 16x8 %t16, %t17
-    %t18 = addr $s10
-    %t19 = addr $s9
-    call void @rg.21.i10(%t18, %t19)
-    %t20 = addr $s10
-    %t21 = addr $s1
-    copyobj 16x8 %t20, %t21
-    %t22 = load i64 $s1
-    %t23 = cmp eq i64 %t22, 0
-    branch %t23, ^b4, ^b3
+    %t18 = load i64 $s1
+    %t19 = cmp eq i64 %t18, 0
+    branch %t19, ^b4, ^b3
   block ^b3:
     jump ^b5
   block ^b5:
-    %t24 = load i64 $s1
-    %t25 = cmp eq i64 %t24, 1
-    branch %t25, ^b8, ^b7
+    %t20 = load i64 $s1
+    %t21 = cmp eq i64 %t20, 1
+    branch %t21, ^b8, ^b7
   block ^b7:
     jump ^b9
   block ^b9:
@@ -63,31 +58,31 @@ function @rg.37() -> void {
     call void @rg.13(0)
     jump ^b1
   block ^b4:
-    %t26 = addr $s1
-    %t27 = index u8 %t26, 8
+    %t22 = addr $s1
+    %t23 = index u8 %t22, 8
     jump ^b2
   block ^b2:
-    %t28 = addr $s1
-    %t29 = index u8 %t28, 8
-    %t30 = load ptr %t29
-    store ptr %t30, $s2
-    %t31 = load ptr $s2
-    %t32 = load u8 %t31
-    %t33 = cmp eq u8 %t32, 5
-    %t34 = convert trunc i1 i64 %t33
-    call void @rg.13(%t34)
+    %t24 = addr $s1
+    %t25 = index u8 %t24, 8
+    %t26 = load ptr %t25
+    store ptr %t26, $s2
+    %t27 = load ptr $s2
+    %t28 = load u8 %t27
+    %t29 = cmp eq u8 %t28, 5
+    %t30 = convert trunc i1 i64 %t29
+    call void @rg.13(%t30)
     jump ^b1
   block ^b1:
-    %t35 = cmp uge i64 0, 1
-    branch %t35, ^b10, ^b11
+    %t31 = cmp uge i64 0, 1
+    branch %t31, ^b10, ^b11
   block ^b11:
-    %t36 = binary mul i64 0, 1
-    %t37 = addr $s0
-    %t38 = index u8 %t37, %t36
-    %t39 = load u8 %t38
-    %t40 = cmp eq u8 %t39, 5
-    %t41 = convert trunc i1 i64 %t40
-    call void @rg.13(%t41)
+    %t32 = binary mul i64 0, 1
+    %t33 = addr $s0
+    %t34 = index u8 %t33, %t32
+    %t35 = load u8 %t34
+    %t36 = cmp eq u8 %t35, 5
+    %t37 = convert trunc i1 i64 %t36
+    call void @rg.13(%t37)
     return void
   block ^b10:
     call void @abort()

@@ -1,15 +1,15 @@
 global @rg.vtable.0 : obj<32x8> [storage=readonly] = {
   zero 8
-  i64 24
-  i64 8
+  i64 2
+  i64 2
   ptr addr @rg.26.i4
 }
 function @rg.27() -> void {
-  slot $s0 : obj<24x8>
+  slot $s0 : obj<2x2>
   slot $s1 : obj<16x8>
   slot $s2 : u8
   slot $s3 : i1
-  slot $s4 : obj<24x8>
+  slot $s4 : obj<2x2>
   slot $s5 : ptr
   slot $s6 : obj<16x8>
   slot $s7 : obj<16x8>
@@ -18,7 +18,7 @@ function @rg.27() -> void {
     call void @rg.20.i1(%t0)
     %t1 = addr $s4
     %t2 = addr $s0
-    copyobj 24x8 %t1, %t2
+    copyobj 2x2 %t1, %t2
     %t3 = addr $s0
     store ptr %t3, $s5
     %t4 = load ptr $s5
@@ -69,15 +69,12 @@ function @rg.27() -> void {
     unreachable
 }
 function @rg.20.i1(%p0 : ptr) -> void {
-  slot $s0 : obj<16x8>
-  slot $s1 : obj<24x8>
+  slot $s0 : obj<2x2>
   block ^b0:
-    store i64 0, $s0
-    %t0 = addr $s1
+    %t0 = addr $s0
+    call void @rg.18.i2(%t0, 3)
     %t1 = addr $s0
-    call void @rg.18.i2(%t0, 3, %t1)
-    %t2 = addr $s1
-    copyobj 24x8 %t2, %p0
+    copyobj 2x2 %t1, %p0
     return void
 }
 function @rg.virtual.0.0(%p0 : ptr) -> u8 {
@@ -99,26 +96,17 @@ function @rg.21.i3(%p0 : ptr, %p1 : u16) -> void {
     return void
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.18.i2(%p0 : ptr, %p1 : u8, %p2 : ptr) -> void {
+function @rg.18.i2(%p0 : ptr, %p1 : u8) -> void {
   slot $s0 : u8
-  slot $s1 : obj<16x8>
-  slot $s2 : obj<16x8>
-  slot $s3 : obj<24x8>
+  slot $s1 : obj<2x2>
   block ^b0:
     store u8 %p1, $s0
-    %t0 = addr $s1
-    copyobj 16x8 %p2, %t0
-    %t1 = load u8 $s0
-    %t2 = addr $s1
-    %t3 = addr $s2
-    copyobj 16x8 %t2, %t3
-    store u8 %t1, $s3
-    %t4 = addr $s3
-    %t5 = index u8 %t4, 8
-    %t6 = addr $s2
-    copyobj 16x8 %t6, %t5
-    %t7 = addr $s3
-    copyobj 24x8 %t7, %p0
+    %t0 = load u8 $s0
+    store u8 %t0, $s1
+    %t1 = addr $s1
+    %t2 = index u8 %t1, 2
+    %t3 = addr $s1
+    copyobj 2x2 %t3, %p0
     return void
 }
 function @rg.26.i4(%p0 : ptr) -> u8 {

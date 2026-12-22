@@ -64,11 +64,10 @@ function @rg.21(%p0 : ptr, %p1 : u8, %p2 : ptr) -> void {
   slot $s2 : obj<16x8>
   slot $s3 : obj<16x8>
   slot $s4 : obj<16x8>
-  slot $s5 : ptr
+  slot $s5 : obj<16x8>
   slot $s6 : obj<16x8>
   slot $s7 : obj<16x8>
   slot $s8 : obj<16x8>
-  slot $s9 : obj<16x8>
   block ^b0:
     store u8 %p1, $s0
     store ptr %p2, $s1
@@ -92,34 +91,32 @@ function @rg.21(%p0 : ptr, %p1 : u8, %p2 : ptr) -> void {
     jump ^b1
   block ^b4:
     %t9 = call ptr @rg.19()
-    store ptr %t9, $s5
-    %t10 = load ptr $s5
-    %t11 = addr $s6
-    call void @rg.15.i7(%t11, %t10)
-    %t12 = addr $s6
-    %t13 = addr $s2
-    copyobj 16x8 %t12, %t13
+    %t10 = addr $s5
+    call void @rg.15.i7(%t10, %t9)
+    %t11 = addr $s5
+    %t12 = addr $s2
+    copyobj 16x8 %t11, %t12
     jump ^b1
   block ^b2:
-    %t14 = load ptr $s1
-    %t15 = addr $s7
-    call void @rg.20(%t15, %t14)
-    %t16 = addr $s7
-    %t17 = addr $s2
-    copyobj 16x8 %t16, %t17
+    %t13 = load ptr $s1
+    %t14 = addr $s6
+    call void @rg.20(%t14, %t13)
+    %t15 = addr $s6
+    %t16 = addr $s2
+    copyobj 16x8 %t15, %t16
     jump ^b1
   block ^b1:
-    %t18 = addr $s2
-    %t19 = addr $s8
-    copyobj 16x8 %t18, %t19
-    %t20 = addr $s8
+    %t17 = addr $s2
+    %t18 = addr $s7
+    copyobj 16x8 %t17, %t18
+    %t19 = addr $s7
+    %t20 = addr $s3
+    copyobj 16x8 %t19, %t20
     %t21 = addr $s3
-    copyobj 16x8 %t20, %t21
-    %t22 = addr $s3
-    %t23 = addr $s9
-    copyobj 16x8 %t22, %t23
-    %t24 = addr $s9
-    copyobj 16x8 %t24, %p0
+    %t22 = addr $s8
+    copyobj 16x8 %t21, %t22
+    %t23 = addr $s8
+    copyobj 16x8 %t23, %p0
     return void
   block ^b7:
     unreachable

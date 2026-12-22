@@ -114,20 +114,15 @@ function @rg.22(%p0 : ptr, %p1 : ptr) -> u8 {
     %t0 = addr $s1
     copyobj 16x8 %p1, %t0
     %t1 = load ptr $s0
-    %t2 = load ptr $s1
-    %t3 = addr $s1
-    %t4 = index u8 %t3, 8
-    %t5 = load i64 %t4
-    store ptr %t2, $s2
-    %t6 = addr $s2
-    %t7 = index u8 %t6, 8
-    store i64 %t5, %t7
-    %t8 = addr $s2
-    %t9 = addr $s3
-    copyobj 16x8 %t8, %t9
-    %t10 = addr $s3
-    %t11 = call u8 @rg.18.i5(%t1, %t10)
-    return u8 %t11
+    %t2 = addr $s1
+    %t3 = addr $s2
+    copyobj 16x8 %t2, %t3
+    %t4 = addr $s2
+    %t5 = addr $s3
+    copyobj 16x8 %t4, %t5
+    %t6 = addr $s3
+    %t7 = call u8 @rg.18.i5(%t1, %t6)
+    return u8 %t7
 }
 declare function @abort() -> void [return=noreturn]
 function @rg.18.i5(%p0 : ptr, %p1 : ptr) -> u8 {

@@ -2,7 +2,6 @@ function @rg.26() -> void {
   slot $s0 : obj<4x4>
   slot $s1 : obj<4x4>
   slot $s2 : obj<4x4>
-  slot $s3 : ptr
   block ^b0:
     %t0 = addr $s1
     call void @rg.16(%t0, 3)
@@ -14,13 +13,11 @@ function @rg.26() -> void {
     copyobj 4x4 %t3, %t4
     %t5 = addr $s0
     %t6 = call ptr @rg.25(%t5, 0)
-    store ptr %t6, $s3
-    %t7 = load ptr $s3
-    call void @rg.18(%t7, 4)
-    %t8 = load u32 $s0
-    %t9 = cmp eq u32 %t8, 7
-    %t10 = convert trunc i1 i64 %t9
-    call void @rg.13(%t10)
+    call void @rg.18(%t6, 4)
+    %t7 = load u32 $s0
+    %t8 = cmp eq u32 %t7, 7
+    %t9 = convert trunc i1 i64 %t8
+    call void @rg.13(%t9)
     return void
 }
 function @rg.16(%p0 : ptr, %p1 : u32) -> void {

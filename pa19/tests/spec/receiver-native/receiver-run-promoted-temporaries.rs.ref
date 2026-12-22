@@ -117,41 +117,31 @@ function @rg.32.i9(%p0 : ptr) -> void {
     %t3 = addr $s1
     %t4 = addr $s0
     call void @rg.19.i10(%t3, %t4)
-    %t5 = load ptr $s1
-    %t6 = addr $s1
-    %t7 = index u8 %t6, 8
-    %t8 = load i64 %t7
-    store ptr %t5, $s2
-    %t9 = addr $s2
-    %t10 = index u8 %t9, 8
-    store i64 %t8, %t10
+    %t5 = addr $s1
+    %t6 = addr $s2
+    copyobj 16x8 %t5, %t6
     store u8 1, $s3
-    %t11 = addr $s3
-    %t12 = index u8 %t11, 1
-    store u8 2, %t12
-    %t13 = addr $s3
-    %t14 = index u8 %t13, 2
-    store u8 3, %t14
-    %t15 = addr @rg.data.1
-    %t16 = addr $s4
-    call void @rg.29(%t16, %t15)
-    %t17 = load ptr $s4
-    %t18 = addr $s4
-    %t19 = index u8 %t18, 8
-    %t20 = load i64 %t19
-    store ptr %t17, $s5
-    %t21 = addr $s5
-    %t22 = index u8 %t21, 8
-    store i64 %t20, %t22
-    %t23 = addr $s2
-    %t24 = addr $s6
-    copyobj 16x8 %t23, %t24
-    %t25 = addr $s6
-    %t26 = index u8 %t25, 16
-    %t27 = addr $s5
-    copyobj 16x8 %t27, %t26
-    %t28 = addr $s6
-    copyobj 32x8 %t28, %p0
+    %t7 = addr $s3
+    %t8 = index u8 %t7, 1
+    store u8 2, %t8
+    %t9 = addr $s3
+    %t10 = index u8 %t9, 2
+    store u8 3, %t10
+    %t11 = addr @rg.data.1
+    %t12 = addr $s4
+    call void @rg.29(%t12, %t11)
+    %t13 = addr $s4
+    %t14 = addr $s5
+    copyobj 16x8 %t13, %t14
+    %t15 = addr $s2
+    %t16 = addr $s6
+    copyobj 16x8 %t15, %t16
+    %t17 = addr $s6
+    %t18 = index u8 %t17, 16
+    %t19 = addr $s5
+    copyobj 16x8 %t19, %t18
+    %t20 = addr $s6
+    copyobj 32x8 %t20, %p0
     return void
 }
 function @rg.35(%p0 : ptr) -> i1 {

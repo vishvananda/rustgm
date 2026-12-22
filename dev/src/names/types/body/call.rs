@@ -112,7 +112,7 @@ struct ArgumentContext {
     opaque_argument: Option<ReborrowTarget>,
     bound_receiver: bool,
     receiver_dispatch: bool,
-    path_dispatch: bool,
+    dispatch: TraitDispatch,
     defer: DeferredBorrows,
     later_borrows: LaterBorrows,
     scope: ArgumentScope,
@@ -194,9 +194,15 @@ struct ReceiverBinding {
 }
 
 #[derive(Clone, Copy)]
+enum TraitDispatch {
+    None,
+    Inferred,
+    ExplicitSelf,
+}
+
+#[derive(Clone, Copy)]
 struct CallContext {
-    has_trait_context: bool,
-    path_dispatch: bool,
+    dispatch: TraitDispatch,
     relates_operand_lifetimes: bool,
     unsize_result: bool,
 }
@@ -436,10 +442,7 @@ impl Body<'_, '_> {
             self.check_call_arity(site, signature, parameters, arguments, offset, variadic)?;
         let hint = hint.filter(|_| !projected);
         let closure_input = self.closure_argument_context(operand.1);
-        let path_dispatch = has_trait_context
-            && receiver.is_none()
-            && self.checker.for_lowir
-            && self.path_supplies_self(callee_source);
+        let dispatch = self.trait_dispatch(has_trait_context, receiver.is_none(), callee_source);
         let hints = self.prepare_result_hint(
             (site, callee_source),
             (callable, result),
@@ -463,18 +466,6 @@ impl Body<'_, '_> {
         construction.constructor = constructor;
         let returned_field = self.begin_returned_field(callable, operand.1);
         let call_coercions = self.scratch.call_coercions.len();
-        if let Some(receiver) = receiver {
-            self.expect_method_receiver(
-                site,
-                receiver,
-                callable.ok_or(Missing("callable"))?,
-                signature,
-                parameters,
-            )?;
-            if argument_count == 0 && self.checker.for_lowir {
-                self.infer_adapter_receiver(callee_source, result)?;
-            }
-        }
         let CheckedCallInputs {
             diverges,
             call_terms,
@@ -507,8 +498,7 @@ impl Body<'_, '_> {
                     has_opaque_borrow: opaque_borrow.is_some(),
                 },
                 context: CallContext {
-                    has_trait_context,
-                    path_dispatch,
+                    dispatch,
                     relates_operand_lifetimes,
                     unsize_result: hints.unsize,
                 },
@@ -716,8 +706,7 @@ impl Body<'_, '_> {
                 },
             context:
                 CallContext {
-                    has_trait_context,
-                    path_dispatch,
+                    dispatch,
                     relates_operand_lifetimes,
                     unsize_result,
                 },
@@ -734,6 +723,19 @@ impl Body<'_, '_> {
             closure_input,
             indirect,
         } = *plan;
+        if let Some(receiver) = receiver {
+            self.expect_method_receiver(
+                site,
+                receiver,
+                callable.ok_or(Missing("callable"))?,
+                signature,
+                parameters,
+            )?;
+            if argument_count == 0 && self.checker.for_lowir {
+                self.infer_adapter_receiver(callee_source, result)?;
+            }
+        }
+        let has_trait_context = !matches!(dispatch, TraitDispatch::None);
         let borrowed_inferred_self = matches!(reference_self, ReferenceSelf::BorrowedInferred);
         let reference_self_path = matches!(reference_self, ReferenceSelf::Opened);
         let deferred_pointer = borrowed_result_inputs > 1;
@@ -778,7 +780,7 @@ impl Body<'_, '_> {
             opaque_argument,
             bound_receiver: reborrow_bound_receiver,
             receiver_dispatch: receiver.is_some(),
-            path_dispatch,
+            dispatch,
             defer: DeferredBorrows {
                 reborrow: receiver.is_none()
                     && self.defer_call_reborrows(
@@ -1574,7 +1576,7 @@ impl Body<'_, '_> {
         let trait_call = context.trait_inputs != TraitCallInputs::None;
         if trait_call
             && (context.receiver_dispatch
-                || context.path_dispatch
+                || matches!(context.dispatch, TraitDispatch::ExplicitSelf)
                 || index != 0 && self.checker.for_lowir)
             && self.is_open_call_type_argument(parameter)
         {
@@ -2765,22 +2767,6 @@ impl Body<'_, '_> {
             }
         }
         Ok(())
-    }
-
-    fn call_has_trait_context(&self, shape: Option<Shape<Term>>) -> bool {
-        let Some(Shape::Item(def, ..)) = shape else {
-            return false;
-        };
-        if self.checker.inspect_traits && self.checker.has_conditional_result(def) {
-            return true;
-        }
-        self.checker.has_trait_predicates()
-            && (self.checker.typed.traits.method_traits.contains_key(&def)
-                || self
-                    .checker
-                    .owner_predicates(def)
-                    .iter()
-                    .any(|&(_, predicate)| matches!(predicate, Predicate::Trait(_))))
     }
 
     fn defer_call_reborrows(

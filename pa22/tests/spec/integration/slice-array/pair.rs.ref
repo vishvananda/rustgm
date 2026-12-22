@@ -68,88 +68,78 @@ function @rg.13(%p0 : ptr, %p1 : ptr) -> u8 {
     %t2 = addr $s4
     %t3 = addr $s2
     copyobj 1x1 %t2, %t3
-    %t4 = load ptr $s0
-    %t5 = addr $s0
-    %t6 = index u8 %t5, 8
-    %t7 = load i64 %t6
-    store ptr %t4, $s5
+    %t4 = addr $s0
+    %t5 = addr $s5
+    copyobj 16x8 %t4, %t5
+    %t6 = addr $s1
+    %t7 = addr $s6
+    copyobj 16x8 %t6, %t7
     %t8 = addr $s5
-    %t9 = index u8 %t8, 8
-    store i64 %t7, %t9
-    %t10 = load ptr $s1
-    %t11 = addr $s1
-    %t12 = index u8 %t11, 8
-    %t13 = load i64 %t12
-    store ptr %t10, $s6
-    %t14 = addr $s6
-    %t15 = index u8 %t14, 8
-    store i64 %t13, %t15
-    %t16 = addr $s5
-    %t17 = addr $s7
-    copyobj 16x8 %t16, %t17
-    %t18 = addr $s7
-    %t19 = index u8 %t18, 16
-    %t20 = addr $s6
-    copyobj 16x8 %t20, %t19
-    %t21 = addr $s7
-    %t22 = addr $s3
-    copyobj 32x8 %t21, %t22
-    %t23 = addr $s2
-    store ptr %t23, $s8
-    %t24 = addr $s8
-    %t25 = index u8 %t24, 8
-    store i64 1, %t25
-    %t26 = load ptr $s8
-    %t27 = addr $s8
-    %t28 = index u8 %t27, 8
-    %t29 = load i64 %t28
-    store ptr %t26, $s9
-    %t30 = addr $s9
-    %t31 = index u8 %t30, 8
-    store i64 %t29, %t31
-    %t32 = cmp uge i64 1, 2
-    branch %t32, ^b1, ^b2
+    %t9 = addr $s7
+    copyobj 16x8 %t8, %t9
+    %t10 = addr $s7
+    %t11 = index u8 %t10, 16
+    %t12 = addr $s6
+    copyobj 16x8 %t12, %t11
+    %t13 = addr $s7
+    %t14 = addr $s3
+    copyobj 32x8 %t13, %t14
+    %t15 = addr $s2
+    store ptr %t15, $s8
+    %t16 = addr $s8
+    %t17 = index u8 %t16, 8
+    store i64 1, %t17
+    %t18 = load ptr $s8
+    %t19 = addr $s8
+    %t20 = index u8 %t19, 8
+    %t21 = load i64 %t20
+    store ptr %t18, $s9
+    %t22 = addr $s9
+    %t23 = index u8 %t22, 8
+    store i64 %t21, %t23
+    %t24 = cmp uge i64 1, 2
+    branch %t24, ^b1, ^b2
   block ^b2:
-    %t33 = binary mul i64 1, 16
-    %t34 = addr $s3
-    %t35 = index u8 %t34, %t33
-    %t36 = addr $s9
-    copyobj 16x8 %t36, %t35
-    %t37 = cmp uge i64 0, 2
-    branch %t37, ^b1, ^b3
+    %t25 = binary mul i64 1, 16
+    %t26 = addr $s3
+    %t27 = index u8 %t26, %t25
+    %t28 = addr $s9
+    copyobj 16x8 %t28, %t27
+    %t29 = cmp uge i64 0, 2
+    branch %t29, ^b1, ^b3
   block ^b3:
-    %t38 = binary mul i64 0, 16
-    %t39 = addr $s3
-    %t40 = index u8 %t39, %t38
-    %t41 = load ptr %t40
-    %t42 = index u8 %t40, 8
-    %t43 = load i64 %t42
-    %t44 = cmp uge i64 0, %t43
-    branch %t44, ^b1, ^b4
+    %t30 = binary mul i64 0, 16
+    %t31 = addr $s3
+    %t32 = index u8 %t31, %t30
+    %t33 = load ptr %t32
+    %t34 = index u8 %t32, 8
+    %t35 = load i64 %t34
+    %t36 = cmp uge i64 0, %t35
+    branch %t36, ^b1, ^b4
   block ^b4:
-    %t45 = binary mul i64 0, 1
-    %t46 = index u8 %t41, %t45
-    %t47 = load u8 %t46
-    %t48 = cmp uge i64 1, 2
-    branch %t48, ^b1, ^b5
+    %t37 = binary mul i64 0, 1
+    %t38 = index u8 %t33, %t37
+    %t39 = load u8 %t38
+    %t40 = cmp uge i64 1, 2
+    branch %t40, ^b1, ^b5
   block ^b5:
-    %t49 = binary mul i64 1, 16
-    %t50 = addr $s3
-    %t51 = index u8 %t50, %t49
-    %t52 = load ptr %t51
-    %t53 = index u8 %t51, 8
-    %t54 = load i64 %t53
-    %t55 = cmp uge i64 0, %t54
-    branch %t55, ^b1, ^b6
+    %t41 = binary mul i64 1, 16
+    %t42 = addr $s3
+    %t43 = index u8 %t42, %t41
+    %t44 = load ptr %t43
+    %t45 = index u8 %t43, 8
+    %t46 = load i64 %t45
+    %t47 = cmp uge i64 0, %t46
+    branch %t47, ^b1, ^b6
   block ^b6:
-    %t56 = binary mul i64 0, 1
-    %t57 = index u8 %t52, %t56
-    %t58 = load u8 %t57
-    %t59 = binary add u8 %t47, %t58
-    %t60 = cmp ult u8 %t59, %t47
-    branch %t60, ^b1, ^b7
+    %t48 = binary mul i64 0, 1
+    %t49 = index u8 %t44, %t48
+    %t50 = load u8 %t49
+    %t51 = binary add u8 %t39, %t50
+    %t52 = cmp ult u8 %t51, %t39
+    branch %t52, ^b1, ^b7
   block ^b7:
-    return u8 %t59
+    return u8 %t51
   block ^b1:
     call void @abort()
     unreachable

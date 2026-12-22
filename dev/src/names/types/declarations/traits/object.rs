@@ -161,6 +161,40 @@ impl Annotation<'_, '_> {
         self.lower_object_bounds(site, default, bounds)
     }
 
+    fn object_application(
+        &mut self,
+        path: Site,
+        definition: DefId,
+        unquantified: bool,
+        builtin_callable: bool,
+        open_inputs: &mut Option<(DefId, Vec<Argument>)>,
+    ) -> Result<(Application, Vec<Site>)> {
+        if self.local && unquantified && !builtin_callable && self.checker.for_lowir {
+            let (goal, written) = self.trait_path_goal(path, UNIT, definition, true)?;
+            let types = &mut self.checker.typed.types;
+            let application = goal
+                .resolve(types, self.terms)
+                .map_err(|failure| self.checker.error(path, failure.message()))?;
+            let application = if let Some(application) = application {
+                application
+            } else {
+                // Build the full object contract with formal type arguments.
+                // Applying the open arguments afterwards preserves sharing
+                // with inherited bounds and later uses of the object.
+                *open_inputs = Some((definition, goal.arguments));
+                Application {
+                    subject: UNIT,
+                    definition,
+                    lifetimes: goal.lifetimes,
+                    arguments: self.checker.typed.traits.identities[&definition].arguments,
+                }
+            };
+            Ok((application, written))
+        } else {
+            self.trait_path_application(path, UNIT, definition, unquantified)
+        }
+    }
+
     fn lower_object_bounds(
         &mut self,
         site: Site,
@@ -276,34 +310,13 @@ impl Annotation<'_, '_> {
             }
             // An omitted argument in `&mut dyn Trait` follows ordinary path
             // elision. Only the object lifetime defaults to the reference.
-            let (application, written) = if self.local
-                && quantifier.is_none()
-                && !builtin_callable
-                && self.checker.for_lowir
-            {
-                let (goal, written) = self.trait_path_goal(path, UNIT, definition, true)?;
-                let types = &mut self.checker.typed.types;
-                let application = goal
-                    .resolve(types, self.terms)
-                    .map_err(|failure| self.checker.error(path, failure.message()))?;
-                let application = if let Some(application) = application {
-                    application
-                } else {
-                    // Build the full object contract with formal type arguments.
-                    // Applying the open arguments afterwards preserves sharing
-                    // with inherited bounds and later uses of the object.
-                    open_inputs = Some((definition, goal.arguments));
-                    Application {
-                        subject: UNIT,
-                        definition,
-                        lifetimes: goal.lifetimes,
-                        arguments: self.checker.typed.traits.identities[&definition].arguments,
-                    }
-                };
-                (application, written)
-            } else {
-                self.trait_path_application(path, UNIT, definition, quantifier.is_none())?
-            };
+            let (application, written) = self.object_application(
+                path,
+                definition,
+                quantifier.is_none(),
+                builtin_callable,
+                &mut open_inputs,
+            )?;
             if quantifier.is_some() {
                 binder = self.frames.pop();
             }
@@ -410,6 +423,15 @@ impl Annotation<'_, '_> {
                 .map(ObjectBound::SelfOutlives),
         );
         let object = self.publish_object_bounds(lifetime, normalized, contract.deferred)?;
+        self.instantiate_object(site, object, open_inputs)
+    }
+
+    fn instantiate_object(
+        &mut self,
+        site: Site,
+        object: Term,
+        open_inputs: Option<(DefId, Vec<Argument>)>,
+    ) -> Result<Term> {
         let Some((definition, arguments)) = open_inputs else {
             return Ok(object);
         };

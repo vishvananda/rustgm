@@ -219,7 +219,9 @@ inspection commands retain their original obligations.
 
 A constructor can take a thin reference [returned by a call](tests/spec/arguments/branch-lifetimes/borrowed-first.rs)
 directly as a field value. Preserve the borrow and the return convention
-without a separate store and reload of the argument. When computing field
+without a separate store and reload of the argument. A [match arm](tests/spec/arguments/branch-lifetimes/match-borrowed-first.rs)
+can shorten the lifetime with a single reborrow of the same address.
+Keep the storage needed by separate dereferences. When computing field
 addresses, two consecutive identical index instructions in a block can
 share one result.
 

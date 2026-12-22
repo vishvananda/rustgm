@@ -8,13 +8,6 @@ function @rg.27() -> void {
   slot $s6 : ptr
   slot $s7 : ptr
   slot $s8 : ptr
-  slot $s9 : ptr
-  slot $s10 : ptr
-  slot $s11 : ptr
-  slot $s12 : ptr
-  slot $s13 : ptr
-  slot $s14 : ptr
-  slot $s15 : ptr
   block ^b0:
     store i32 1, $s3
     %t0 = addr $s3
@@ -38,50 +31,36 @@ function @rg.27() -> void {
     %t11 = addr $s2
     copyobj 8x4 %t10, %t11
     %t12 = addr $s0
-    store ptr %t12, $s6
-    %t13 = load ptr $s6
-    %t14 = addr $s1
-    store ptr %t14, $s7
-    %t15 = load ptr $s7
-    %t16 = call ptr @rg.89.i9(%t13, %t15)
-    store ptr %t16, $s8
-    %t17 = load ptr $s8
-    %t18 = index u8 %t17, 4
-    %t19 = load u8 %t18
-    %t20 = cmp eq u8 %t19, 1
-    %t21 = convert trunc i1 i64 %t20
-    call void @rg.13(%t21)
-    %t22 = addr $s0
-    store ptr %t22, $s9
-    %t23 = load ptr $s9
-    %t24 = addr $s1
-    store ptr %t24, $s10
-    %t25 = load ptr $s10
-    %t26 = call ptr @rg.90.i12(%t23, %t25)
-    store ptr %t26, $s11
-    %t27 = load ptr $s11
-    %t28 = index u8 %t27, 4
-    %t29 = load u8 %t28
-    %t30 = cmp eq u8 %t29, 2
-    %t31 = convert trunc i1 i64 %t30
-    call void @rg.13(%t31)
-    %t32 = addr $s1
-    store ptr %t32, $s12
-    %t33 = load ptr $s12
-    %t34 = addr $s0
-    store ptr %t34, $s13
-    %t35 = load ptr $s13
-    %t36 = addr $s2
-    store ptr %t36, $s14
-    %t37 = load ptr $s14
-    %t38 = call ptr @rg.91.i13(%t33, %t35, %t37)
-    store ptr %t38, $s15
-    %t39 = load ptr $s15
-    %t40 = index u8 %t39, 4
-    %t41 = load u8 %t40
-    %t42 = cmp eq u8 %t41, 2
-    %t43 = convert trunc i1 i64 %t42
-    call void @rg.13(%t43)
+    %t13 = addr $s1
+    %t14 = call ptr @rg.89.i9(%t12, %t13)
+    store ptr %t14, $s6
+    %t15 = load ptr $s6
+    %t16 = index u8 %t15, 4
+    %t17 = load u8 %t16
+    %t18 = cmp eq u8 %t17, 1
+    %t19 = convert trunc i1 i64 %t18
+    call void @rg.13(%t19)
+    %t20 = addr $s0
+    %t21 = addr $s1
+    %t22 = call ptr @rg.90.i12(%t20, %t21)
+    store ptr %t22, $s7
+    %t23 = load ptr $s7
+    %t24 = index u8 %t23, 4
+    %t25 = load u8 %t24
+    %t26 = cmp eq u8 %t25, 2
+    %t27 = convert trunc i1 i64 %t26
+    call void @rg.13(%t27)
+    %t28 = addr $s1
+    %t29 = addr $s0
+    %t30 = addr $s2
+    %t31 = call ptr @rg.91.i13(%t28, %t29, %t30)
+    store ptr %t31, $s8
+    %t32 = load ptr $s8
+    %t33 = index u8 %t32, 4
+    %t34 = load u8 %t33
+    %t35 = cmp eq u8 %t34, 2
+    %t36 = convert trunc i1 i64 %t35
+    call void @rg.13(%t36)
     return void
 }
 function @rg.89.i9(%p0 : ptr, %p1 : ptr) -> ptr {

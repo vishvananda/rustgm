@@ -557,15 +557,15 @@ impl TraitProof {
                 )?;
             } else if let Predicate::ForAll(id) = predicate {
                 let clause = checker.typed.quantified(id);
-                if let Predicate::ProjectionEq(left, right) = clause.predicate {
-                    if !Self::infer_callback_signature(
+                if let Predicate::ProjectionEq(left, right) = clause.predicate
+                    && !Self::infer_callback_signature(
                         (checker, source, terms),
                         (clause.regions, left, right),
                         (owner, lifetimes, arguments),
                         assumptions,
-                    )? {
-                        return Ok(false);
-                    }
+                    )?
+                {
+                    return Ok(false);
                 }
             }
         }
