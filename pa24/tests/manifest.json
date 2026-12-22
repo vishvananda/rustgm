@@ -30807,6 +30807,74 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/callback-formation/unused-short.rs",
+      "source_sha256": "393cd31b8239ac6d5d66b5932f6a955df88129ad9a06b148eb1a4f8cebe3a46e",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.callback-formation"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/callback-formation/read.rs",
+      "source_sha256": "09e9264199ec7e1f69f65ff689f6132726e4684e300f23627365e8ef0b624ced",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.callback-formation"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/callback-formation/stored.rs",
+      "source_sha256": "06bc0cc1996085bb32d8ea94e9f0a214970145a7a8b4c096a62841966d317226",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.callback-formation"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/callback-formation/stored-short.rs",
+      "source_sha256": "e7f7cea459f26f8140d05f1fd8d8ea92b4f9d76d9778abec2fd7f6e95f39d94b",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.callback-formation"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }

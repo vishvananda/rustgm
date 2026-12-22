@@ -109,6 +109,12 @@ LowIR instances.
   A written `Choice<&'a Row>` fixes its lifetime. Check that the chosen
   result can be returned from every possible branch, including when the
   reference is mutable.
+  Check a [written closure parameter](tests/spec/callback-formation/unused-short.rs)
+  even if no call follows. If `Held<'a>` requires `'a: 'static`, the
+  [enclosing function](tests/spec/callback-formation/read.rs) must supply
+  that bound. Inside the closure, retain the enclosing generic bounds
+  when checking a [local type](tests/spec/callback-formation/stored.rs).
+  Compare the [same declaration without the bound](tests/spec/callback-formation/stored-short.rs).
   In an [immediate call](tests/spec/immediate-object/inferred.rs), the
   argument can fill in an omitted type inside a closure's written parameter
   before a method is selected through one of its fields. Preserve the

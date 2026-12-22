@@ -696,6 +696,25 @@ impl Body<'_, '_> {
         Ok(self.simple(source, value))
     }
 
+    fn enclosing_closure_scope(&self) -> (u32, Option<DefId>) {
+        // A nested callback can use a region imported by an enclosing
+        // capture before the enclosing closure has finished its signature.
+        let enclosing_slots = self
+            .closure_lexical
+            .as_ref()
+            .map_or(self.universal_slots, |lexical| {
+                self.universal_slots.max(lexical.regions.end())
+            });
+        let trait_owner = self.trait_owner.filter(|owner| {
+            // Early lifetime evidence requires a distinct import into the
+            // child proof. Type-only predicates already have rigid identities.
+            let contracts = &self.checker.typed.contracts;
+            contracts.body_universals.get(owner).copied().unwrap_or(0) == 0
+                && contracts.arities.get(owner).copied().unwrap_or(0) == 0
+        });
+        (enclosing_slots, trait_owner)
+    }
+
     pub(super) fn closure(
         &mut self,
         (source, constant, asynchronous): (Site, bool, bool),
@@ -720,14 +739,7 @@ impl Body<'_, '_> {
         if let Some(signature) = hint {
             self.infer_tuple_parameters(source, parameters, signature)?;
         }
-        // A nested callback can use a region imported by an enclosing
-        // capture before the enclosing closure has finished its signature.
-        let enclosing_slots = self
-            .closure_lexical
-            .as_ref()
-            .map_or(self.universal_slots, |lexical| {
-                self.universal_slots.max(lexical.regions.end())
-            });
+        let (enclosing_slots, trait_owner) = self.enclosing_closure_scope();
         let enclosing_lifetimes = if hint.is_none() && result.is_none() {
             enclosing_slots
         } else {
@@ -735,13 +747,6 @@ impl Body<'_, '_> {
         };
         let id = self.reserve_closure(source, constant, asynchronous)?;
         let (parent, arguments) = self.start_closure_template(id)?;
-        let trait_owner = self.trait_owner.filter(|owner| {
-            // Early lifetime evidence requires a distinct import into the
-            // child proof. Type-only predicates already have rigid identities.
-            let contracts = &self.checker.typed.contracts;
-            contracts.body_universals.get(owner).copied().unwrap_or(0) == 0
-                && contracts.arities.get(owner).copied().unwrap_or(0) == 0
-        });
         let (mut scratch, module) = (
             self.scratch.closure_spare.take().unwrap_or_default(),
             self.module,
@@ -752,11 +757,12 @@ impl Body<'_, '_> {
             .as_ref()
             .filter(|(callee, _)| *callee == source)
             .map(|(_, inputs)| &inputs[..]);
+        let written_inputs = self.written_closure_inputs(source, parameters);
         let imports = enclosing_slots != 0
             && (result.is_some()
                 || hint.is_some()
                 || input_views.is_some()
-                || self.written_closure_inputs(source, parameters)
+                || written_inputs
                 // Inherited bounds keep the owner's early lifetime indices.
                 // Reserve their lexical slots before captures can assign
                 // different meanings to those indices in discovery order.
@@ -778,7 +784,12 @@ impl Body<'_, '_> {
             input_views,
         );
         let prefix = scope.imported();
-        let enclosing_contract = self.scratch.closure_contract_owner.filter(|_| imports);
+        // With no enclosing lifetime slots, rigid type bounds still apply
+        // and can be inherited without remapping any region indices.
+        let enclosing_contract = self
+            .scratch
+            .closure_contract_owner
+            .filter(|_| imports || enclosing_slots == 0);
         let contract_owner = enclosing_contract.or(trait_owner);
         if let Some(owner) = contract_owner {
             self.checker
@@ -916,6 +927,12 @@ impl Body<'_, '_> {
             &mut state,
             &facts,
         )?;
+        // A written signature can require even an unused closure's creator
+        // to supply a static lifetime. Resolve holes before checking the
+        // exported signature, which keeps call-bound regions under its binder.
+        if enclosing_slots != 0 && (written_inputs || result.is_some()) {
+            self.scratch.inferred_well_formed.push((source, public));
+        }
         self.scratch.pending_closures.push(Pending {
             id,
             source,

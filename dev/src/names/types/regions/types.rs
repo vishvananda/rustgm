@@ -11,6 +11,14 @@ pub(in crate::names::types) struct Summary {
     pub(super) rigid: Option<Box<ParameterSummary>>,
 }
 
+impl Summary {
+    pub(in crate::names::types) fn required_static_regions(&self) -> impl Iterator<Item = Region> {
+        self.well_formed.iter().filter_map(|&(longer, shorter)| {
+            (shorter == Region::Static && longer != shorter).then_some(longer)
+        })
+    }
+}
+
 #[derive(Default)]
 pub(super) struct ParameterSummary {
     pub(super) parameters: Vec<DefId>,

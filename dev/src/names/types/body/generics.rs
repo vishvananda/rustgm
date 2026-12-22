@@ -2509,7 +2509,29 @@ impl Body<'_, '_> {
         for index in 0..self.scratch.inferred_well_formed.len() {
             let (site, term) = self.scratch.inferred_well_formed[index];
             let ty = self.finish_term(term)?;
-            self.require_predicate(site, Predicate::WellFormed(ty));
+            if matches!(self.checker.typed.types.get(ty), Shape::Function { .. })
+                && matches!(self.checker.syntax(site), Syntax::Closure { .. })
+            {
+                // Relations between inputs are premises of a call. A free
+                // lifetime required to be static must already be static
+                // where the closure is created.
+                let typed = &mut self.checker.typed;
+                let summary = self.scratch.region_types.summary(typed, ty);
+                for region in summary.required_static_regions() {
+                    typed.contracts.uses.push((
+                        self.regions.root,
+                        site,
+                        Predicate::Region(region, Region::Static),
+                    ));
+                }
+                if self.scratch.region_types.exhausted {
+                    return Err(self
+                        .checker
+                        .error(site, "closure formation work budget exhausted"));
+                }
+            } else {
+                self.require_predicate(site, Predicate::WellFormed(ty));
+            }
         }
         self.scratch.inferred_well_formed.clear();
         self.finish_callable_uses()
