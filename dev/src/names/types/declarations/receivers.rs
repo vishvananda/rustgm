@@ -247,7 +247,7 @@ impl Checker<'_> {
             && !self
                 .graph
                 .role(Role::LegacyReceiver)
-                .is_some_and(|marker| self.has_legacy_receiver_impl(marker, head))
+                .is_some_and(|marker| self.has_receiver_impl(marker, head))
         {
             return None;
         }

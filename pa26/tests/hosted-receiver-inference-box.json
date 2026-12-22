@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-receiver-inference/main.rs",
+  "source_sha256": "25306b963024dd0611a01f4055521e67f7e1466adad1dbd32791cff322f7313b",
+  "cfg": [
+    "box_late"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "type annotations needed",
+    "rustgm": "type annotations needed"
+  }
+}

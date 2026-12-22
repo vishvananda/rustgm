@@ -388,11 +388,7 @@ impl Inventory {
 }
 
 impl Checker<'_> {
-    pub(in crate::names::types) fn has_legacy_receiver_impl(
-        &self,
-        marker: DefId,
-        head: DefId,
-    ) -> bool {
+    pub(in crate::names::types) fn has_receiver_impl(&self, marker: DefId, head: DefId) -> bool {
         self.typed.traits.has_nominal_impl(marker, head)
             || self.has_imported_nominal_impl(marker, head)
     }

@@ -1280,6 +1280,14 @@ of a reborrow used in `(&**self).neg()`. Resolve the associated output
 under the caller's bound. Reject a call that would need a static borrow
 of an input supplied for a shorter lifetime.
 
+For [method calls through a pointer](tests/spec/hosted-receiver-inference/main.rs),
+determine the final dereference target when looking up the method.
+For example, `value.clone()` on `Rc<_>` needs a known target even though
+`Rc` itself implements `Clone`. A later annotation can still supply the
+type for `Rc::clone(&value)`. Follow the selected `Deref::Target` of
+a user-defined pointer. A known target such as `[T]` can contain an
+inferred element type, and a numeric literal can await its final width.
+
 When an argument defaults to an [associated element type](tests/spec/hosted-open-deref/main.rs),
 a method call can determine the element through `Deref::Target`. Use
 the unique target to look up the method, then check the receiver and

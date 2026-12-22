@@ -708,6 +708,12 @@ A method found after dereferencing borrows the temporary instead.
 after automatic dereference. The shared input's lifetime permits that
 call. The `-escape` case replaces the input bound with a static one.
 
+[`hosted-receiver-inference.json`](spec/hosted-receiver-inference/main.rs)
+keeps a direct `Rc::clone` call, a numeric target and an open vector
+element. The rejection cases require method lookup before the
+target is known for a box, nested shared and raw pointers, a borrowed
+element and a user-defined pointer whose second parameter is its target.
+
 `hosted-open-deref.json` obtains a mutable view through a receiver
 with an inferred element type. The call that consumes the view supplies
 the type. The controls require compatible elements and permission to

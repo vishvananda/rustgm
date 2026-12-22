@@ -482,6 +482,90 @@ impl TraitProof {
         result.map(|_| progress)
     }
 
+    // Preview Deref::Target without turning a possible dereference into a
+    // call or an obligation. Only an unresolved variable already belonging
+    // to the receiver may escape this probe.
+    pub(in crate::names::types) fn open_deref_endpoint(
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        mut subject: Term,
+    ) -> Result<Option<Term>> {
+        use crate::names::source_bindings::Role;
+        let Some(member) = checker.graph.role(Role::DerefTarget) else {
+            return Ok(None);
+        };
+        let checkpoint = terms.checkpoint();
+        let types = checker.typed.types.checkpoint();
+        let revision = checker.type_publication_revision();
+        let result = (|| {
+            let mut proof = Self::default();
+            for _ in 0..128 {
+                let root = terms.find_root(subject);
+                match terms.shape(&checker.typed.types, root) {
+                    Some(Shape::Reference(_, _, target) | Shape::Pointer(_, target)) => {
+                        subject = target;
+                    }
+                    Some(Shape::Aggregate(..)) if root.concrete().is_none() => {
+                        let result = terms.variable(Class::Any);
+                        let request = Self::member_projection(
+                            checker,
+                            root,
+                            result,
+                            member,
+                            List::EMPTY,
+                            List::EMPTY,
+                        )?;
+                        if !projections::LocalProjections::preview_projection_shapes(
+                            (&mut proof, false),
+                            checker,
+                            (source, 0),
+                            terms,
+                            Some(assumptions),
+                            vec![request],
+                        )? || terms.find_root(result) == root
+                        {
+                            return Ok(None);
+                        }
+                        subject = result;
+                    }
+                    _ => {
+                        return Ok((checkpoint.predates(root)
+                            && terms.preserves_bindings(&checkpoint))
+                        .then_some(root));
+                    }
+                }
+            }
+            Err(checker.error(source, "dereference recursion limit exceeded"))
+        })();
+        terms.resolve_checkpoint(checkpoint, false);
+        if revision == checker.type_publication_revision() {
+            checker.typed.types.rewind(types);
+        }
+        result
+    }
+
+    fn member_projection(
+        checker: &Checker<'_>,
+        subject: Term,
+        result: Term,
+        member: DefId,
+        regions: List,
+        arguments: List,
+    ) -> Result<DeferredProjection> {
+        Ok(DeferredProjection {
+            member,
+            original: checker.typed.definition_type(member)?,
+            depth: 0,
+            subject,
+            regions,
+            arguments: checker.typed.types.arguments.get(arguments).to_vec(),
+            result,
+            family: None,
+        })
+    }
+
     pub(in crate::names::types) fn infer_open_member_equation(
         checker: &mut Checker<'_>,
         source: Site,
@@ -494,16 +578,8 @@ impl TraitProof {
         let types = checker.typed.types.checkpoint();
         let revision = checker.type_publication_revision();
         let left = terms.variable(Class::Any);
-        let request = DeferredProjection {
-            member,
-            original: checker.typed.definition_type(member)?,
-            depth: 0,
-            subject,
-            regions: lifetimes,
-            arguments: checker.typed.types.arguments.get(arguments).to_vec(),
-            result: left,
-            family: None,
-        };
+        let request =
+            Self::member_projection(checker, subject, left, member, lifetimes, arguments)?;
         let result = Self::equate_previewed_results(
             checker,
             source,

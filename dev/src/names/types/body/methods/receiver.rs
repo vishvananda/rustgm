@@ -199,6 +199,57 @@ impl Body<'_, '_> {
         Ok(found)
     }
 
+    // Method lookup needs the last dereference target even if the first
+    // candidate would match. A known head can still contain open arguments.
+    fn check_receiver_endpoint(&mut self, site: Site, actual: Term, last: Term) -> Result<()> {
+        use super::Class;
+        if !(self.checker.for_lowir && self.checker.graph.has_source_sysroot()) {
+            return Ok(());
+        }
+        let (mut root, mut shape) = self.shape(last);
+        // Raw pointer methods also require a known pointee at the end
+        // of the chain. No actual raw dereference takes place here.
+        while let Some(Shape::Pointer(_, target) | Shape::Reference(_, _, target)) = shape {
+            (root, shape) = self.shape(target);
+        }
+        if root.concrete().is_some() {
+            return Ok(());
+        }
+        if let Some(Shape::Aggregate(head, ..)) = shape {
+            let Some(deref) = self.checker.graph.role(Role::Deref) else {
+                return Ok(());
+            };
+            if !self.checker.has_receiver_impl(deref, head)
+                || self.known_method_subject(site, root)?.is_some()
+                || !self.available_deref(site, root, false)?
+            {
+                return Ok(());
+            }
+            let Some(target) = declarations::traits::TraitProof::open_deref_endpoint(
+                self.checker,
+                site,
+                &mut self.scratch.terms,
+                &self.scratch.trait_work.assumptions,
+                root,
+            )?
+            else {
+                return Ok(());
+            };
+            root = target;
+        }
+        // Numeric variables have a finite set of possible receiver heads.
+        if root != self.scratch.terms.find_root(actual)
+            && self.scratch.terms.variable_class(root) == Some(Class::Any)
+        {
+            self.advance_receiver_projections(site, root)?;
+            let endpoint = self.scratch.terms.find_root(root);
+            if self.scratch.terms.variable_class(endpoint) == Some(Class::Any) {
+                return Err(self.checker.error(site, "type annotations needed"));
+            }
+        }
+        Ok(())
+    }
+
     // These layers discover Self while keeping the wrapper as the operand.
     pub(super) fn extend_wrapped_receiver(
         &mut self,
@@ -217,6 +268,7 @@ impl Body<'_, '_> {
             *slot = layer;
             referents[end] = child;
         }
+        self.check_receiver_endpoint(site, referents[0], referents[end])?;
         Ok(end)
     }
 
@@ -259,7 +311,7 @@ impl Body<'_, '_> {
                 .iter()
                 .any(|goal| goal.definition == marker)
         });
-        if !assumed && !self.checker.has_legacy_receiver_impl(marker, head) {
+        if !assumed && !self.checker.has_receiver_impl(marker, head) {
             return Ok(None);
         }
         let Some(ty) = self.known_method_subject(site, root)? else {
