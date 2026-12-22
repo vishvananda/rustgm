@@ -3111,6 +3111,90 @@
    "mode": "--emit-lowir"
   },
   {
+   "path": "tests/spec/initializer-call-borrows/match-drop-direct.rs",
+   "source_sha256": "0fe9e745f7031d307aa6c7be8984622220687c1b6cc69711885ad77568d82515",
+   "exit_status": 0,
+   "input": "file",
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/initializer-call-borrows/match-drop-named.rs",
+   "source_sha256": "7ed8d7419244b7605894508531aab9a24da96a61d7306b53d5ffc3b96d566355",
+   "exit_status": 0,
+   "input": "file",
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/initializer-call-borrows/match-drop-stored.rs",
+   "source_sha256": "1faffe8ca7a009046002fe511d7514f17d093d9e8945a5f02f4107e1cc4461b1",
+   "exit_status": 1,
+   "input": "file",
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/initializer-call-borrows/match-drop-call.rs",
+   "source_sha256": "97175b5c64d3a3d600708166a4a1399b19f9e1501dcf7f8c08f98f8bc4acd3ca",
+   "exit_status": 1,
+   "input": "file",
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "mode": "--emit-lowir"
+  },
+  {
    "path": "tests/spec/literal-backing/literal-index.rs",
    "source_sha256": "ebfa01efcb6260023c807cc61c35134cae7dbc382b75d33b9dde915a0ffa3e99",
    "exit_status": 0,

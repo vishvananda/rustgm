@@ -214,6 +214,7 @@ pub(super) struct Declarations {
     pub(super) constructors: Vec<(DefId, TypeId)>,
     pub(super) promotion_inputs: Vec<(u32, Site)>,
     pub(super) promoted: crate::fasthash::HashSet<Site>,
+    pub(super) drop_free_scrutinees: crate::fasthash::HashSet<Site>,
     pub(super) static_item_arguments: crate::fasthash::HashSet<(Site, TypeId)>,
     pub(super) signatures: HashMap<DefId, Signature>,
     pub(super) nominal_implied_types: HashMap<DefId, Vec<Predicate>>,

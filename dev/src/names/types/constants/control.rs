@@ -1022,6 +1022,7 @@ impl Evaluation<'_, '_> {
 
     pub(super) fn validate_const_pattern_expression(
         &mut self,
+        key: Key,
         root: Site,
         site: Site,
         syntax: Syntax,
@@ -1057,7 +1058,21 @@ impl Evaluation<'_, '_> {
             }
             _ => return Ok(false),
         };
-        self.syntax.push((site.child(input), Use::Place));
+        let input = site.child(input);
+        // Only a known constructor (possibly named by a constant) proves
+        // that no active field needs destruction. An ordinary call still
+        // has to qualify for every variant its result type admits.
+        if matches!(key, Key::Initializer(_))
+            && self
+                .checker
+                .typed
+                .types
+                .needs_drop(self.constant_type(input))
+            && !self.promotion_may_drop(input, &mut super::HashSet::default())
+        {
+            self.lifetimes.drop_free_scrutinees.insert(input);
+        }
+        self.syntax.push((input, Use::Place));
         Ok(true)
     }
 

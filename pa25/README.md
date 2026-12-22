@@ -56,6 +56,10 @@ evaluating checked constant bodies, and inspecting the resulting values.
   whose fields need no destruction, including one nested in a tuple.
   Check the constructed fields and the enum's own destructor. A function
   call returning the enum still has to account for all variants.
+  Apply the same rule to the scrutinee of a constant match. Follow
+  [named constants](tests/spec/initializer-call-borrows/match-drop-named.rs)
+  as well as direct constructors. The proof that no cleanup runs does
+  not extend the temporary's lifetime.
   Constant evaluation stops at a panic. Native unwind edges in const
   functions retain their runtime ownership and loan proofs.
 - Preserve exact scalar bits and the active fields of aggregate values,

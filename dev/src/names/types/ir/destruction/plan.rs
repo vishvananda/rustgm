@@ -671,6 +671,7 @@ impl Planner {
                     Instruction::Eval(id) => {
                         if self.consumed[id.index()] == 0
                             && model.storage_needs_drop(&typed.types, values[id.index()].ty)
+                            && !body.drop_free_scrutinee(typed, statement.source)
                             && !model
                                 .promoted_temporaries
                                 .contains_key(&(body.values.first() + id.index()))

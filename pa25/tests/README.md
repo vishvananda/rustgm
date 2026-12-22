@@ -33,6 +33,8 @@ The `initializer-call-borrows/borrowed-drop*.rs` cases distinguish
 constructing a variant without a destructor from constructing one with
 a live drop field, calling an opaque producer or giving the enum its
 own destructor. The accepted cases check the borrowed value at runtime.
+The adjacent `match-drop-*.rs` cases apply the same distinctions to
+matching a temporary by value, including a named constant.
 
 The unchanged former PA9 `constant-call` boundary is also retained, with a
 declared rejection: required constants cannot call non-const functions, including

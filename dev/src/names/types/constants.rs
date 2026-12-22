@@ -267,6 +267,7 @@ struct EvaluationOutcome {
 struct LifetimeChecks {
     has_destructors: bool,
     has_transient_borrows: bool,
+    drop_free_scrutinees: HashSet<Site>,
 }
 
 pub(in crate::names::types) struct Evaluation<'a, 'g> {
@@ -406,7 +407,9 @@ impl Checker<'_> {
         let products = std::mem::take(&mut evaluation.products);
         let associated = evaluation.associated_values.take();
         let constant_wildcards = evaluation.take_constant_wildcards();
+        let drop_free = std::mem::take(&mut evaluation.lifetimes.drop_free_scrutinees);
         drop(evaluation);
+        self.typed.contracts.drop_free_scrutinees.extend(drop_free);
         products.expand(self, expansions, &constant_wildcards)?;
         self.typed.patterns.pending_products = Vec::new();
         for (id, range) in ranges {
@@ -554,7 +557,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             retaining_promotion: false,
             lifetimes: LifetimeChecks {
                 has_destructors,
-                has_transient_borrows: false,
+                ..LifetimeChecks::default()
             },
             const_drop_steps: 0,
             extending_destructor_borrows: HashSet::default(),
@@ -1312,8 +1315,9 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                     Syntax::Match(..) | Syntax::LetCondition(..)
                         if !promotion
                             && self.checker.for_lowir
-                            && self
-                                .validate_const_pattern_expression(root, site, syntax, usage)? => {}
+                            && self.validate_const_pattern_expression(
+                                key, root, site, syntax, usage,
+                            )? => {}
                     Syntax::Range(inclusive, start, end) if self.checker.for_lowir => {
                         if inclusive && start.is_some() && end.is_some() {
                             self.validate_const_range(key, root, site, promotion, context)?;

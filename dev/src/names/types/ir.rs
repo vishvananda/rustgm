@@ -291,6 +291,16 @@ struct Body {
 }
 
 impl Body {
+    // Constant validation proved that the active payload needs no drop.
+    // This does not grant the temporary a promoted lifetime.
+    fn drop_free_scrutinee(&self, typed: &super::TypedCrate, source: NodeId) -> bool {
+        matches!(self.kind, BodyKind::Initializer(_))
+            && typed
+                .contracts
+                .drop_free_scrutinees
+                .contains(&self.source.child(source))
+    }
+
     fn owns_const_temporary(&self, place: Place, kind: BorrowKind) -> bool {
         matches!(self.kind, BodyKind::Initializer(_))
             && matches!(place, Place::Temporary(_))

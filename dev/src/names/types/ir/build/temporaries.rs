@@ -215,7 +215,10 @@ impl Builder<'_> {
                 && let Some(local) = self.borrowed_join_storage(value, ty)
             {
                 Some(Place::Local(local))
-            } else if self.model.plan_destruction && self.typed.types.storage_needs_drop(ty) {
+            } else if self.model.plan_destruction
+                && self.typed.types.storage_needs_drop(ty)
+                && !self.body.drop_free_scrutinee(self.typed, source)
+            {
                 let position = self.scratch.storage.len();
                 let local = self.temporary_local(source, value);
                 self.scratch.super_cleanup.temporary(local, position);
