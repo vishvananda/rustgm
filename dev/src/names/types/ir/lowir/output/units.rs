@@ -196,7 +196,16 @@ impl Symbols {
         }
         let ty = &program.signatures[procedure.signature.index()];
         let mut signature = Vec::new();
-        program.write_procedure_signature(&mut signature, procedure)?;
+        // A client may not see enough of a private referent to prove the
+        // definition's extent or exclusivity. Compare joined units without
+        // those facts. The definition keeps them, and the indirect result
+        // convention and its byte count remain part of every signature.
+        let facts = if program.linkage.joined {
+            ParameterFacts::Omit
+        } else {
+            ParameterFacts::Include
+        };
+        program.write_procedure_signature(&mut signature, procedure, facts)?;
         let defined = body.is_some() || naked;
         // A definition with a unit result can satisfy a diverging import
         // when its emitted control flow has no normal return.

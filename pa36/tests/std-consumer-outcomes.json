@@ -82,6 +82,23 @@
       "stdout_sha256": "3fb0df879f6b3bf9c4711137929eb73227a0b63bd961ca5fbf12f23a6ed31945"
     },
     {
+      "name": "command-env",
+      "path": "tests/spec/std-consumers/command-env.rs",
+      "args": [],
+      "env": {},
+      "stdin": "",
+      "status": 0,
+      "stderr": "",
+      "stdout": "tests/spec/std-consumers/command-env.stdout",
+      "features": [
+        "Command::env_remove and Command::env_clear without starting a child",
+        "Command::get_envs distinguishes an explicit removal from a cleared environment",
+        "Compatible calls across crates with different knowledge of a private receiver"
+      ],
+      "source_sha256": "33759768fb8a41ff65f9ac7020e27933d9425ce871e70dbb93019ed9161a0899",
+      "stdout_sha256": "ee8d00df749105f17a059eee3dd56c140c9f168234f99abba6b68dc3fb216b51"
+    },
+    {
       "name": "fs",
       "path": "tests/spec/std-consumers/fs.rs",
       "args": [],

@@ -14,6 +14,12 @@ pub(crate) use units::UnitWriter;
 const NORETURN: &str = " [return=noreturn]";
 const MEMORY_BOUNDARY: &str = " [unwind=no] [linkage=c]";
 
+#[derive(Clone, Copy)]
+enum ParameterFacts {
+    Include,
+    Omit,
+}
+
 macro_rules! spelling {
     ($ty:ident { $($name:ident => $text:literal),+ $(,)? }) => {
         impl Display for $ty {
@@ -436,7 +442,7 @@ impl Program {
                 write!(out, "declare ")?;
             }
             write!(out, "function {}", SymbolName(self, procedure.symbol))?;
-            self.write_procedure_signature(out, procedure)?;
+            self.write_procedure_signature(out, procedure, ParameterFacts::Include)?;
             let binding = match procedure.symbol {
                 Symbol::Entry => Some("role=entry"),
                 Symbol::Memory(_) => {
@@ -654,8 +660,9 @@ impl Program {
         &self,
         out: &mut impl Write,
         procedure: &Procedure,
+        facts: ParameterFacts,
     ) -> io::Result<()> {
-        self.write_signature(out, procedure.signature)?;
+        self.write_signature(out, procedure.signature, facts)?;
         if let Symbol::Rust(def) = procedure.symbol {
             self.write_object_symbol(out, def)?;
         }
@@ -732,7 +739,12 @@ impl Program {
         Ok(cursor)
     }
 
-    fn write_signature(&self, out: &mut impl Write, id: SignatureId) -> io::Result<()> {
+    fn write_signature(
+        &self,
+        out: &mut impl Write,
+        id: SignatureId,
+        facts: ParameterFacts,
+    ) -> io::Result<()> {
         let signature = &self.signatures[id.index()];
         write!(out, "(")?;
         for (index, ty) in self.params(signature).iter().enumerate() {
@@ -758,7 +770,9 @@ impl Program {
                             out,
                             " [pass=indirect_result, alias=exclusive_result, object_bytes={bytes}]"
                         )?;
-                    } else if let Some(bytes) = self.param_object_bytes.get(&position) {
+                    } else if matches!(facts, ParameterFacts::Include)
+                        && let Some(bytes) = self.param_object_bytes.get(&position)
+                    {
                         let alias = if self.param_noalias.contains(&position) {
                             "alias=noalias, "
                         } else {
@@ -1139,7 +1153,7 @@ impl Program {
         }
         if matches!(call.callee, Callee::Indirect(_)) {
             write!(out, " as ")?;
-            self.write_signature(out, call.signature)?;
+            self.write_signature(out, call.signature, ParameterFacts::Include)?;
         }
         writeln!(out)
     }

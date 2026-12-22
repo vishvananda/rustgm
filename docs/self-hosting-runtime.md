@@ -147,7 +147,7 @@ before any output was recorded.
 | --- | --- | --- | ---: |
 | M1 | `pa32/tests/spec/core-consumers/` | `pa32/tests/core-consumer-outcomes.json` | 18 |
 | M2 | `pa33/tests/spec/alloc-consumers/` | `pa33/tests/alloc-consumer-outcomes.json` | 12 |
-| M3 | `pa36/tests/spec/std-consumers/` | `pa36/tests/std-consumer-outcomes.json` | 14 |
+| M3 | `pa36/tests/spec/std-consumers/` | `pa36/tests/std-consumer-outcomes.json` | 15 |
 | M4 | `pa35/tests/spec/unicode-consumers/` | `pa35/tests/unicode-consumer-outcomes.json` | 4 |
 
 ```sh

@@ -8,9 +8,9 @@ The grading manifest is [suite.json](../pa36/tests/suite.json) (`suite_kind:
 "consumers"`, strategy `whole-graph-std`), driven by
 [grade_consumers.py](../scripts/grade_consumers.py):
 
-- Compiles 14 independent `std` consumers declared in
+- Compiles 15 independent `std` consumers declared in
   [std-consumer-outcomes.json](../pa36/tests/std-consumer-outcomes.json)
-  (`println`, `hashmap`, `env-args`, `fs`, `io-stdin`, `process-exit`,
+  (`println`, `hashmap`, `env-args`, `command-env`, `fs`, `io-stdin`, `process-exit`,
   `main-result`, `exit-code`, `sync-local`, `threads`, `path-ffi-time`,
   `float-math`, `panic-default`, `panic-hook`) against the complete unmodified
   pinned Rust 1.98.0 Linux x86-64 abort-profile standard library graph (`core`,

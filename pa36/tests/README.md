@@ -3,7 +3,7 @@
 Active consumer grading suite (`suite_kind: "consumers"`, `std-artifact`
 released). [suite.json](suite.json) is run by
 `scripts/grade_consumers.py pa36` (or `make -C pa36 test`): it compiles and
-executes all 14 `std` consumers in `spec/std-consumers/` against unmodified
+executes all 15 `std` consumers in `spec/std-consumers/` against unmodified
 pinned Rust 1.98.0 `core`/`alloc`/`std` and its platform dependencies in strict
 zero-bringup mode, comparing each binary (3 repeats) against pinned `rustc
 1.98.0` `.stdout` oracles declared in `std-consumer-outcomes.json`, and checks
