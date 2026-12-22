@@ -95,6 +95,10 @@ For an [implementation restricted to a lifetime](tests/spec/hosted-conditional-c
 check the lifetime at each by-value read, including the first read of a
 wrapper such as `Option<Byte<'a>>`. Borrowing the wrapper or reading just
 its reference field does not require copying the wrapper.
+When a method requires `T: 'a` and calls a [visitor](tests/spec/hosted-callback-copy/main.rs)
+with a value containing `'a`, first prove the bound at the call. Inside
+the visitor, the same bound can justify copying an extracted entry.
+Without the bound, a generic function cannot duplicate that entry.
 
 ## Comparisons and library values
 

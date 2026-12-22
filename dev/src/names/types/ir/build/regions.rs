@@ -283,9 +283,54 @@ impl ContractInputs {
         for &(site, predicate) in self.closure_requirements.get(&body).into_iter().flatten() {
             proof.predicate(typed, predicate, false, site);
         }
+        if typed
+            .contracts
+            .conditional_copies
+            .as_ref()
+            .is_some_and(|all| all.contains_key(&body))
+        {
+            self.import_copy_bounds(typed, proof, facts);
+        }
         proof.facts(typed, facts, body);
         if let Some(equalities) = self.capture_equalities.get(&body) {
             proof.facts(typed, equalities, body);
+        }
+    }
+    // A method can require T: 'a before passing an argument containing 'a
+    // into a callback. The caller proves that obligation. A conditional
+    // Copy inside the callback refers to the imported slot for the same 'a.
+    fn import_copy_bounds(&self, typed: &TypedCrate, proof: &mut Proof, facts: &[RegionFact]) {
+        let mut origins = HashMap::default();
+        let mut parent = None;
+        for &fact in facts {
+            if let RegionFact::ClosureCapture {
+                enclosing,
+                slot,
+                origin,
+                ..
+            } = fact
+                && let region @ Region::Pending(_) = RegionFact::unpack_region(origin)
+            {
+                parent = Some(enclosing);
+                origins.insert(
+                    region,
+                    Region::Bound {
+                        depth: 0,
+                        index: slot,
+                    },
+                );
+            }
+        }
+        let Some(uses) = parent.and_then(|owner| self.uses.get(&owner)) else {
+            return;
+        };
+        for &(_, site, predicate) in &typed.contracts.uses[uses.clone()] {
+            if let Predicate::Type(ty, region) = predicate
+                && let Some(&slot) = origins.get(&region)
+                && matches!(typed.types.get(ty), Shape::Parameter(..))
+            {
+                proof.predicate(typed, Predicate::Type(ty, slot), true, site);
+            }
         }
     }
 }

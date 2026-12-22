@@ -727,6 +727,10 @@ dereference the receiver mutably.
 mutable reference match. The `wrong_target` case requires rejection of
 a wrapper with an incompatible dereference target.
 
+[`hosted-callback-copy.json`](spec/hosted-callback-copy/main.rs) checks
+a visitor that copies an entry twice using the method's outlives bound.
+The `-missing` control duplicates an entry without proving the bound.
+
 The `hosted-length-*` cases build array types from constants that
 read an enum table, a generic wrapper, a shared borrow or a static.
 Each `no_copy` variant removes one required implementation and checks

@@ -146,6 +146,8 @@
     "pa26/tests/hosted-callable-lookup-wrong-result-reject.json",
     "pa26/tests/hosted-callable-pair-wrong-error.json",
     "pa26/tests/hosted-callable-pair.json",
+    "pa26/tests/hosted-callback-copy-missing.json",
+    "pa26/tests/hosted-callback-copy.json",
     "pa26/tests/hosted-callback-inputs-borrow-escape.json",
     "pa26/tests/hosted-callback-inputs-borrow.json",
     "pa26/tests/hosted-callback-inputs-opaque.json",

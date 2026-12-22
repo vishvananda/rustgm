@@ -342,16 +342,16 @@ impl CapturedRegions {
         facts: &mut Vec<RegionFact>,
     ) {
         let imports = self.imports.borrow();
-        let Some(imports) = imports.as_ref() else {
+        if imports.is_none() && scope.origins.is_empty() {
             return;
-        };
+        }
         let first = self.public_end();
         // A written parameter can name a lexical lifetime without any
         // capture mentioning it directly. Its slot still participates in
         // equalities with inferred lifetimes of captured values.
         let inherited = (0..scope.lexical).map(|index| (index, Region::Bound { depth: 0, index }));
         let remapped = (first..)
-            .zip(&imports.origins)
+            .zip(imports.iter().flat_map(|imports| &imports.origins))
             .filter_map(|(slot, origin)| {
                 let origin = (*origin)?;
                 match origin {
@@ -367,7 +367,7 @@ impl CapturedRegions {
             .filter(|&(_, region)| matches!(region, Region::Pending(id) if !is_shared_input(id)));
         let mut origins = inherited.chain(inputs).chain(remapped).peekable();
         let Some(first) = origins.next() else { return };
-        if origins.peek().is_none() {
+        if origins.peek().is_none() && scope.origins.is_empty() {
             return;
         }
         facts.extend(std::iter::once(first).chain(origins).map(|(slot, origin)| {
