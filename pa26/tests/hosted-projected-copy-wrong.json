@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-projected-copy/main.rs",
+  "source_sha256": "437438d92ebba3e730422ed2f5dab0d63beda957c1e9f530a6715bddf0bd6302",
+  "cfg": [
+    "wrong"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0507]",
+    "rustgm": "cannot move a non-Copy value out of a reference"
+  }
+}

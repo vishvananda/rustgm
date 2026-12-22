@@ -6,17 +6,19 @@ use super::{
 use crate::names::types::FactResult;
 use crate::names::types::store::{ObjectBound, TypeCheckpoint};
 
+type PremiseKey = (Application, bool, Option<WitnessMode>);
+
 #[derive(Default)]
 pub(super) struct ClosedSubgoals {
     scope: Option<Scope>,
     revision: usize,
-    proven: HashSet<(Application, bool, Option<WitnessMode>)>,
+    proven: HashSet<PremiseKey>,
     // Conditional on the enclosing auto-trait proof succeeding. Discard
     // on backtracking, even if the stable type checkpoint has not moved.
-    provisional: HashSet<(Application, bool, Option<WitnessMode>)>,
+    provisional: HashSet<PremiseKey>,
     // Undo only entries first established inside a rejected probe. A
     // sibling can still rely on the enclosing chain's earlier work.
-    inserted: Vec<(Application, bool, Option<WitnessMode>)>,
+    inserted: Vec<(PremiseKey, u16)>,
     type_walk: ClosedTypeWalk,
     static_types: HashSet<TypeId>,
     region_requirements: HashSet<Predicate>,
@@ -757,10 +759,30 @@ impl TraitProof {
     pub(super) fn discard_provisional_auto_traits(&mut self, mark: usize) {
         if let Some(memo) = &mut self.closed_subgoals {
             let first = mark.min(memo.inserted.len());
-            for key in memo.inserted.drain(first..) {
+            for (key, _) in memo.inserted.drain(first..) {
                 memo.provisional.remove(&key);
             }
         }
+    }
+
+    // A waiting field and its siblings form one level of obligations.
+    // Only direct premises introduced at that level can unblock it.
+    pub(super) fn retain_sibling_premises(&mut self, mark: usize) -> bool {
+        let Some(memo) = &mut self.closed_subgoals else {
+            return false;
+        };
+        let mut keep = mark;
+        for index in mark..memo.inserted.len() {
+            let (key, depth) = memo.inserted[index];
+            if depth > self.depth + 1 {
+                memo.provisional.remove(&key);
+            } else {
+                memo.inserted[keep] = (key, depth);
+                keep += 1;
+            }
+        }
+        memo.inserted.truncate(keep);
+        keep > mark
     }
 
     pub(super) fn check_premise(
@@ -791,10 +813,10 @@ impl TraitProof {
                 .map(status);
         };
         let discharge_static_regions = scope.discharge_static_regions;
-        // Sibling marker obligations can share a cycle beneath an
-        // ordinary impl. A deeper ordinary premise starts a different
-        // proof chain, even when it requests the same marker.
-        let same_chain = self.inductive_depth == scope.inductive_depth;
+        // Only a pure auto-trait chain may establish a provisional
+        // result. Another sibling may use that result as a premise of
+        // an ordinary trait while the same marker proof is active.
+        let chain_depth = scope.inductive_depth;
         let key = goal
             .resolve(&mut checker.typed.types, terms)
             .map_err(|failure| checker.error(source, failure.message()))?;
@@ -830,10 +852,8 @@ impl TraitProof {
         // A body proof can allocate region witnesses. Its cycle-dependent
         // answers are reusable in the same mode only when selection left
         // the witness counter and all region effects unchanged.
-        let auto_chain = same_chain
-            && self.opaque_depth == 0
-            && !goal.assumption_only
-            && self.constant_request.is_none();
+        let can_reuse =
+            self.opaque_depth == 0 && !goal.assumption_only && self.constant_request.is_none();
         let revision = checker.type_publication_revision();
         if let Some(key) = cache_key {
             let memo = self
@@ -847,10 +867,10 @@ impl TraitProof {
             if memo.proven.contains(&key) {
                 return Ok(Some(true));
             }
-            if auto_chain && memo.provisional.contains(&key) {
+            if can_reuse && memo.provisional.contains(&key) {
                 // Parent goals also inherit this dependency on a cycle.
                 self.cycle_hits += 1;
-                self.cycle_depth = self.cycle_depth.min(self.inductive_depth + 1);
+                self.cycle_depth = self.cycle_depth.min(chain_depth + 1);
                 return Ok(Some(true));
             }
         }
@@ -861,7 +881,10 @@ impl TraitProof {
         if let Some(key) = cache_key
             && matches!(outcome, Outcome::Proven(_))
             && revision == checker.type_publication_revision()
-            && (cycles == self.cycle_hits || auto_chain && checker.is_auto_trait(goal.definition))
+            && (cycles == self.cycle_hits
+                || can_reuse
+                    && self.inductive_depth == chain_depth
+                    && checker.is_auto_trait(goal.definition))
             && effects == (self.equalities.len(), self.next_witness, self.witness_mode)
         {
             let memo = self
@@ -879,7 +902,7 @@ impl TraitProof {
                 self.requirements.truncate(requirements);
                 if cycles != self.cycle_hits {
                     if memo.provisional.len() < SELECTION_LIMIT && memo.provisional.insert(key) {
-                        memo.inserted.push(key);
+                        memo.inserted.push((key, self.depth));
                     }
                 } else if memo.proven.len() < SELECTION_LIMIT {
                     memo.proven.insert(key);

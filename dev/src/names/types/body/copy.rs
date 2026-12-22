@@ -211,10 +211,9 @@ impl Body<'_, '_> {
                 }
                 _ => {}
             }
-            // A method can constrain an impl parameter only for that call.
-            // Its closures inherit the bound without changing the nominal type.
-            if (matches!(types.get(ty), Shape::Projection(..))
-                || self.scratch.closure_body && matches!(types.get(ty), Shape::Parameter(..)))
+            // Equality can transfer a bound on an associated type to a
+            // parameter. Keep the resulting Copy proof local to this body.
+            if matches!(types.get(ty), Shape::Projection(..) | Shape::Parameter(..))
                 && !types.is_copy(ty)
                 && seen.insert(ty)
             {

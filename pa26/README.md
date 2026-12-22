@@ -386,7 +386,14 @@ satisfy either requirement.
 A [generic accumulator](tests/spec/hosted-family-accumulator/main.rs)
 can pass `Vec::new` to one method and a closure to another. When both
 methods use the same associated family, retain the vector type so that
-`acc.push(item)` can infer its element type.
+`acc.push(item)` can infer its element type. The vector can come from
+[a nested call](tests/spec/hosted-nested-family-accumulator/main.rs)
+or an array of results of the same family.
+
+When an iterator supplies `Item = A`, a [bound on the item](tests/spec/hosted-projected-copy/main.rs)
+such as `I::Item: Copy` lets the body copy and clone values of `A`.
+This includes iterators declared as associated types. Keep the bound
+local to the body that requires it.
 
 A [parser chain](tests/spec/hosted-opaque-capture/main.rs) can produce its
 next parser inside a callback. Its marker field can use an error type

@@ -391,8 +391,7 @@ impl LocalProjections {
                 let result = terms.find_root(request.result);
                 if result.concrete().is_some() {
                     Self::infer_open_family_arguments(checker, terms, request)?;
-                } else if let Some(other) = terms.family_producer(result)
-                    && other < index
+                } else if let Some(other) = terms.family_producer(result, index)
                     && let Some(Some(previous)) = work.waiting.get(other)
                     && terms.find_root(previous.result) == result
                     && terms.variable_class(result) == Some(Class::Any)

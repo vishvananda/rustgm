@@ -304,6 +304,8 @@ impl TraitProof {
         let mut active_opaques = HashSet::default();
         let mut hidden_substitution: Option<Box<HiddenSubstitution>> = None;
         let mut structural = true;
+        let mut waiting = Vec::new();
+        let mut mark = 0;
         while let Some(task) = pending.pop() {
             let (trait_, subject) = match task {
                 Obligation::Prove(trait_, subject) => (trait_, subject),
@@ -395,8 +397,24 @@ impl TraitProof {
                     if item == root {
                         return Ok(Outcome::Missing);
                     }
-                    match self.select(checker, source, terms, assumptions, &goal)? {
+                    let prior = std::mem::replace(&mut self.cycle_depth, u16::MAX);
+                    let outcome = self.select(checker, source, terms, assumptions, &goal)?;
+                    let returns_here = self.cycle_depth == self.depth;
+                    self.cycle_depth = prior.min(self.cycle_depth);
+                    match outcome {
                         Outcome::Proven(_) => continue,
+                        Outcome::Missing
+                            if returns_here && self.opaque_depth == 0 && !pending.is_empty() =>
+                        {
+                            // A sibling may establish a marker blocked by an
+                            // ordinary trait. Only wait at the cycle root,
+                            // never at every fork along the returning path.
+                            if waiting.is_empty() {
+                                mark = self.provisional_mark();
+                            }
+                            waiting.push(goal);
+                            continue;
+                        }
                         outcome => return Ok(outcome),
                     }
                 }
@@ -445,6 +463,7 @@ impl TraitProof {
                         .lists
                         .get(fields)
                         .iter()
+                        .rev()
                         .map(|&field| Obligation::Prove(trait_, field)),
                 ),
                 Shape::Aggregate(def, nominal, _, args) => {
@@ -463,6 +482,7 @@ impl TraitProof {
                     checker.require_nominal_fields(nominal, source)?;
                     checker.prepare_const_application(subject)?;
                     let variants = checker.typed.aggregates.variants(nominal).len();
+                    let start = pending.len();
                     for index in 0..variants {
                         let fields = checker.typed.aggregates.variants(nominal)[index]
                             .fields
@@ -475,6 +495,8 @@ impl TraitProof {
                             ));
                         }
                     }
+                    // Visit sibling requirements in declaration order.
+                    pending[start..].reverse();
                 }
                 Shape::Projection(..) => {
                     // Resolving a field projection can use a caller equation
@@ -541,6 +563,17 @@ impl TraitProof {
                 Shape::Parameter(..) => return Ok(Outcome::Missing),
                 Shape::Closure(_, _, _, env) => pending.push(Obligation::Prove(trait_, env)),
                 Shape::Never | Shape::Primitive(_) | Shape::Item(..) | Shape::Function { .. } => {}
+            }
+        }
+        if !waiting.is_empty() {
+            if !self.retain_sibling_premises(mark) {
+                return Ok(Outcome::Missing);
+            }
+            for goal in waiting {
+                match self.select(checker, source, terms, assumptions, &goal)? {
+                    Outcome::Proven(_) => {}
+                    outcome => return Ok(outcome),
+                }
             }
         }
         // Structural cycles add no new requirements. The enclosing query

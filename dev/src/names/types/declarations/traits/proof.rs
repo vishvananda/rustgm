@@ -2755,7 +2755,7 @@ impl TraitProof {
 
     // Runs `proof` on goals and roots applied under `binders` more binders
     // than the caller's assumptions.
-    pub(in crate::names::types::declarations::traits) fn under_binders<T>(
+    pub(in crate::names::types) fn under_binders<T>(
         &mut self,
         binders: u32,
         proof: impl FnOnce(&mut Self) -> T,

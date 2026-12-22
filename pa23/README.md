@@ -85,7 +85,10 @@ existing LowIR backend contract.
   object's principal unchanged. A forwarding impl whose bound the object
   cannot meet does not cause a conflict, even through a generic wrapper.
   Check for a matching supertrait or written implementation first
-  (`tests/spec/members/object-coherence/`).
+  (`tests/spec/members/object-coherence/`). Compare the arguments of
+  each supplied trait and the associated types the object specifies.
+  An object with `Item = u8` cannot supply `Item = u16`. A single
+  `Read<'a>` bound cannot supply `for<'b> Read<'b>`.
 - Permit nominal struct-tail reference `as` casts through the existing object
   coercion proof and selected terminal conversion. Preserve single evaluation,
   prefix storage, virtual dispatch, mutability and borrowed object lifetimes.
@@ -137,7 +140,10 @@ existing LowIR backend contract.
   current search. Discard conditional results that depend on a
   failed candidate and check the rest of the record for raw pointers.
   A [cycle through another ordinary trait](tests/spec/markers/nested-obligations/inductive.rs)
-  cannot use a provisional marker result to prove itself.
+  cannot use a provisional marker result to prove itself. If a
+  [sibling field](tests/spec/markers/nested-obligations/sibling.rs)
+  establishes the same marker through an independent marker cycle,
+  the ordinary trait may use that proof in either field order.
   When [several methods](tests/spec/markers/nested-obligations/table.rs)
   share a trait object table, select the implementation once for each
   trait and its arguments. Resolve default and overridden methods

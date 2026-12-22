@@ -36,7 +36,10 @@ result does not name the binder's lifetimes: `F: for<'a> Apply<&'a T, Out = X>`
 infers `X` from the normal form of `<F as Apply<&'a T>>::Out` for a fresh `'a`,
 and the call still proves the clause for every lifetime. A caller premise whose
 result names the bound lifetime, as `Out = &'a u8`, supplies no single `X` and
-rejects (`tests/spec/binders/equality-arguments/`). A clause that settles an
+rejects (`tests/spec/binders/equality-arguments/`). A result borrowing
+[an outer lifetime](tests/spec/binders/equality-arguments/outer-result.rs)
+can determine `X`, since every choice of the inner lifetime gives the
+same result. A clause that settles an
 open input, as `F: for<'a> Apply<&'a Pair>` does for `f.apply(&value)`, gives
 the input a fresh lifetime for each bound one, never `'static`, and the
 borrowed argument then coerces to it.
@@ -118,11 +121,20 @@ and trait inputs, and separate family arguments. Validate arity, parameter kinds
 visibility, result bounds and each family's where clauses, including unused impls.
 A definition cannot strengthen the declared application requirements.
 
+Check each [family's result bounds](tests/spec/families/member-bounds/)
+under its own parameter bounds and where clauses. For example,
+`type Map<K>: Lookup<K::Id> where K: Key` can use the associated type
+`Id` from `Key`. The clause applies only to `Map`.
+
 Apply the pinned rules for required where clauses on GAT declarations, including
 requirements inferred from method uses, their intersection across multiple uses
 and propagation through associated result bounds. Do not assume every GAT needs
 `Self: 'a`, or omit a required clause because the current impl happens to work.
 Use the retained typed signatures and contracts to compute these requirements.
+For `fn view<'a>(&'a self) -> Self::View<'a, Self::Id<u16>>`, the
+[projected argument](tests/spec/families/required/projected-argument.rs)
+outlives the borrow. The declaration of `View<'a, T>` therefore requires
+both `Self: 'a` and `T: 'a`.
 
 A projection outlives a lifetime when every input of its application does, even
 when no bound states it. Apply this in impl headers and associated definitions

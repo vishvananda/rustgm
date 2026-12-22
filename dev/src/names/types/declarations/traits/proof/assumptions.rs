@@ -1467,12 +1467,14 @@ impl Assumptions {
         }
         let types = &checker.typed.types;
         let mut subjects = Vec::new();
+        let mut parents = Vec::new();
         let mut collect = |ty| {
-            if let Shape::Projection(_, receiver, ..) = types.get(ty)
-                && matches!(types.get(receiver), Shape::Aggregate(..))
-                && subjects.last() != Some(&ty)
-            {
-                subjects.push(ty);
+            if let Shape::Projection(_, receiver, ..) = types.get(ty) {
+                match types.get(receiver) {
+                    Shape::Aggregate(..) if subjects.last() != Some(&ty) => subjects.push(ty),
+                    Shape::Projection(..) => parents.push(receiver),
+                    _ => {}
+                }
             }
         };
         for goal in self.normalized.pending.iter().chain(&self.normalized.rigid) {
@@ -1486,6 +1488,18 @@ impl Assumptions {
                     collect(ty);
                 }
             }
+        }
+        // A method may constrain an associated type of another member.
+        // Apply the parent's own contract before indexing the constraint.
+        // For example K: J<I = A> transfers <Self::K as J>::I: M to A.
+        if !parents.is_empty() {
+            self.elaborate_projection_contracts(
+                checker,
+                source,
+                parents,
+                0,
+                (None, None, None, None),
+            )?;
         }
         if subjects.is_empty() {
             return Ok(());

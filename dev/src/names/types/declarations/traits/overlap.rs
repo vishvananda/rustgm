@@ -418,7 +418,7 @@ impl OverlapProof {
                         (&[], arguments),
                         None,
                     )?;
-                    self.impossible_trait(checker, source, terms, &goal)?
+                    self.impossible_trait(checker, source, terms, &goal, List::EMPTY)?
                 }
                 Predicate::Trait(application) => Self::impossible_projected_call(
                     checker,
@@ -487,7 +487,7 @@ impl OverlapProof {
                 checker.generics.argument(owner, arguments, parameter)
         {
             if let Some(kind) = checker.graph.call_trait(definition) {
-                return Ok(lacks_builtin_call(checker, terms, subject, kind));
+                return Ok(lacks_builtin_call(checker, terms, subject, kind, &[]));
             }
             if checker.graph.source_call_trait(definition)
                 && let Some(Shape::Aggregate(nominal, ..)) =
@@ -542,7 +542,7 @@ impl OverlapProof {
             (&[], arguments),
             None,
         )?;
-        self.impossible_trait(checker, source, terms, &goal)
+        self.impossible_trait(checker, source, terms, &goal, application.lifetimes)
     }
 
     /// An object can witness its principal and supertraits without an impl
@@ -550,29 +550,66 @@ impl OverlapProof {
     fn object_may_witness(
         &mut self,
         checker: &mut Checker<'_>,
-        terms: &Terms,
+        terms: &mut Terms,
         subject: Term,
-        required: DefId,
+        goal: &Goal,
+        quantified: List,
     ) -> Result<bool> {
+        let required = goal.definition;
+        let types = &checker.typed.types;
         // The demanded header path records all upcasts on the object itself,
         // even while one of its type arguments is an inference variable.
         let mut principal = None;
         let mut parents = false;
-        if let Some(bounds) = terms.object_bound_terms(&checker.typed.types, subject) {
-            for (bound, _) in bounds {
-                match bound {
-                    ObjectBound::Principal(def, _) | ObjectBound::Supertrait(def, _)
-                        if def == required =>
-                    {
-                        return Ok(true);
+        let mut candidates = Vec::new();
+        if let Some(bounds) = terms.object_bound_terms(types, subject) {
+            for (bound, arguments) in bounds {
+                let (def, inputs) = match bound {
+                    ObjectBound::Principal(def, inputs) => {
+                        principal = Some(def);
+                        (def, inputs)
                     }
-                    ObjectBound::Principal(def, _) => principal = Some(def),
-                    ObjectBound::Supertrait(..) => parents = true,
-                    _ => {}
+                    ObjectBound::Supertrait(def, inputs) => {
+                        parents = true;
+                        (def, inputs)
+                    }
+                    _ => continue,
+                };
+                if def != required {
+                    continue;
                 }
+                // An object with a single early lifetime cannot supply a
+                // promise for all lifetimes, even at the static instance.
+                if types.region_lists.get(quantified).iter()
+                    .zip(types.region_lists.get(inputs.lifetimes))
+                    .any(|(needed, given)| matches!(needed, Region::Bound { depth: 0, .. })
+                        && !matches!(given, Region::Bound { depth: 0, index } if *index < inputs.binders))
+                {
+                    continue;
+                }
+                if arguments.is_empty() {
+                    return Ok(true);
+                }
+                candidates.push(arguments.to_vec());
             }
         }
-        let Some(principal) = principal.filter(|_| !parents) else {
+        for arguments in candidates {
+            let offered = Goal {
+                definition: required,
+                subject,
+                arguments,
+                lifetimes: List::EMPTY,
+                origin: None,
+                assumption_only: false,
+            };
+            let checkpoint = terms.checkpoint();
+            let result = relate_inputs(types, terms, &offered, goal);
+            terms.resolve_checkpoint(checkpoint, false);
+            if !matches!(result, Err(Failure::Mismatch | Failure::Occurs)) {
+                return Ok(true);
+            }
+        }
+        let Some(principal) = principal.filter(|&def| !parents && def != required) else {
             return Ok(false);
         };
         // Linear headers can form the target before the principal's bounds
@@ -608,6 +645,7 @@ impl OverlapProof {
         source: Site,
         terms: &mut Terms,
         goal: &Goal,
+        quantified: List,
     ) -> Result<bool> {
         let root = terms.root(goal.subject);
         let types = &checker.typed.types;
@@ -630,7 +668,13 @@ impl OverlapProof {
             return Ok(false);
         }
         if let Some(kind) = checker.graph.call_trait(goal.definition) {
-            return Ok(lacks_builtin_call(checker, terms, root, kind));
+            return Ok(lacks_builtin_call(
+                checker,
+                terms,
+                root,
+                kind,
+                &goal.arguments,
+            ));
         }
         let imported = checker.graph.def(goal.definition).site.is_none();
         // Compiler-provided traits can have evidence outside the impl index.
@@ -655,7 +699,7 @@ impl OverlapProof {
             return Ok(false);
         }
         if matches!(terms.shape(types, root), Some(Shape::Object(..)) | None)
-            && self.object_may_witness(checker, terms, root, goal.definition)?
+            && self.object_may_witness(checker, terms, root, goal, quantified)?
         {
             return Ok(false);
         }
@@ -980,7 +1024,9 @@ fn lacks_builtin_call(
     terms: &mut Terms,
     mut subject: Term,
     mut kind: CallTrait,
+    arguments: &[Argument],
 ) -> bool {
+    let types = &checker.typed.types;
     loop {
         subject = terms.root(subject);
         match terms.shape(&checker.typed.types, subject) {
@@ -993,19 +1039,80 @@ fn lacks_builtin_call(
                 kind = forwarded;
                 subject = referent;
             }
+            Some(Shape::Function { .. }) => {
+                return incompatible_signature(types, terms, subject, arguments);
+            }
+            Some(Shape::Object(..)) | None
+                if terms.object_bound_terms(types, subject).is_some() =>
+            {
+                let offered = terms
+                    .object_bound_terms(types, subject)
+                    .into_iter()
+                    .flatten()
+                    .find_map(|(bound, args)| {
+                        let (ObjectBound::Principal(def, _) | ObjectBound::Supertrait(def, _)) =
+                            bound
+                        else {
+                            return None;
+                        };
+                        checker
+                            .graph
+                            .call_trait(def)
+                            .filter(|&given| given <= kind)?;
+                        args.first().copied()
+                    });
+                return match offered {
+                    Some(Argument::Type(signature)) => {
+                        incompatible_signature(types, terms, signature, arguments)
+                    }
+                    _ => true,
+                };
+            }
             None
             | Some(
                 Shape::Parameter(..)
                 | Shape::Projection(..)
                 | Shape::Opaque(..)
-                | Shape::Object(..)
-                | Shape::Function { .. }
                 | Shape::Item(..)
                 | Shape::Closure(..),
             ) => return false,
             Some(_) => return true,
         }
     }
+}
+
+fn incompatible_signature(
+    types: &Types,
+    terms: &mut Terms,
+    signature: Term,
+    arguments: &[Argument],
+) -> bool {
+    let signature = terms.root(signature);
+    let Some(Shape::Function {
+        unsafe_,
+        abi,
+        variadic,
+        binders,
+        ..
+    }) = terms.shape(types, signature)
+    else {
+        return false;
+    };
+    if unsafe_ || variadic || abi != crate::names::types::store::Abi::Rust {
+        return true;
+    }
+    let [Argument::Type(required)] = arguments else {
+        return false;
+    };
+    let required = terms.root(*required);
+    if !matches!(terms.shape(types, required), Some(Shape::Function { binders: needed, .. }) if binders == needed)
+    {
+        return false;
+    }
+    let checkpoint = terms.checkpoint();
+    let result = terms.relate(types, signature, required, Relation::Equal, true);
+    terms.resolve_checkpoint(checkpoint, false);
+    matches!(result, Err(Failure::Mismatch | Failure::Occurs))
 }
 
 fn object_principal(types: &Types, terms: &Terms, root: Term) -> Option<DefId> {

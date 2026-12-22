@@ -8947,6 +8947,176 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/members/object-coherence/single-lifetime.rs",
+      "source_sha256": "83123d270975dc8e08c399075b823ce3e8fcf1d4977809f2775657951dbe4fe3",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.members"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/members/object-coherence/all-lifetimes.rs",
+      "source_sha256": "dd67303add954e497fb18b7ffff163e3231eccd78bdd6203e3561c1f606f6d02",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.members"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/members/object-coherence/different-argument.rs",
+      "source_sha256": "f7038cc6225ff68aca501541a7303dc5f52bc979857aeebfee98eb9d961b4abf",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.members"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/members/object-coherence/matching-argument.rs",
+      "source_sha256": "8555d5ec86f68d573e116a3cb8d258fdd1e9b6030f558bd34ba001a833e2ab49",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.members"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/members/object-coherence/different-item.rs",
+      "source_sha256": "20c7b14c88829a5d89baafe136f0626da338a0c82d6345e51aeb6b34aa4fa10d",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.members"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/members/object-coherence/matching-item.rs",
+      "source_sha256": "446fd451584fe969d396e8a1580424bfe9d86c34f8750b797444748c14f786a0",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.members"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/markers/nested-obligations/sibling.rs",
+      "source_sha256": "2e32e2c9bb86dd91b0a481e092ade3653b223d19cc2c606547cc48b2f44b3466",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/markers/nested-obligations/sibling-first.rs",
+      "source_sha256": "01bdeb48bf7dbe6b7fcd0aec02f7234d9ef4b7138850725268f0caa7f50eebdd",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/markers/nested-obligations/gate-only.rs",
+      "source_sha256": "5579646b24296894c6718bfca19a0272be8985c4cf784f641a8c7881554ec9c1",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/markers/nested-obligations/bad-sibling.rs",
+      "source_sha256": "e91d5be0fc9a7d80a73a5552242a684c08d7c505b873a58db87253ac598ddda2",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }

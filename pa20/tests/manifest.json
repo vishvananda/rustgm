@@ -33541,6 +33541,42 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/projections/member-promise/default.rs",
+      "source_sha256": "af70745b16777bbd17de362178b7de33d58b27a1c272217b02dd08ac597dba41",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/member-promise/other.rs",
+      "source_sha256": "3369713170c29468662a7cb4e7a48ae6d392f506299274bd86439ffc6c702a7c",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

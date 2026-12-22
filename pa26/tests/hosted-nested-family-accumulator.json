@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-nested-family-accumulator/main.rs",
+  "source_sha256": "ad40e48f346260ca61b678da0b9aa56c768ce22c1650f10012aab6298b9b939c",
+  "stdout": "[-7] 2\n"
+}

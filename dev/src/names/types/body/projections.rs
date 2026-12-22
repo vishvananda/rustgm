@@ -808,13 +808,18 @@ impl Body<'_, '_> {
             return Ok(result);
         }
         let witness = self.regions.next;
-        let result = work.proof.normalize_required_type(
-            self.checker,
-            site,
-            &work.assumptions,
-            ty,
-            (witness, constant_parent, depth),
-        )?;
+        // Match caller equations below the requirement's binders. Its
+        // result may borrow an outer lifetime even when the trait input
+        // names the innermost one.
+        let result = work.proof.under_binders(depth, |proof| {
+            proof.normalize_required_type(
+                self.checker,
+                site,
+                &work.assumptions,
+                ty,
+                (witness, constant_parent, depth),
+            )
+        })?;
         if depth == 0 {
             work.proof
                 .publish_witnesses(site, &mut self.regions, &mut self.checker.typed.regions);

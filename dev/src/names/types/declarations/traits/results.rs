@@ -592,14 +592,15 @@ impl AssociatedResults {
             // Projection prerequisites in a family where clause use this
             // family's complete binder and declaration environment.
             lower.projection_owner = Some(def);
+            lower.projection_parent = Some(trait_def);
             let item = lower.checker.item(site).clone();
             lower.lower_signature_predicates(site, item.generics, item.where_clause)?;
             let predicates = std::mem::take(&mut lower.predicates);
             lower.checker.publish_family_contract(def, predicates)?;
         } else {
             lower.frames.push(binder);
+            lower.projection_owner = Some(trait_def);
         }
-        lower.projection_owner = Some(trait_def);
         lower.lower_outlives(
             site,
             bounds,

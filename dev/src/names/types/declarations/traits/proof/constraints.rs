@@ -1602,19 +1602,20 @@ impl TraitProof {
                 (List::EMPTY, List::EMPTY)
             };
             let original = checker.family_projection(request.member, application, family);
-            if mode == AppliedProjection::Overlap
-                && (!checker.closed_trait(application) || checker.typed.types.has_regions(original))
-            {
-                continue;
-            }
             if request.depth != 0 && checker.typed.types.has_regions(original) {
                 if required {
                     return Ok(Err(Failure::Unresolved));
                 }
                 continue;
             }
-            let result = if mode == AppliedProjection::Inherent {
-                self.normalize_constraint_type(checker, source, assumptions, original)?
+            let result = if mode == AppliedProjection::Overlap
+                && (!checker.closed_trait(application) || checker.typed.types.has_regions(original))
+            {
+                // An object can fix this result even when another impl
+                // or a different object lifetime could match the header.
+                assumptions.object_projection_equation(checker, source, original, application, 0)?
+            } else if mode == AppliedProjection::Inherent {
+                Some(self.normalize_constraint_type(checker, source, assumptions, original)?)
             } else {
                 let mut roots = [original];
                 self.normalize_constraint_roots_with(
@@ -1627,8 +1628,9 @@ impl TraitProof {
                         &mut ConstraintTypes::default(),
                     ),
                 )?;
-                roots[0]
+                Some(roots[0])
             };
+            let Some(result) = result else { continue };
             if mode == AppliedProjection::Overlap
                 && (checker.typed.types.contains_projection(result)
                     || !self.requirements.is_empty()

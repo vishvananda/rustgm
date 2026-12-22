@@ -11,10 +11,9 @@ pub(in crate::names::types) enum Dependency {
 pub(super) struct Observers {
     waiting: HashMap<Dependency, Vec<u32>>,
     ready: Vec<u32>,
-    // An unresolved associated family result can feed a later call
-    // before its arguments are known. Keep the earliest request for
-    // each open result, following the same committed links as goals.
-    family_results: HashMap<Term, usize>,
+    // A family producer may precede its consumer (a binding) or follow
+    // it (a nested call). Track both ends as result classes merge.
+    family_results: HashMap<Term, (usize, usize)>,
     parent: Option<Box<Observers>>,
 }
 
@@ -54,8 +53,9 @@ impl Observers {
                 && let Some(slot) = writable.family_results.remove(&term)
                 && target.concrete().is_none()
             {
-                let first = writable.family_results.entry(target).or_insert(slot);
-                *first = (*first).min(slot);
+                let (first, last) = writable.family_results.entry(target).or_insert(slot);
+                *first = (*first).min(slot.0);
+                *last = (*last).max(slot.1);
             }
             if let Some(watchers) = writable.waiting.remove(&dependency) {
                 writable.ready.extend(watchers);
@@ -83,11 +83,16 @@ impl Terms {
         self.observers
             .get_or_insert_with(Box::default)
             .family_results
-            .insert(result, slot);
+            .insert(result, (slot, slot));
     }
 
-    pub(in crate::names::types) fn family_producer(&self, root: Term) -> Option<usize> {
-        self.observers.as_ref()?.family_results.get(&root).copied()
+    pub(in crate::names::types) fn family_producer(
+        &self,
+        root: Term,
+        consumer: usize,
+    ) -> Option<usize> {
+        let &(first, last) = self.observers.as_ref()?.family_results.get(&root)?;
+        (first != last).then_some(if consumer == first { last } else { first })
     }
 
     pub(in crate::names::types) fn observe(&mut self, dependency: Dependency, id: u32) {

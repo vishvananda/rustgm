@@ -1013,6 +1013,31 @@ impl Checker<'_> {
         }
         let arguments = arguments.to_vec();
         let lifetimes = types.region_lists.get(goal.lifetimes).to_vec();
+        // A result bound is formed under its own family's clauses. Do not
+        // add those assumptions to the shared trait or a sibling member.
+        let mut local;
+        let assumptions = if let Shape::Projection(member, ..) = types.get(goal.subject)
+            && let Some(family) = self.family(member)
+            && assumptions.feature_owner == Some(family.parent)
+            && !family.predicates.is_empty()
+            && self.typed.definition_type(member)? == goal.subject
+        {
+            let parent = family.parent;
+            let clauses = family.predicates.clone();
+            let written = self
+                .typed
+                .traits
+                .results()?
+                .written_contract(member)
+                .to_vec();
+            local = Assumptions::default();
+            local.extend(self, parent, owner)?;
+            local.extend_predicates(self, site, &clauses)?;
+            local.extend_predicates(self, site, &written)?;
+            &local
+        } else {
+            assumptions
+        };
         let mut env = TypeEnvironment::new(
             self,
             site,

@@ -26,6 +26,11 @@ the promised result under its actual parameter environment. A caller can use tha
 promise only after proving the parent trait application. A requirement on an
 associated result does not imply the same requirement on its inputs.
 
+In a [default method](tests/spec/projections/member-promise/), a declaration
+`type Entry: Row<Item = T>` lets a bound on `<Self::Entry as Row>::Item`
+supply that same bound on `T`. Use it when looking up methods on `T`.
+It gives no permission to call those methods on another parameter.
+
 A callee type parameter that only an associated equality determines, as `U` in
 `fn record<M, U>(m: &M) where M: Measure<Unit = U>`, is inferred at each call
 from the normal form of `<M as Measure>::Unit`, through the caller's premise or

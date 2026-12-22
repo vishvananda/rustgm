@@ -497,6 +497,17 @@ impl RequiredBounds {
         first: usize,
     ) -> Result<()> {
         checker.spend_trait_work(source)?;
+        // A projected family argument outlives the borrow when all of
+        // its inputs do. Prove this before testing the formal parameter.
+        if let Predicate::Type(ty, target) = actual {
+            self.proof.prove_projection_bound(
+                &checker.typed,
+                checker.graph,
+                source,
+                (ty, target),
+                &mut self.answers,
+            )?;
+        }
         let start = self.proof.requirement_count();
         self.proof.predicate(&checker.typed, actual, false, source);
         self.queries.push((

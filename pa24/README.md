@@ -263,7 +263,10 @@ LowIR instances.
   on a type being uncallable: `impl<T, F: FnMut(&T, &T) -> bool> P<T> for F`
   is disjoint from `impl P<u8> for Local` and, for `P`, from `impl P for u8`.
   `&F` is callable only through `F: Fn` and `&mut F` through `F: FnMut`.
-  Function pointers and callable objects remain possible implementers
+  A safe Rust function pointer can satisfy a callable bound when its
+  input types, arity and output match. An unsafe or foreign function
+  pointer cannot. Check the call trait and signature supplied by a
+  callable object before declaring an overlap
   (`tests/spec/callable-coherence/`).
 - Coerce noncapturing closures to compatible function pointers through the
   existing calling convention. Check inputs, result and callable safety. A
@@ -367,8 +370,10 @@ LowIR instances.
   An earlier call can return a type with an unknown argument, such as
   `M::Value<Buffer<_>>`. When the next call takes that same abstract
   family, the closure can use the [buffer's methods](tests/spec/family-callable-inputs/accumulator/assignment.rs)
-  to determine the missing element type. Keep both family applications
-  subject to their original bounds.
+  to determine the missing element type. This also applies when the
+  [first call is nested](tests/spec/family-callable-inputs/accumulator/nested.rs)
+  inside the second. Keep both family applications subject to their
+  original bounds.
   An opaque result that captures a callback can still expose its
   declared associated item type. Use that type to choose between
   implementations taking owned or borrowed items, even when the

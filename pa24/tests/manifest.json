@@ -30414,6 +30414,93 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/callable-coherence/different-signatures.rs",
+      "source_sha256": "6543a71ac3700d8d018b5ee21af4032202bbe2f3543d0d5940a6c7182ffe30ff",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/callable-coherence/different-objects.rs",
+      "source_sha256": "500c911688aa8e1929773e109c257e4c2d1a4699db892b1295d827363fb539f0",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/callable-coherence/matching-object.rs",
+      "source_sha256": "eb44fa9d5769b4997a2dec8707becfacaadeb6b452a8adf72e3f6fea07550890",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/family-callable-inputs/accumulator/nested.rs",
+      "source_sha256": "2fc20cf9889ebbbd075f95a454b98c0f477bbe361eeee0f4df4d71b40a29e08f",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/family-callable-inputs/accumulator/nested-wrong.rs",
+      "source_sha256": "d15f38090b48a38df81574a1ca0056106544c0fd2639208851de0c615e040ef2",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }
