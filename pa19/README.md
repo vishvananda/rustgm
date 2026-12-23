@@ -125,6 +125,17 @@ and a `&mut Program` argument, alone or in a tuple, coerces to `&Program`
 under a fresh lifetime. A second implementation leaves the input to the
 argument's own type (`tests/spec/trait-argument-coercion/`).
 
+Include [aggregate bounds](tests/spec/trait-inference/aggregate-numbers/)
+when solving numeric literals. For example, given `struct Pixel<T: Sample>
+{ value: T }` and only `impl Sample for u8`, the field in
+`Pixel { value: 4 }` has type `u8`. A tuple constructor, enum variant
+or assignment through `Pixel<_>` uses the same bound. Check all trait
+arguments before choosing an implementation. If both `u8` and `u16`
+remain possible, leave the literal open for more context or ordinary
+numeric fallback. Check its range against the inferred type. Reading
+an unknown field in `pixel.value + 1` leaves its type open because the
+right operand can have a different type.
+
 A unique [caller bound](tests/spec/trait-argument-coercion/caller-slice.rs)
 can supply the slice type for an array argument. Apply it to both
 `reader.read(values)` and `Read::read(&reader, values)` after the first

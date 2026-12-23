@@ -20330,6 +20330,150 @@
         "default_lints": true
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-inference/aggregate-numbers/constructors.rs",
+      "source_sha256": "70b4a6eeb8277a5489c1d0a0b2a3575e7bdd9f740899043efde79a9c979a0956",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-inference/aggregate-numbers/annotation.rs",
+      "source_sha256": "b456c1d5ed82b3df47b64d32bb7ac04eb5a404ea44092a0e6704f4d2c7b4bad2",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-inference/aggregate-numbers/float.rs",
+      "source_sha256": "24a54f09e6ed821aaf92f5e21ef630278c76a4adb17141219d902c22a6f58729",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-inference/aggregate-numbers/paired.rs",
+      "source_sha256": "2cf7b408d9e4b1fad88d171176eede914af2c8c3570d98a05deaad6b9e39c3d2",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-inference/aggregate-numbers/competing.rs",
+      "source_sha256": "f56127b67a34340853107c03f405ea5fc943a3dd8aaae0bc1adb8428caeaf63c",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-inference/aggregate-numbers/out-of-range.rs",
+      "source_sha256": "83c508f4b03fd25f2beb97530f2c45c8e602e2c7a38b848fc5e81e96262ddc2f",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-inference/aggregate-numbers/explicit.rs",
+      "source_sha256": "828974aede3fbd6cda697e7ddf665a0c02c3702254640b44d4ed4e3f192e148e",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-inference/aggregate-numbers/read.rs",
+      "source_sha256": "497d69704492a1e0a5b399370c29969801769ce9d9dde04a08cc49bdcff5fbe1",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

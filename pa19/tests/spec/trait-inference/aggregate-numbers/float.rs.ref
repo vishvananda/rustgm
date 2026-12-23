@@ -1,0 +1,28 @@
+function @rg.17() -> void {
+  slot $s0 : obj<4x4>
+  slot $s1 : obj<4x4>
+  block ^b0:
+    store f32 1.50000000000000000e0, $s1
+    %t0 = addr $s1
+    %t1 = addr $s0
+    copyobj 4x4 %t0, %t1
+    %t2 = load f32 $s0
+    %t3 = cmp ne f32 %t2, 1.50000000000000000e0
+    %t4 = convert trunc i1 i64 %t3
+    branch %t4, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b3:
+    return void
+  block ^b1:
+    jump ^b4
+  block ^b4:
+    jump ^b4
+  block ^b5:
+    unreachable
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.17()
+    return i64 0
+}

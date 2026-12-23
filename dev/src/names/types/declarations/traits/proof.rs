@@ -3184,7 +3184,7 @@ fn cap_holds(
 }
 
 impl TraitProof {
-    pub(super) fn instantiate(
+    pub(in crate::names::types) fn instantiate(
         &mut self,
         (checker, source, terms): ProofContext<'_, '_>,
         header: Application,

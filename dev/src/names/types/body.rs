@@ -686,6 +686,7 @@ impl<'a, 'g> Body<'a, 'g> {
         self.infer_opaque_output_equalities()?;
         self.finish_outer_signature_premises()?;
         self.finish_deferred_callable_inference()?;
+        self.infer_nominal_numbers()?;
         self.infer_numeric_operands()?;
         self.finish_capture_formations()?;
         self.finish_object_conversions()?;
