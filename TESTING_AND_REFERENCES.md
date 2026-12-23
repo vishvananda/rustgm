@@ -679,6 +679,13 @@ whole manifest hash is unchanged; refresh it fully before adding cases. Historic
 batches with a different base must be explicitly superseded with exact retained
 receipt hashes; missing, altered or unexplained historical batches fail validation.
 
+When two branches add cases to the same assignment, their scoped receipts
+can cover every case while neither records the merged manifest hash.
+Run the merged selection against the reviewed sidecars. Once it passes,
+use the authorized scoped generator on that selection with the merged
+compiler. Check that all three sidecars per case stay byte-identical and
+run `make test-harness` to verify the combined manifest and receipt.
+
 Only the explicit `ref-test` targets and an authorized selected `--bless` batch regenerate sidecars. The generator first
 checks every declared outcome and writes no reference if any differs. Review
 the complete generated diff. `reference.json` records source and input hashes;
