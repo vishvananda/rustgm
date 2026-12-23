@@ -1,17 +1,21 @@
 # PA23 fixtures
 
-The manifest owns 572 course-authored LowIR fixtures. Of these, 357 accept and 215 reject.
+[Principal inputs](spec/conversions/principal-input/) check inference,
+dispatch and an incompatible argument. [Marker proofs](spec/markers/proof-scope/)
+pair independent sibling obligations with a cycle through ordinary bounds.
+
+The manifest owns 581 course-authored LowIR fixtures. Of these, 364 accept and 217 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 169 native execution controls and 188 explicit
+oracles. Accepted inputs include 175 native execution controls and 189 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
 | Family | Cases | Responsibility |
 | --- | ---: | --- |
 | annotations | 59 | Dyn compatibility, associated bindings, quantified principals and default binding time |
-| conversions | 73 | Concrete implementations, equalities and object coercion proof |
+| conversions | 76 | Concrete implementations, equalities and object coercion proof |
 | members | 84 | Intrinsic object evidence, method selection and scoped requirements |
-| markers | 171 | Structural and explicit builtin markers, object marker sets and proof cycles |
+| markers | 177 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
 | dispatch | 47 | Virtual/default/inherited calls, ABI, conditional method slots and reification |
 | lifetimes | 61 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |

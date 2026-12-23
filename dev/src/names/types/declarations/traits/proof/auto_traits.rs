@@ -20,6 +20,7 @@ enum Obligation {
     Prove(AutoTrait, TypeId),
     FinishField(AutoTrait, TypeId),
     FinishOpaque(OpaqueId),
+    LeaveStructural,
 }
 
 #[cfg(test)]
@@ -170,7 +171,23 @@ impl Checker<'_> {
 }
 
 impl TraitProof {
-    pub(super) fn can_close_auto_cycle(typed: &TypedCrate, key: Application) -> bool {
+    // The enclosing proof still has to discharge every premise. A
+    // cycle across an ordinary goal needs an independent sibling proof.
+    pub(super) fn auto_cycle(
+        &mut self,
+        typed: &TypedCrate,
+        key: Application,
+        depth: u16,
+    ) -> Outcome {
+        if depth <= self.inductive_depth {
+            self.blocked_cycles += 1;
+        } else if Self::can_close_auto_cycle(typed, key) {
+            return Outcome::Proven(Evidence::Builtin);
+        }
+        Outcome::Missing
+    }
+
+    fn can_close_auto_cycle(typed: &TypedCrate, key: Application) -> bool {
         if matches!(typed.types.get(key.subject), Shape::Opaque(..)) {
             return false;
         }
@@ -220,19 +237,41 @@ impl TraitProof {
             checker.typed.types.get(root.subject),
             Shape::Aggregate(..) | Shape::Tuple(..)
         );
-        let saved = if aggregate {
+        let saved = if aggregate && self.provisional_mark() == 0 {
             self.suspend_outer_subgoals()
         } else {
             None
         };
         let owns_scope = aggregate && self.begin_subgoals(checker, source, assumptions, false);
-        let result = self.auto_trait_fields(
+        let blocked = self.blocked_cycles;
+        let mut result = self.auto_trait_fields(
             checker,
             source,
             terms,
             assumptions,
             (root_trait, root.subject),
         );
+        // Lazy header publication invalidates the memo that a deferred
+        // sibling needs. Replay a cyclic failure once in the updated scope.
+        if owns_scope
+            && matches!(result, Ok(Outcome::Missing))
+            && self.blocked_cycles != blocked
+            && revision != checker.type_publication_revision()
+        {
+            self.requirements.truncate(effects.0);
+            self.equalities.truncate(effects.1);
+            self.next_witness = effects.2;
+            self.witness_mode = effects.3;
+            self.opaque_depth = opaque_depth;
+            self.cycle_depth = u16::MAX;
+            result = self.auto_trait_fields(
+                checker,
+                source,
+                terms,
+                assumptions,
+                (root_trait, root.subject),
+            );
+        }
         // A cycle back to this root or one of its children is
         // discharged when all fields succeed. A cycle through an
         // enclosing marker is still provisional until its proof ends.
@@ -298,6 +337,32 @@ impl TraitProof {
         assumptions: &Assumptions,
         root: (AutoTrait, TypeId),
     ) -> Result<Outcome> {
+        let mut structural_path = Vec::new();
+        let outcome = self.walk_auto_fields(
+            checker,
+            source,
+            terms,
+            assumptions,
+            root,
+            &mut structural_path,
+        );
+        // Early rejection or a failed query can leave the walk before its
+        // exit markers. Remove only goals that this frame entered.
+        for key in structural_path {
+            self.active.remove(&key);
+        }
+        outcome
+    }
+
+    fn walk_auto_fields(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        root: (AutoTrait, TypeId),
+        structural_path: &mut Vec<Application>,
+    ) -> Result<Outcome> {
         let mut pending = vec![Obligation::Prove(root.0, root.1)];
         let mut seen = HashSet::default();
         let mut active_fields = checker.opaque_readiness.is_some().then(HashMap::default);
@@ -309,6 +374,13 @@ impl TraitProof {
         while let Some(task) = pending.pop() {
             let (trait_, subject) = match task {
                 Obligation::Prove(trait_, subject) => (trait_, subject),
+                Obligation::LeaveStructural => {
+                    let key = structural_path
+                        .pop()
+                        .ok_or(Missing("structural marker goal"))?;
+                    self.active.remove(&key);
+                    continue;
+                }
                 Obligation::FinishOpaque(id) => {
                     active_opaques.remove(&id);
                     self.opaque_depth -= 1;
@@ -391,20 +463,48 @@ impl TraitProof {
                     checker.index_early_auto_trait_headers(source, key)?;
                     explicit = checker.auto_trait_has_explicit_header(definition, subject);
                 }
+                // The iterative traversal flattens nested records. Publish
+                // their active marker goals just as recursive selection would,
+                // so an impl reached through a field can close the right cycle.
+                if item != root
+                    && !explicit
+                    && matches!(shape, Shape::Aggregate(..) | Shape::Tuple(..))
+                {
+                    match self.active.entry(key) {
+                        std::collections::hash_map::Entry::Vacant(entry) => {
+                            entry.insert((self.depth, self.opaque_depth));
+                            structural_path.push(key);
+                            pending.push(Obligation::LeaveStructural);
+                        }
+                        std::collections::hash_map::Entry::Occupied(_) => {
+                            structural = false;
+                            match self.select(checker, source, terms, assumptions, &goal)? {
+                                Outcome::Proven(_) => continue,
+                                outcome => return Ok(outcome),
+                            }
+                        }
+                    }
+                }
                 if explicit {
                     structural = false;
                     // A written impl suppresses synthesis for the entire outer family.
                     if item == root {
                         return Ok(Outcome::Missing);
                     }
+                    let blocked = self.blocked_cycles;
                     let prior = std::mem::replace(&mut self.cycle_depth, u16::MAX);
-                    let outcome = self.select(checker, source, terms, assumptions, &goal)?;
-                    let returns_here = self.cycle_depth == self.depth;
+                    let outcome =
+                        self.select_premise(checker, source, terms, assumptions, &goal)?;
+                    let returns_here =
+                        self.cycle_depth <= self.depth && self.cycle_depth > self.inductive_depth;
                     self.cycle_depth = prior.min(self.cycle_depth);
                     match outcome {
                         Outcome::Proven(_) => continue,
                         Outcome::Missing
-                            if returns_here && self.opaque_depth == 0 && !pending.is_empty() =>
+                            if returns_here
+                                && self.blocked_cycles != blocked
+                                && self.opaque_depth == 0
+                                && !pending.is_empty() =>
                         {
                             // A sibling may establish a marker blocked by an
                             // ordinary trait. Only wait at the cycle root,

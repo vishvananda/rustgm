@@ -204,6 +204,7 @@ impl Body<'_, '_> {
         else {
             return Ok(());
         };
+        self.infer_object_results(site, from, to)?;
         // The object may already be fixed while the closure still needs
         // its input type, for example a visitor pushing into a new Vec.
         let open_source = self.checker.for_lowir

@@ -774,7 +774,7 @@ impl TraitProof {
         let mut keep = mark;
         for index in mark..memo.inserted.len() {
             let (key, depth) = memo.inserted[index];
-            if depth > self.depth + 1 {
+            if depth > self.depth + 1 || self.active.contains_key(&key.0) {
                 memo.provisional.remove(&key);
             } else {
                 memo.inserted[keep] = (key, depth);
@@ -793,24 +793,32 @@ impl TraitProof {
         assumptions: &Assumptions,
         goal: &Goal,
     ) -> Result<Option<bool>> {
-        let status = |outcome| match outcome {
-            Outcome::Missing => None,
-            Outcome::Partial | Outcome::Deferred => Some(false),
-            Outcome::Proven(_) => Some(true),
-        };
+        Ok(
+            match self.select_premise(checker, source, terms, assumptions, goal)? {
+                Outcome::Missing => None,
+                Outcome::Partial | Outcome::Deferred => Some(false),
+                Outcome::Proven(_) => Some(true),
+            },
+        )
+    }
+
+    pub(super) fn select_premise(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        goal: &Goal,
+    ) -> Result<Outcome> {
         let Some(memo) = self.closed_subgoals.as_mut() else {
-            return self
-                .select(checker, source, terms, assumptions, goal)
-                .map(status);
+            return self.select(checker, source, terms, assumptions, goal);
         };
         let Some(scope) = memo
             .scope
             .as_ref()
             .filter(|scope| scope.assumptions == std::ptr::from_ref(assumptions).addr())
         else {
-            return self
-                .select(checker, source, terms, assumptions, goal)
-                .map(status);
+            return self.select(checker, source, terms, assumptions, goal);
         };
         let discharge_static_regions = scope.discharge_static_regions;
         // Only a pure auto-trait chain may establish a provisional
@@ -827,7 +835,12 @@ impl TraitProof {
                 scope
                     .stable
                     .retains_application(key.subject, key.lifetimes, key.arguments)
-                    && !self.active.contains_key(key)
+                    && (!self.active.contains_key(key)
+                        || checker.is_auto_trait(goal.definition)
+                            && self
+                                .active
+                                .get(key)
+                                .is_some_and(|&(depth, _)| depth + 1 < self.depth))
                     && !key.contains_projection(&checker.typed.types)
             })
             .filter(|&key| {
@@ -836,7 +849,8 @@ impl TraitProof {
                     if discharge_static_regions {
                         memo.static_type(types, ty)
                     } else {
-                        !types.has_regions(ty) && !types.has_parameters(ty)
+                        !types.has_regions(ty)
+                            && (!types.has_parameters(ty) || checker.is_auto_trait(goal.definition))
                     }
                 })
             })
@@ -865,17 +879,19 @@ impl TraitProof {
                 memo.reset_proofs(revision);
             }
             if memo.proven.contains(&key) {
-                return Ok(Some(true));
+                return Ok(Outcome::Proven(Evidence::Builtin));
             }
             if can_reuse && memo.provisional.contains(&key) {
+                self.active_premise_uses += u32::from(self.active.contains_key(&key.0));
                 // Parent goals also inherit this dependency on a cycle.
                 self.cycle_hits += 1;
                 self.cycle_depth = self.cycle_depth.min(chain_depth + 1);
-                return Ok(Some(true));
+                return Ok(Outcome::Proven(Evidence::Builtin));
             }
         }
         let requirements = self.requirements.len();
         let cycles = self.cycle_hits;
+        let active_uses = self.active_premise_uses;
         let effects = (self.equalities.len(), self.next_witness, self.witness_mode);
         let outcome = self.select_key(checker, source, terms, assumptions, goal, key)?;
         if let Some(key) = cache_key
@@ -884,6 +900,7 @@ impl TraitProof {
             && (cycles == self.cycle_hits
                 || can_reuse
                     && self.inductive_depth == chain_depth
+                    && self.active_premise_uses == active_uses
                     && checker.is_auto_trait(goal.definition))
             && effects == (self.equalities.len(), self.next_witness, self.witness_mode)
         {
@@ -909,7 +926,7 @@ impl TraitProof {
                 }
             }
         }
-        Ok(status(outcome))
+        Ok(outcome)
     }
 }
 

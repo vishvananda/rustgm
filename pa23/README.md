@@ -147,6 +147,9 @@ existing LowIR backend contract.
   [sibling field](tests/spec/markers/nested-obligations/sibling.rs)
   establishes the same marker through an independent marker cycle,
   the ordinary trait may use that proof in either field order.
+  This includes [bounds on the same implementation](tests/spec/markers/proof-scope/)
+  written in either order. A proof that already relies on another
+  ordinary-trait back edge cannot supply an independent cycle.
   When [several methods](tests/spec/markers/nested-obligations/table.rs)
   share a trait object table, select the implementation once for each
   trait and its arguments. Resolve default and overridden methods
@@ -169,6 +172,12 @@ The pinned language reference covers [trait objects](../doc/rust-reference/src/t
 Owning library pointers such as `Box` belong to PA26. This assignment implements
 borrowed objects and their destruction metadata without requiring an owning
 object pointer, closure call traits, procedural macros or a Rust standard library.
+
+When a [borrow becomes a trait object](tests/spec/conversions/principal-input/),
+the concrete type's unique implementation can determine an open trait
+argument. Use all the call's operands before numeric fallback. An
+unsuffixed argument must dispatch like its explicitly typed counterpart.
+Reject an explicit argument that conflicts with the implementation.
 
 ### Using an object to satisfy a bound
 

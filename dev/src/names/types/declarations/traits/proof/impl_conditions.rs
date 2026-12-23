@@ -13,6 +13,29 @@ enum PremiseInference {
     Inferred,
 }
 
+// Prove independent marker conditions before ordinary premises on the
+// same marker impl. Preserve source order within each group and skip
+// allocation altogether for other impls.
+fn premise_order(
+    checker: &Checker<'_>,
+    owner: DefId,
+    site: &ConditionSite<'_>,
+) -> impl Iterator<Item = usize> + use<> {
+    let predicates = checker.owner_predicates(owner);
+    let mut ordered = Vec::new();
+    if predicates.len() > 1
+        && let ConditionSite::Implementation { goal, .. } = site
+        && checker.is_auto_trait(goal.definition)
+    {
+        ordered.extend(0..predicates.len());
+        ordered.sort_by_key(|&index| {
+            !matches!(predicates[index].1, Predicate::Trait(app) if checker.is_auto_trait(app.definition))
+        });
+    }
+    let rest = ordered.len()..predicates.len();
+    ordered.into_iter().chain(rest)
+}
+
 impl TraitProof {
     pub(super) fn check_conditions(
         &mut self,
@@ -56,7 +79,7 @@ impl TraitProof {
             return Ok(Conditions::Rejected(None));
         }
         proved.sort_unstable();
-        for index in 0..len {
+        for index in premise_order(checker, owner, &condition_site) {
             let (_, predicate) = checker.owner_predicates(owner)[index];
             if let Predicate::Trait(required) = predicate {
                 if proved.binary_search(&u32::try_from(index)?).is_ok() {

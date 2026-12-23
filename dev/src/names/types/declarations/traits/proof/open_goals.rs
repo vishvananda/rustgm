@@ -144,6 +144,10 @@ impl ActiveGoals {
         self.keyed.remove(key);
     }
 
+    pub(super) fn get(&self, key: &Application) -> Option<&(u16, u16)> {
+        self.keyed.get(key)
+    }
+
     pub(super) fn contains_key(&self, key: &Application) -> bool {
         self.keyed.contains_key(key)
     }

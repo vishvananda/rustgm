@@ -23,6 +23,7 @@ impl Body<'_, '_> {
             return Ok(());
         };
         for conversion in conversions.drain(..) {
+            self.infer_object_results(conversion.source, conversion.concrete, conversion.object)?;
             let concrete = self.finish_term(conversion.concrete)?;
             let object = self.finish_term(conversion.object)?;
             self.relate_object_storage_at(
@@ -241,7 +242,17 @@ impl Body<'_, '_> {
             return Ok(());
         };
         let mut equations = Vec::new();
+        let mut principal = None;
         for (bound, arguments) in bounds {
+            if let ObjectBound::Principal(definition, inputs) = bound
+                && inputs.binders == 0
+                && arguments.iter().any(|arg| matches!(arg, Argument::Type(t) if terms.variable_class(terms.find_root(*t)).is_some()))
+            {
+                principal = Some(Goal {
+                    definition, subject: subject.into(), lifetimes: inputs.lifetimes,
+                    arguments: arguments.to_vec(), assumption_only: false, origin: None,
+                });
+            }
             let ObjectBound::Equality(member, inputs, result) = bound else {
                 continue;
             };
@@ -256,6 +267,11 @@ impl Body<'_, '_> {
             {
                 equations.push((member, inputs.lifetimes, arguments.to_vec(), result));
             }
+        }
+        // A unique implementation can fix the principal's open inputs
+        // independently of any associated output equality.
+        if let Some(goal) = principal {
+            self.prove_body_trait(site, &goal)?;
         }
         for (member, lifetimes, arguments, expected) in equations {
             let types = &mut self.checker.typed.types;

@@ -322,6 +322,12 @@ pub(in crate::names::types) struct TraitProof {
     inductive_depth: u16,
     opaque_depth: u16,
     cycle_hits: u32,
+    // A marker reached across an ordinary goal cannot close directly.
+    // Only this failure can benefit from another field's independent proof.
+    blocked_cycles: u32,
+    // A proof that borrows a provisional result for an active goal
+    // cannot itself justify a second ordinary-trait back edge.
+    active_premise_uses: u32,
     // While checking a marker's fields, the shallowest active goal
     // that this proof has used to close a cycle.
     cycle_depth: u16,
@@ -1041,14 +1047,8 @@ impl TraitProof {
                             checker.error(source, "cycle in opaque hidden-type proof dependencies")
                         );
                     }
-                    // The enclosing proof still has to discharge every
-                    // premise. Only a cycle of auto-trait goals is provisional.
-                    if auto
-                        && !goal.assumption_only
-                        && depth > self.inductive_depth
-                        && Self::can_close_auto_cycle(&checker.typed, key)
-                    {
-                        return Ok(Outcome::Proven(Evidence::Builtin));
+                    if auto && !goal.assumption_only {
+                        return Ok(self.auto_cycle(&checker.typed, key, depth));
                     }
                     return Ok(Outcome::Missing);
                 }

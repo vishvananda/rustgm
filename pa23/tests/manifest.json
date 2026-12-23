@@ -9151,6 +9151,169 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/conversions/principal-input/infer-object.rs",
+      "source_sha256": "d3e1d2a5bef4d807e37316a0207c184873c599afff938c058573cd650476886e",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/principal-input/dispatch-infer.rs",
+      "source_sha256": "7209765ae053a3fe9354d3b525aad4e49531cc2a0daed361409c8d66a797243b",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/conversions/principal-input/conflict.rs",
+      "source_sha256": "d36ff2423a23f5ca7569148553bd4309d94dcaf961541376b80a98c0071f94b6",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.conversions"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/markers/proof-scope/marker-ordinary-first.rs",
+      "source_sha256": "0ff3aeebc5d95640b7ec20546e694dd7fcb07df4108cff1c6ab798cd041d9337",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/markers/proof-scope/marker-auto-first.rs",
+      "source_sha256": "a165d1a6c4c4cd42670076446ff20fca65796dd6ba0c36d1afe348de952bd2d1",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/markers/proof-scope/marker-sibling-bound.rs",
+      "source_sha256": "248a4bba36bd6294e353ee2b52106537565350fadfc65fe368a2a450ff833f2e",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Type inference in an unused body is checked during compilation. The entry point is empty."
+      }
+    },
+    {
+      "path": "tests/spec/markers/proof-scope/wrapped.rs",
+      "source_sha256": "0da7453f781c2a769c992f1816b92f6079f54e992efed4dbf0d0fc921eb5a6b8",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/markers/proof-scope/inductive.rs",
+      "source_sha256": "25ded57fb816ba169c6e128718c51c3793405880d2f7e83c5a728673afd1fea3",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/markers/proof-scope/generic.rs",
+      "source_sha256": "2829f48efb14f92c0090dd8f149100004d95a0fbb40a73c981836001bffca41a",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }
