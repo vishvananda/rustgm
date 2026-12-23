@@ -20474,6 +20474,102 @@
         "default_lints": true
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-inference/open-fields/infer-field.rs",
+      "source_sha256": "94006dee53025c798204b620a038a154262ab9f25c6dfd8a4289d29a81e7a017",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-inference/open-fields/competing.rs",
+      "source_sha256": "7c06431c2715da17d76c1464b75f4fde4196a646ebf59f9fe64da8b346261121",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-inference/open-fields/assumption.rs",
+      "source_sha256": "50389dcc0e10415523bbd73c0809060851d8cd8715e612dda19e8cf24e7737e9",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "codegen",
+        "reason": "Type inference in an unused body is checked during compilation. The entry point is empty."
+      }
+    },
+    {
+      "path": "tests/spec/trait-inference/open-fields/field-method.rs",
+      "source_sha256": "1d12fd968dcd45d060c00b5fac90a0d3b183addb5af95d9e69762edcd901ca1b",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "codegen",
+        "reason": "Type inference in an unused body is checked during compilation. The entry point is empty."
+      }
+    },
+    {
+      "path": "tests/spec/trait-inference/open-fields/match.rs",
+      "source_sha256": "fc07a22bf659d6d53336d6a5f05b049ce7213bcd2ea3e6e59ba680f899193d03",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "codegen",
+        "reason": "Type inference in an unused body is checked during compilation. The entry point is empty."
+      }
     }
   ]
 }

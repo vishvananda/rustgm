@@ -1,3 +1,4 @@
+mod aggregate_hints;
 mod covariant_constructors;
 mod folded;
 mod formation_sites;
@@ -2290,101 +2291,6 @@ impl Body<'_, '_> {
         }
         if !equations.is_empty() {
             self.check_projection_equalities(&mut equations)?;
-        }
-        Ok(())
-    }
-
-    // An unsuffixed field can be determined by the aggregate's own bound.
-    // Use the same open terms as call inference before numeric fallback.
-    // Formation still checks every predicate on the completed application.
-    pub(super) fn infer_nominal_numbers(&mut self) -> Result<()> {
-        let terms = &self.scratch.terms;
-        if !self.checker.generics.has_nominal_traits()
-            || !self.scratch.literals.iter().any(|literal| {
-                matches!(
-                    terms.variable_class(terms.find_root(literal.term)),
-                    Some(Class::Integer | Class::Float)
-                )
-            })
-        {
-            return Ok(());
-        }
-        for index in 0..self.scratch.generic_items.len() {
-            let (site, item) = self.scratch.generic_items[index];
-            self.infer_nominal_arguments(site, item, None)?;
-        }
-        // A write constrains the field directly. Reading an unknown field
-        // as an operand of `field + 1` does not by itself determine the
-        // field's type, since the operator can take a different RHS.
-        let mut writes = HashSet::default();
-        for (_, operation) in &self.scratch.operations {
-            if let super::PendingOp::Known(super::Operation::AssignProject(
-                super::BinaryOp::Assign,
-                field,
-                _,
-            )) = operation
-            {
-                writes.insert(self.scratch.terms.find_root(*field));
-            }
-        }
-        if !writes.is_empty() {
-            for index in 0..self.scratch.annotations.len() {
-                let (site, ty) = self.scratch.annotations[index];
-                self.infer_nominal_arguments(site, ty, Some(&writes))?;
-            }
-        }
-        Ok(())
-    }
-
-    fn infer_nominal_arguments(
-        &mut self,
-        site: Site,
-        item: Term,
-        writes: Option<&HashSet<Term>>,
-    ) -> Result<()> {
-        let terms = &self.scratch.terms;
-        let item = terms.find_root(item);
-        if item.concrete().is_some() {
-            return Ok(());
-        }
-        let typed = &self.checker.typed;
-        let (owner, regions, list) = match terms.shape(&typed.types, item) {
-            Some(Shape::Aggregate(def, _, regions, list)) => (def, regions, list),
-            Some(Shape::Item(def, _, list, regions)) => (self.generic_owner(def), regions, list),
-            _ => return Ok(()),
-        };
-        let Some(nominal) = typed.contracts.nominals.get(&owner) else {
-            return Ok(());
-        };
-        let args = terms.deferred_arguments(list);
-        let mut bounds = Vec::new();
-        for &(_, predicate) in &nominal.declared {
-            if let Predicate::Trait(bound) = predicate
-                && let Shape::Parameter(param, _) = typed.types.get(bound.subject)
-                && let Some(Argument::Type(arg)) =
-                    self.checker.generics.argument(owner, args, param)
-                && matches!(
-                    terms.variable_class(terms.find_root(arg)),
-                    Some(Class::Integer | Class::Float)
-                )
-                && writes.is_none_or(|fields| fields.contains(&terms.find_root(arg)))
-            {
-                bounds.push(bound);
-            }
-        }
-        if !bounds.is_empty() {
-            let arguments = args.to_vec();
-            let lifetimes = typed.types.region_lists.get(regions).to_vec();
-            for bound in bounds {
-                let goal = self.scratch.trait_work.proof.instantiate(
-                    (self.checker, site, &mut self.scratch.terms),
-                    bound,
-                    Some(owner),
-                    &lifetimes,
-                    &arguments,
-                )?;
-                self.prove_body_trait(site, &goal)?;
-            }
         }
         Ok(())
     }

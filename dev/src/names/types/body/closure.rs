@@ -1130,6 +1130,7 @@ impl Body<'_, '_> {
         if signature.inline_output.is_some() {
             return Ok((signature, None));
         }
+        self.infer_closure_nominals(source, signature.term)?;
         // A fully determined signature can be published with compact
         // facts. Only a child that still needs caller inference is parked.
         let mut known = self.known_type(source, signature.term)?;

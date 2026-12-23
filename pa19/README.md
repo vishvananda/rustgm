@@ -136,6 +136,13 @@ numeric fallback. Check its range against the inferred type. Reading
 an unknown field in `pixel.value + 1` leaves its type open because the
 right operand can have a different type.
 
+For [a partially specified field type](tests/spec/trait-inference/open-fields/),
+use the bound on the enclosing type. With `Pair<A: Convert<B>, B>`, a
+unique `u8: Convert<u16>` makes the second field of `Pair<u8, _>` a
+`u16`. Apply that information before looking up a method on the field.
+An assumption on a type parameter can also fix the missing argument.
+Keep genuinely competing choices open and diagnose unresolved ambiguity.
+
 A unique [caller bound](tests/spec/trait-argument-coercion/caller-slice.rs)
 can supply the slice type for an array argument. Apply it to both
 `reader.read(values)` and `Read::read(&reader, values)` after the first

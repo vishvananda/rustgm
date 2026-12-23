@@ -34087,6 +34087,26 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/projections/open-field/equality.rs",
+      "source_sha256": "47de4a2577a40c000e93319681556343e49069e4eec59659a91be264c2ac138d",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "codegen",
+        "reason": "Type inference in an unused body is checked during compilation. The entry point is empty."
+      }
     }
   ]
 }

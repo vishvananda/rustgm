@@ -524,6 +524,11 @@ Use the selected member when checking the method's parameters and passing
 them to generic functions. The [constructor examples](tests/spec/selection/reference-members/lowir/)
 cover both named and elided receiver lifetimes.
 
+A [field equality](tests/spec/projections/open-field/equality.rs)
+such as `A: Source<Value = B>` can fix the other field's type after
+a use determines `A`. Normalize the associated type for that subject
+before reporting an unconstrained `B`.
+
 ### Coherence and recursive obligations
 
 Validate all impls, including unused ones, for orphan legality and overlap within

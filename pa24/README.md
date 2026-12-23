@@ -822,6 +822,10 @@ compare a single consuming call, a second call and a call through a shared
 reference. Repeat with a closure that only reborrows the referent.
 Check which value remains owned after each call.
 
+For a [closure parameter with an open field](tests/spec/closures/aggregate-inputs/),
+apply the enclosing type's bounds to reads and writes in the body.
+An unused closure still needs a well-typed parameter and body.
+
 ### Callback arguments and results
 
 A callback that accepts any input lifetime can be

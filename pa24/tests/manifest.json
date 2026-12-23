@@ -30958,6 +30958,44 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/closures/aggregate-inputs/field-type.rs",
+      "source_sha256": "46b5492533d86fc0ba9828343a87ff93a19ebd5a6c396c42d2b23d28cef56406",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/closures/aggregate-inputs/field-write.rs",
+      "source_sha256": "bda9f746f87c430d238357c5c9f6a1b64bfd04d4ad95681f5aefd28df46f20d4",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

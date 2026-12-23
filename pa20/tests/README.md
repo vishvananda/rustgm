@@ -1,5 +1,8 @@
 # PA20 fixture ownership
 
+The [open pair](spec/projections/open-field/equality.rs) constrains the
+first field by a later read. Its declared equality determines the second.
+
 The [projection-only calls](spec/projections/member-inference/semantics/)
 ask which type supplies an associated item. An argument or expected
 result can identify the source type. Knowing just the item's type
@@ -84,8 +87,8 @@ both an annotated variable and a returned value, generic owners and
 explicit trait qualification. Three controls reject a wrong result type,
 generic arguments on a constant and use of the constant as a function.
 
-The manifest registers 2,044 exact text-oracle cases. The semantic lane has
-547 accepted and 104 rejected cases. The LowIR lane has 848 accepted and
+The manifest registers 2,045 exact text-oracle cases. The semantic lane has
+547 accepted and 104 rejected cases. The LowIR lane has 849 accepted and
 545 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.

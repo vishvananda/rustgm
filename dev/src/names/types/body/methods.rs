@@ -1808,6 +1808,7 @@ impl Body<'_, '_> {
             self.finish_place_demand(place_scope, false)?;
             return Ok(actual);
         }
+        self.infer_receiver_field(receiver_site, actual.term)?;
         let mut misses = ProbeMisses::default();
         let first = u32::try_from(self.scratch.deref_steps.len())?;
         let selected = if let Some(name) = name {

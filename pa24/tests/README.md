@@ -1,10 +1,13 @@
 # PA24 fixture ownership
 
-The manifest covers 1,695 source files, with 1,096 accepted
+The [closure input pair](spec/closures/aggregate-inputs/) checks a
+field read and an assignment to a numeric field of the parameter.
+
+The manifest covers 1,697 source files, with 1,098 accepted
 and 599 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 995 runtime comparisons, five
+The accepted native classifications comprise 997 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
