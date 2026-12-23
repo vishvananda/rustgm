@@ -323,7 +323,7 @@ impl Resolver {
             Syntax::Binary(op, left, right) => {
                 if op.kind == BinaryOp::Assign
                     && !resolving
-                    && self.graph.has_source_sysroot()
+                    && self.graph.expansion.is_some()
                     && self.lower_destructuring_assignment(site, scope, op, left, right)?
                 {
                     return Ok(());

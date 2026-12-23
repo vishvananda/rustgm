@@ -1576,6 +1576,36 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/initialization/late-array/array-late-init.rs",
+      "source_sha256": "10968871ca8987c55dcb01010f37ebc0fe5e90c1798ed058c9d5010c199070dc",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa14.initialization"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/initialization/late-array/uninitialized.rs",
+      "source_sha256": "cc5f392dbf4a679e1a1449d5267b299320c20e99f144c28c50a042ef9a952211",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa14.initialization"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }

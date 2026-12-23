@@ -840,6 +840,22 @@ impl<'g> Body<'_, 'g> {
             .structure(&mut self.checker.typed.types, fresh, &[]))
     }
 
+    pub(super) fn select_local_binding(
+        &mut self,
+        site: Site,
+        input: Term,
+        invalid: bool,
+        subject: Option<Site>,
+    ) -> Result<PatternId> {
+        // A fixed local pattern supplies an array length even when a later
+        // assignment supplies its element type. A parameter or a match must
+        // already distinguish a slice from an array.
+        self.scratch.selection.infer_array = true;
+        let pattern = self.select_binding(site, input, invalid, subject);
+        self.scratch.selection.infer_array = false;
+        pattern
+    }
+
     pub(super) fn select_binding(
         &mut self,
         site: Site,
@@ -847,12 +863,7 @@ impl<'g> Body<'_, 'g> {
         invalid: bool,
         subject: Option<Site>,
     ) -> Result<PatternId> {
-        // Only an ordinary let initializer can be constrained to an array
-        // by a fixed-length pattern. A match or a parameter must already
-        // distinguish an array from a slice before checking the elements.
-        self.scratch.selection.infer_array = subject.is_some();
         let pattern = self.select_pattern(site, input, subject);
-        self.scratch.selection.infer_array = false;
         Ok(self.record_binding(site, pattern?, invalid))
     }
 

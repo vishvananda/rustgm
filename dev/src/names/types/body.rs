@@ -686,7 +686,7 @@ impl<'a, 'g> Body<'a, 'g> {
         self.infer_opaque_output_equalities()?;
         self.finish_outer_signature_premises()?;
         self.finish_deferred_callable_inference()?;
-        self.infer_nominal_numbers()?;
+        self.infer_nominal_inputs()?;
         self.infer_numeric_operands()?;
         self.finish_capture_formations()?;
         self.finish_object_conversions()?;
@@ -2049,7 +2049,7 @@ impl<'a, 'g> Body<'a, 'g> {
                     });
                 self.expect(otherwise, NEVER.into(), otherwise, reachable && !diverges)?;
             } else {
-                let pattern = self.select_binding(pattern, ty, invalid, initializer)?;
+                let pattern = self.select_local_binding(pattern, ty, invalid, initializer)?;
                 if !reachable && let Some(input) = initializer {
                     self.checker.dead_places.pattern(input, pattern, false);
                 }

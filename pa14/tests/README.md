@@ -1,10 +1,13 @@
 # PA14 fixture ownership
 
-All 126 cases are declared in `manifest.json`, with exact stdout, stderr and
+The [late array binding](spec/initialization/late-array/) pair checks
+a first assignment and a read that precedes the assignment.
+
+All 128 cases are declared in `manifest.json`, with exact stdout, stderr and
 status oracles. The default mode is `--emit-ownership`; twelve cases explicitly
 select supplemental `--emit-lowir` and require native execution evidence.
 
-The ownership views contain 59 acceptances and 55 rejections. Clusters cover
+The ownership views contain 60 acceptances and 56 rejections. Clusters cover
 moves, initialization, arrays, struct updates, Copy/Clone obligations and pattern
 interactions. The twelve executable controls check full values across branches,
 loops, storage exit, partial moves/reinitialization and delayed guard capture.

@@ -1,12 +1,17 @@
 # PA18 fixture ownership
 
+The [array assignments](spec/arguments/array-pattern/assignment.rs)
+include an inferred generic result and a nested destination. The
+[negative control](spec/arguments/array-pattern/assignment-length.rs)
+supplies the wrong number of elements.
+
 The manifest declares the complete source, exit status, rustc classification and
 native outcome before oracle generation. These are original RustGM fixtures
 promoted from maintainer tests or authored for the public generic contract.
 `maintainer_origin` records that provenance. No upstream diagnostic or IR is
 used as a RustGM oracle.
 
-Of the 584 cases, 362 accept and 222 reject. Accepted cases include 349
+Of the 586 cases, 363 accept and 223 reject. Accepted cases include 350
 executed programs, six code-generation-only cases,
 four pattern inspections and three library object checks.
 The former method, associated-item and opaque boundaries belong to their later

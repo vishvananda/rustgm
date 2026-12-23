@@ -9203,6 +9203,40 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/arguments/array-pattern/assignment.rs",
+      "source_sha256": "35958f8c4f7a9718234c456bd32d7f66c45faf1da1e9d481e5f8d55f2f397603",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa18.arguments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/arguments/array-pattern/assignment-length.rs",
+      "source_sha256": "0e8803478a6c58de94220ab9c57c7194a430c45ea11b4f8a08e449059c64752a",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa18.arguments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }

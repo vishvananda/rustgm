@@ -122,6 +122,12 @@ with the parameter. Removing all later uses still leaves that error.
 Likewise, forming a [constructor item](tests/spec/constructors/uncalled-unpaid.rs)
 already requires its substituted bounds, even if the item is never called.
 
+A [destructuring assignment](tests/spec/arguments/array-pattern/)
+constrains a generic right-hand side. Build the expected array type
+from the number and types of its destinations. Do the same inside a
+tuple constructor pattern. Reject a known length mismatch even when
+each destination has the right element type.
+
 ## Template proofs and concrete execution
 
 Resolve a borrowed generic field's instance before checking move and lifetime

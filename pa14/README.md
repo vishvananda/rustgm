@@ -20,6 +20,11 @@ Writing one field cannot manufacture an uninitialized or wholly moved parent.
 Whole-value replacement reinitializes its tracked subtree. Physical layout and
 zero size do not make a nominal type Copy.
 
+An [array pattern without an initializer](tests/spec/initialization/late-array/)
+can acquire its element type from later use of the binding. Infer that
+type before checking the pattern. The binding is still uninitialized
+until a write reaches it on every path.
+
 An immutable local permits its first initialization once on each path. At a
 join, definite initialization intersects predecessors and possible writes unite
 them. A write after a possible earlier initialization is invalid even if another
