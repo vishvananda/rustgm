@@ -400,6 +400,7 @@ impl TypedCrate {
                     .then_some((def, parameters))
             })
             .collect();
+        model.guard_decisions = Vec::new();
         model.temporary_ends = HashMap::default();
         let mut object_methods = HashMap::default();
         if self.types.has_object_types() {
@@ -770,6 +771,7 @@ impl<'a> Builder<'a> {
         scratch.guard_borrows.clear();
         scratch.implicit_mutable.clear();
         scratch.call_temporaries.clear();
+        model.guard_decisions.clear();
         model.temporary_ends.clear();
         model.scoped_copies.clear();
         scratch.extended_temporaries.clear();

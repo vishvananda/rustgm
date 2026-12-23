@@ -978,6 +978,7 @@ impl ImportedBody {
         target.statement_start = target.statements.len();
         let statements = append_base(&target.statements, &model.statements)?;
         target.reference_operation = None;
+        target.guard_decisions.clear();
         target.temporary_ends.clear();
         target
             .blocks

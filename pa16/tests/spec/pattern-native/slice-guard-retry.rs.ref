@@ -122,7 +122,6 @@ function @rg.15(%p0 : ptr) -> u8 {
   slot $s3 : u32
   slot $s4 : ptr
   slot $s5 : ptr
-  slot $s6 : ptr
   block ^b0:
     %t0 = addr $s0
     copyobj 16x8 %p0, %t0
@@ -251,14 +250,12 @@ function @rg.15(%p0 : ptr) -> u8 {
     %t50 = binary sub i64 %t49, 1
     %t51 = binary mul i64 %t50, 1
     %t52 = index u8 %t46, %t51
-    store ptr %t52, $s6
     jump ^b29
   block ^b30:
     %t53 = load ptr $s0
     %t54 = addr $s0
     %t55 = index u8 %t54, 8
     %t56 = load i64 %t55
-    store ptr %t53, $s6
     jump ^b29
   block ^b29:
     %t57 = load u8 $s1

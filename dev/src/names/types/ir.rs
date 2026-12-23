@@ -234,6 +234,7 @@ struct Model {
     promoted_temporaries: crate::fasthash::HashMap<usize, PromotedTemporary>,
     two_phase: crate::fasthash::HashMap<usize, ValueId>,
     // Proof scratch for the most recently built body.
+    guard_decisions: Vec<GuardDecision>,
     temporary_ends: crate::fasthash::HashMap<ValueId, TemporaryEnd>,
     scoped_copies: crate::fasthash::HashSet<TypeId>,
 }
@@ -331,6 +332,15 @@ impl Body {
 struct ArenaRange {
     first: u32,
     end: u32,
+}
+
+// Body-relative values of one guarded match arm's decision and captures.
+// The decision ends before its captures start. The guard expression itself
+// is outside these ranges, even if it matches the same scrutinee again.
+struct GuardDecision {
+    match_id: u32,
+    tests: Range<u32>,
+    captures_end: u32,
 }
 
 #[derive(Clone)]
@@ -756,6 +766,7 @@ impl Model {
             + bytes(&self.statements)
             + bytes(&self.blocks)
             + bytes(&self.guard_bodies)
+            + bytes(&self.guard_decisions)
             + bytes(&self.guards)
             + bytes(&self.guard_tests)
             + bytes(&self.guard_views)
@@ -797,6 +808,7 @@ impl Model {
         self.selections.clear();
         self.promoted_temporaries.clear();
         self.two_phase.clear();
+        self.guard_decisions.clear();
         self.temporary_ends.clear();
     }
 

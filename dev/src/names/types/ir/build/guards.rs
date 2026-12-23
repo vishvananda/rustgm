@@ -129,6 +129,34 @@ impl Builder<'_> {
         Ok(Edges::new(start, self.model.guard_tests.len()))
     }
 
+    pub(super) fn decision_position(&self) -> BuildResult<u32> {
+        output_index(self.model.values.len() - self.body.values.first())
+    }
+
+    pub(super) fn guard_decision(
+        &mut self,
+        match_id: u32,
+        start: u32,
+        end: u32,
+    ) -> BuildResult<()> {
+        if self.typed.loan_profile
+            && !self.scratch.matches[match_id as usize]
+                .guard_tests
+                .indices()
+                .is_empty()
+        {
+            let captures_end = self.decision_position()?;
+            self.model
+                .guard_decisions
+                .push(super::super::GuardDecision {
+                    match_id,
+                    tests: start..end,
+                    captures_end,
+                });
+        }
+        Ok(())
+    }
+
     pub(super) fn guarded_arm(
         &mut self,
         match_id: u32,
@@ -142,6 +170,7 @@ impl Builder<'_> {
         self.scratch.capture_locals.clear();
         let entry = self.block(source);
         let resume = self.block(source);
+        let first_test = self.decision_position()?;
         self.retry_decision(
             arm.pattern,
             state.place,
@@ -169,8 +198,10 @@ impl Builder<'_> {
         let guard = output_index(self.model.guards.len())?;
         let first_view = output_index(self.model.guard_views.len())?;
         let first_binding = output_index(self.model.guard_bindings.len())?;
+        let tests_end = self.decision_position()?;
         self.declare_captures(arm.pattern, Some(guard));
         self.capture_in(arm.pattern, state.place, CapturePhase::GuardView)?;
+        self.guard_decision(match_id, first_test, tests_end)?;
         self.model.guards.push(Guard {
             tests: state.guard_tests.start..state.guard_tests.end,
             views: first_view..output_index(self.model.guard_views.len())?,
@@ -252,6 +283,25 @@ impl Builder<'_> {
         else {
             unreachable!()
         };
+        let origin = if let Some(&(_, held)) = self.scratch.guard_borrows.get(&id) {
+            let ty = self.model.locals[self.body.locals.first() + held.index()].ty;
+            let mutable = matches!(self.typed.types.get(ty), Shape::Reference(true, ..));
+            let value = self.eval(source, ty, Rvalue::Borrow(place, BorrowKind::new(mutable)));
+            self.emit(source, Instruction::Store(Place::Local(held), value));
+            if mutable {
+                self.project(source, Place::Local(held), ty)
+            } else {
+                // A shared reference is Copy. View the saved binding directly
+                // to avoid materializing a second pointer slot.
+                self.model.guard_views[id as usize].by_ref = false;
+                Place::Local(held)
+            }
+        } else {
+            // A deferred capture must keep its source unchanged through the
+            // guard. A reference binding has its own loan and last use.
+            self.model.guard_bindings.push(place);
+            place
+        };
         let view = &mut self.model.guard_views[id as usize];
         if !view.by_ref {
             if view.multiple {
@@ -259,28 +309,19 @@ impl Builder<'_> {
                     .guard_aliases
                     .get_mut(&id)
                     .ok_or(Missing("guard alias"))?
-                    .push(place);
+                    .push(origin);
                 self.model.guard_alias_count += 1;
-            } else if let Some(origin) = view.origin {
-                if origin != place {
+            } else if let Some(previous) = view.origin {
+                if previous != origin {
                     view.origin = None;
                     view.multiple = true;
-                    self.model.guard_aliases.insert(id, vec![origin, place]);
+                    self.model.guard_aliases.insert(id, vec![previous, origin]);
                     self.model.guard_alias_count += 2;
                 }
             } else {
-                view.origin = Some(place);
+                view.origin = Some(origin);
             }
         }
-        self.model.guard_bindings.push(place);
-        let origin = if let Some(&(_, held)) = self.scratch.guard_borrows.get(&id) {
-            let ty = self.model.locals[self.body.locals.first() + held.index()].ty;
-            let value = self.eval(source, ty, Rvalue::Borrow(place, BorrowKind::Mutable));
-            self.emit(source, Instruction::Store(Place::Local(held), value));
-            self.project(source, Place::Local(held), ty)
-        } else {
-            place
-        };
         self.emit(source, Instruction::BindView(local, origin));
         Ok(())
     }

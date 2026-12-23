@@ -166,6 +166,7 @@ impl Model {
                 .into_iter()
                 .map(|(value, call)| (value + values, call)),
         );
+        self.guard_decisions = source.guard_decisions;
         self.temporary_ends = source.temporary_ends;
         for end in self.temporary_ends.values_mut() {
             end.statement += statements;

@@ -122,6 +122,7 @@ impl Builder<'_> {
             self.guarded_arm(id, state, arm, [target, failed])?;
             return Ok(());
         }
+        let first_test = self.decision_position()?;
         let proof_choices = self.prepare_choices(arm.pattern, state.composite_edges);
         if self.total(arm.pattern)
             && !proof_choices
@@ -144,7 +145,9 @@ impl Builder<'_> {
             extra: self.scratch.guard_storage_ends.len(),
         });
         self.enter(target);
+        let tests_end = self.decision_position()?;
         self.capture_in(arm.pattern, state.place, CapturePhase::Match)?;
+        self.guard_decision(id, first_test, tests_end)?;
         self.push(Task::MatchNext(id, failed, fallback));
         self.push(Task::FinishArm(state.join));
         self.eval_scoped_value(arm.value.node, state.join.discarded);
@@ -383,10 +386,10 @@ impl Builder<'_> {
                     });
                     if self.typed.loan_profile
                         && let LocalRole::GuardView(id) = role
-                        && matches!(capture, Capture::Ref(_, true))
+                        && matches!(capture, Capture::Ref(..))
                     {
-                        // A mutable pattern borrow already exists while the guard
-                        // runs. Its view and the chosen arm share this binding.
+                        // The guard and arm share one pattern borrow. Even a
+                        // shared binding can be copied out by a failed guard.
                         let held = self.local(
                             node.source.node,
                             local,
@@ -732,7 +735,7 @@ impl Builder<'_> {
                 }
                 if self.typed.loan_profile
                     && matches!(phase, CapturePhase::GuardSuccess)
-                    && matches!(capture, Capture::Ref(_, true))
+                    && matches!(capture, Capture::Ref(..))
                 {
                     return Ok(());
                 }

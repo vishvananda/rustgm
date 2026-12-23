@@ -1,0 +1,233 @@
+global @rg.data.0 : obj<4x4> [storage=readonly] = {
+  zero 4
+}
+function @rg.15() -> void {
+  slot $s0 : obj<8x4>
+  slot $s1 : i1
+  slot $s2 : i1
+  slot $s3 : i1
+  slot $s4 : i1
+  slot $s5 : obj<8x4>
+  slot $s6 : ptr
+  slot $s7 : ptr
+  slot $s8 : ptr
+  block ^b0:
+    store u32 4, $s5
+    %t0 = addr $s5
+    %t1 = index u8 %t0, 4
+    store u32 2, %t1
+    %t2 = addr $s5
+    %t3 = addr $s0
+    copyobj 8x4 %t2, %t3
+    %t4 = addr $s0
+    store ptr %t4, $s6
+    %t5 = load ptr $s6
+    %t6 = call u32 @rg.13(%t5, 1)
+    %t7 = cmp eq u32 %t6, 8
+    %t8 = convert trunc i1 i64 %t7
+    branch %t8, ^b4, ^b5
+  block ^b5:
+    store i1 %t8, $s2
+    jump ^b6
+  block ^b4:
+    %t9 = load u32 $s0
+    %t10 = cmp eq u32 %t9, 70
+    %t11 = convert trunc i1 i64 %t10
+    store i1 %t11, $s2
+    jump ^b6
+  block ^b6:
+    %t12 = load i1 $s2
+    branch %t12, ^b1, ^b2
+  block ^b2:
+    store i1 %t12, $s1
+    jump ^b3
+  block ^b1:
+    %t13 = addr $s0
+    %t14 = index u8 %t13, 4
+    %t15 = load u32 %t14
+    %t16 = cmp eq u32 %t15, 10
+    %t17 = convert trunc i1 i64 %t16
+    store i1 %t17, $s1
+    jump ^b3
+  block ^b3:
+    %t18 = load i1 $s1
+    call void @rg.14(%t18)
+    %t19 = addr $s0
+    store ptr %t19, $s7
+    %t20 = load ptr $s7
+    %t21 = call u32 @rg.13(%t20, 0)
+    %t22 = cmp eq u32 %t21, 0
+    %t23 = convert trunc i1 i64 %t22
+    branch %t23, ^b7, ^b8
+  block ^b8:
+    store i1 %t23, $s3
+    jump ^b9
+  block ^b7:
+    %t24 = load u32 $s0
+    %t25 = cmp eq u32 %t24, 75
+    %t26 = convert trunc i1 i64 %t25
+    store i1 %t26, $s3
+    jump ^b9
+  block ^b9:
+    %t27 = load i1 $s3
+    call void @rg.14(%t27)
+    store u32 3, $s0
+    %t28 = addr $s0
+    store ptr %t28, $s8
+    %t29 = load ptr $s8
+    %t30 = call u32 @rg.13(%t29, 0)
+    %t31 = cmp eq u32 %t30, 1
+    %t32 = convert trunc i1 i64 %t31
+    branch %t32, ^b10, ^b11
+  block ^b11:
+    store i1 %t32, $s4
+    jump ^b12
+  block ^b10:
+    %t33 = addr $s0
+    %t34 = index u8 %t33, 4
+    %t35 = load u32 %t34
+    %t36 = cmp eq u32 %t35, 9
+    %t37 = convert trunc i1 i64 %t36
+    store i1 %t37, $s4
+    jump ^b12
+  block ^b12:
+    %t38 = load i1 $s4
+    call void @rg.14(%t38)
+    return void
+}
+function @rg.13(%p0 : ptr, %p1 : i1) -> u32 {
+  slot $s0 : ptr
+  slot $s1 : i1
+  slot $s2 : ptr
+  slot $s3 : u32
+  slot $s4 : ptr
+  slot $s5 : ptr
+  slot $s6 : ptr
+  slot $s7 : u32
+  slot $s8 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store i1 %p1, $s1
+    %t0 = addr @rg.data.0
+    store ptr %t0, $s2
+    jump ^b4
+  block ^b4:
+    jump ^b6
+  block ^b6:
+    jump ^b8
+  block ^b8:
+    jump ^b10
+  block ^b10:
+    jump ^b2
+  block ^b2:
+    %t1 = load ptr $s0
+    store ptr %t1, $s4
+    %t2 = load ptr $s4
+    store ptr %t2, $s5
+    %t3 = addr $s5
+    store ptr %t3, $s6
+    %t4 = load ptr $s6
+    %t5 = load ptr %t4
+    store ptr %t5, $s2
+    %t6 = load i1 $s1
+    branch %t6, ^b13, ^b15
+  block ^b15:
+    jump ^b14
+  block ^b14:
+    jump ^b5
+  block ^b5:
+    jump ^b7
+  block ^b7:
+    jump ^b11
+  block ^b11:
+    jump ^b9
+  block ^b9:
+    jump ^b3
+  block ^b3:
+    jump ^b12
+  block ^b12:
+    %t7 = load ptr $s0
+    %t8 = load u32 %t7
+    %t9 = cmp eq u32 %t8, 3
+    %t10 = convert trunc i1 i64 %t9
+    branch %t10, ^b18, ^b17
+  block ^b17:
+    jump ^b19
+  block ^b19:
+    jump ^b20
+  block ^b20:
+    %t11 = load ptr $s0
+    %t12 = load u32 %t11
+    %t13 = binary add u32 %t12, 5
+    %t14 = cmp ult u32 %t13, %t12
+    branch %t14, ^b23, ^b24
+  block ^b24:
+    store u32 %t13, %t11
+    store u32 0, $s3
+    jump ^b1
+  block ^b18:
+    %t15 = index u8 %t7, 4
+    jump ^b16
+  block ^b16:
+    %t16 = load ptr $s0
+    %t17 = index u8 %t16, 4
+    store ptr %t17, $s8
+    %t18 = load ptr $s8
+    store u32 9, %t18
+    store u32 1, $s3
+    jump ^b1
+  block ^b13:
+    %t19 = load ptr $s0
+    %t20 = index u8 %t19, 4
+    %t21 = load u32 %t20
+    %t22 = binary add u32 %t21, 8
+    %t23 = cmp ult u32 %t22, %t21
+    branch %t23, ^b23, ^b25
+  block ^b25:
+    store u32 %t22, %t20
+    %t24 = load ptr $s2
+    %t25 = load u32 %t24
+    %t26 = load ptr $s4
+    %t27 = load u32 %t26
+    %t28 = binary add u32 %t25, %t27
+    %t29 = cmp ult u32 %t28, %t25
+    branch %t29, ^b23, ^b26
+  block ^b26:
+    store u32 %t28, $s7
+    %t30 = load ptr $s4
+    store u32 70, %t30
+    %t31 = load u32 $s7
+    store u32 %t31, $s3
+    jump ^b1
+  block ^b1:
+    %t32 = load u32 $s3
+    return u32 %t32
+  block ^b21:
+    unreachable
+  block ^b22:
+    unreachable
+  block ^b23:
+    call void @abort()
+    unreachable
+}
+function @rg.14(%p0 : i1) -> void {
+  slot $s0 : i1
+  block ^b0:
+    store i1 %p0, $s0
+    %t0 = load i1 $s0
+    %t1 = convert zext u32 i1 %t0
+    %t2 = cmp eq u32 %t1, 0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    %t3 = binary udiv u32 1, %t1
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.15()
+    return i64 0
+}

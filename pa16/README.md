@@ -174,7 +174,27 @@ of that binding. A [shared reborrow](tests/spec/guard-reborrow/success-arm.rs)
 can live into the chosen arm. While it is live, reject writes through the
 binding or the original place. A failed attempt ends the binding's storage,
 so [a fallback arm](tests/spec/guard-reborrow/failed-arm.rs) cannot use
-that reborrow. A copied `ref` binding can still refer to the original place.
+that reborrow. A [copied shared reference](tests/spec/guard-reborrow/saved-disjoint.rs)
+still points into the original place after a failed guard. The fallback
+can write the other field, but a [write to the borrowed field](tests/spec/guard-reborrow/saved-overlap-reject.rs)
+conflicts with a later read through the copy.
+
+Do not extend a pattern borrow to the end of the guard solely because the
+pattern names it. In [the unused binding](tests/spec/guard-reborrow/dead-binding.rs)
+the guard can take another mutable borrow of the untested field.
+[Reading the binding in the arm](tests/spec/guard-reborrow/live-binding-reject.rs)
+keeps the first borrow live. The guard cannot
+[borrow the binding itself as mutable](tests/spec/guard-reborrow/borrow-binding-reject.rs).
+In [the retry program](tests/spec/guard-reborrow/guard-retry.rs), check the
+arm's shared reborrow up to its last use, then allow a write through the
+original exclusive reference. The same field can be tested on a retry.
+
+Reading an [enum discriminant](tests/spec/guard-reborrow/tag-read-reject.rs)
+conflicts with a live exclusive borrow of a variant field. When consecutive
+arms [first test the same discriminant](tests/spec/guard-reborrow/shared-decision.rs),
+that decision precedes the pattern borrow and can serve the later arms too.
+An [intervening wildcard arm](tests/spec/guard-reborrow/new-decision-reject.rs)
+breaks the sequence. Check the next tag read against loans that reach it.
 
 ## Text contract
 

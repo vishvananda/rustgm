@@ -316,7 +316,6 @@ function @rg.15(%p0 : ptr, %p1 : i1) -> u32 {
   slot $s3 : u32
   slot $s4 : ptr
   slot $s5 : ptr
-  slot $s6 : ptr
   block ^b0:
     %t0 = addr $s0
     copyobj 8x4 %p0, %t0
@@ -360,13 +359,11 @@ function @rg.15(%p0 : ptr, %p1 : i1) -> u32 {
     store u32 %t8, $s3
     jump ^b1
   block ^b11:
-    %t9 = addr $s0
-    store ptr %t9, $s6
     store u32 0, $s3
     jump ^b1
   block ^b1:
-    %t10 = load u32 $s3
-    return u32 %t10
+    %t9 = load u32 $s3
+    return u32 %t9
   block ^b15:
     unreachable
   block ^b16:

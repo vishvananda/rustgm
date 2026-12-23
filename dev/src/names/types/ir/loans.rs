@@ -192,7 +192,18 @@ fn permissions(
                             ));
                         };
                         let path = &places[path];
-                        if path.shared
+                        if let Root::Local(local) = path.root
+                            && matches!(
+                                cx.model.locals(cx.body)[local.index()].role,
+                                LocalRole::GuardView(_)
+                            )
+                        {
+                            Some(if path.dereference {
+                                "cannot modify a place protected by a live match guard"
+                            } else {
+                                "cannot mutably borrow a guard binding"
+                            })
+                        } else if path.shared
                             || matches!(path.root, Root::Static(def) if !proof.mutable_static(def))
                                 && !path.dereference
                         {

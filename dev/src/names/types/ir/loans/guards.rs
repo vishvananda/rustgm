@@ -6,7 +6,9 @@ use std::ops::Range;
 use super::places::Step;
 use super::points::Points;
 use super::provenance::{Candidate, Location, Provenance, split_address};
-use super::{BlockId, Budget, Check, Context, PathId, Place, Places, ProjectionKind, Root};
+use super::{
+    BlockId, Budget, Check, Context, PathId, Place, Places, ProjectionKind, Root, Rvalue, ValueId,
+};
 
 #[derive(Default)]
 struct GuardEntry {
@@ -242,4 +244,70 @@ fn overlaps_guard(
         }
     }
     Ok(false)
+}
+
+/// Adjacent candidates testing the same discriminant first share its
+/// decision. A borrow taken *after* that decision cannot conflict with
+/// it, even when lowering emits separate comparisons for the candidates.
+#[derive(Default)]
+pub(super) struct TagTests {
+    first: HashMap<ValueId, ValueId>,
+}
+
+impl TagTests {
+    pub(super) fn collect(cx: &Context<'_>, places: &Places, budget: &mut Budget) -> Check<Self> {
+        let mut result = Self::default();
+        let mut runs = HashMap::default();
+        for arm in &cx.model.guard_decisions {
+            let tests = arm.tests.clone();
+            budget.charge(1 + (arm.captures_end - tests.start) as usize)?;
+            let leading = tests
+                .clone()
+                .find_map(|index| {
+                    let value = ValueId::new(index as usize);
+                    match cx.value(value).kind {
+                        Rvalue::VariantTest(place, _) => {
+                            Some(places.existing(place).map(|path| (path, value)))
+                        }
+                        Rvalue::RangeTest(..)
+                        | Rvalue::TextTest(..)
+                        | Rvalue::Length(_)
+                        | Rvalue::SliceTest(..)
+                        | Rvalue::Read(..) => Some(None),
+                        _ => None,
+                    }
+                })
+                .flatten();
+            let Some((path, test)) = leading else {
+                runs.remove(&arm.match_id);
+                continue;
+            };
+            let (previous, first) = runs.entry(arm.match_id).or_insert((path, test));
+            if *previous != path {
+                *previous = path;
+                *first = test;
+            }
+            for index in tests.start..arm.captures_end {
+                let value = ValueId::new(index as usize);
+                match cx.value(value).kind {
+                    Rvalue::VariantTest(place, _) if places.existing(place) == Some(path) => {
+                        result.first.insert(value, *first);
+                    }
+                    Rvalue::Borrow(_, _) if index >= tests.end => {
+                        result.first.insert(value, *first);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(result)
+    }
+
+    pub(super) fn known(&self, test: ValueId, borrowed: ValueId) -> bool {
+        borrowed < test
+            && self
+                .first
+                .get(&test)
+                .is_some_and(|first| self.first.get(&borrowed) == Some(first))
+    }
 }

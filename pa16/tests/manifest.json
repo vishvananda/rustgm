@@ -6504,6 +6504,154 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/guard-retry.rs",
+      "source_sha256": "79e3ee7b9af63a397623aa55ad2dd9c9cfa2f06ecfc9439ac074cccd16bb598d",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/saved-disjoint.rs",
+      "source_sha256": "a044bf394ee689b3c7bf9192ae4a3fbd3eb08cbc671fcd398f7ddfb4f1ff34aa",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/saved-overlap-reject.rs",
+      "source_sha256": "3321619c3d7110068fde6b07507d785dc62518fe3089ab3d7b131d5e237bf93f",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/dead-binding.rs",
+      "source_sha256": "13f0cebe4b61be2652b47b6921af7bef9ae149a4c0c3d6146106cc8700835f4c",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/live-binding-reject.rs",
+      "source_sha256": "d3aa3430babdbe2237129992f5f805aa634ff278e470afce2880a4c54c3d79b8",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/tag-read-reject.rs",
+      "source_sha256": "da5402240619efb01d8f07f4fd32be31e935a924cb93127082d1cc5fbb9f5ea9",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/borrow-binding-reject.rs",
+      "source_sha256": "7d620bc8860fb94b7452ff93aeabf44d0c4f27348641536f641cea80747e7812",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/shared-decision.rs",
+      "source_sha256": "3b3390dddbd966942ea0f534e4bcd57673f651b61a1a94c20d6b9dcffd797baf",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/new-decision-reject.rs",
+      "source_sha256": "cbdf2197420f7596a35fd0eca759116cf956cf19ae90f2f84910f0408a93ce43",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ],
   "additional_modes": [

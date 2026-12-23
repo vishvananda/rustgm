@@ -33,6 +33,7 @@ struct Word {
 enum Access {
     Read,
     ShallowRead,
+    Tag(ValueId),
     Metadata,
     Write,
     CaptureWrite,
@@ -45,14 +46,20 @@ impl Access {
     fn shallow(self) -> bool {
         matches!(
             self,
-            Self::ShallowRead | Self::ShallowWrite | Self::EndStorage | Self::Metadata
+            Self::ShallowRead
+                | Self::Tag(_)
+                | Self::ShallowWrite
+                | Self::EndStorage
+                | Self::Metadata
         )
     }
 
     fn conflicting(self, word: Word, masks: Masks) -> u64 {
         word.live
             & match self {
-                Self::Read | Self::ShallowRead | Self::Metadata => masks.immediate | word.activated,
+                Self::Read | Self::ShallowRead | Self::Tag(_) | Self::Metadata => {
+                    masks.immediate | word.activated
+                }
                 Self::Reserve => masks.unique,
                 Self::Write | Self::CaptureWrite | Self::ShallowWrite | Self::EndStorage => {
                     u64::MAX
@@ -242,8 +249,11 @@ impl State {
         }
         self.storage_ends.sort_unstable();
         self.coexistence.clear();
+        let tags = super::guards::TagTests::collect(cx, places, budget)
+            .map_err(|msg| proof.error(cx.body.source, msg))?;
         let mut transfer = Transfer {
             cx,
+            tags,
             points,
             regions,
             drop_facts,
@@ -383,6 +393,7 @@ fn merge(entry: &BlockWords, row: &[Word], scratch: &mut Vec<Word>) -> bool {
 }
 
 struct Transfer<'a, 'b> {
+    tags: super::guards::TagTests,
     cx: &'a Context<'a>,
     points: &'a Points,
     regions: &'a Regions,
@@ -754,9 +765,10 @@ impl Transfer<'_, '_> {
                             };
                         Some((place, access))
                     }
-                    Rvalue::VariantTest(place, _)
-                    | Rvalue::SliceTest(place, ..)
-                    | Rvalue::Length(place) => Some((place, Access::Metadata)),
+                    Rvalue::VariantTest(place, _) => Some((place, Access::Tag(value))),
+                    Rvalue::SliceTest(place, ..) | Rvalue::Length(place) => {
+                        Some((place, Access::Metadata))
+                    }
                     Rvalue::TextTest(place, _) | Rvalue::RangeTest(place, _) => {
                         Some((place, Access::Read))
                     }
@@ -792,14 +804,8 @@ impl Transfer<'_, '_> {
             Instruction::Store(place, _) => {
                 self.access(row, location, place, Access::ShallowWrite)?;
             }
-            Instruction::GuardStart(id) => {
-                let tests = self.cx.model.guards[id as usize].tests.clone();
-                let tests = &self.cx.model.guard_tests[tests.start as usize..tests.end as usize];
-                self.budget.charge(tests.len())?;
-                for &place in tests {
-                    self.access(row, location, place, Access::Metadata)?;
-                }
-            }
+            // Guard protection excludes writes to tested places. It does
+            // not read them again after forming the pattern borrows.
             Instruction::BindView(_, place) => {
                 self.access(row, location, place, Access::ShallowRead)?;
             }
@@ -1205,6 +1211,11 @@ impl Transfer<'_, '_> {
                         self.budget,
                     )? {
                         let other_loan = &self.places.loans[loan as usize];
+                        if let Access::Tag(test) = access
+                            && self.tags.known(test, other_loan.value)
+                        {
+                            continue;
+                        }
                         let other_at = self
                             .provenance
                             .generation(other_loan)

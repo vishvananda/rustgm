@@ -22,8 +22,6 @@ function @rg.15(%p0 : ptr) -> u8 {
   slot $s3 : ptr
   slot $s4 : ptr
   slot $s5 : ptr
-  slot $s6 : ptr
-  slot $s7 : ptr
   block ^b0:
     store ptr %p0, $s0
     jump ^b4
@@ -39,11 +37,11 @@ function @rg.15(%p0 : ptr) -> u8 {
     %t0 = load ptr $s0
     store ptr %t0, $s2
     %t1 = addr $s2
-    store ptr %t1, $s4
-    store ptr %t0, $s3
-    %t2 = addr $s3
+    store ptr %t1, $s3
+    store ptr %t0, $s4
+    %t2 = addr $s4
     store ptr %t2, $s5
-    %t3 = load ptr $s4
+    %t3 = load ptr $s3
     %t4 = load ptr %t3
     %t5 = load ptr $s5
     %t6 = load ptr %t5
@@ -71,16 +69,13 @@ function @rg.15(%p0 : ptr) -> u8 {
     store u8 0, $s1
     jump ^b1
   block ^b13:
-    %t10 = load ptr $s0
-    store ptr %t10, $s6
-    store ptr %t10, $s7
-    %t11 = load ptr $s7
-    %t12 = load u8 %t11
-    store u8 %t12, $s1
+    %t10 = load ptr $s4
+    %t11 = load u8 %t10
+    store u8 %t11, $s1
     jump ^b1
   block ^b1:
-    %t13 = load u8 $s1
-    return u8 %t13
+    %t12 = load u8 $s1
+    return u8 %t12
   block ^b17:
     unreachable
   block ^b18:
