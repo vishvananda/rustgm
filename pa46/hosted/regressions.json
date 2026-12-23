@@ -859,6 +859,7 @@
     "pa32/tests/hosted-nested-niches.json",
     "pa32/tests/hosted-offset-niches.json",
     "pa32/tests/hosted-record-niches.json",
+    "pa32/tests/hosted-shared-payload.json",
     "pa40/tests/hosted-copy-cleanup.json",
     "pa40/tests/hosted-enum-drop-unwind.json",
     "pa40/tests/hosted-partial-record.json",

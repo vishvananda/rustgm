@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-shared-payload/main.rs",
+  "source_sha256": "ea0229039f14c14e6bc77c1dcdb411b0ad3c8d8e696ce25bd6a64111f3dd731a",
+  "stdout": "202\n55\n7\n1\n42\n"
+}

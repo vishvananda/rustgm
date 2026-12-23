@@ -1196,7 +1196,25 @@ impl Builder {
     }
 
     pub(super) fn load_memory(&mut self, ty: Ty, memory: Memory) -> Operand {
-        self.define(|out| Inst::Load(out, ty, memory.resolved()))
+        let memory = memory.resolved();
+        if self.byte_boolean(ty, memory) {
+            let byte = self.define(|out| Inst::Load(out, Ty::U8, memory));
+            return self.convert(Convert::Trunc, Ty::I1, Ty::U8, byte);
+        }
+        self.define(|out| Inst::Load(out, ty, memory))
+    }
+
+    // Compact layouts can put a boolean and another variant's payload at
+    // the same offset. Keep the full byte when splitting an aggregate and
+    // narrow only the value read by the boolean arm. Scalar slots stay i1.
+    fn byte_boolean(&self, ty: Ty, memory: Memory) -> bool {
+        ty == Ty::I1
+            && self.mode == CodegenMode::Hosted
+            && match memory {
+                Memory::Pointer(_) => true,
+                Memory::Slot(slot) => self.body.slots[slot.index() as usize] == Ty::Object,
+                Memory::Global(_) => false,
+            }
     }
 
     pub(super) fn va_arg(&mut self, ty: Ty, cursor: Operand) -> Operand {
@@ -1220,9 +1238,13 @@ impl Builder {
     }
 
     pub(super) fn store_memory(&mut self, ty: Ty, value: Operand, memory: Memory) {
-        self.body
-            .insts
-            .push(Inst::Store(ty, value, memory.resolved()));
+        let memory = memory.resolved();
+        let (ty, value) = if self.byte_boolean(ty, memory) {
+            (Ty::U8, self.convert(Convert::ZExt, Ty::U8, Ty::I1, value))
+        } else {
+            (ty, value)
+        };
+        self.body.insts.push(Inst::Store(ty, value, memory));
     }
 
     pub(super) fn addr(&mut self, target: DefId) -> Operand {

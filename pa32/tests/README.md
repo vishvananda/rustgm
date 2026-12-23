@@ -9,6 +9,11 @@ when moving it and check all variants at runtime. Match the pinned
 target's sizes in this example. Only the `repr(C)` control requires a
 particular field order.
 
+The [shared payload regression](hosted-shared-payload.json) checks that
+copying an enum preserves both high and low bits in a byte that can also
+hold a boolean in a different variant. The installed compiler runs all
+three variants at both optimization levels.
+
 Check [nested optional values](spec/hosted-record-niches/main.rs)
 through a constant, a function call and a match. If a payload field
 supplies the tag, use its actual position and width. An impossible

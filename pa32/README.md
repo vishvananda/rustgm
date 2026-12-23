@@ -102,6 +102,12 @@ requires no discriminator. For other enums, compare the available
 invalid values in the fields and allow alternate payloads to fit on
 either side of the chosen field.
 
+In [a shared enum payload](tests/spec/hosted-shared-payload/main.rs),
+one variant can store a boolean where another stores a byte of a pair.
+Copy all eight bits of that byte. Apply boolean conversion only when
+the active variant reads a boolean. Check both an even and an odd byte
+at `-O0` and `-O3`. The pair reads must return 202 and 55.
+
 In [a pair of a word and a boolean](tests/spec/hosted-offset-niches/main.rs)
 the tag can lie away from byte zero. Carry its offset through a nested
 option, constant storage, matching, discriminant reads and cleanup.
