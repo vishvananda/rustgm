@@ -43,6 +43,7 @@ pub(super) fn open_family_slot_after(
 pub(super) enum CallableScope {
     Outer,
     Pointer(u32),
+    Input(u32),
     Bound(u32),
 }
 
@@ -55,6 +56,7 @@ impl ProjectionRequirement<NodeId> {
         retained: impl FnOnce() -> bool,
     ) -> CallableScope {
         match self {
+            Self::CallableInput => CallableScope::Input(nesting),
             Self::Callable(depth) if retained() => CallableScope::Pointer(depth),
             Self::Bound(bound)
                 if nesting != 0
@@ -76,7 +78,7 @@ impl CallableScope {
     pub(super) fn depth(self) -> u32 {
         match self {
             Self::Outer => 0,
-            Self::Bound(n) | Self::Pointer(n) => n,
+            Self::Bound(n) | Self::Input(n) | Self::Pointer(n) => n,
         }
     }
 
@@ -88,11 +90,10 @@ impl CallableScope {
         opened: &HashSet<Region>,
         walk: &mut Option<regions::types::Walk>,
     ) -> bool {
-        if opened.is_empty() {
-            return false;
-        }
         match self {
+            Self::Input(_) => matches!(requirement, Predicate::Region(..) | Predicate::Type(..)),
             Self::Outer => false,
+            _ if opened.is_empty() => false,
             Self::Pointer(_) => {
                 callable_trait_condition(&checker.typed, walk, requirement, |region, _| {
                     opened.contains(&region)

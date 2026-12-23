@@ -1,0 +1,14 @@
+function @rg.21() -> void {
+  block ^b0:
+    call void @rg.20.i3()
+    return void
+}
+function @rg.20.i3() -> void {
+  block ^b0:
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.21()
+    return i64 0
+}

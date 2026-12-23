@@ -72,14 +72,17 @@ impl LocalProjections {
         request.nesting == 0
             && terms.find_root(request.result).concrete().is_none()
             && matches!(&request.selected, Some(super::Selected::Implemented(selected))
-                if Self::has_closure_argument(types, terms, &selected.applied))
+                if Self::has_callback_argument(types, terms, &selected.applied))
     }
 
-    pub(super) fn has_closure_argument(
+    pub(super) fn has_callback_argument(
         types: &Types,
         terms: &Terms,
         applied: &HeaderMatch,
     ) -> bool {
+        // A generic function item can relay an open input as its
+        // associated output. Preserve that link when a mapper supplies
+        // the input type before a later method call.
         // The caller's collection can determine a callback's error
         // type whether the iterator takes the closure by value or by
         // reference. Stay linked to its output while proof is pending.
@@ -89,7 +92,7 @@ impl LocalProjections {
             };
             let referent = match terms.shape(types, terms.find_root(ty)) {
                 Some(Shape::Reference(_, _, referent)) => referent,
-                Some(Shape::Closure(..)) => return true,
+                Some(Shape::Closure(..) | Shape::Item(..)) => return true,
                 _ => return false,
             };
             matches!(
@@ -132,6 +135,7 @@ impl LocalProjections {
             shape,
             Some(
                 Shape::Primitive(_)
+                    | Shape::Item(..)
                     | Shape::Aggregate(..)
                     | Shape::Array(..)
                     | Shape::DependentArray(..)

@@ -217,6 +217,7 @@ enum ProjectionRequirement<S> {
     #[default]
     Written,
     Callable(u32),
+    CallableInput,
     Bound(S),
     ContainingType(S),
 }
@@ -1767,8 +1768,10 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 .ok_or(Missing("local projections"))?
                 .begin_family_scope(u32::try_from(self.frames.len().saturating_sub(1))?)?;
         }
+        let callable_inputs = self.callable_input_start(kind, source);
         let (inputs, result_lifetime) =
             self.lower_signature_inputs(&parameters, depth, pointer, receiver_parameters)?;
+        self.defer_callable_inputs(kind, callable_inputs);
         let current = self.frames.last_mut().ok_or(Missing("active frame"))?;
         current.mode = LifetimeMode::Output;
         current.ambiguous = false;

@@ -686,6 +686,11 @@ impl Checker<'_> {
                         proof.well_formed(&self.typed, subject, true, source);
                     }
                 }
+                if self.typed.contracts.nominals.contains_key(&owner)
+                    && let Some(subject) = self.typed.definitions[owner.index()]
+                {
+                    proof.well_formed(&self.typed, subject, true, source);
+                }
             }
             for &(site, predicate) in &assumptions.implied {
                 proof.predicate(&self.typed, predicate, true, site);
@@ -1091,7 +1096,17 @@ impl Checker<'_> {
                 if !types.well_formed(signature) {
                     return Err(self.error(site, "call trait signature must be well-formed"));
                 }
-                proof.well_formed(&self.typed, signature, false, site);
+                if let Shape::Function {
+                    binders, result, ..
+                } = types.get(signature)
+                    && binders != 0
+                {
+                    // A higher-ranked call takes one tuple of inputs, opened
+                    // at instantiation. Its output is a separate obligation.
+                    proof.well_formed_under_binders(&self.typed, result, 1, site);
+                } else {
+                    proof.well_formed(&self.typed, signature, false, site);
+                }
             }
             return Ok(());
         };

@@ -1,3 +1,4 @@
+use super::super::super::SignatureKind;
 use super::super::generics::{rebase_callable_goal, rewrite_goal_regions};
 use super::{
     ASSOCIATED_LIFETIME, Annotation, Application, Argument, Assumptions, CallableParents, Checker,
@@ -310,6 +311,44 @@ impl Annotation<'_, '_> {
             work.assumed_contracts.push((site, member, goal));
         }
         Ok(())
+    }
+
+    pub(in crate::names::types::declarations) fn callable_input_start(
+        &self,
+        kind: SignatureKind,
+        source: Site,
+    ) -> Option<usize> {
+        let call_bound = matches!(self.projection_requirement,
+            ProjectionRequirement::Bound(site) if site == source);
+        (kind != SignatureKind::Item
+            && self.checker.has_associated_families()
+            && (kind == SignatureKind::CallableObject || call_bound))
+            .then(|| {
+                self.checker
+                    .typed
+                    .traits
+                    .results
+                    .as_ref()
+                    .map_or(0, |results| results.projections.declarations.len())
+            })
+    }
+
+    // A callable object or a higher-ranked callable takes a tuple whose
+    // formation belongs to the application. Keep the output separate.
+    pub(in crate::names::types::declarations) fn defer_callable_inputs(
+        &mut self,
+        kind: SignatureKind,
+        start: Option<usize>,
+    ) {
+        if let Some(start) = start
+            && (kind == SignatureKind::CallableObject
+                || self.frames.last().is_some_and(|frame| frame.next != 0))
+            && let Some(results) = self.checker.typed.traits.results.as_mut()
+        {
+            for input in &mut results.projections.declarations[start..] {
+                input.requirement = ProjectionRequirement::CallableInput;
+            }
+        }
     }
 
     pub(super) fn assumed_projection(
@@ -2322,6 +2361,9 @@ impl Checker<'_> {
                     };
                     let first = work.regions.requirement_count();
                     work.check_family_requirements(self, request.source, projection, scope)?;
+                    if matches!(scope, super::super::families::CallableScope::Input(_)) {
+                        work.retain_callable_receiver(self, owner, written.0.subject);
+                    }
                     if let Some(method) = method {
                         let end = work.regions.requirement_count();
                         if end != first {
@@ -2882,6 +2924,28 @@ impl ScopedProof {
         }
     }
 
+    // A bound on the family receiver must hold for every lifetime the
+    // caller can supply. A sibling borrow cannot establish that at a call.
+    fn retain_callable_receiver(&self, checker: &mut Checker<'_>, owner: DefId, subject: TypeId) {
+        if matches!(checker.typed.types.get(subject), Shape::Parameter(..))
+            && self.family_requirements.iter().any(|&requirement| {
+                matches!(requirement, Predicate::Type(ty, region)
+                    if ty == subject && self.callable_lifetimes.contains(&region))
+            })
+        {
+            let subjects = checker
+                .typed
+                .contracts
+                .callable_receivers
+                .ensure()
+                .entry(owner)
+                .or_default();
+            if !subjects.contains(&subject) {
+                subjects.push(subject);
+            }
+        }
+    }
+
     fn check_family_requirements(
         &mut self,
         checker: &mut Checker<'_>,
@@ -3076,7 +3140,9 @@ impl ScopedProof {
                 ProjectionRequirement::ContainingType(ty) => {
                     checker.error(source.child(ty), MISSING_IMPLEMENTATION)
                 }
-                ProjectionRequirement::Written | ProjectionRequirement::Callable(_) => {
+                ProjectionRequirement::Written
+                | ProjectionRequirement::Callable(_)
+                | ProjectionRequirement::CallableInput => {
                     checker.error(source, MISSING_IMPLEMENTATION)
                 }
             });

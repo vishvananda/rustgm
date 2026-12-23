@@ -960,7 +960,10 @@ impl TraitProof {
         // before opening a binder or inferring an output in the required
         // signature. Even a function without lifetime parameters has
         // a signature frame that the caller's borrow must cross.
-        let signature = if (binders != 0 || required.concrete().is_none())
+        // A now-concrete result can still refer to the caller's lifetime
+        // through an inferred type argument of the item.
+        let signature = if (binders != 0
+            || required.concrete().is_none_or(|ty| types.has_regions(ty)))
             && checker.for_lowir
             && let Some(Shape::Item(_, _, args, List::EMPTY)) = subject_shape
             && let Some(item) = subject.concrete()

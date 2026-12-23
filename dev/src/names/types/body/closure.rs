@@ -397,6 +397,28 @@ impl Checked {
 }
 
 impl Body<'_, '_> {
+    // Validate the implementation selected by an annotation in a closure's
+    // signature without binding its caller's lifetimes to that selection.
+    pub(super) fn queue_closure_trait(
+        &mut self,
+        site: Site,
+        mut goal: declarations::traits::Application,
+    ) {
+        let typed = &mut self.checker.typed;
+        let mut lifetimes = typed.types.region_lists.get(goal.lifetimes).to_vec();
+        let mut aliases = HashMap::default();
+        for region in &mut lifetimes {
+            if matches!(*region, Region::Bound { depth: 0, .. }) {
+                *region = *aliases.entry(*region).or_insert_with(|| {
+                    self.regions
+                        .fresh(&mut typed.regions, site, RegionOrigin::Inference)
+                });
+            }
+        }
+        goal.lifetimes = typed.types.region_lists.intern(&lifetimes);
+        self.queue_annotation_trait(site, goal);
+    }
+
     pub(super) fn closure_expression(&self, site: Site) -> Option<Site> {
         match self.checker.syntax(site) {
             Syntax::Closure { .. } => Some(site),
@@ -688,6 +710,7 @@ impl Body<'_, '_> {
         };
         let value = self.closure(
             (source, true, false),
+            true,
             source.child(body),
             parameters,
             result.map(|node| source.child(node)),
@@ -718,6 +741,7 @@ impl Body<'_, '_> {
     pub(super) fn closure(
         &mut self,
         (source, constant, asynchronous): (Site, bool, bool),
+        reachable: bool,
         root: Site,
         parameters: Children,
         result: Option<Site>,
@@ -930,7 +954,7 @@ impl Body<'_, '_> {
         // A written signature can require even an unused closure's creator
         // to supply a static lifetime. Resolve holes before checking the
         // exported signature, which keeps call-bound regions under its binder.
-        if enclosing_slots != 0 && (written_inputs || result.is_some()) {
+        if reachable && enclosing_slots != 0 && (written_inputs || result.is_some()) {
             self.scratch.inferred_well_formed.push((source, public));
         }
         self.scratch.pending_closures.push(Pending {
@@ -1892,6 +1916,11 @@ impl Body<'_, '_> {
                 None => (self.scratch.terms.variable(Class::Any), None, Vec::new()),
             }
         };
+        // Signature annotations use the closure's own binder. Mark them
+        // before collecting local storage annotations from its body.
+        for root in &mut self.scratch.annotation_roots {
+            root.closure_signature = true;
+        }
         // Record a hole in a written result such as `Option<_>` before the
         // body supplies the captured reference. Honor explicit lifetimes.
         let infer_output_lifetimes = context.is_none()
@@ -2248,6 +2277,13 @@ impl Checker<'_> {
         }
         self.typed.body_facts.push(offsets);
         for child in children {
+            if child.imported_lifetimes >= binders {
+                self.typed
+                    .contracts
+                    .enclosing_inputs
+                    .ensure()
+                    .insert(child.id.symbol(), (id.symbol(), inputs));
+            }
             let inputs = child_inputs
                 .as_mut()
                 .and_then(|inputs| inputs.remove(&child.id));

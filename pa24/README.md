@@ -115,6 +115,17 @@ LowIR instances.
   that bound. Inside the closure, retain the enclosing generic bounds
   when checking a [local type](tests/spec/callback-formation/stored.rs).
   Compare the [same declaration without the bound](tests/spec/callback-formation/stored-short.rs).
+  Distinguish a declared static bound from a relation that follows
+  from a particular [nested reference](tests/spec/callback-contracts/uninvoked.rs)
+  or [type argument](tests/spec/callback-contracts/nominal.rs).
+  Writing the latter in a parameter does not impose that relation on
+  the creator. Keep implied type bounds available to a
+  [nested closure](tests/spec/callback-contracts/inner.rs). Returning
+  a borrow still needs a [proof](tests/spec/callback-contracts/nested-borrow.rs)
+  when two [enclosing lifetimes](tests/spec/callback-contracts/missing-order.rs)
+  are independent. Check the type formed by [calling the closure](tests/spec/callback-contracts/result.rs)
+  or [inferring a generic argument](tests/spec/callback-contracts/inferred.rs)
+  from its signature.
   In an [immediate call](tests/spec/immediate-object/inferred.rs), the
   argument can fill in an omitted type inside a closure's written parameter
   before a method is selected through one of its fields. Preserve the
@@ -317,6 +328,13 @@ LowIR instances.
   Its input may determine the item's type arguments. Keep a borrow
   inferred from the caller in the caller's lifetime scope, including
   when an adapter forwards another parser's error type.
+  When the mapper fixes the input to `&i8`, diagnose the
+  [conflicting argument](tests/spec/item-callback-input/wrong-argument.rs)
+  of the later method call.
+- Use a unique method bound such as `X: Apply<(fn(u8) -> u8, u8)>`
+  to type a closure inside a [tuple](tests/spec/callback-contracts/expected-input.rs)
+  or [constructor](tests/spec/callback-contracts/constructor-input.rs).
+  Coerce each noncapturing closure to the required function pointer.
 - A [mapping callback](tests/spec/tuple-callback-input/method.rs)
   can use a method or field of its first tuple element before the
   producer's second result type is known. Infer the first element from
@@ -341,8 +359,21 @@ LowIR instances.
   callback](tests/spec/lending-inputs/filter.rs).
   Reject a [borrow that escapes](tests/spec/lending-inputs/escape.rs)
   or a [lender that cannot support the bound](tests/spec/lending-inputs/short.rs).
-  An [explicit `'static` argument](tests/spec/lending-inputs/fixed.rs)
-  needs its outlives proof at the declaration.
+  At a [generic call](tests/spec/callback-contracts/borrowed-lender.rs)
+  or [method call](tests/spec/callback-contracts/receiver.rs), check
+  every lifetime covered by the bound. A second argument that borrows
+  the lender for one such lifetime cannot discharge this obligation.
+  A [fixed input](tests/spec/lending-inputs/fixed.rs) needs its outlives
+  proof at the declaration. For a higher-ranked callable, open its
+  [whole input tuple](tests/spec/callback-contracts/input-tuple.rs)
+  together, including [associated types](tests/spec/callback-contracts/bound-input.rs).
+  Check the [output](tests/spec/callback-contracts/output.rs) separately.
+  A [nominal argument](tests/spec/callback-contracts/nominal-input.rs)
+  like `Checked<T>` still requires evidence for its trait bounds, even
+  when the callback is never called.
+  A struct field of type `&'a T` [implies](tests/spec/callback-contracts/implied-field.rs)
+  `T: 'a`. Separate [fields](tests/spec/callback-contracts/missing-field.rs)
+  of types `&'a u8` and `T` do not.
 - A [callback view](tests/spec/projection-inputs/) can use a projected
   default such as `<Borrow<&'v mut T> as Raw>::Elem`. When checking
   `for<'v> FnOnce(View<'v, T>)`, the borrow in the input gives
@@ -420,7 +451,9 @@ LowIR instances.
   can connect those arguments to the public signature of a callback.
   Check each callback's inputs, result and required call trait. An
   [`FnOnce` promise](tests/spec/opaque-callback-results/once.rs) alone
-  cannot satisfy `FnMut`.
+  cannot satisfy `FnMut`. If two alternatives promise
+  [different outputs](tests/spec/opaque-callback-results/wrong-output.rs),
+  report the failed trait requirement.
   For a [tuple of parsers](tests/spec/opaque-callback-results/composed.rs),
   infer the shared error type across the operands and give each map
   closure its own tuple of outputs. Keep the same result when an operand

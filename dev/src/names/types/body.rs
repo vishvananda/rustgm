@@ -172,6 +172,7 @@ struct AnnotationRoot {
     index: u32,
     capability: CapabilityCause,
     nominal_checked: bool,
+    closure_signature: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1568,6 +1569,7 @@ impl<'a, 'g> Body<'a, 'g> {
             {
                 self.closure(
                     (site, false, asynchronous),
+                    reachable,
                     child(body),
                     parameters,
                     result.map(child),
@@ -2118,6 +2120,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 index: u32::try_from(self.scratch.annotations.len() - 1)?,
                 capability: CapabilityCause::NominalArgument,
                 nominal_checked: false,
+                closure_signature: false,
             });
             return Ok(ty.into());
         }
@@ -2152,6 +2155,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 index: u32::try_from(self.scratch.annotations.len() - 1)?,
                 capability: CapabilityCause::NominalArgument,
                 nominal_checked: false,
+                closure_signature: false,
             });
         }
         self.open_named_opaque_annotation(term)

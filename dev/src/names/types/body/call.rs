@@ -437,6 +437,11 @@ impl Body<'_, '_> {
         )?;
         let async_call = self.async_closure_result(operand, adjustment.borrow, result);
         let result = async_call.unwrap_or(result);
+        // Check the result with this call's lifetime arguments, even if
+        // its value is immediately discarded.
+        if reachable && matches!(operand.1, Some(Shape::Closure(..))) && result != UNIT.into() {
+            self.scratch.inferred_well_formed.push((site, result));
+        }
         let offset = usize::from(receiver.is_some());
         let (argument_count, fixed_count) =
             self.check_call_arity(site, signature, parameters, arguments, offset, variadic)?;

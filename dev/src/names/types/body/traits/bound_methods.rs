@@ -202,7 +202,8 @@ impl Body<'_, '_> {
                     matches!((formal,actual),(Argument::Type(ty),Argument::Type(written))
                     if terms.find_root(written)==input && ty.concrete().is_some_and(|ty|
                     !types.contains_projection(ty) && matches!(types.get(ty),
-                        Shape::Reference(..)|Shape::Pointer(..)|Shape::Function{..})))
+                        Shape::Reference(..)|Shape::Pointer(..)|Shape::Function{..}
+                        |Shape::Tuple(..)|Shape::Aggregate(..)|Shape::Array(..))))
                 })
     }
 

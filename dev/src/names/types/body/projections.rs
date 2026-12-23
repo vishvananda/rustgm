@@ -1417,6 +1417,9 @@ impl Body<'_, '_> {
             if self.checker.for_lowir
                 && let Some((site, goal, result)) = stalled
             {
+                if let Some(error) = self.unresolved_opaque_parent(&goal) {
+                    return error;
+                }
                 let mut inputs = Vec::new();
                 if let Some(source) = self.unresolved_child_dispatch(site, &goal) {
                     return self

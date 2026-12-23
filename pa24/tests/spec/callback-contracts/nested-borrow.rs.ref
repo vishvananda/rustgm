@@ -1,0 +1,54 @@
+global @rg.data.0 : obj<1x1> [storage=readonly] = {
+  u8 19
+}
+global @rg.data.1 : obj<1x1> [storage=readonly] = {
+  u8 23
+}
+function @rg.14() -> void {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  block ^b0:
+    %t0 = addr @rg.data.0
+    store ptr %t0, $s0
+    %t1 = load ptr $s0
+    %t2 = addr @rg.data.1
+    store ptr %t2, $s1
+    %t3 = load ptr $s1
+    %t4 = call u8 @rg.13(%t1, %t3)
+    %t5 = cmp eq u8 %t4, 42
+    %t6 = convert trunc i1 i64 %t5
+    %t7 = copy u8 %t6
+    %t8 = cmp eq u8 %t7, 0
+    branch %t8, ^b1, ^b2
+  block ^b2:
+    %t9 = binary udiv u8 1, %t7
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.13(%p0 : ptr, %p1 : ptr) -> u8 {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = load ptr $s0
+    %t1 = load u8 %t0
+    %t2 = load ptr $s1
+    %t3 = load u8 %t2
+    %t4 = binary add u8 %t1, %t3
+    %t5 = cmp ult u8 %t4, %t1
+    branch %t5, ^b1, ^b2
+  block ^b2:
+    return u8 %t4
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.14()
+    return i64 0
+}

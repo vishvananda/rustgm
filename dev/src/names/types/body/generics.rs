@@ -117,6 +117,7 @@ pub(super) enum NominalFieldUse {
 #[derive(Clone, Copy)]
 pub(super) enum NominalRequirementContext {
     Annotation(Option<CapabilityCause>),
+    ClosureSignature(CapabilityCause),
     Value {
         capability_site: Option<Site>,
         trait_binding: Option<Site>,
@@ -2449,7 +2450,20 @@ impl Body<'_, '_> {
             } else {
                 self.require_argument_capabilities(site, owner, &arguments, cause)?;
             }
-            let predicates = self.take_item_predicates(site, def);
+            self.form_closure_arguments(site, ty, &arguments);
+            let mut predicates = self.take_item_predicates(site, def);
+            if let Some(receivers) = self.checker.typed.contracts.callable_receivers.get() {
+                let implementation = self.checker.inherent.methods.get(&def).copied();
+                for parent in std::iter::once(owner).chain(implementation) {
+                    if let Some(subjects) = receivers.get(&parent) {
+                        predicates.extend(
+                            subjects
+                                .iter()
+                                .map(|&ty| Predicate::Type(ty, Region::Static)),
+                        );
+                    }
+                }
+            }
             for predicate in predicates {
                 if let Predicate::ForAll(id) = predicate {
                     if !quantified {
@@ -2507,17 +2521,23 @@ impl Body<'_, '_> {
         if let Some(qualifiers) = &mut self.scratch.constant_qualifiers {
             qualifiers.nominal_values.clear();
         }
+        self.finish_inferred_formation()?;
+        self.finish_callable_uses()
+    }
+
+    fn finish_inferred_formation(&mut self) -> Result<()> {
+        let mut declarations = super::super::regions::types::Walk::closure_declaration();
         for index in 0..self.scratch.inferred_well_formed.len() {
             let (site, term) = self.scratch.inferred_well_formed[index];
             let ty = self.finish_term(term)?;
             if matches!(self.checker.typed.types.get(ty), Shape::Function { .. })
                 && matches!(self.checker.syntax(site), Syntax::Closure { .. })
             {
-                // Relations between inputs are premises of a call. A free
-                // lifetime required to be static must already be static
-                // where the closure is created.
+                // Only a declared static requirement binds the creator.
+                // A relation between two parameters is checked on use,
+                // even if one of them is instantiated with 'static here.
                 let typed = &mut self.checker.typed;
-                let summary = self.scratch.region_types.summary(typed, ty);
+                let summary = declarations.summary(typed, ty);
                 for region in summary.required_static_regions() {
                     typed.contracts.uses.push((
                         self.regions.root,
@@ -2525,7 +2545,7 @@ impl Body<'_, '_> {
                         Predicate::Region(region, Region::Static),
                     ));
                 }
-                if self.scratch.region_types.exhausted {
+                if declarations.exhausted {
                     return Err(self
                         .checker
                         .error(site, "closure formation work budget exhausted"));
@@ -2535,7 +2555,7 @@ impl Body<'_, '_> {
             }
         }
         self.scratch.inferred_well_formed.clear();
-        self.finish_callable_uses()
+        Ok(())
     }
 
     fn finish_callable_uses(&mut self) -> Result<()> {
@@ -2738,6 +2758,36 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    // A parameter inferred only from a callback signature is instantiated
+    // at this use. A direct argument already has its own formation check,
+    // and a diverging argument may never produce a value at all.
+    fn form_closure_arguments(&mut self, site: Site, item: TypeId, arguments: &[Argument]) {
+        let types = &self.checker.typed.types;
+        let Shape::Item(_, signature, ..) = types.get(item) else {
+            return;
+        };
+        let Shape::Function { parameters, .. } = types.get(signature) else {
+            return;
+        };
+        if !arguments.iter().any(|&arg| {
+            matches!(arg, Argument::Type(ty)
+            if ty.concrete().is_some_and(|ty| matches!(types.get(ty), Shape::Closure(..))))
+        }) {
+            return;
+        }
+        for &argument in arguments {
+            let types = &self.checker.typed.types;
+            if let Argument::Type(ty) = argument
+                && let Some(ty) = ty.concrete()
+                && types.has_parameters(ty)
+                && !types.lists.get(parameters).contains(&ty)
+                && !matches!(types.get(ty), Shape::Closure(..) | Shape::Item(..))
+            {
+                self.require_predicate(site, Predicate::WellFormed(ty));
+            }
+        }
+    }
+
     fn constructor_result_formation(&mut self, item: TypeId, arguments: List) -> Option<TypeId> {
         let types = &mut self.checker.typed.types;
         let Shape::Item(_, signature, ..) = types.get(item) else {
@@ -2818,6 +2868,7 @@ impl Body<'_, '_> {
         }
         let (capability_site, annotation, nominal_binding) = match context {
             NominalRequirementContext::Annotation(cause) => (None, cause, None),
+            NominalRequirementContext::ClosureSignature(cause) => (None, Some(cause), None),
             NominalRequirementContext::Value {
                 capability_site,
                 trait_binding,
@@ -2826,6 +2877,7 @@ impl Body<'_, '_> {
         let lifetime_binding = annotation.is_none()
             && self.scoped_lifetime_record(nominal, regions, args)
             && matches!(self.checker.syntax(site), Syntax::Binding { .. });
+        let closure = matches!(context, NominalRequirementContext::ClosureSignature(_));
         let scoped_traits = annotation.is_some() && trait_bounds;
         if !scoped_traits {
             self.checker.prepare_applications()?;
@@ -2834,7 +2886,11 @@ impl Body<'_, '_> {
             if scoped_traits {
                 for &predicate in predicates {
                     if let Predicate::Trait(goal) = predicate {
-                        body.queue_annotation_trait(site, goal);
+                        if closure && goal.lifetimes != List::EMPTY {
+                            body.queue_closure_trait(site, goal);
+                        } else {
+                            body.queue_annotation_trait(site, goal);
+                        }
                     }
                 }
                 // The written annotation determines its trait application.
@@ -2853,6 +2909,7 @@ impl Body<'_, '_> {
                         body.require_capability(source, ty, capability, cause)?;
                     }
                     Predicate::Trait(_) if scoped_traits => {}
+                    Predicate::Type(..) | Predicate::Region(..) if closure => {}
                     Predicate::Trait(goal)
                         if body.checker.is_auto_trait(goal.definition)
                             && matches!(

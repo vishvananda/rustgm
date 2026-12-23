@@ -208,6 +208,8 @@ pub(super) struct DispatchProof {
 #[derive(Default)]
 pub(super) struct Declarations {
     pub(super) arities: HashMap<DefId, u32>,
+    pub(super) enclosing_inputs: OnDemand<HashMap<DefId, (DefId, store::List)>>,
+    pub(super) callable_receivers: OnDemand<HashMap<DefId, Vec<TypeId>>>,
     pub(super) body_universals: HashMap<DefId, u32>,
     pub(super) alias_uses: HashMap<DefId, Vec<bool>>,
     pub(super) nominals: HashMap<DefId, nominals::Nominal>,
@@ -1409,6 +1411,7 @@ impl Proof {
         else {
             unreachable!()
         };
+        let mut enclosing = 0;
         if let Some(owner) = typed
             .closure_contract_owners
             .as_ref()
@@ -1443,11 +1446,20 @@ impl Proof {
                 unreachable!("implied signature predicates require a function item");
             };
             let Shape::Function {
-                parameters, result, ..
+                parameters,
+                result,
+                binders,
+                ..
             } = typed.types.get(signature)
             else {
                 unreachable!();
             };
+            enclosing = typed
+                .contracts
+                .body_universals
+                .get(owner)
+                .copied()
+                .unwrap_or(binders);
             for ty in typed
                 .types
                 .lists
@@ -1467,6 +1479,30 @@ impl Proof {
         }
         for &ty in typed.types.lists.get(typed.associated.method_inputs(def)) {
             self.well_formed(typed, ty, true, source);
+        }
+        if enclosing != 0 {
+            // The closure may assume a type outlives an input or that its
+            // late-bound arguments are well formed. Its written signature
+            // cannot give two independent outer lifetimes a new ordering.
+            let start = self.assumptions.len();
+            let mut current = def;
+            while let Some(&(parent, inputs)) = typed
+                .contracts
+                .enclosing_inputs
+                .get()
+                .and_then(|m| m.get(&current))
+            {
+                self.assume_input_formation(typed, inputs, source);
+                current = parent;
+            }
+            self.assume_input_formation(typed, parameters, source);
+            self.well_formed(typed, result, true, source);
+            self.assumptions
+                .extract_if(start.., |edge| {
+                    edge.longer < enclosing + 2 && edge.shorter < enclosing + 2
+                })
+                .for_each(drop);
+            return;
         }
         self.assume_input_formation(typed, parameters, source);
         if !typed.aggregates.constructors.contains_key(&def) {

@@ -18,6 +18,76 @@ impl Body<'_, '_> {
         self.checker.error(source, message)
     }
 
+    // A projection on an opaque result can stall on a bound of one of
+    // the producer's arguments. Identify that parent only when the same
+    // trait and all its inputs are already known and the opaque captures
+    // the exact term of the pending obligation.
+    pub(in crate::names::types::body) fn unresolved_opaque_parent(
+        &mut self,
+        goal: &Goal,
+    ) -> Option<ExpansionError> {
+        let terms = &self.scratch.terms;
+        let types = &self.checker.typed.types;
+        let subject = terms.find_root(goal.subject);
+        let Shape::Opaque(_, _, _, args) = terms.shape(types, subject)? else {
+            return None;
+        };
+        if goal.arguments.is_empty() {
+            return None;
+        }
+        let inputs = terms.item_arguments(types, subject, args);
+        let same_argument = |(a, b): (&Argument, &Argument)| {
+            let (Argument::Type(left), Argument::Type(right)) = (*a, *b) else {
+                return false;
+            };
+            let root = terms.find_root(left);
+            root.concrete().is_some() && root == terms.find_root(right)
+        };
+        let pending_parent = |(source, parent): &(Site, Goal)| {
+            if parent.definition != goal.definition
+                || parent.lifetimes != goal.lifetimes
+                || parent.arguments.len() != goal.arguments.len()
+                || !parent
+                    .arguments
+                    .iter()
+                    .zip(&goal.arguments)
+                    .all(same_argument)
+            {
+                return None;
+            }
+            let arg = terms.find_root(parent.subject);
+            let Shape::Aggregate(owner, ..) = terms.shape(types, arg)? else {
+                return None;
+            };
+            inputs
+                .iter()
+                .any(|&input| matches!(input, Argument::Type(ty) if terms.find_root(ty) == arg))
+                .then_some((*source, owner, arg))
+        };
+        let (site, owner, argument) = self
+            .scratch
+            .trait_work
+            .unsettled_uses()
+            .find_map(pending_parent)?;
+        let source = self
+            .scratch
+            .trait_work
+            .call_inputs
+            .as_ref()
+            .and_then(|inputs| inputs.subject(site, argument, &mut self.scratch.terms))
+            .unwrap_or(site);
+        let graph = self.checker.graph;
+        let name = |id| graph.names.get(graph.def(id).name);
+        Some(self.checker.error(
+            source,
+            format!(
+                "cannot satisfy the `{}` trait bound for `{}`",
+                name(goal.definition),
+                name(owner)
+            ),
+        ))
+    }
+
     pub(in crate::names::types::body) fn unresolved_callable_result(
         &mut self,
         result: Term,

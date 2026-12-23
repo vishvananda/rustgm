@@ -76,9 +76,13 @@ impl Body<'_, '_> {
                 self.require_nominal_capabilities(
                     site,
                     ty,
-                    generics::NominalRequirementContext::Annotation(
-                        root.map(|root| root.capability),
-                    ),
+                    if let Some(root) = root.filter(|root| root.closure_signature) {
+                        generics::NominalRequirementContext::ClosureSignature(root.capability)
+                    } else {
+                        generics::NominalRequirementContext::Annotation(
+                            root.map(|root| root.capability),
+                        )
+                    },
                 )?;
             }
             self.checker.prepare_storage_use(ty)?;
@@ -88,11 +92,13 @@ impl Body<'_, '_> {
             self.check_privacy(site, ty)?;
             if root.is_some_and(|root| root.index as usize == index) {
                 self.retain_storage_outlives(ty);
-                self.checker
-                    .typed
-                    .contracts
-                    .annotations
-                    .push((self.regions.root, site, ty));
+                if !root.is_some_and(|root| root.closure_signature) {
+                    self.checker
+                        .typed
+                        .contracts
+                        .annotations
+                        .push((self.regions.root, site, ty));
+                }
                 next_root += 1;
             }
             self.checker.record(site, ty, None);

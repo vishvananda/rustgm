@@ -50,9 +50,60 @@ enum RegionUse {
     Runtime,
     Loan,
     Signature,
+    ClosureDeclaration,
 }
 
 impl RegionUse {
+    fn nominal_bounds(
+        self,
+        crate_data: &TypedCrate,
+        (def, arguments, generics): (DefId, &[Region], List),
+        depth: u32,
+        bounds: &mut Vec<(Region, Region)>,
+        bounds_seen: &mut HashSet<(Region, Region)>,
+        stack: &mut Vec<SummaryVisit>,
+    ) {
+        use super::super::declarations::generics::Argument;
+        let Some(nominal) = crate_data.contracts.nominals.get(&def) else {
+            return;
+        };
+        let applied_region = |region| match region {
+            Region::Bound { depth: 0, index } => outside(arguments[index as usize], depth),
+            other => Some(other),
+        };
+        for &(longer, shorter) in &nominal.bounds {
+            if self == Self::ClosureDeclaration && shorter != Region::Static {
+                continue;
+            }
+            if let Some(pair) = applied_region(longer).zip(applied_region(shorter))
+                && bounds_seen.insert(pair)
+            {
+                bounds.push(pair);
+            }
+        }
+        let declared = nominal.declared.iter().filter_map(|&(_, predicate)| {
+            let Predicate::Type(parameter, shorter) = predicate else {
+                return None;
+            };
+            let Shape::Parameter(parameter, _) = crate_data.types.get(parameter) else {
+                return None;
+            };
+            let &(owner, index) = crate_data.types.parameter_origins.get(&parameter)?;
+            (owner == def).then_some((index, shorter))
+        });
+        let actuals = crate_data.types.arguments.get(generics);
+        for (index, shorter) in nominal.parameter_bounds.iter().copied().chain(declared) {
+            if self == Self::ClosureDeclaration && shorter != Region::Static {
+                continue;
+            }
+            if let Some(Argument::Type(ty)) = actuals.get(index as usize)
+                && let Some(shorter) = applied_region(shorter)
+            {
+                stack.push((ty.canonical_type(), depth, Some(shorter)));
+            }
+        }
+    }
+
     fn runtime(self) -> bool {
         matches!(self, Self::Runtime | Self::Loan)
     }
@@ -136,6 +187,13 @@ impl Walk {
 
     pub(in crate::names::types) fn includes_signatures(&self) -> bool {
         self.usage.includes_signatures()
+    }
+
+    pub(in crate::names::types) fn closure_declaration() -> Self {
+        Self {
+            usage: RegionUse::ClosureDeclaration,
+            ..Self::default()
+        }
     }
 
     pub(in crate::names::types) fn signature_export() -> Self {
@@ -275,6 +333,7 @@ impl Walk {
                         stack.push((referent, depth, parent));
                         if let Some(region) = region
                             && Some(region) != parent
+                            && self.usage != RegionUse::ClosureDeclaration
                         {
                             // A callable's local parameter can constrain its own
                             // well-formedness. Such a reference cannot contribute
@@ -429,45 +488,14 @@ impl Walk {
                                 }
                             }
                         }
-                        if let Some(nominal) = crate_data.contracts.nominals.get(&def) {
-                            let applied_region = |region| match region {
-                                Region::Bound { depth: 0, index } => {
-                                    outside(arguments[index as usize], depth)
-                                }
-                                other => Some(other),
-                            };
-                            for &(longer, shorter) in &nominal.bounds {
-                                if let Some(pair) =
-                                    applied_region(longer).zip(applied_region(shorter))
-                                    && bounds_seen.insert(pair)
-                                {
-                                    summary.well_formed.push(pair);
-                                }
-                            }
-                            let declared = nominal.declared.iter().filter_map(|&(_, predicate)| {
-                                let Predicate::Type(parameter, shorter) = predicate else {
-                                    return None;
-                                };
-                                let Shape::Parameter(parameter, _) =
-                                    crate_data.types.get(parameter)
-                                else {
-                                    return None;
-                                };
-                                let &(owner, index) =
-                                    crate_data.types.parameter_origins.get(&parameter)?;
-                                (owner == def).then_some((index, shorter))
-                            });
-                            let actuals = crate_data.types.arguments.get(generics);
-                            for (index, shorter) in
-                                nominal.parameter_bounds.iter().copied().chain(declared)
-                            {
-                                if let Some(Argument::Type(ty)) = actuals.get(index as usize)
-                                    && let Some(shorter) = applied_region(shorter)
-                                {
-                                    stack.push((ty.canonical_type(), depth, Some(shorter)));
-                                }
-                            }
-                        }
+                        self.usage.nominal_bounds(
+                            crate_data,
+                            (def, arguments, generics),
+                            depth,
+                            &mut summary.well_formed,
+                            &mut bounds_seen,
+                            stack,
+                        );
                     }
                     Shape::Parameter(def, _) => {
                         let rigid = summary.rigid.get_or_insert_with(Box::default);
