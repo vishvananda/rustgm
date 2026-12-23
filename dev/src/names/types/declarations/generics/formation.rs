@@ -440,6 +440,55 @@ impl NominalApplications {
     }
 }
 
+fn rebase_region(
+    region: Region,
+    nesting: u32,
+    enclosing: u32,
+    captured: &std::cell::Cell<bool>,
+) -> Region {
+    match region {
+        Region::Bound { depth, index } if depth >= nesting + enclosing => Region::Bound {
+            depth: depth - enclosing,
+            index,
+        },
+        Region::Bound { depth, .. } if depth >= nesting => {
+            captured.set(true);
+            region
+        }
+        _ => region,
+    }
+}
+
+pub(super) fn rebase_nominal_requirement(
+    typed: &mut TypedCrate,
+    substitute: &mut regions::substitute::Substituter,
+    predicate: Predicate,
+    enclosing: u32,
+) -> Option<Predicate> {
+    let Predicate::ForAll(id) = predicate else {
+        return rebase_callable_requirement(&mut typed.types, substitute, predicate, enclosing);
+    };
+    if enclosing == 0 {
+        return Some(predicate);
+    }
+    // Keep the clause's own binder when removing intervening function
+    // pointers. A lifetime captured from one of those pointers stays local.
+    let mut clause = typed.quantified(id);
+    let captured = std::cell::Cell::new(false);
+    let checkpoint = typed.types.checkpoint();
+    clause.predicate = regions::quantified::rewrite(
+        &mut typed.types,
+        substitute,
+        clause.predicate,
+        &|region, nesting| rebase_region(region, nesting + 1, enclosing, &captured),
+    );
+    if captured.get() {
+        typed.types.rewind(checkpoint);
+        return None;
+    }
+    Some(typed.intern_quantified(clause))
+}
+
 pub(in crate::names::types) fn rebase_callable_goal(
     types: &mut Types,
     substitute: &mut regions::substitute::Substituter,
@@ -450,17 +499,7 @@ pub(in crate::names::types) fn rebase_callable_goal(
         return Some(goal);
     }
     let captured = std::cell::Cell::new(false);
-    let rebase = |region, nesting| match region {
-        Region::Bound { depth, index } if depth >= nesting + enclosing => Region::Bound {
-            depth: depth - enclosing,
-            index,
-        },
-        Region::Bound { depth, .. } if depth >= nesting => {
-            captured.set(true);
-            region
-        }
-        _ => region,
-    };
+    let rebase = |region, nesting| rebase_region(region, nesting, enclosing, &captured);
     let checkpoint = types.checkpoint();
     let goal = rewrite_goal_regions(types, substitute, goal, &rebase);
     if captured.get() {
@@ -500,17 +539,7 @@ pub(in crate::names::types) fn rebase_callable_types<const N: usize>(
         return Some(roots);
     }
     let captured = std::cell::Cell::new(false);
-    let rebase = |region, nesting| match region {
-        Region::Bound { depth, index } if depth >= nesting + enclosing => Region::Bound {
-            depth: depth - enclosing,
-            index,
-        },
-        Region::Bound { depth, .. } if depth >= nesting => {
-            captured.set(true);
-            region
-        }
-        _ => region,
-    };
+    let rebase = |region, nesting| rebase_region(region, nesting, enclosing, &captured);
     let checkpoint = types.checkpoint();
     substitute.reset();
     for ty in &mut roots {
@@ -562,8 +591,8 @@ impl Checker<'_> {
             let mut started = false;
             while let Some((ty, depth)) = applications.next(&self.typed.types) {
                 for predicate in self.nominal_requirements(source, ty, false)? {
-                    let Some(requirement) = rebase_callable_requirement(
-                        &mut self.typed.types,
+                    let Some(requirement) = rebase_nominal_requirement(
+                        &mut self.typed,
                         &mut substitutions,
                         predicate,
                         depth,
@@ -574,23 +603,23 @@ impl Checker<'_> {
                         started = true;
                         proof.start(0, 0, &[]);
                     }
-                    if let Predicate::ProjectionEq(left, right) = requirement {
-                        if !solver.prove_projection_equality(
+                    let Predicate::Trait(goal) = requirement else {
+                        if !solver.prove_type_requirement(
                             self,
                             source,
+                            &mut terms,
                             &assumptions,
-                            (left, right),
+                            requirement,
                             &mut proof,
                         )? {
-                            return Err(self.error(
-                                source,
-                                "nominal type argument must satisfy its associated type equality",
-                            ));
+                            let message = if matches!(requirement, Predicate::ForAll(_)) {
+                                "nominal type argument must satisfy its quantified bound"
+                            } else {
+                                "nominal type argument must satisfy its associated type equality"
+                            };
+                            return Err(self.error(source, message));
                         }
                         continue;
-                    }
-                    let Predicate::Trait(goal) = requirement else {
-                        unreachable!()
                     };
                     let Some(evidence) = solver.check_application(
                         self,
@@ -682,8 +711,8 @@ impl Checker<'_> {
                     previous = Some(field);
                 }
                 for &predicate in &requirements {
-                    let Some(requirement) = rebase_callable_requirement(
-                        &mut self.typed.types,
+                    let Some(requirement) = rebase_nominal_requirement(
+                        &mut self.typed,
                         &mut substitutions,
                         predicate,
                         depth,
@@ -709,6 +738,28 @@ impl Checker<'_> {
                         for &(site, predicate) in &assumptions.implied {
                             proof.predicate(&self.typed, predicate, true, site);
                         }
+                    }
+                    if let Predicate::ForAll(id) = requirement {
+                        let mut clause = self.typed.quantified(id);
+                        clause.substitute_outer(
+                            &mut self.typed.types,
+                            &mut aliases.substitute,
+                            &aliases.regions,
+                        );
+                        if !solver.prove_quantified_requirement(
+                            self,
+                            source,
+                            &mut terms,
+                            &assumptions,
+                            clause,
+                            &mut proof,
+                        )? {
+                            return Err(self.error(
+                                source,
+                                "nominal type argument must satisfy its quantified bound",
+                            ));
+                        }
+                        continue;
                     }
                     if let Predicate::ProjectionEq(left, right) = requirement {
                         let equation = aliases.equation(&mut self.typed.types, (left, right));

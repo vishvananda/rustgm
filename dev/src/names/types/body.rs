@@ -1002,6 +1002,9 @@ impl<'a, 'g> Body<'a, 'g> {
         }
         self.scratch.literals.clear();
         self.finish_annotations()?;
+        // Written nominal types can first become concrete during writeback.
+        // Discharge their higher-ranked bounds in this body's environment.
+        self.finish_quantified()?;
         self.solve_queued_traits()?;
         self.finish_record_result_aliases()?;
         for index in 0..self.scratch.local_types.len() {

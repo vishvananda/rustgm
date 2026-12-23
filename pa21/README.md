@@ -108,6 +108,14 @@ body operation only in that caller's environment. Preserve quantified proof
 scopes through normalization, header waits, specialization and concrete body
 instance validation. A semantic inspection alone is not a completed region proof.
 
+Check a [written aggregate type](tests/spec/binders/nominal-uses/) even
+when no constructor runs. If `Row<T>` requires `T: for<'a> Read<'a>`,
+then a parameter, field, constant or unused local of that type needs
+the same proof. For `Row<_>`, wait until later field reads or assignments
+determine the argument. Check it in the caller's scope, including any
+higher-ranked bounds on the caller. An implementation for `'static`
+alone cannot satisfy this requirement.
+
 Use user-defined traits and scalar or reference programs to exercise these
 rules. Later assignments cover trait objects, closures, and library iterators.
 See the pinned

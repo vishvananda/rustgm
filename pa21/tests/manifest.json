@@ -18249,6 +18249,138 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/binders/nominal-uses/field-inference.rs",
+      "source_sha256": "26e4375717e3803dbb859cfbb4389b93c623172d102feb64377b612c6526c10d",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/nominal-uses/assignment.rs",
+      "source_sha256": "20b2db3962de2c717a1b00d0e3da81ae28e3afe1fcc02079f4ea88841fb3c50f",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/nominal-uses/unused.rs",
+      "source_sha256": "d15221288907c7937afc14cd683b028f28571cd52998da1ff37e2ab52afc6e34",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/nominal-uses/parameter.rs",
+      "source_sha256": "dcd8e23395c5781a5f20086325034bd82f0a3bd805ad42dbe338d4998df5a8ca",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/nominal-uses/function-pointer.rs",
+      "source_sha256": "f5781922f8f62e1c206bc80900a437ba6c5977551eae865001d8452b5b367bbf",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/nominal-uses/field.rs",
+      "source_sha256": "ff432e7df658e07397c5201226b9d87cf82d5cfda1cce11000231b9a68c610b7",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/nominal-uses/constant.rs",
+      "source_sha256": "31fe1ed5fe07c2b25d7527052a6a39851fa8c9e2a51790da382184c29da0e4ca",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/nominal-uses/valid.rs",
+      "source_sha256": "2e09f1ecaa1aaf85399b24465c605d3a352ad4a0d6cdc0dbf730336470e51e8b",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

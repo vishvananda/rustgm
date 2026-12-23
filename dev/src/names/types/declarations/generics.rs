@@ -464,8 +464,8 @@ impl Checker<'_> {
                         previous_nominal = Some(ty);
                     }
                     for &bound in &previous_bounds {
-                        if let Some(requirement) = formation::rebase_callable_requirement(
-                            &mut self.typed.types,
+                        if let Some(requirement) = formation::rebase_nominal_requirement(
+                            &mut self.typed,
                             &mut substitutions,
                             bound,
                             depth,
@@ -494,10 +494,12 @@ impl Checker<'_> {
                                 requirement,
                                 &mut proof,
                             )? {
-                                return Err(self.error(
-                                    source,
-                                    "nominal type argument must implement its declared trait",
-                                ));
+                                let message = if matches!(requirement, Predicate::ForAll(_)) {
+                                    "nominal type argument must satisfy its quantified bound"
+                                } else {
+                                    "nominal type argument must implement its declared trait"
+                                };
+                                return Err(self.error(source, message));
                             }
                         }
                         if matches!(bound, Predicate::Type(..)) && depth == 0 {
