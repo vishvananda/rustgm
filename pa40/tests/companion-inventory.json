@@ -3,6 +3,12 @@
   "stage": "pa40",
   "suites": [
     {
+      "id": "hosted-conditional-move",
+      "files": {
+        "tests/spec/hosted-conditional-move/main.rs": "5fc4cb5605acf8a0014cf8850ce7f21d563c9a979fb9287c23f414b7f4257f06"
+      }
+    },
+    {
       "id": "hosted-copy-cleanup",
       "files": {
         "tests/spec/hosted-copy-cleanup/main.rs": "926c5a768eb21a128a13e427e86ce0c5bd2189c5b6b922c8520d4ad6c54e8bdd"

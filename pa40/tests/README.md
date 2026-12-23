@@ -1,5 +1,10 @@
 # PA40 fixture ownership
 
+The [conditional move](hosted-conditional-move.json) prints the drops
+followed by the caught payload. Moving tag 1 into the last binding
+gives `124`. Initializing it with tag 3 leaves tag 1 alive and gives
+`3214`.
+
 When a [record construction fails](spec/hosted-partial-record/main.rs),
 clean up only the fields whose initialization completed. When the call
 on the right of an assignment unwinds, the old value must still be usable.

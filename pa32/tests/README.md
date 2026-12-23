@@ -20,6 +20,10 @@ supplies the tag, use its actual position and width. An impossible
 variant needs no separate tag value. An empty slice is distinct from
 a missing slice. The example leaves ordinary Rust field order open.
 
+The [integer consumer](spec/core-consumers/integers.rs) checks that an
+unsuffixed field becomes a `u16` and that destructuring the iterator
+item yields a population count of three.
+
 Active consumer grading suite (`suite_kind: "consumers"`, `core-artifact`
 released). [suite.json](suite.json) is run by
 `scripts/grade_consumers.py pa32` (or `make -C pa32 test`): it compiles

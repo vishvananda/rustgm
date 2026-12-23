@@ -267,9 +267,10 @@
         "checked, wrapping, saturating and overflowing arithmetic",
         "bit operations",
         "u128 and i128 arithmetic including division",
-        "trait methods on integer and float literals that share an inherent method's name"
+        "trait methods on integer and float literals that share an inherent method's name",
+        "primitive method lookup on an inferred field and array bindings in a for loop"
       ],
-      "source_sha256": "37e8f916c47d5f89247ebab3aabe1996a88d82d38d5b37d14bd2ede6a97ae93b",
+      "source_sha256": "7a45bb6563664819b8cf0cf70b546b531b91dce321ee2f1b1cbbbc012338d2d4",
       "stdout_sha256": "685c62ba62cbe0930d324142eea53eb28586780f37c7b10decb7cb2dae0950a4"
     },
     {

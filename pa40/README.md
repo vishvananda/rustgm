@@ -25,6 +25,11 @@ keep earlier borrows and partially initialized fields live across the
 call that supplies its second field. If that call unwinds, drop the
 first field and the preceding locals in cleanup order.
 
+If a [move happens on only one branch](tests/spec/hosted-conditional-move/main.rs),
+unwinding after the join must drop the destination first. Drop the
+original in its own scope only on the path where it still owns a value.
+Deliver the same payload to the handler on both paths.
+
 When a [record construction fails](tests/spec/hosted-partial-record/main.rs),
 clean up only the fields whose initialization completed. When the call
 on the right of an assignment unwinds, the old value must still be usable.

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-conditional-move/main.rs",
+  "source_sha256": "5fc4cb5605acf8a0014cf8850ce7f21d563c9a979fb9287c23f414b7f4257f06",
+  "stdout": "124\n3214\n"
+}

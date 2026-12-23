@@ -35,7 +35,9 @@ allow the call to read the old value before replacing it.
 [Slice reborrows](hosted-slice-reborrow.json) check that relaying a
 complete wide pointer preserves its two words without splitting them.
 The program also shortens a string, mutates a subrange and replaces a
-slice binding after saving the previous view.
+slice binding after saving the previous view. Its two-argument call
+checks the first length, first element and second length together.
+Redirecting the pointer must give 233 (2, 3, 3).
 
 [The copy chain example](hosted-copy-chain.json) checks adjacent transfers through a
 binding and through both arms of a match. Running the example also checks

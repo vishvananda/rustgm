@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-slice-reborrow/main.rs",
-  "source_sha256": "ce63e0d7e68b0d7e3e574f3fc3b5ba02e3e7c9cd169239714b2593d2bf293a4a",
+  "source_sha256": "25c94d3901009959fdcaad1fbdbdd7e59d84433001c60cd9163bad30c78237e7",
   "stdout": "slice reborrow ok\n",
   "lowir_checks": [
     "@shared lacks load (?:ptr|i64) ",

@@ -42,6 +42,11 @@ The first request succeeds. The second exits 1 with
 `this lint expectation is unfulfilled`. The full suite checks this separately
 from reproducibility and execution of all 18 consumers.
 
+In the [integer consumer](tests/spec/core-consumers/integers.rs), infer
+the width of a field from its enclosing type's bound before looking up
+`count_ones` in core. Check the array pattern against the iterator item
+type in the loop that uses the result.
+
 The sorting consumer checks all pairs of a fieldless enum whose signed
 discriminants differ from declaration order. Derived ordering follows the
 discriminants. For variants that have fields, equality also compares their

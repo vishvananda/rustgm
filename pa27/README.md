@@ -61,7 +61,9 @@ the last element.
 When [reborrowing the same slice](tests/spec/hosted-slice-reborrow/main.rs)
 through a raw pointer, keep the address and length together. If the reborrow
 is the only use of the dereference, copy the two words as a single value
-in hosted code. Capture them before any change to the source pointer. A
+in hosted code. Capture them before any change to the source pointer.
+If a later argument redirects that pointer, the earlier argument must
+still refer to the original elements with their original length. A
 subslice has its own starting address and length. In all cases, the bytes
 of the referenced elements stay in place.
 

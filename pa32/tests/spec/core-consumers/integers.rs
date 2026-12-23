@@ -172,7 +172,15 @@ impl Twice for u8 {
     }
 }
 
+trait Width<T> {}
+impl Width<u16> for u8 {}
+struct Word<K: Width<T>, T>(K, T);
+
 fn run(out: &mut Out) -> fmt::Result {
+    let word: Word<u8, _> = Word(0, 0x103);
+    for [bits] in [[word.1.count_ones()]] {
+        assert_eq!(bits, 3);
+    }
     writeln!(out, "wrapping {} {} {} {}", 250u8.wrapping_add(10), 0u8.wrapping_sub(1), i32::MAX.wrapping_add(1), i8::MIN.wrapping_neg())?;
     writeln!(out, "wrapping {} {} {}", 200u8.wrapping_mul(3), i64::MIN.wrapping_abs(), 1u32.wrapping_shl(35))?;
     writeln!(out, "checked {:?} {:?} {:?} {:?}", 250u8.checked_add(5), 250u8.checked_add(6), i32::MIN.checked_abs(), 5u8.checked_sub(6))?;

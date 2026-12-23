@@ -26,7 +26,27 @@ fn shorten(text: &str, end: usize) -> &str {
     &text[..end]
 }
 
+#[inline(never)]
+fn read(first: &[u8], second: &[u8]) -> usize {
+    first.len() * 100 + first[0] as usize * 10 + second.len()
+}
+
+fn argument_order() {
+    let a = [3u8, 4];
+    let b = [8u8, 9, 10];
+    let mut p: *const [u8] = &a;
+    // Both arrays stay alive and shared throughout the call.
+    let value = unsafe {
+        read(&*p, {
+            p = &b;
+            &*p
+        })
+    };
+    assert_eq!(value, 233);
+}
+
 fn main() {
+    argument_order();
     let bytes = [4, 7, 8, 10, 12];
     let mut part = shared(&bytes[1..4]);
     assert_eq!(part.as_ptr(), bytes[1..].as_ptr());
