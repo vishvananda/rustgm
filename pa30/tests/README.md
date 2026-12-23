@@ -16,7 +16,8 @@ The installed compiler runs this case at levels 0 and 3. A slot used
 only by a return can otherwise disappear during optimization.
 The `advance` call mixes an integer pair, an array of floats and a
 wide reference. Check the interior pointer, length, contents and score
-of the aggregate result.
+of the aggregate result. Inspect the exported signature too, since
+a caller and callee with the same wrong convention can agree at runtime.
 
 The [weak callback test](hosted-weak-callback.json) calls the C library's
 `abs` through a weak import and checks a missing callback in the same

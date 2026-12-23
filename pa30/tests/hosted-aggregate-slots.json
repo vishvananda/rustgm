@@ -5,6 +5,9 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-aggregate-slots/main.rs",
-  "source_sha256": "c2dcdfab6bca91e0196ccfb5ab48bb9d0087202e72ffec0669bd991589806038",
-  "stdout": ""
+  "source_sha256": "d5657e95761598907b8e79b34d2b39512d8ae27f2f533ee562c9e4786ac1f4c8",
+  "stdout": "",
+  "lowir_checks": [
+    "@advance has ^function @advance\\(%p0 : obj<16x8> \\[classes=integer_integer\\], %p1 : obj<8x4> \\[classes=integer\\], %p2 : obj<8x4> \\[classes=sse\\]\\) -> obj<24x8>"
+  ]
 }

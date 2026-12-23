@@ -124,7 +124,8 @@ failing case keeps its folders for diagnosis.
   - `compiled-hidden-wrapper` calls a generic method after the provider's
     source is removed. `compiled-conventions` checks distinct calling
     conventions through metadata and rejects a mismatched pointer.
-    `compiled-const-limit` checks short, allowed and denied evaluations.
+    `compiled-const-limit` checks short and permitted evaluations.
+    `diagnostic-const-limit` checks the denied evaluation and its location.
   - `compiled-visibility` removes a metadata-only provider. A public generic
     function remains callable and a direct call to its private helper fails.
   - a `cdylib` and `rlib` built together, with one client using the shared

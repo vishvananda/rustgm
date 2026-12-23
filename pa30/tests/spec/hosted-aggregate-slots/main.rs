@@ -34,8 +34,9 @@ fn change(pair: &mut Pair) {
 
 // Both ends are Rust functions using the target's C calling convention.
 #[allow(improper_ctypes_definitions)]
+#[unsafe(no_mangle)]
 #[inline(never)]
-extern "C" fn advance(row: &[u32], step: (u32, u8), weights: [f32; 2]) -> (&[u32], f32) {
+pub extern "C" fn advance(row: &[u32], step: (u32, u8), weights: [f32; 2]) -> (&[u32], f32) {
     let start = step.1 as usize;
     let score = (row[0] + step.0) as f32 * weights[0] + weights[1];
     (&row[start..], score)

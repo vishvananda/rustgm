@@ -84,7 +84,10 @@ impl Lower<'_> {
     pub(super) fn c_aggregate(&mut self, ty: TypeId) -> AggregateAbi {
         let types = &self.source.types;
         let aggregates = &self.source.aggregates;
-        if !matches!(types.get(ty), Shape::Aggregate(..) | Shape::Array(..)) {
+        // The C convention applies to every object passed by value.
+        // A tuple or a wide pointer cannot use a Rust indirect parameter
+        // just because its type is not a nominal record.
+        if self.object_layout(ty).is_none() {
             return AggregateAbi::Ordinary;
         }
         let mut carrier = ty;
@@ -112,9 +115,9 @@ impl Lower<'_> {
                 };
                 carrier = field;
                 continue;
-            } else if matches!(types.get(carrier), Shape::Aggregate(..) | Shape::Array(..)) {
+            } else if self.object_layout(carrier).is_some() {
                 self.classify_object(carrier)
-            } else if self.object_layout(carrier).is_none() && self.ty(carrier).0 != Ty::Void {
+            } else if self.ty(carrier).0 != Ty::Void {
                 break AggregateAbi::Scalar(self.ty(carrier).0);
             } else {
                 break AggregateAbi::Ordinary;
@@ -345,6 +348,7 @@ impl Lower<'_> {
 impl Classification<'_> {
     fn walk(&mut self, ty: TypeId, offset: u64) -> bool {
         let types = self.types;
+        let ty = types.revealed(ty).unwrap_or(ty);
         let Some(layout) = self.layouts.object_concrete(types, ty) else {
             return false;
         };
@@ -385,6 +389,7 @@ impl Classification<'_> {
                     })
                 })
             }
+            Shape::Closure(_, _, _, environment) => self.walk(environment, offset),
             Shape::Tuple(fields) => {
                 types
                     .lists

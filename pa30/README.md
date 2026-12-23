@@ -88,7 +88,9 @@ and the second result intact.
 
 The same example calls `advance` between two Rust functions using
 `extern "C"`. Classify the tuple, array and slice by their checked
-layouts on the pinned target. Preserve both words of the slice when
+layouts on the pinned target. Use two INTEGER words for the slice,
+one INTEGER word for the tuple and one SSE word for the array. Pass
+the 24-byte result in memory. Preserve both words of the slice when
 returning it alongside a float. This exercise makes no portable C
 layout guarantee for Rust types.
 
