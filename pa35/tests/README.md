@@ -8,7 +8,7 @@ pinned Rust 1.98.0 `core`/`alloc`/`std` and its platform dependencies in strict
 zero-bringup mode, comparing each binary (3 repeats) against pinned `rustc
 1.98.0` `.stdout` oracles declared in `std-consumer-outcomes.json`, and checks
 byte-identical recompilation of `println`. See
-[pa35-std-bootstrap-release.md](../../docs/pa36-std-bootstrap-release.md).
+[original std release](../../docs/pa36-std-bootstrap-release.md).
 
 Regenerate or compare the independent `rustc` stdout oracles with
 `scripts/consumer_oracle.py m3` (see the

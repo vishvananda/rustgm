@@ -286,7 +286,7 @@ conditional callback payment, owned argument order and selected faults. It
 compiles the original fixture bodies with an entry-free prelude and invokes
 them through the declared C observers. It does not cover the entire runtime
 component. Deferred and unclaimed fixtures are not waived. Everything the
-self-hosting corpus needs stays required through PA32–PA37 and PA45.
+self-hosting corpus needs stays required through PA32–PA37 and PA46.
 
 The [explicit const cleanup fixture](tests/hosted-explicit-const-drop.json)
 checks original `ptr::drop_in_place` in a constant and at runtime. Sized

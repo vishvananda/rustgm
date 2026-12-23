@@ -66,8 +66,8 @@ actual const dispatch and all full library/whole-assignment requirements remain.
 
 Status: **closed at its finite contract.** What is graded is the contract under
 [Graded contract](#graded-contract). The rest of this brief is buildout guidance
-for the work that contract defers, which
-[PA45 carries](../pa45/MAINTAINER.md#carried-requirements). Checkpoint notes below
+for work that the original contract deferred.
+[PA46 records its completion](../pa46/MAINTAINER.md#carried-requirements). Checkpoint notes below
 that say the assignment remains planned predate the closure and describe that
 deferred work.
 
@@ -123,11 +123,11 @@ exactly the union of the released manifests above and runs against their
 references; `python3 scripts/finite_contracts.py compose pa25` rewrites it when a
 component is released. Closing waives nothing. Each unreleased unit and each
 [requirement row](../docs/assignment-requirements.json) a released unit does not
-cover is deferred to [PA45](../pa45/MAINTAINER.md#carried-requirements), which cannot
+cover is deferred to [PA46](../pa46/MAINTAINER.md#carried-requirements), which cannot
 be complete while one of them is unreleased. Everything the self-hosting corpus
-needs stays required through PA32–PA37 and PA45.
+needs stays required through PA32–PA37 and PA46.
 
-| Deferred to PA45 | Still owed |
+| Formerly deferred | Status at the initial release |
 | --- | --- |
 | `const-memory` | Symbolic constant storage and provenance (partial) |
 | `const-callables` | Advanced const queries and callables (partial) |

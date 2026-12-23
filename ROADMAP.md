@@ -93,31 +93,24 @@ PA1–PA24 have active, independently qualified text-oracle suites. PA14 and
 PA21–PA24 are **implemented**, with their completed release evidence recorded in
 assignments.json. The other PA1–PA20 stages retain implemented-draft; the
 [reconciliation table](docs/assignment-order.md#pa1pa20-record-reconciliation)
-lists what each record lacks. PA25–PA31, PA34, and PA35 are closed at their
-finite contracts, with deferred units and requirement rows carried by
-[PA45](pa45/MAINTAINER.md#carried-requirements). PA32, PA33, and PA36–PA39 are
-**implemented** with active consumer, self-hosting and host-tool grading
-suites. PA40 grades both panic profiles in text and native runs. PA41 grades
+lists what each record lacks. PA25–PA31, PA34 and PA37 have closed
+their finite contracts. The [capstone](pa46/MAINTAINER.md#carried-requirements)
+records the completed requirements. PA32, PA33 and PA35–PA39 have
+consumer or host-tool suites. PA40 grades both panic profiles in text and native runs. PA41 grades
 edition and attribute rules and runs a mixed-edition graph over original std.
 PA42 and PA43 grade target assembly and generated async execution. PA42
-combines 76 course cases with native and original std checks. PA43 combines
+combines 78 course cases with native and original std checks. PA43 combines
 22 course cases with original std and separate-crate generated-body checks.
 PA44 grades borrowed and pinned suspension state, cancellation, lending
 and consuming async closures, and async destruction. It covers both native
-original-std execution and separate source transport. PA45 is **implemented**:
-the first 42 ordered work units in [assignment-plan.json](assignment-plan.json) and
-all 46 audited PA25–PA30 requirement families in
-[docs/assignment-requirements.json](docs/assignment-requirements.json) are
-implemented and released, all 9 previously carried units across PA25–PA35 are
-closed and recomposed into their owning assignments, the F1–F4 full
-self-hosting gate passes with byte-identical `-O3` Stage 1 and Stage 2 binaries
-and `dev/backend-bridge` ([docs/pa45-complete-self-hosting-release.md](docs/pa45-complete-self-hosting-release.md)),
-and `pa45/frontend-acceptance` grades cross-feature text, native, and original-`std`
-abort/unwind acceptance ([docs/pa45-frontend-acceptance-release.md](docs/pa45-frontend-acceptance-release.md)).
+original-std execution and separate source transport.
 
-[PA46](pa46/README.md) adds the Cargo driver and installed toolchain.
-Its [release record](docs/pa46-cargo-builds-release.md) describes the
-Cargo suite and supported options. All 43 work units are released.
+[PA45](pa45/README.md) grades the installed toolchain and Cargo workspaces.
+[PA46](pa46/README.md) combines cross-feature acceptance and full self-hosting.
+All 43 [work units](assignment-plan.json) are released. Earlier records cover
+[the Cargo driver](docs/pa46-cargo-builds-release.md),
+[self-hosting](docs/pa45-complete-self-hosting-release.md) and
+[frontend acceptance](docs/pa45-frontend-acceptance-release.md).
 
 The [wide constant product checkpoint](docs/pa25-wide-constant-products.md)
 qualifies98 new exact/classified results, real source Mul const calls and native
@@ -483,11 +476,13 @@ Assignments closed at a finite contract grade the union of their released units.
 | `core-artifact` | 32 | 18 consumers + 2 lints | 0 | [record](docs/pa32-core-bootstrap-release.md) |
 | `alloc-artifact` | 33 | 14 consumers | 0 | [record](docs/pa33-alloc-bootstrap-release.md) |
 | `build-editions` | 34 | 48 + build-driver | 0 | [record](docs/pa34-build-editions-release.md) |
-| `unicode-crates` | 35 | 4 consumers | 0 | [record](docs/pa35-unicode-crates-release.md) |
-| `std-artifact` | 36 | 14 consumers | 0 | [record](docs/pa36-std-bootstrap-release.md) |
-| `self-hosting` | 37 | stage1 + PA1–PA24 + stage2 + 2 controls | 0 | [record](docs/pa37-self-hosting-release.md) |
-| `host-tools` | 38 | 6 scripts + PA34 replay | 0 | [record](docs/pa38-host-tools-release.md) |
-| `proc-host` | 38 | 4 hosts + 33 expansions + 6 programs + identity + scaling | 0 | [record](docs/pa38-host-tools-release.md) |
+| `std-artifact` | 35 | 15 consumers | 0 | [record](docs/pa36-std-bootstrap-release.md) |
+| `host-tools` | 36 | 6 scripts, PA34 replay and generated client | 0 | [record](docs/pa38-host-tools-release.md) |
+| `core-crates`, `alloc-crates`, `unicode-crates` | 37 | 12 consumers | 0 | [suite](pa37/tests/suite.json) |
+| `proc-host` | 38 | 5 hosts, 36 expansions, 5 programs, identity and scaling | 0 | [record](docs/pa38-host-tools-release.md) |
+| `cargo-builds` | 45 | 142 cases | 0 | [record](docs/pa46-cargo-builds-release.md) |
+| `frontend-acceptance` | 46 | 10 cross-feature cases and two hosted profiles | 0 | [record](docs/pa45-frontend-acceptance-release.md) |
+| `self-hosting`, `complete-self-hosting` | 46 | Two builds, complete stage 1 checks and two controls | 0 | [procedure](pa46/README.md) |
 
 | PA | Assignment | Status |
 | --- | --- | --- |
@@ -525,32 +520,30 @@ Assignments closed at a finite contract grade the union of their released units.
 | [32](pa32/README.md) | Pinned core bootstrap | implemented |
 | [33](pa33/README.md) | Allocator and alloc bootstrap | implemented |
 | [34](pa34/README.md) | Edition and crate build integration | implemented |
-| [35](pa35/README.md) | Upstream crate acceptance | implemented |
-| [36](pa36/README.md) | Std and platform bootstrap | implemented |
-| [37](pa37/README.md) | Reproducible self-hosting | implemented |
-| [38](pa38/README.md) | Host tools and procedural macros | implemented |
+| [35](pa35/README.md) | Std and platform bootstrap | implemented |
+| [36](pa36/README.md) | Build scripts | implemented |
+| [37](pa37/README.md) | Upstream crate acceptance | implemented |
+| [38](pa38/README.md) | Procedural macro hosts | implemented |
 | [39](pa39/README.md) | Derive and attribute macros | implemented |
 | [40](pa40/README.md) | Panic and unwinding | implemented |
 | [41](pa41/README.md) | Edition and attribute closure | implemented |
 | [42](pa42/README.md) | Target-specific closure | implemented |
 | [43](pa43/README.md) | Async lowering | implemented |
 | [44](pa44/README.md) | Async ownership | implemented |
-| [45](pa45/README.md) | Frontend acceptance | implemented |
-| [46](pa46/README.md) | Cargo builds | implemented |
+| [45](pa45/README.md) | Cargo builds | implemented |
+| [46](pa46/README.md) | Frontend acceptance and self-hosting | implemented |
 
 The goal remains all assignment requirements needed to build original pinned
 core, alloc and std and execute independent real-crate consumers. Actual active
 source determines required language/runtime/target capabilities; a later number
 never excuses a failed library path. Full unwinding and async remain separate
-from the initial abort-profile graph. PA37 reproducible self-hosting is the
-required milestone after the library bootstrap. CPPGM is the explicit LowIR
-backend. Backend extensions require separate reviewed capability work.
+from the initial abort-profile graph. CPPGM is the explicit LowIR backend.
+Backend extensions require separate reviewed capability work.
 
-The strict whole-source graph now builds and links a native RustGM with zero
-bring-up records. The linked stage 1 passes every committed PA1–PA24 oracle.
-Stage 2 reproduces the LowIR, native link manifest and linked compiler byte for
-byte. The [PA37 procedure](pa37/MAINTAINER.md#tool-surface) records the ordered graph
-and qualification commands for independent review.
+The [PA46 procedure](pa46/README.md#full-self-hosting) requires a strict
+source graph with zero bring-up records. Stage 1 runs every ordinary group,
+including Cargo. Stage 2 must reproduce the native object and linked
+compiler byte for byte. The shorter PA1–PA24 ladder remains optional.
 
 RustGM now compiles its own build-time tools. Build scripts, including
 proc-macro2's, and bang procedural-macro hosts over original `proc_macro`,
@@ -563,7 +556,7 @@ Derive and attribute macros run the same way. RustGM compiles original
 serde_derive over syn, quote, proc-macro2 and unicode-ident, and programs
 with real `#[derive(Serialize, Deserialize)]` round trip natively; the
 [PA39 record](docs/pa39-derive-macros-release.md) lists their qualification and the earlier-assignment
-gaps the serde graph exposed. Panic and unwinding (PA40) are next.
+gaps the serde graph exposed. PA40 extends the graph to unwinding.
 
 The [overflow/automatic/CI checkpoint](docs/parallel/overflow-auto-ci-main-join.md)
 clears the authenticated const-closure overflow attribute frontier. The actual
