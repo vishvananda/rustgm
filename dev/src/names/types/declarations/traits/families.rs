@@ -6,9 +6,9 @@ use super::generics::{NominalApplications, rebase_callable_requirement};
 use super::proof::Elaboration;
 use super::{
     Annotation, Application, Argument, Assumptions, Binder, Checker, DefId, Goal, HashMap, HashSet,
-    Implementation, List, Missing, NonZeroU32, Predicate, Region, RegionOrigin, Result, Shape,
-    Site, Substitute, Syntax, Term, Terms, TraitProof, TypeEnvironment, TypeId, TypedCrate, Types,
-    closed_type, generics, projections, regions,
+    Implementation, List, Missing, NodeId, NonZeroU32, Predicate, ProjectionRequirement, Region,
+    RegionOrigin, Result, Shape, Site, Substitute, Syntax, Term, Terms, TraitProof,
+    TypeEnvironment, TypeId, TypedCrate, Types, closed_type, generics, projections, regions,
 };
 use crate::names::types::FactResult;
 use crate::syntax::items::GenericKind;
@@ -35,6 +35,75 @@ pub(super) fn open_family_slot_after(
             index,
         } if owner == depth && index < binders => Region::binder_slot(preceding, index),
         _ => region,
+    }
+}
+
+/// Which binder supplies the lifetimes in a family application.
+#[derive(Clone, Copy)]
+pub(super) enum CallableScope {
+    Outer,
+    Pointer(u32),
+    Bound(u32),
+}
+
+impl ProjectionRequirement<NodeId> {
+    pub(super) fn callable_scope(
+        self,
+        checker: &Checker<'_>,
+        source: Site,
+        nesting: u32,
+        retained: impl FnOnce() -> bool,
+    ) -> CallableScope {
+        match self {
+            Self::Callable(depth) if retained() => CallableScope::Pointer(depth),
+            Self::Bound(bound)
+                if nesting != 0
+                    && checker
+                        .resolved_type(source.child(bound))
+                        .is_some_and(|def| {
+                            checker.graph.call_trait(def).is_some()
+                                || checker.graph.source_call_trait(def)
+                        }) =>
+            {
+                CallableScope::Bound(nesting)
+            }
+            _ => CallableScope::Outer,
+        }
+    }
+}
+
+impl CallableScope {
+    pub(super) fn depth(self) -> u32 {
+        match self {
+            Self::Outer => 0,
+            Self::Bound(n) | Self::Pointer(n) => n,
+        }
+    }
+
+    pub(super) fn defers(
+        self,
+        checker: &Checker<'_>,
+        projection: TypeId,
+        requirement: Predicate,
+        opened: &HashSet<Region>,
+        walk: &mut Option<regions::types::Walk>,
+    ) -> bool {
+        if opened.is_empty() {
+            return false;
+        }
+        match self {
+            Self::Outer => false,
+            Self::Pointer(_) => {
+                callable_trait_condition(&checker.typed, walk, requirement, |region, _| {
+                    opened.contains(&region)
+                })
+            }
+            // In for<'a> FnMut(L::Item<'a>), check Self: 'a on the actual
+            // receiver at instantiation. Fixed lifetimes and constraints
+            // on other types must still hold at the declaration.
+            Self::Bound(_) => matches!(requirement, Predicate::Type(ty, region)
+                if opened.contains(&region) && checker.projection_goal(projection).1.subject == ty),
+        }
     }
 }
 

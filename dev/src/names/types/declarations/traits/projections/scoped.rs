@@ -2394,16 +2394,15 @@ impl Checker<'_> {
                 let first_local =
                     (request.nesting != 0).then(|| work.regions.declaration_witness_base());
                 let goal = if family {
-                    let callable = match request.requirement {
-                        ProjectionRequirement::Callable(depth)
-                            if work
-                                .retained_callables
-                                .contains(&(request.projection, request.nesting)) =>
-                        {
-                            depth
-                        }
-                        _ => 0,
-                    };
+                    let scope = request.requirement.callable_scope(
+                        self,
+                        request.source,
+                        request.nesting,
+                        || {
+                            work.retained_callables
+                                .contains(&(request.projection, request.nesting))
+                        },
+                    );
                     let projection = if let Some((written, opened, _)) = forwarded
                         && request.nesting == 0
                         && request.projection == written
@@ -2411,10 +2410,14 @@ impl Checker<'_> {
                         work.callable_lifetimes.clear();
                         opened
                     } else {
-                        work.open_projection(self, request.projection, (request.nesting, callable))
+                        work.open_projection(
+                            self,
+                            request.projection,
+                            (request.nesting, scope.depth()),
+                        )
                     };
                     let first = work.regions.requirement_count();
-                    work.check_family_requirements(self, request.source, projection)?;
+                    work.check_family_requirements(self, request.source, projection, scope)?;
                     if let Some(method) = method {
                         let end = work.regions.requirement_count();
                         if end != first {
@@ -2980,6 +2983,7 @@ impl ScopedProof {
         checker: &mut Checker<'_>,
         source: Site,
         projection: TypeId,
+        scope: super::super::families::CallableScope,
     ) -> Result<()> {
         self.family_requirements.clear();
         checker.family_application_requirements(
@@ -2988,14 +2992,13 @@ impl ScopedProof {
             &mut self.family_requirements,
         )?;
         for &requirement in &self.family_requirements {
-            if !self.callable_lifetimes.is_empty()
-                && super::super::families::callable_trait_condition(
-                    &checker.typed,
-                    &mut self.callable_regions,
-                    requirement,
-                    |region, _| self.callable_lifetimes.contains(&region),
-                )
-            {
+            if scope.defers(
+                checker,
+                projection,
+                requirement,
+                &self.callable_lifetimes,
+                &mut self.callable_regions,
+            ) {
                 continue;
             }
             let predicate = match requirement {

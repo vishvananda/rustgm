@@ -30875,6 +30875,89 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/lending-inputs/twice.rs",
+      "source_sha256": "98aab98479fdd4c7d5a4e47c039a5a023ce450f42b8e8d4af892d6316c3bac84",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lending-inputs/filter.rs",
+      "source_sha256": "304a3ea3046eb6442cc75c57c2db3b23328901f49e573394c09b39b47a0c9666",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lending-inputs/escape.rs",
+      "source_sha256": "4281b326480e3f3f26d36506385fc75d08d452a92cce3c1a75ff3973f4f6ff5f",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/lending-inputs/short.rs",
+      "source_sha256": "1b99ede29f9c1b303280982e314779a58e750bde6c40e7aa748d65102464f23a",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/lending-inputs/fixed.rs",
+      "source_sha256": "34ab6a90b96697b34f219a38c3800ed04fff2315d196f0810dd7041a2bd0f6d2",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }

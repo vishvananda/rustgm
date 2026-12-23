@@ -333,6 +333,16 @@ LowIR instances.
   `Output` equality. Keep the lifetime of its `Error` when matching the
   alternatives. Both must accept the same input and agree on the result
   and error types, even when only one alternative is called.
+- In `F: for<'a> FnMut(L::Item<'a>)`, each call can borrow the lender
+  for a fresh lifetime. The associated type's `where Self: 'a` clause
+  applies when the callback input is formed. Check it with the actual
+  lender. A [second visit](tests/spec/lending-inputs/twice.rs) can see
+  the first visit's update. The same rule applies to a [stored
+  callback](tests/spec/lending-inputs/filter.rs).
+  Reject a [borrow that escapes](tests/spec/lending-inputs/escape.rs)
+  or a [lender that cannot support the bound](tests/spec/lending-inputs/short.rs).
+  An [explicit `'static` argument](tests/spec/lending-inputs/fixed.rs)
+  needs its outlives proof at the declaration.
 - A [callback view](tests/spec/projection-inputs/) can use a projected
   default such as `<Borrow<&'v mut T> as Raw>::Elem`. When checking
   `for<'v> FnOnce(View<'v, T>)`, the borrow in the input gives
