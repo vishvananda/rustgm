@@ -1908,6 +1908,36 @@ impl Annotation<'_, '_> {
         applied
     }
 
+    // Substitution has replaced each projection with a fresh result term.
+    // A separate occurrence of its receiver in an input such as &C can
+    // therefore distinguish f(&C, C::Item) from f(C::Item) -> C.
+    fn projection_input_origin(
+        &mut self,
+        site: Site,
+        signature: Term,
+        subject: Term,
+    ) -> Result<Option<GoalOrigin>> {
+        let subject = self.terms.find_root(subject);
+        if self.terms.variable_class(subject) != Some(Class::Any) {
+            return Ok(None);
+        }
+        let types = &self.checker.typed.types;
+        let Some(Shape::Function { parameters, .. }) = self.terms.shape(types, signature) else {
+            return Ok(None);
+        };
+        for index in 0..self.terms.list_len(types, signature, parameters) {
+            let input = self.terms.list_child(types, signature, parameters, index);
+            if self
+                .terms
+                .mentions(types, subject, input)
+                .map_err(|failure| self.checker.error(site, failure.message()))?
+            {
+                return Ok(None);
+            }
+        }
+        Ok(Some(GoalOrigin::ProjectionOnly))
+    }
+
     pub(in crate::names::types) fn finish_projection_substitution(
         &mut self,
         site: Site,
@@ -2033,7 +2063,7 @@ impl Annotation<'_, '_> {
             let goal = Goal {
                 definition: self.checker.typed.types.declaring_trait(member),
                 assumption_only: false,
-                origin: None,
+                origin: self.projection_input_origin(site, root, subject)?,
                 subject,
                 lifetimes: regions,
                 arguments,

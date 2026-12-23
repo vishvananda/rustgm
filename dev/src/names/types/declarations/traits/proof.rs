@@ -98,6 +98,7 @@ pub(in crate::names::types) enum GoalOrigin {
     Annotation,
     ProjectionAnnotation,
     InferredProjection,
+    ProjectionOnly,
     Callable {
         executes: bool,
     },

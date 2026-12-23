@@ -1554,12 +1554,13 @@ impl LocalProjections {
         fixed: Option<Application>,
         aliases: Option<&mut regions::BodyAliases<'_>>,
     ) -> Result<Option<(SelectedImpl, Term)>> {
-        if matches!(scope.kind, ProjectionScope::Opened)
-            && matches!(checker.syntax(source), Syntax::Qualified(..))
+        if (matches!(goal.origin, Some(GoalOrigin::ProjectionOnly))
+            || matches!(scope.kind, ProjectionScope::Opened)
+                && matches!(checker.syntax(source), Syntax::Qualified(..)))
             && terms.variable_class(terms.find_root(goal.subject)) == Some(Class::Any)
         {
-            // A written projection can refine a constrained Self. A bare
-            // hole supplies no receiver evidence for selecting an impl.
+            // The member type alone cannot determine Self, even with a
+            // single impl. Wait for a receiver shape from the caller.
             return Ok(None);
         }
         checker.spend_trait_work(source)?;

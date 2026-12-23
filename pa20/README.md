@@ -159,6 +159,13 @@ For [a call through the trait](tests/spec/projections/method-outputs/semantics/)
 bound can determine the trait's other inputs. Two applicable bounds
 with different inputs still require a choice from the caller.
 
+For [a function taking only `S::Item`](tests/spec/projections/member-inference/semantics/),
+the item cannot determine `S`, even if only one type implements `Source`.
+If `receive<S: Source>(item: S::Item)` returns `S`, discarding its result
+still leaves `receive(1)` ambiguous. An explicit type argument, a separate
+parameter such as `&S`, or an expected result of type `Sensor` can fix
+`S`. Check the item against the associated type once `S` is known.
+
 Use a [method’s bounds](tests/spec/projections/method-premises/)
 in its body after resolving projections. Suppose `Holder<T>` implements
 `Storage` with `Item = T`. A method that requires `Self::Item: Duplicate`

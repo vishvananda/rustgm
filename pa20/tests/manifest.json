@@ -33915,6 +33915,96 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/projections/member-inference/semantics/item-alone.rs",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "source_sha256": "2f93bb91958820c36f43d2c61d3e9206a1cb9c02f273f1fe27a3be190e8d8c24",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/projections/member-inference/semantics/discarded-source.rs",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "source_sha256": "6dc9b888e6c9aefec2ca8e48c8a0f0dd8e61ef910977426252e19db3de084c1e",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/projections/member-inference/semantics/typed-item.rs",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "source_sha256": "d6536256abd9794398e67aa29a12cd212b8d4bbe1d800a6b87553e6b74e5265c",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/projections/member-inference/semantics/expected-source.rs",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "source_sha256": "e2faca943c58be149315bb53617105173566338813f6c27eeeaafe40b88b2ea0",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/projections/member-inference/semantics/source-argument.rs",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "source_sha256": "881825e69ca97c8aadb2d16afb8d3c5cfa92b35f21c53c24ced58079280a249f",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/projections/member-inference/semantics/explicit-source.rs",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "source_sha256": "1df55c68f6b833d0d811512d62f1b89c7b172ae5f9471017589c373d6770d985",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }
