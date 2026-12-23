@@ -14,6 +14,9 @@ a one-word C return and two successive by-value calls with a nested
 array. Check the named fields after a reference mutates one copy.
 The installed compiler runs this case at levels 0 and 3. A slot used
 only by a return can otherwise disappear during optimization.
+The `advance` call mixes an integer pair, an array of floats and a
+wide reference. Check the interior pointer, length, contents and score
+of the aggregate result.
 
 The [weak callback test](hosted-weak-callback.json) calls the C library's
 `abs` through a weak import and checks a missing callback in the same

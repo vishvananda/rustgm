@@ -32,7 +32,22 @@ fn change(pair: &mut Pair) {
     pair.0 += 100;
 }
 
+// Both ends are Rust functions using the target's C calling convention.
+#[allow(improper_ctypes_definitions)]
+#[inline(never)]
+extern "C" fn advance(row: &[u32], step: (u32, u8), weights: [f32; 2]) -> (&[u32], f32) {
+    let start = step.1 as usize;
+    let score = (row[0] + step.0) as f32 * weights[0] + weights[1];
+    (&row[start..], score)
+}
+
 fn main() {
+    let row = [7u32, 13, 21, 34];
+    let (tail, score) = advance(&row, (3, 2), [0.5, 1.25]);
+    assert_eq!(tail.as_ptr(), row[2..].as_ptr());
+    assert_eq!(tail, &[21, 34]);
+    assert_eq!(score, 6.25);
+
     let word = Word(10);
     assert_eq!(bump(word).0, 11);
     assert_eq!(word.0, 10);

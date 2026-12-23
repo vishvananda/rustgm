@@ -86,6 +86,12 @@ the same number does not itself provide the required address. In
 and a pair. Changing the first result must leave the original input
 and the second result intact.
 
+The same example calls `advance` between two Rust functions using
+`extern "C"`. Classify the tuple, array and slice by their checked
+layouts on the pinned target. Preserve both words of the slice when
+returning it alongside a float. This exercise makes no portable C
+layout guarantee for Rust types.
+
 The [compact-aggregate program](tests/spec/hosted-compact-aggregates/main.rs)
 calls Rust functions directly and through pointers. In a whole graph,
 use compatible register representations for small Rust aggregates,
