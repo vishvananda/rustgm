@@ -55,7 +55,7 @@ with your compiler, as [PA38](../pa38/README.md) builds macro hosts.
 Compile a target application that uses its real `Serialize` and
 `Deserialize` expansions. Use the host/target separation from
 [PA34](../pa34/README.md) and the runtime environment from
-[PA36](../pa36/README.md).
+[PA35](../pa35/README.md).
 
 A course crate has no library `derive` expansion: its derive lists name only
 `Copy`, `Clone`, `PartialEq` and `Eq`. A procedural derive therefore needs a

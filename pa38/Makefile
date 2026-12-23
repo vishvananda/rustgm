@@ -1,5 +1,5 @@
-# RustGM Programming Assignment 38: host tools and procedural macros.
-# The suite builds each build script and macro host with your compiler, then
+# RustGM Programming Assignment 38: procedural macro hosts.
+# The suite builds each macro host and its prerequisites with your compiler, then
 # compares them with the pinned rustc's recorded results.
 ROOT := $(abspath ..)
 PYTHON ?= python3

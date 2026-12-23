@@ -1,4 +1,4 @@
-"""Validate the current PA37/PA45 build against its live inputs and on-disk artifacts."""
+"""Validate the current self-hosting build against its live inputs and on-disk artifacts."""
 import contextlib
 import fcntl
 import hashlib
@@ -71,10 +71,10 @@ def tools(root):
 def build_identity(root, graph, seed, linker):
     names = ("Cargo.toml", "Cargo.lock", "build.rs", ".cargo/config", ".cargo/config.toml",
              "dev/Cargo.toml", "dev/Cargo.lock", "dev/build.rs", "rust-toolchain.toml",
-             "rust-toolchain", "pa37/student-configuration.json", "pa37/configuration.json",
+             "rust-toolchain", "pa46/student-configuration.json", "pa46/configuration.json",
              "backend.local.json", "backend.lock.json", "backend.distribution.json")
     scripts = {*whole.SUPPORT, *linker_driver.SUPPORT, "build_self_hosting.py", "link_self_hosting.py",
-               "pa37_self_host.py", "self_host_cache.py", "hosted_configuration.py", "setup_rust_src.py"}
+               "self_host.py", "self_host_cache.py", "hosted_configuration.py", "setup_rust_src.py"}
     env = {k: v for k, v in os.environ.items()
            if k.startswith(("RUSTFLAGS", "RUSTC", "RUSTUP_", "CARGO_PROFILE_", "CARGO_TARGET_",
                             "CARGO_BUILD_", "CARGO_ENCODED_", "LD_")) and k != "CARGO_TARGET_DIR"}
@@ -100,7 +100,7 @@ def verify_link(folder, target, target_sha, linker):
         raise ValueError("missing linked compiler")
     graph = target["graph"]
     unit = whole.binary_unit(graph)
-    profile = whole.pa37_profile(graph)
+    profile = whole.bootstrap_profile(graph)
     _, pins, implementation, objects = comparison.link_receipt(
         folder.parent / "target", target_sha, binary,
         {"sha256": digest(binary), "bytes": binary.stat().st_size},
@@ -171,7 +171,7 @@ def stage(work, number, compiler, compiler_sha, linker, identity, timeout, *, fo
     except INVALID:
         linked.unlink(missing_ok=True)
         remove(native)
-        level = whole.pa37_profile(graph)["optimization"]
+        level = whole.bootstrap_profile(graph)["optimization"]
         print(f"Stage {number} linking at -O{level}", flush=True)
         linker_driver.link(target, None, native, linker, graph["tools"]["linker"],
                            timeout=timeout, optimization=level)

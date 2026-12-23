@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_self_hosting as whole
 from host_process import digest
 import link_self_hosting as linker
-import pa37_self_host as driver
+import self_host as driver
 import self_host_cache as cache
 import self_host_ladder as ladder
 
@@ -28,7 +28,7 @@ class FrozenStage(unittest.TestCase):
             "core": {"path": "core/lib.rs", "disambiguator": "test_core", "cfg": []},
             "guests": [{"name": "app", "edition": "2024", "path": "src/main.rs"}]},
             "source_sha256": "0" * 64, "stage0_sha256": digest(self.seed),
-            "tools": self.tools, "pa37": {"artifact": "lowir", "optimization": 3}}
+            "tools": self.tools, "bootstrap": {"artifact": "lowir", "optimization": 3}}
         self.start(whole, "tool_pins", return_value=self.tools)
         self.compile = self.start(whole, "build", side_effect=self.build)
         self.link = self.start(linker, "link", side_effect=self.build_link)
@@ -66,7 +66,7 @@ class FrozenStage(unittest.TestCase):
         binary.write_bytes(b"compiler")
         binary.chmod(0o755)
         commands = [("link", [str(cc), str(obj), "-lm", "-o", str(folder / "rustgm.incomplete")])]
-        if self.graph["pa37"]["artifact"] == "lowir":
+        if self.graph["bootstrap"]["artifact"] == "lowir":
             commands.insert(0, ("unit-1-object", ["/cppgm", f"-O{optimization}", "-c",
                                                   str(source / "program.lowir"), "-o", str(obj)]))
         cache.publish(folder / "receipt.json", {
@@ -89,7 +89,7 @@ class FrozenStage(unittest.TestCase):
 
     def test_two_generations_recheck_hashes_and_keep_valid_stage_one(self):
         for mode in ("lowir", "object"):
-            self.graph["pa37"]["artifact"] = mode
+            self.graph["bootstrap"]["artifact"] = mode
             self.assertFalse(self.stage()["frontend"])
             self.assertFalse(self.stage(2)["link"])
             self.assertTrue(self.stage()["link"])
@@ -125,7 +125,7 @@ class FrozenStage(unittest.TestCase):
         self.assertFalse(self.stage()["frontend"])
         self.graph["source_sha256"] = "2" * 64
         self.assertFalse(self.stage()["frontend"])
-        self.graph["pa37"]["optimization"] = 1
+        self.graph["bootstrap"]["optimization"] = 1
         self.assertFalse(self.stage()["frontend"])
         self.seed.write_bytes(b"changed")
         self.graph["stage0_sha256"] = digest(self.seed)
@@ -150,14 +150,14 @@ class FrozenStage(unittest.TestCase):
 class Ladder(unittest.TestCase):
     def test_clean_full_ladder_installs_later_dependencies_before_pa32(self):
         setup = driver.setup_rust_src
-        plan = [(label, []) for label in ("consumers:pa32", "consumers:pa35",
+        plan = [(label, []) for label in ("consumers:pa32", "consumers:pa37",
                                            "host-tools:pa38", "host-tools:pa39")]
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             work = root / "work"
             app = root / "rustgm"
             app.write_bytes(b"stage1")
-            required = set(setup.PA35_ALL_CRATES) | set(setup.PA39_CRATES)
+            required = set(setup.PA37_ALL_CRATES) | set(setup.PA39_CRATES)
 
             def install(root, *, crates, cache_dir=None):
                 for name, version, checksum in crates:

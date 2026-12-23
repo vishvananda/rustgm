@@ -48,8 +48,8 @@ foreign unwinding.
   The normal path records `4321`. When the second field panics before
   initialization, the cleanup path records `321`. A second drop or a
   missing drop changes the trace. The [companion inventory](companion-inventory.json)
-  links its [fixture](hosted-stack-cleanup.json) to PA46's
-  [installed-library checks](../../pa46/README.md).
+  links its [fixture](hosted-stack-cleanup.json) to PA45's
+  [installed-library checks](../../pa45/README.md).
 - [The slice copy](spec/hosted-copy-cleanup/main.rs) checks a panic
   before and after a non-unwinding memory routine. The [fixture](hosted-copy-cleanup.json)
   checks the declaration, an indirect call and the guard's drop count.

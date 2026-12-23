@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Grade real upstream library and crate consumer suites (PA32, PA33, PA35, PA36)."""
+"""Grade real upstream library and crate consumer suites (PA32, PA33, PA35, PA37)."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -312,7 +312,7 @@ def hosted_path(library, path):
     return library.joinpath(*relative.parts[1:])
 
 
-PA35_BUILD_SCRIPTS = {
+PA37_BUILD_SCRIPTS = {
     "whole-graph-core-crates": (
         ("serde_core", "serde_core-1.0.228", "2021", ()),
     ),
@@ -326,7 +326,7 @@ PA35_BUILD_SCRIPTS = {
 
 def prepare_script_outputs(strategy, app, vendor, work_dir):
     """Compile and run each crate's build.rs with RustGM (criterion F2)."""
-    specs = PA35_BUILD_SCRIPTS.get(strategy, ())
+    specs = PA37_BUILD_SCRIPTS.get(strategy, ())
     if not specs:
         return {}
     import grade_host_tools
@@ -336,12 +336,12 @@ def prepare_script_outputs(strategy, app, vendor, work_dir):
     rustc = grade_host_tools.pinned_rustc()
     for crate_name, folder_name, edition, features in specs:
         package = (vendor / folder_name).resolve(strict=True)
-        entry = {"name": f"pa35-{crate_name}", "crate": folder_name,
+        entry = {"name": f"pa37-{crate_name}", "crate": folder_name,
                  "edition": edition, "features": list(features), "status": 0}
-        relative = f"scripts/pa35-{crate_name}/build.rs"
+        relative = f"scripts/pa37-{crate_name}/build.rs"
         guest = {"name": "app", "edition": edition, "path": relative,
                  "cfg": grade_host_tools.feature_cfgs(features)}
-        tool = host_tools.build(f"script-pa35-{crate_name}", [guest],
+        tool = host_tools.build(f"script-pa37-{crate_name}", [guest],
                                 {relative: package / "build.rs"}, app,
                                 timeout=COMPILE_TIMEOUT)
         run_dir = work_dir / f"script-{crate_name}"
@@ -550,12 +550,12 @@ def run_stage(root, stage, app, *, jobs=2, repeats=3, selected=None, unit=None, 
     app = Path(app).resolve(strict=True)
     tools = backend.load_tools(("cppgm",))
     library = setup_rust_src.ensure_rust_library(root, rust_src_override=rust_src, verify=not skip_core_hash)
-    crate_list = setup_rust_src.PA35_ALL_CRATES if any(
+    crate_list = setup_rust_src.PA37_ALL_CRATES if any(
         g["strategy"] in ("whole-graph-core-crates", "whole-graph-alloc-crates") for g, _ in groups
-    ) else setup_rust_src.PA35_CRATES
+    ) else setup_rust_src.PA37_CRATES
     vendor = (
         setup_rust_src.ensure_vendor_crates(root, crates=crate_list, cache_dir=crate_cache)
-        if suite.get("requires_pa35_crates")
+        if suite.get("requires_upstream_crates")
         else None
     )
     if selected:
@@ -707,14 +707,14 @@ def run_stage(root, stage, app, *, jobs=2, repeats=3, selected=None, unit=None, 
 def main():
     quiet_crash_reports()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("pa32", "pa33", "pa35", "pa36"))
+    parser.add_argument("stage", choices=("pa32", "pa33", "pa35", "pa37"))
     parser.add_argument("--app", default=str(ROOT / "dev/rustgm"))
     parser.add_argument("--jobs", type=int, default=int(os.environ.get("RUSTGM_TEST_JOBS", "2")))
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--case", dest="cases", action="append", help="run only selected consumer name(s)")
     parser.add_argument("--unit", help="run only one consumer group unit (e.g. core-crates, alloc-crates)")
     parser.add_argument("--rust-src", type=Path, help="override pinned Rust 1.98.0 library path")
-    parser.add_argument("--crate-cache", type=Path, help="override .crate cache directory for PA35")
+    parser.add_argument("--crate-cache", type=Path, help="override .crate cache directory for PA37")
     parser.add_argument("--evidence-root", type=Path, help="store receipts under this directory")
     parser.add_argument("--skip-reproducibility", action="store_true")
     parser.add_argument("--skip-core-hash", action="store_true")

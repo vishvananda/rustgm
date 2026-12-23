@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Freeze and compile one strict PA37 source graph without metadata artifacts."""
+"""Freeze and compile one strict PA46 source graph without metadata artifacts."""
 import argparse
 import json
 from pathlib import Path, PurePosixPath
@@ -145,19 +145,19 @@ def link_pins(tools):
             'backend_lock': tools['backend_lock_sha256']}
 
 
-def pa37_profile(graph):
-    """The optional PA37 profile does not change other whole-graph callers."""
-    profile = graph.get('pa37')
+def bootstrap_profile(graph):
+    """The optional PA46 profile does not change other whole-graph callers."""
+    profile = graph.get('bootstrap')
     if profile is not None and (
             not isinstance(profile, dict) or set(profile) != {'artifact', 'optimization'}
             or profile['artifact'] not in ('lowir', 'object')
             or type(profile['optimization']) is not int or profile['optimization'] not in range(4)):
-        raise ValueError('invalid frozen PA37 artifact or optimization profile')
+        raise ValueError('invalid frozen PA46 artifact or optimization profile')
     return profile
 
 
 def output_files(graph):
-    profile = pa37_profile(graph)
+    profile = bootstrap_profile(graph)
     if profile is not None and profile['artifact'] == 'object':
         return {'object': 'program.o', 'native_links': OUTPUTS['native_links']}
     return OUTPUTS
@@ -168,7 +168,7 @@ def binary_unit(graph):
     return len(graph['configuration']['guests'])
 
 
-def freeze(configuration, sources, stage0, linker, plan, *, pa37=None):
+def freeze(configuration, sources, stage0, linker, plan, *, bootstrap=None):
     sources = Path(sources).resolve(strict=True)
     plan = Path(plan).resolve()
     if plan.is_relative_to(sources):
@@ -180,9 +180,9 @@ def freeze(configuration, sources, stage0, linker, plan, *, pa37=None):
               'source_sha256': fingerprint(inventory(sources)),
               'stage0_sha256': digest(Path(stage0).resolve(strict=True)),
               'tools': tool_pins(Path(linker).resolve(strict=True))}
-    if pa37 is not None:
-        result['pa37'] = pa37
-        pa37_profile(result)
+    if bootstrap is not None:
+        result['bootstrap'] = bootstrap
+        bootstrap_profile(result)
     if configuration.get('panic_strategy') == 'unwind':
         result['tools']['objcopy'] = digest(unwind_objcopy())
     plan.parent.mkdir(parents=True, exist_ok=True)
@@ -236,7 +236,7 @@ def command_line(compiler, arguments, primary, folder, graph=None):
     files = output_files(graph)
     kind = 'object' if 'object' in files else 'lowir'
     if kind == 'object':
-        level = pa37_profile(graph)['optimization']
+        level = bootstrap_profile(graph)['optimization']
         arguments = ['--emit-object', f'--object-opt-level={level}', *arguments[1:]]
     return [str(compiler), *arguments,
             '--native-links-output', str(folder / files['native_links']),

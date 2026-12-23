@@ -3,7 +3,7 @@
   "kind": "consumers",
   "stage": "pa33",
   "requires_rust_src": true,
-  "requires_pa35_crates": false,
+  "requires_upstream_crates": false,
   "groups": [
     {
       "unit": "alloc-artifact",

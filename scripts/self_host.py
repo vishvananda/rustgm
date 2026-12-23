@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PA37 reproducible self-hosting driver (modeled on CPPGM PA35 inception).
+"""PA46 reproducible self-hosting driver (modeled on CPPGM PA35 inception).
 
 Works in both the maintainer repository (`dev/`) and exported student
 repositories (`src/` + root `Cargo.toml`).
@@ -10,7 +10,7 @@ Stages:
      (original Rust 1.98.0 core/alloc/std + locked dependencies + compiler) in
      strict mode with zero bring-up records, linked through CPPGM.
   2. Verification ladder: Stage 1 runs earlier assignment oracle suites via
-     `RUSTGM_TEST_APP` (default gate: PA1-PA24; ladder targets reach PA30).
+     `RUSTGM_TEST_APP` (all active suites for acceptance, PA1-PA24 for the short check).
   3. Stage 2 (inception): Stage 1 compiles the exact same frozen graph and
      links with the exact same CPPGM and linker pins.
   4. Byte comparison: Stage 1 and Stage 2 native objects and linked compiler
@@ -65,8 +65,8 @@ def stdlib_base():
 
 
 def maintainer_configuration(root):
-    """The std graph, then RustGM's own crates from `pa37/configuration.json`."""
-    own = json.loads((Path(root) / "pa37/configuration.json").read_text())
+    """The std graph, then RustGM's own crates from `pa46/configuration.json`."""
+    own = json.loads((Path(root) / "pa46/configuration.json").read_text())
     base = stdlib_base()
     return {"core": base["core"], "guests": [*base["guests"], *own["guests"]]}
 
@@ -118,8 +118,8 @@ def copy_tree_regular(src, dst, *, cargo_target=None):
 
 
 def discover_student_configuration(root, sources_dir):
-    """Derive a PA37 configuration from a student's Cargo.toml / Cargo.lock."""
-    custom = root / "pa37/student-configuration.json"
+    """Derive a PA46 configuration from a student's Cargo.toml / Cargo.lock."""
+    custom = root / "pa46/student-configuration.json"
     metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--manifest-path", str(root / "Cargo.toml"),
          "--locked", "--format-version", "1"],
@@ -218,7 +218,7 @@ def assemble_sources(root, work_dir, *, rust_src=None, crate_cache=None, skip_co
     hosted_configuration.assemble(sources, library=library)
     if is_maintainer_repo(root):
         vendor = setup_rust_src.ensure_vendor_crates(root, cache_dir=crate_cache)
-        for name, version, _ in setup_rust_src.PA35_CRATES:
+        for name, version, _ in setup_rust_src.PA37_CRATES:
             folder = f"{name}-{version}"
             copy_tree_regular(vendor / folder, sources / "vendor" / folder)
         copy_tree_regular(root / "dev/src", sources / "dev/src")
@@ -257,7 +257,7 @@ def do_freeze(root, work_dir, stage0, linker, *, artifact, optimization,
             root, tmp, rust_src=rust_src, crate_cache=crate_cache, skip_core_hash=skip_core_hash
         )
         profile = {"artifact": artifact, "optimization": optimization}
-        graph = whole.freeze(config, sources, stage0, linker, Path(tmp) / "graph.json", pa37=profile)
+        graph = whole.freeze(config, sources, stage0, linker, Path(tmp) / "graph.json", bootstrap=profile)
         identity = cache.build_identity(Path(root), graph, stage0, linker)
         cache.remove(work_dir / "sources")
         sources.rename(work_dir / "sources")
@@ -285,7 +285,7 @@ def do_stage2(work_dir, linker, *, artifact='lowir', optimization=GRADED_OPTIMIZ
     work_dir = Path(work_dir).resolve()
     linker = Path(linker).resolve(strict=True)
     graph = json.loads((work_dir / "graph.json").read_bytes())
-    if whole.pa37_profile(graph) != {"artifact": artifact, "optimization": optimization}:
+    if whole.bootstrap_profile(graph) != {"artifact": artifact, "optimization": optimization}:
         raise ValueError("stage 2 must use the frozen stage 1 artifact and optimization profile")
     inputs = json.loads((work_dir / "inputs.json").read_bytes())
     seed = Path(inputs["seed"])
@@ -389,7 +389,7 @@ def full_ladder_plan(root, stage1_bin, work_dir, *, jobs=2,
                  "--stage", stage, "--app", str(stage1_bin), "--jobs", str(jobs),
                  "--evidence-root", str(ev_root / "host-tools")],
             ))
-        # Cargo drives the stage 1 compiler as rustc (PA46).
+        # Cargo drives the stage 1 compiler as rustc (PA45).
         for stage in cargo_stages:
             checks.append((
                 f"cargo:{stage}",
@@ -453,11 +453,11 @@ def full_ladder_plan(root, stage1_bin, work_dir, *, jobs=2,
                 [sys.executable, str(root / "scripts/check_pa44_source_transport.py"),
                  "--app", str(stage1_bin), "--out", str(ev_root / "pa44-source-transport")],
             ))
-        if "pa45" in active_set and (root / "scripts/check_hosted_fixture.py").is_file():
+        if "pa46" in active_set and (root / "scripts/check_hosted_fixture.py").is_file():
             checks.append((
-                "hosted:pa45-fixtures",
+                "hosted:pa46-fixtures",
                 [sys.executable, str(root / "scripts/check_hosted_fixture.py"),
-                 "--assignment", "pa45", "--app", str(stage1_bin), "--out", str(ev_root / "pa45-hosted")],
+                 "--assignment", "pa46", "--app", str(stage1_bin), "--out", str(ev_root / "pa46-hosted")],
             ))
     return checks
 
@@ -467,20 +467,20 @@ def prepare_ladder_sources(root, checks):
     labels = {label for label, _ in checks}
     consumers = any(label.startswith("consumers:") for label in labels)
     hosts = {stage for stage in setup_rust_src.HOST_TOOL_CRATES if f"host-tools:{stage}" in labels}
-    cargo = "cargo:pa46" in labels
+    cargo = "cargo:pa45" in labels
     if consumers or hosts or cargo:
         setup_rust_src.ensure_rust_library(root)
-    # PA32 and PA33 fingerprint the same vendor tree that PA35 and the
+    # PA32 and PA33 fingerprint the same vendor tree that PA37 and the
     # host-tool checks use. A fresh installation must not change it mid-run.
-    crates = dict.fromkeys(setup_rust_src.PA35_ALL_CRATES if "consumers:pa35" in labels else ())
+    crates = dict.fromkeys(setup_rust_src.PA37_ALL_CRATES if "consumers:pa37" in labels else ())
     for stage in sorted(hosts):
         crates.update(dict.fromkeys(setup_rust_src.HOST_TOOL_CRATES[stage]))
     if cargo:
-        # PA46's crates.io graph, as attributed for it.
+        # PA45's crates.io graph, as attributed for it.
         sources = json.loads((root / "third_party/sources.json").read_bytes())
         crates.update(dict.fromkeys((entry["name"], entry["version"], entry["sha256"])
                                     for entry in sources.get("crates", [])
-                                    if entry.get("owning_assignment") == "pa46"))
+                                    if entry.get("owning_assignment") == "pa45"))
     if crates:
         setup_rust_src.ensure_vendor_crates(
             root, crates=tuple(crates), cache_dir=os.environ.get("RUSTGM_CRATE_CACHE")
@@ -622,7 +622,7 @@ def do_bridge(root, work_dir, compiler, linker, *, optimization=GRADED_OPTIMIZAT
         }
         graph_path = bin_dir / "graph.json"
         graph = whole.freeze(cfg, sources, compiler, linker, graph_path,
-                             pa37={"artifact": "lowir", "optimization": optimization})
+                             bootstrap={"artifact": "lowir", "optimization": optimization})
         print(f"F3 bridge: compiling {bin_name} with {compiler}...", flush=True)
         t_receipt = whole.build(graph_path, sources, compiler, graph["stage0_sha256"],
                                 bin_dir / "target", timeout)
@@ -730,13 +730,13 @@ def do_negative_controls(work_dir):
                 raise ValueError(f"bring-up negative control failed for unexpected reason: {err}") from err
         else:
             raise ValueError("negative control failed: nonzero bring-up record was accepted")
-    print("PA37 negative controls: PASS (perturbed output + bring-up record rejected)", flush=True)
+    print("PA46 negative controls: PASS (perturbed output + bring-up record rejected)", flush=True)
     return {"perturbed_stage2_rejected": True, "bringup_record_rejected": True}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--work", type=Path, default=ROOT / "obj/pa37", help="working directory under obj/")
+    parser.add_argument("--work", type=Path, default=ROOT / "obj/pa46", help="working directory under obj/")
     parser.add_argument("--stage0", type=Path, help="stage 0 compiler binary")
     parser.add_argument("--linker", type=Path, help="host C linker (default: cc)")
     parser.add_argument("--rust-src", type=Path, help="pinned Rust 1.98.0 library directory")
@@ -771,7 +771,7 @@ def main():
     complete_cmd = sub.add_parser("complete", help="Full F1-F4 gate: stage1 + bridge + complete-ladder + stage2 + compare + negative controls")
     complete_cmd.add_argument("--build-stage0", action="store_true", help="refresh the default Cargo seed before freezing")
     complete_cmd.add_argument("--bridge-through", type=int, default=24, help="PA ladder ceiling for self-built rustgm-inprocess")
-    test_cmd = sub.add_parser("test", help="full PA37 gate: stage1 + PA1..PA24 + stage2 + compare + negative controls")
+    test_cmd = sub.add_parser("test", help="short bootstrap: stage1 + PA1..PA24 + stage2 + compare + negative controls")
     test_cmd.add_argument("--through", type=int, default=24, help="ladder ceiling (default: 24)")
     test_cmd.add_argument("--build-stage0", action="store_true", help="refresh the default Cargo seed before freezing")
     args = parser.parse_args()
@@ -779,9 +779,9 @@ def main():
         parser.error("the graded self-hosting test requires -O3 for both self-hosted stages")
 
     if args.action == "test" and args.through != 24:
-        parser.error("the graded PA37 test requires PA1–24. Use ladder for a partial check")
+        parser.error("the short bootstrap requires PA1–24. Use ladder for a partial check")
     if args.action == "complete" and args.bridge_through != 24:
-        parser.error("the graded PA45 test requires the complete bridge ladder")
+        parser.error("the graded PA46 test requires the complete bridge ladder")
     if args.action in ("test", "complete") and (args.skip_core_hash or args.jobs < 1):
         parser.error("graded self-hosting requires verified sources and positive jobs")
     try:
@@ -866,7 +866,8 @@ def run(args):
             neg_result = do_negative_controls(work_dir)
             summary = {
                 "schema": 1,
-                "stage": "pa45",
+                "stage": "pa46",
+                "scope": "complete",
                 "stage0_sha256": s1_target["rustgm"]["sha256"],
                 "passed": True,
                 "total_seconds": round(time.monotonic() - started, 2),
@@ -880,7 +881,7 @@ def run(args):
                 "negative_controls": neg_result,
             }
             cache.publish(work_dir / "complete-summary.json", summary)
-            print(f"PA45 complete-self-hosting: PASS in {summary['total_seconds']:.1f}s "
+            print(f"PA46 complete-self-hosting: PASS in {summary['total_seconds']:.1f}s "
                   f"(summary: {work_dir / 'complete-summary.json'})")
         elif args.action == "test":
             started = time.monotonic()
@@ -901,7 +902,8 @@ def run(args):
             neg_result = do_negative_controls(work_dir)
             summary = {
                 "schema": 1,
-                "stage": "pa37",
+                "stage": "pa46",
+                "scope": "bootstrap",
                 "stage0_sha256": s1_target["rustgm"]["sha256"],
                 "passed": True,
                 "total_seconds": round(time.monotonic() - started, 2),
@@ -914,10 +916,10 @@ def run(args):
                 "negative_controls": neg_result,
             }
             cache.publish(work_dir / "summary.json", summary)
-            print(f"PA37: PASS in {summary['total_seconds']:.1f}s (summary: {work_dir / 'summary.json'})")
+            print(f"Bootstrap: PASS in {summary['total_seconds']:.1f}s (summary: {work_dir / 'summary.json'})")
         return 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-        print(f"PA37 self-hosting failed: {error}", file=sys.stderr)
+        print(f"PA46 self-hosting failed: {error}", file=sys.stderr)
         return 1
 
 

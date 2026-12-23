@@ -30,7 +30,7 @@ def select(spec, args):
     if not gates:
         raise ValueError("no ordinary gate for this milestone. Select progress or full")
     allowed = set(spec["full"])
-    if args.stage == "pa37":
+    if "self-hosting" in spec["full"]:
         allowed.update(PHASES)
     if set(gates) - allowed:
         raise ValueError(f"{args.stage} has no such gate")
@@ -89,7 +89,7 @@ def case_results(args, gate, folder, row):
 
 def ladder_results(args, spec, row, started):
     """Include fresh stage 1 failures even if the outer driver could not finish."""
-    name = "ladder-receipt.json" if args.stage == "pa37" else "full-ladder-receipt.json"
+    name = "full-ladder-receipt.json"
     path = ROOT / "obj" / args.stage / name
     if not path.is_file() or path.stat().st_mtime_ns < started:
         if row["status"] == 0:
@@ -134,13 +134,13 @@ def execute(args, gate, spec, work, env):
                 checks.verify_coverage(row["coverage"], spec["gates"][gate]["case_ids"])
         if gate == "self-hosting":
             ladder_results(args, spec, row, started)
-            name = "summary.json" if args.stage == "pa37" else "complete-summary.json"
+            name = "complete-summary.json"
             path = ROOT / "obj" / args.stage / name
             if result.returncode == 0:
                 summary = json.loads(path.read_bytes())
                 if args.sha is None:
                     args.sha = digest(args.app)
-                if (summary["passed"] is not True or summary["stage"] != args.stage
+                if (summary["passed"] is not True or summary["stage"] != args.stage or summary["scope"] != "complete"
                         or summary["optimization"] != 3 or summary["artifact"] != args.artifact
                         or summary["stage0_sha256"] != args.sha):
                     raise ValueError("self-host result does not match the graded seed or profile")
@@ -165,8 +165,8 @@ def verify(args, export, work, report):
     report.update(required=spec["full"], selected=gates, deferred=[g for g in spec["full"] if g not in gates],
                   source_commit=export["source_commit"])
     env = {k: v for k, v in os.environ.items() if k not in {
-        "RUSTGM_HOST_TOOL_ARGS", "PA38_ARGS", "PA39_ARGS", "CONSUMER_ARGS", "PA37_ARGS",
-        "PA45_ARGS", "RUSTGM_STAGE0", "MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "PA37_LADDER_THROUGH"}}
+        "RUSTGM_HOST_TOOL_ARGS", "PA38_ARGS", "PA39_ARGS", "CONSUMER_ARGS", "PA36_ARGS", "PA45_ARGS",
+        "PA46_ARGS", "RUSTGM_STAGE0", "MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES"}}
     default = (ROOT / "obj/student/release/rustgm").resolve()
     if ({"self-hosting", "stage1"} & set(gates)) and args.app and args.app.resolve() != default:
         raise ValueError("self-hosting must refresh and use the Cargo seed from this checkout")
@@ -175,7 +175,7 @@ def verify(args, export, work, report):
             subprocess.run(["make", "all"], cwd=ROOT, env=env, stdout=sys.stderr, check=True)
         args.app = default
     args.app = args.app.resolve()
-    # The driver refreshes the seed itself for PA37, even when one already exists.
+    # The driver refreshes the seed itself for self-hosting, even when one already exists.
     args.sha = digest(args.app) if args.app.is_file() and gates not in (["self-hosting"], ["stage1"]) else None
     for gate in gates:
         row = execute(args, gate, spec, work, env)
@@ -255,7 +255,7 @@ def main():
         publish(args.json_out, {**report, "state": "running"})
     try:
         if args.jobs is None:
-            args.jobs = 4 if args.stage == "pa37" else 2
+            args.jobs = 2
         if args.jobs < 1:
             raise ValueError("--jobs must be positive")
         run(args, json.loads((ROOT / "export.json").read_bytes()), report)

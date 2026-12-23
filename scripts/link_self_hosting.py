@@ -117,9 +117,9 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
     source_graph = target.get('format') == whole.FORMAT
     if type(optimization) is not int or optimization not in range(4):
         raise ValueError('native stage link supports CPPGM optimization levels 0 through 3')
-    profile = whole.pa37_profile(target['graph']) if source_graph else None
+    profile = whole.bootstrap_profile(target['graph']) if source_graph else None
     if profile is not None and optimization != profile['optimization']:
-        raise ValueError('native link optimization differs from the frozen PA37 profile')
+        raise ValueError('native link optimization differs from the frozen PA46 profile')
     verified = stage_inputs(folder, target, selected)
     plan = native_links.read_plan(verified[0]['artifacts']['native_links']['path'])
     libraries = [*plan['libraries'], *extra_libraries]

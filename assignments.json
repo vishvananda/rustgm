@@ -427,7 +427,7 @@
       ],
       "contract": {
         "kind": "finite",
-        "carried_by": "pa45",
+        "carried_by": "pa46",
         "deferred_units": [],
         "deferred_requirements": []
       },
@@ -453,7 +453,7 @@
       ],
       "contract": {
         "kind": "finite",
-        "carried_by": "pa45",
+        "carried_by": "pa46",
         "deferred_units": [],
         "deferred_requirements": []
       },
@@ -479,7 +479,7 @@
       ],
       "contract": {
         "kind": "finite",
-        "carried_by": "pa45",
+        "carried_by": "pa46",
         "deferred_units": [],
         "deferred_requirements": []
       },
@@ -504,7 +504,7 @@
       ],
       "contract": {
         "kind": "finite",
-        "carried_by": "pa45",
+        "carried_by": "pa46",
         "deferred_units": [],
         "deferred_requirements": []
       },
@@ -529,7 +529,7 @@
       ],
       "contract": {
         "kind": "finite",
-        "carried_by": "pa45",
+        "carried_by": "pa46",
         "deferred_units": [],
         "deferred_requirements": []
       },
@@ -556,7 +556,7 @@
       ],
       "contract": {
         "kind": "finite",
-        "carried_by": "pa45",
+        "carried_by": "pa46",
         "deferred_units": [],
         "deferred_requirements": []
       },
@@ -581,7 +581,7 @@
       ],
       "contract": {
         "kind": "finite",
-        "carried_by": "pa45",
+        "carried_by": "pa46",
         "deferred_units": [],
         "deferred_requirements": []
       },
@@ -644,7 +644,7 @@
       ],
       "contract": {
         "kind": "finite",
-        "carried_by": "pa45",
+        "carried_by": "pa46",
         "deferred_units": [],
         "deferred_requirements": []
       },
@@ -656,34 +656,6 @@
     {
       "number": 35,
       "path": "pa35",
-      "title": "Upstream crate acceptance",
-      "mode": "--emit-lowir",
-      "suite_kind": "consumers",
-      "status": "implemented",
-      "scope": "Original pinned upstream crates across core-crates (itoa, serde_core), alloc-crates (itoa, memchr, zmij, serde_core, serde_json), and unicode-crates (unicode-ident, tinyvec_macros, tinyvec, unicode-normalization) with RustGM-compiled build scripts and independent consumers",
-      "test_families": [
-        "complete locked dependency graphs",
-        "core-only itoa and serde_core consumers",
-        "alloc-only serde_json and zmij consumers",
-        "Unicode XID, normalization, and tinyvec consumers",
-        "deterministic whole-graph reproducibility",
-        "compile time and memory scaling"
-      ],
-      "contract": {
-        "kind": "finite",
-        "carried_by": "pa45",
-        "deferred_units": [],
-        "deferred_requirements": []
-      },
-      "release_evidence": [
-        "docs/pa35-unicode-crates-release.md",
-        "docs/pa35-core-crates-release.md",
-        "docs/pa35-alloc-crates-release.md"
-      ]
-    },
-    {
-      "number": 36,
-      "path": "pa36",
       "title": "Std and platform bootstrap",
       "mode": "--emit-lowir",
       "suite_kind": "consumers",
@@ -701,34 +673,60 @@
       ]
     },
     {
-      "number": 37,
-      "path": "pa37",
-      "title": "Reproducible self-hosting",
+      "number": 36,
+      "path": "pa36",
+      "title": "Build scripts",
       "mode": "--emit-lowir",
-      "suite_kind": "self-hosting",
+      "suite_kind": "host-tools",
       "status": "implemented",
-      "scope": "RustGM built by RustGM through CPPGM: stage 1 passes the PA1-PA24 oracles, stage 2 is byte-identical to stage 1, strict mode with zero bring-up records",
+      "scope": "Compile build scripts with RustGM over the original std graph and consume their directives and generated files",
       "test_families": [
-        "stage 1 against the PA1-PA24 oracles",
-        "stage 1 against stage 2 byte identity",
-        "strict build with zero bring-up records",
-        "reproducible inputs and deterministic output",
-        "bounded build resources"
+        "host and target contexts",
+        "package environment and directives",
+        "failures and generated source",
+        "PA34 driver replay"
       ],
       "release_evidence": [
-        "docs/pa37-self-hosting-release.md"
+        "docs/pa38-host-tools-release.md"
+      ]
+    },
+    {
+      "number": 37,
+      "path": "pa37",
+      "title": "Upstream crate acceptance",
+      "mode": "--emit-lowir",
+      "suite_kind": "consumers",
+      "status": "implemented",
+      "scope": "Original pinned upstream crates across core-crates (itoa, serde_core), alloc-crates (itoa, memchr, zmij, serde_core, serde_json), and unicode-crates (unicode-ident, tinyvec_macros, tinyvec, unicode-normalization) with RustGM-compiled build scripts and independent consumers",
+      "test_families": [
+        "complete locked dependency graphs",
+        "core-only itoa and serde_core consumers",
+        "alloc-only serde_json and zmij consumers",
+        "Unicode XID, normalization, and tinyvec consumers",
+        "deterministic whole-graph reproducibility",
+        "compile time and memory scaling"
+      ],
+      "contract": {
+        "kind": "finite",
+        "carried_by": "pa46",
+        "deferred_units": [],
+        "deferred_requirements": []
+      },
+      "release_evidence": [
+        "docs/pa35-unicode-crates-release.md",
+        "docs/pa35-core-crates-release.md",
+        "docs/pa35-alloc-crates-release.md"
       ]
     },
     {
       "number": 38,
       "path": "pa38",
-      "title": "Host tools and procedural macros",
+      "title": "Procedural macro hosts",
       "mode": "--emit-expanded-crate",
       "suite_kind": "host-tools",
       "status": "implemented",
-      "scope": "Build scripts and procedural-macro hosts compiled by RustGM over the real std graph; original proc_macro, macro interfaces, host execution and token/span protocol",
+      "scope": "Build function-like procedural macros over the original proc_macro library and preserve token identity, hygiene and host isolation",
       "test_families": [
-        "build scripts",
         "host/target split",
         "token transport",
         "isolation",
@@ -880,7 +878,26 @@
     {
       "number": 45,
       "path": "pa45",
-      "title": "Frontend acceptance",
+      "title": "Cargo builds",
+      "mode": "--emit-lowir",
+      "suite_kind": "cargo",
+      "status": "implemented",
+      "scope": "A rustc-compatible driver that Cargo, build scripts and people can use in place of rustc: rustc's stable command line, queries, output names and diagnostic formats; per-crate keys, crate names and extern lists in source graphs, rustc dep-info, the stable release channel, library recipes, procedural-macro hosts, build scripts, tests and linked programs; Cargo only plans",
+      "test_families": [
+        "offline workspaces against the pinned toolchain's build",
+        "rebuilds",
+        "failures in a dependency's unit",
+        "test harnesses under --test and cargo test",
+        "vendored crates.io graph with build scripts and derive macros"
+      ],
+      "release_evidence": [
+        "docs/pa46-cargo-builds-release.md"
+      ]
+    },
+    {
+      "number": 46,
+      "path": "pa46",
+      "title": "Frontend acceptance and self-hosting",
       "mode": "--emit-lowir",
       "status": "implemented",
       "scope": "Complete language/library census, upstream crate corpus, debug locations, reproducibility and scaling; full self-hosting with every Rust crate compiled by RustGM",
@@ -926,7 +943,7 @@
           "units": [],
           "requirements": []
         },
-        "pa35": {
+        "pa37": {
           "units": [],
           "requirements": []
         }
@@ -935,27 +952,10 @@
         "pa45/README.md",
         "pa45/reference.json",
         "docs/pa45-complete-self-hosting-release.md",
-        "docs/pa45-frontend-acceptance-release.md"
-      ]
-    },
-    {
-      "number": 46,
-      "path": "pa46",
-      "title": "Cargo builds",
-      "mode": "--emit-lowir",
-      "suite_kind": "cargo",
-      "status": "implemented",
-      "scope": "A rustc-compatible driver that Cargo, build scripts and people can use in place of rustc: rustc's stable command line, queries, output names and diagnostic formats; per-crate keys, crate names and extern lists in source graphs, rustc dep-info, the stable release channel, library recipes, procedural-macro hosts, build scripts, tests and linked programs; Cargo only plans",
-      "test_families": [
-        "offline workspaces against the pinned toolchain's build",
-        "rebuilds",
-        "failures in a dependency's unit",
-        "test harnesses under --test and cargo test",
-        "vendored crates.io graph with build scripts and derive macros"
+        "docs/pa45-frontend-acceptance-release.md",
+        "docs/pa37-self-hosting-release.md"
       ],
-      "release_evidence": [
-        "docs/pa46-cargo-builds-release.md"
-      ]
+      "self_hosting": "tests/suite.json"
     }
   ]
 }

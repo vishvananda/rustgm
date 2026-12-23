@@ -52,41 +52,42 @@ aggregate layout, destructor glue and specialization order. They retain exact
 text comparison. Compile-only and object cases, rejections and inspection
 views also retain their existing checks. The `text` gate runs both kinds of
 checks. Each case in `results.json` records `comparison` as `text` or `native`.
-The PA37 and PA45 comparisons between compiler generations remain byte-exact.
+PA46 compares the self-built compiler generations byte for byte.
 
 ## Check progress or grade an assignment
 
-Run the verification driver at the export root. It prints one JSON document
-to stdout. It builds your compiler unless you supply `--app PATH`. PA37 and
-the PA45 self-hosting gate always refresh the Cargo seed from this checkout.
+From the export root, run the verification driver. It writes one JSON
+report to stdout. It builds your compiler unless you supply `--app PATH`.
+Self-hosting refreshes the seed from the compiler sources in this checkout.
 
 ```sh
 python3 scripts/verify_assignment.py pa12 --case "$(jq -r '.cases[0].path' pa12/tests/manifest.json)"
-python3 scripts/verify_assignment.py pa38 --family scripts
+python3 scripts/verify_assignment.py pa36 --family scripts
 python3 scripts/verify_assignment.py pa42 --gate hosted
-python3 scripts/verify_assignment.py pa45 --mode ordinary
-python3 scripts/verify_assignment.py pa37 --mode full --artifact lowir
-python3 scripts/verify_assignment.py pa45 --mode full --json-out obj/pa45-grade.json
+python3 scripts/verify_assignment.py pa45 --family workspaces
+python3 scripts/verify_assignment.py pa46 --mode ordinary
+python3 scripts/verify_assignment.py pa46 --gate stage1
+python3 scripts/verify_assignment.py pa46 --mode full --json-out obj/pa46-grade.json
 ```
 
-- **Progress** is the default. It runs the first ordinary gate, or builds
-  stage 1 for PA37. Choose a gate with `--gate`. PA37 also offers `stage1`,
-  `ladder`, `stage2`, `compare` and `negative-controls` separately. Later
-  phases use existing artifacts. Use `--case` for a manifest path, consumer
-  name or host-tool expansion/program name. Host tools can run prerequisites.
-- **Ordinary** runs all checks for the assignment except self-hosting. For
-  PA45 this is `make -C pa45 test`. PA37 only has a self-hosting grade.
+- **Progress** runs the first ordinary gate by default. Choose a gate
+  with `--gate`. PA46 offers `stage1`, `ladder`, `stage2`, `compare` and
+  `negative-controls` separately. Later phases use existing artifacts.
+  Use `--case` for a manifest path, consumer name or expansion or program
+  name. Host tools can run prerequisites.
+- **Ordinary** runs all checks for the assignment except self-hosting.
+  At PA46 this runs the integration cases and both hosted profiles.
 - **Full** runs every required gate for the named assignment. Only a
   successful full invocation sets `accepted` to true. Grade earlier
-  assignments separately when checking a sequence. The self-hosting gates
-  run their own stage 1 ladders. Ordinary and full modes disallow filters.
+  assignments separately when checking a sequence. PA46 includes every
+  ordinary group in its stage 1 ladder. Ordinary and full disallow filters.
 
 Read `export.json` under `verification.stages.paN` for gate names, Make
-targets, units and expected counts. For example, PA38's 46 declared cases
-produce 49 rows including the PA34 replay, host identity and scaling checks.
-PA39 produces 18 rows. On text assignments, `make -C paN test-text` runs
+targets, units and expected counts. PA36 has eight results including
+the PA34 replay. PA38 has 48 including host identity and scaling.
+PA39 has 27. On text assignments, `make -C paN test-text` runs
 the text suite alone. For filtered consumer or host-tool Make runs use
-`test-selected` with `CONSUMER_ARGS`, `PA38_ARGS` or `PA39_ARGS`.
+`test-selected` with `CONSUMER_ARGS`, `PA36_ARGS`, `PA38_ARGS` or `PA39_ARGS`.
 
 The driver exits zero when the selected checks passed. Read `required`,
 `selected`, `deferred`, `passed` and `accepted` together. Each entry in
@@ -101,8 +102,8 @@ Use `--work DIR` (alias `--evidence-root DIR`) to replace the default
 and latest failure. Successful runs keep logs and grading JSON. Failed text
 cases also keep their actual output, diagnostics and exit status. Copy a
 report elsewhere with `--json-out FILE` or place a `.keep-artifacts` file
-inside a run directory to keep it across retries. The PA37 and PA45 build
-caches remain in `obj/pa37` and `obj/pa45` when you change scratch space.
+inside a run directory to keep it across retries. The short bootstrap and full self-hosting
+grade share `obj/pa46` when you change scratch space.
 
 ## Isolate a discrepancy
 
@@ -146,31 +147,27 @@ step before interpreting the test count.
    including the shared metadata for generic bodies used by fresh clients.
 2. Complete PA31's source bindings and runtime integration (`make -C pa31 test`).
    Before running PA32–PA46, install the pinned Rust 1.98.0 library sources
-   and locked PA35 crates once with `make setup-rust-src` (or set
+   and locked upstream crates once with `make setup-rust-src` (or set
    `RUSTGM_RUST_SRC` to an existing pinned checkout).
 3. In PA32 (`make -C pa32 test`), build standalone `core` and run all 18
    independently compiled `no_std` consumers.
-4. Build `alloc` in PA33 (`make -C pa33 test`), complete editions and crate
-   builds in PA34 (`make -C pa34 test`), run all 12 upstream crate consumers
-   (`itoa`, `serde_core`, `memchr`, `zmij`, `serde_json`, `unicode-ident`,
-   `tinyvec`, `unicode-normalization`) in PA35 (`make -C pa35 test`), and build
-   `std` in PA36 (`make -C pa36 test`).
-5. Complete the **initial self-hosting milestone (PA37)** with `make inception`
-   (or `make -C pa37 test`). Stage 1 runs the PA1–PA24 suites
-   (`make -C pa37 test-through-pa24`) and stage 2 must reproduce stage 1 byte
-   for byte (`MATCH rustgm`).
-6. Complete the **follow-on and full self-hosting track (PA38–PA45)**:
-   host build scripts and procedural macros (`pa38`, `pa39`), stack unwinding
-   (`pa40`), edition closure (`pa41`), target features, SIMD and inline
-   assembly (`pa42`), async state machines and async ownership/drop (`pa43`,
-   `pa44`), and final frontend acceptance plus complete self-hosting over the
-   entire PA1–PA45 course ladder (`make -C pa45 test` and
-   `make -C pa45 test-self-hosting`). From PA38 on, your compiler builds the
-   build scripts and procedural-macro crates as well as every target crate.
-7. Use your compiler as Cargo's Rust compiler in [PA46](pa46/README.md).
-   Run `make -C pa46 test` for command lines, diagnostics and offline
-   workspaces, then `make -C pa46 test-regressions` for the smaller cases
-   extracted from real builds.
+4. Build `alloc` in PA33. Prepare mixed-edition crate graphs and driver
+   inputs in PA34 and build the original `std` in [PA35](pa35/README.md).
+5. Use your compiler to build and run [PA36 build scripts](pa36/README.md).
+   Apply their outputs in [PA37](pa37/README.md) to twelve consumers of
+   real upstream crates. You can try `make bootstrap` at this point.
+   It runs an optional PA1–PA24 check with the self-built compiler.
+6. Build function-like macro hosts in PA38 and derive and attribute macros
+   in PA39. Add unwinding, editions and attributes and target features
+   in PA40–PA42, then async lowering and ownership in PA43–PA44.
+7. Use RustGM as Cargo's compiler in [PA45](pa45/README.md). Run
+   `make -C pa45 test` for the command line and offline workspaces.
+   `make -C pa45 test-regressions` runs additional installed-library cases
+   from earlier assignments.
+8. Finish [PA46](pa46/README.md) with the cross-feature tests and the
+   complete self-hosting grade. `make -C pa46 test` checks the ordinary
+   cases. `make inception` checks the complete ladder, native object
+   and executable identity, and both negative controls.
 
 Every exported assignment folder (PA1–PA46) has a `README.md`, a grading suite
 manifest, and a runnable `make -C paN test` target.
@@ -199,7 +196,7 @@ to place each function and global in its own section. Pass
 unused code and data from the libraries it links.
 
 Use `python3 scripts/backend.py obj/program.lowir -o obj/program` to try a text
-example or use the compatibility path. [PA37](pa37/README.md) accepts that
+example or use the compatibility path. [PA46](pa46/README.md) accepts that
 path, but grades matching native objects and executables, so a library-based
 build does not need to emit LowIR text at all.
 

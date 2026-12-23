@@ -39,7 +39,7 @@ artifact and dependency identities.
   The view must still expire before the receiver goes out of scope.
 - Build host tools and target crates as separate graph units. Use an
   explicitly pinned host toolchain for build-time tools. Compile every
-  target Rust dependency with RustGM. From PA38 on,
+  target Rust dependency with RustGM. From PA36 on,
   RustGM compiles the build-time tools too, and the pinned toolchain
   remains only a reference oracle.
 - Run build scripts in their selected host and target contexts. Retain
@@ -75,7 +75,7 @@ each target unit.
 
 Use a small renamed-dependency graph, a package that generates source,
 and mixed editions to test the driver before building the upstream
-packages in [PA35](../pa35/README.md).
+packages in [PA37](../pa37/README.md).
 Freeze package bytes and versions, compilers, features, configuration,
 generated files, and artifact identities. Replay the selected graph
 offline after acquiring its sources. Check that the replay builds the

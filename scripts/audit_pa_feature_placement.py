@@ -30,14 +30,14 @@ class Rule:
 
 LOWIR = frozenset({"--emit-lowir"})
 # These are prerequisites of the build itself. A consumer that never refers
-# to std by name still needs PA36 when the grader compiles the std graph.
+# to std by name still needs PA35 when the grader compiles the std graph.
 CONSUMER_OWNERS = {
     "standalone-core": 32,
     "whole-graph-alloc": 33,
-    "whole-graph-core-crates": 35,
-    "whole-graph-alloc-crates": 35,
-    "whole-graph-unicode": 35,
-    "whole-graph-std": 36,
+    "whole-graph-core-crates": 37,
+    "whole-graph-alloc-crates": 37,
+    "whole-graph-unicode": 37,
+    "whole-graph-std": 35,
 }
 TYPED = LOWIR | {"--emit-types", "--emit-body-ir", "--emit-layouts", "--emit-patterns",
                  "--emit-ownership", "--emit-regions", "--emit-loans", "--emit-semantics",

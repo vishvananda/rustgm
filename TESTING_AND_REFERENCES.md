@@ -124,7 +124,7 @@ single assignment. The audit writes its inventory and evidence to
 
 The audit reads whole-assignment and declared unit manifests, including their
 auxiliary modules, preludes and providers. It also reads the graded consumer
-programs in PA32, PA33, PA35 and PA36. Their build strategies establish the
+programs in PA32, PA33, PA35 and PA37. Their build strategies establish the
 earliest assignment that can compile each dependency graph, including graphs
 whose final program must fail compilation. A runtime abort still requires
 successful compilation. The inspection mode establishes the earliest possible

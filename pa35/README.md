@@ -1,70 +1,54 @@
-# RustGM Programming Assignment 35 — Upstream crate acceptance
+# RustGM Programming Assignment 35 — Std and platform bootstrap
 
-Build and execute consumers over real, unmodified upstream crates using
-RustGM's source-built Rust 1.98.0 standard library and the pinned CPPGM
-backend.
+Run `make -C pa35 test` to grade the original Rust 1.98.0 `std` crate graph
+in strict mode (zero bring-up records) across all 15 native consumers
+(`pa35/tests/std-consumer-outcomes.json`, covering stdout/stderr, `HashMap`,
+`env::args`, filesystem I/O, stdin, exit codes, TLS/sync, paths/time, panic
+hooks, float math, and threads) plus deterministic LowIR reproducibility.
 
-## Required upstream crate graphs
+Build the original Rust 1.98.0 standard library for Linux x86-64 with
+aborting panics. Use [PA32's core](../pa32/README.md) and
+[PA33's alloc](../pa33/README.md), plus the selected dependency graph
+and build inputs from [PA34](../pa34/README.md).
 
-This assignment grades three unmodified upstream crate groups for the
-Rust 1.98.0 Linux x86-64 panic-abort profile (including RustGM-built `build.rs`
-scripts where present):
+## Required implementation
 
-- `core-crates` (`no_std` over `core` + `compiler_builtins`):
-  - `itoa` `1.0.18` (edition 2021)
-  - `serde_core` `1.0.228` (edition 2021, `no-default-features`, with `build.rs`)
-- `alloc-crates` (`no_std` over `core` + `alloc`):
-  - `itoa` `1.0.18` (edition 2021)
-  - `memchr` `2.7.6` (edition 2021, `alloc`)
-  - `zmij` `1.0.23` (edition 2021, with `build.rs`)
-  - `serde_core` `1.0.228` (edition 2021, `alloc`, with `build.rs`)
-  - `serde_json` `1.0.151` (edition 2021, `alloc`, with `build.rs`)
-- `unicode-crates` (compiler's locked dependency graph over `std`):
-  - `unicode-ident` `1.0.24` (edition 2021)
-  - `tinyvec_macros` `0.1.1` (edition 2018)
-  - `tinyvec` `1.10.0` (edition 2018, features `alloc`, `default`, `tinyvec_macros`)
-  - `unicode-normalization` `0.1.25` (edition 2018, features `default`, `std`)
+Support the original library's platform and runtime contracts, including
+initialization, thread-local storage, threads and synchronization, I/O,
+errors, process entry, and symbol visibility. Keep the library algorithms
+in upstream Rust. Use declared native providers through the C ABI for
+host services.
 
-Preserve exact upstream source checksums, per-crate editions, feature
-selections, and target configuration without patching crate sources.
+The selected source can require compiler-private features, target
+operations, and configuration. Implement the active subset needed by this
+profile. Build on [PA32's target prerequisites](../pa32/README.md#required-target-support-for-core)
+and check reached operations against the pinned backend. Unwinding is a
+follow-on assignment.
+
+In the [command environment consumer](tests/spec/std-consumers/command-env.rs),
+removing a key records an explicit removal. After clearing the environment,
+removing that key leaves no entry. Check both states without launching a child.
+
+When joining the library and client, match the calling convention of each
+import with its definition. Preserve parameter types, result storage and
+object layout. A library can prove the size and exclusive use of a private
+receiver even when the client cannot. Keep those guarantees where proved.
+Their absence at the call site must not cause a signature conflict.
 
 ## Tool surface
 
-Run `make setup-rust-src` once from the repository root to verify and unpack
-the pinned Rust 1.98.0 library sources and all nine locked upstream crates (or
-set `RUSTGM_RUST_SRC` and `RUSTGM_CRATE_CACHE` for offline replay).
+Build the original Rust sources and all selected target Rust dependencies
+with RustGM. Link native objects through CPPGM and the declared platform
+providers. Retain platform libraries, build-time inputs, and linker
+configuration for replay.
 
-Build every target crate (and its build script) in strict mode with zero
-bring-up records, link through CPPGM, and verify byte-identical LowIR
-reproducibility across clean builds.
+## Check your implementation
 
-## Reducing a lifetime failure in a dependency
+Build default-feature `serde_json` and run consumers against the new
+standard library. Exercise runtime initialization, thread-local state,
+I/O, error propagation, and resource destruction. Repeat the build with
+the same inputs and compare artifacts. Record whole-library compile time
+and memory. The `alloc`-only graph in [PA37](../pa37/README.md) remains a
+separate check.
 
-If `serde` fails at `.map(Cow::Owned)`, reduce the call outside the vendor
-tree. Give `call` the bound `F: FnOnce(A) -> B` and pass it a function item
-`mk::<'a, T>` of type `fn mk<'b, U: 'b>(_: U) -> Option<&'b U>`. Compare
-`call(x, mk::<'a, T>)` with a closure and a coerced function pointer. Track
-the item's own early-bound lifetimes in PA15 order through normalization of
-`F::Output`. Check that two distinct lifetimes stay in order and that making
-the caller promise an unrelated, longer lifetime still fails.
-
-## Grading suite
-
-Run the grading suite from the repository root:
-
-```sh
-make -C pa35 test
-```
-
-The suite (`pa35/tests/suite.json`) compiles, links, and executes all 12
-rustc-verified consumers across the three crate groups three times each in a
-fresh empty directory, plus one reproducibility check per group:
-
-- `core-crates` (`pa35/tests/core-crates-consumer-outcomes.json`):
-  `itoa-integers`, `serde-core-serialize`, `serde-core-deserialize`,
-  `serde-core-roundtrip`
-- `alloc-crates` (`pa35/tests/alloc-crates-consumer-outcomes.json`):
-  `json-parse-serialize`, `json-numbers-strings`, `json-errors-depth`,
-  `json-roundtrip`
-- `unicode-crates` (`pa35/tests/unicode-consumer-outcomes.json`):
-  `xid`, `normalization`, `identifiers`, `small-vectors`
+Next use this library to compile [build scripts in PA36](../pa36/README.md).

@@ -14,12 +14,19 @@ setup-reference:
 	$(PYTHON) scripts/setup_reference.py
 
 setup-rust-src:
-	$(PYTHON) scripts/setup_rust_src.py --with-pa35-crates
+	$(PYTHON) scripts/setup_rust_src.py --with-upstream-crates
+
+.PHONY: bootstrap test-pa36
+bootstrap:
+	$(MAKE) -f scripts/self_host.mk ROOT="$(CURDIR)" test-bootstrap
 
 inception:
-	$(MAKE) -C pa37 test
+	$(MAKE) -C pa46 test-self-hosting
 
-test-host-tools:
+test-pa36:
+	$(MAKE) -C pa36 test
+
+test-host-tools: test-pa36
 	$(MAKE) -C pa38 test
 
 test-pa39:

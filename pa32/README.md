@@ -275,4 +275,4 @@ its output to infer `A` before checking a later callback that consumes it
 
 Build `alloc` in [PA33](../pa33/README.md) once `core` and its consumers
 pass. With the [PA34](../pa34/README.md) driver, you can also run the
-core-only upstream checks in [PA35](../pa35/README.md).
+core-only upstream checks in [PA37](../pa37/README.md).

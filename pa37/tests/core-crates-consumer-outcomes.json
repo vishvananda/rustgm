@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "stage": "planned",
-  "rung": "PA35 core-crates: itoa and no-default-features serde_core over core + compiler_builtins",
+  "rung": "PA37 core-crates: itoa and no-default-features serde_core over core + compiler_builtins",
   "language": "Rust 1.98.0",
   "edition": "2024",
   "target": "x86_64-unknown-linux-gnu",

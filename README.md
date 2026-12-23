@@ -98,21 +98,16 @@ and [compiler regressions](tests/reductions/README.md) for scope.
   callables), language and library hooks (including derives and formatting),
   unsafe language and raw validity, intrinsics and atomics, separate-crate
   metadata and generic/provided body transport, and foreign C interfaces.
-- PA31–PA37 complete source-declared compiler bindings, standalone `core`,
-  `alloc`, mixed-edition crate builds and build scripts, 12 unmodified upstream
-  crate consumers (`itoa`, `serde_core`, `memchr`, `zmij`, `serde_json`,
-  `unicode-ident`, `tinyvec`, `unicode-normalization`), `std`, and the
-  reproducible PA37 self-hosting milestone.
-- PA38–PA45 complete the follow-on and full self-hosting track: RustGM-built
-  host build scripts and procedural macros (PA38–PA39), native stack unwinding
-  (PA40), Rust 2015–2024 edition closure (PA41), target features, SIMD and
-  inline assembly (PA42), async state machines and async ownership/drop
-  (PA43–PA44), and final frontend acceptance plus complete F1–F4 self-hosting
-  through PA45, including `dev/backend-bridge`.
-- PA46 lets Cargo invoke RustGM to compile workspace dependencies, build
-  scripts and tests. See the [Cargo builds plan](docs/cargo-builds-plan.md) and its
-  [release record](docs/pa46-cargo-builds-release.md). All 46 assignments
-  (43/43 work units) are implemented and released.
+- PA31–PA35 bind original library declarations, bootstrap `core` and
+  `alloc`, prepare mixed-edition graphs and build `std`.
+- PA36–PA39 compile build scripts, run twelve upstream consumers and
+  build procedural macro hosts, derives and attributes.
+- PA40–PA44 cover unwinding, editions and attributes, target features,
+  async lowering and ownership across suspension.
+- [PA45](pa45/README.md) installs the compiler and drives Cargo workspaces.
+- [PA46](pa46/README.md) integrates the language and toolchain and grades
+  one complete self-hosting run. Use `make bootstrap` for the shorter
+  diagnostic run and `make inception` for complete self-hosting.
 
 Read [ROADMAP.md](ROADMAP.md), [spec.md](spec.md),
 [TESTING_AND_REFERENCES.md](TESTING_AND_REFERENCES.md) and

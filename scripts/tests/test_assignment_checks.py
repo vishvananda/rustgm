@@ -13,12 +13,17 @@ import verify_assignment as verify
 
 class AssignmentChecks(unittest.TestCase):
     def test_host_rows_and_derived_cases(self):
-        for stage, count in (("pa38", 56), ("pa39", 27)):
+        for stage, count in (("pa36", 8), ("pa38", 48), ("pa39", 27)):
             ids = checks.expected(verify.ROOT, stage, "host-tools")
             self.assertEqual(len(ids), count)
             self.assertEqual(len(set(ids)), count)
+            if stage == "pa36":
+                self.assertIn("scripts/pa34-driver-replay", ids)
+                self.assertIn("programs/generated", ids)
             if stage == "pa38":
-                for case in ("scripts/pa34-driver-replay", "identity/host-keys", "scaling/echo",
+                self.assertFalse(any(name.startswith("scripts/") for name in ids))
+                self.assertNotIn("programs/generated", ids)
+                for case in ("identity/host-keys", "scaling/echo",
                              "programs/reexported-host"):
                     self.assertIn(case, ids)
             families = json.loads((verify.ROOT / stage / "tests/suite.json").read_text())["families"]
@@ -39,8 +44,10 @@ class AssignmentChecks(unittest.TestCase):
     def test_gates_and_progress_are_distinct(self):
         for stage, required in (("pa43", ["text", "hosted"]),
                                 ("pa44", ["text", "hosted", "source-transport"]),
-                                ("pa45", ["text", "hosted", "self-hosting"])):
-            spec = checks.contract(verify.ROOT, {"path": stage}, 10)
+                                ("pa46", ["text", "hosted", "self-hosting"])):
+            entry = next(s for s in json.loads((verify.ROOT / "assignments.json").read_bytes())["stages"]
+                         if s["path"] == stage)
+            spec = checks.contract(verify.ROOT, entry, 10)
             args = argparse.Namespace(stage=stage, case=[], family=[], gate=None, mode="progress")
             self.assertEqual(verify.select(spec, args), ["text"])
             args.mode = "ordinary"
@@ -63,12 +70,16 @@ class AssignmentChecks(unittest.TestCase):
         entries = json.loads((verify.ROOT / "assignments.json").read_text())["stages"]
         entries = [entry for entry in entries if entry["status"] != "planned"]
         stages = checks.verification(verify.ROOT, entries, {entry["path"]: 1 for entry in entries})["stages"]
-        ladder = stages["pa45"]["gates"]["self-hosting"]["ladder_checks"]
+        ladder = stages["pa46"]["gates"]["self-hosting"]["ladder_checks"]
         self.assertEqual(len(set(ladder)), sum(len(s["ordinary"]) for s in stages.values()))
-        self.assertNotIn("self-hosting:pa37", ladder)
+        self.assertNotIn("self-hosting:pa46", ladder)
         self.assertIn("hosted:pa43-async", ladder)
         self.assertIn("hosted:pa42-fixtures", ladder)
-        self.assertEqual(len(stages["pa37"]["gates"]["self-hosting"]["ladder_checks"]), 24)
+        self.assertEqual([n for n, s in stages.items() if "self-hosting" in s["full"]], ["pa46"])
+        self.assertEqual(len(ladder), 55)
+        self.assertTrue({"cargo:pa45", "consumers:pa35", "consumers:pa37",
+                         "host-tools:pa36", "host-tools:pa38"} <= set(ladder))
+        self.assertTrue({f"text:pa{i}" for i in range(1, 25)} <= set(ladder))
 
     def test_retention_keeps_latest_success_failure_pins_and_unowned_files(self):
         with TemporaryDirectory() as tmp:
@@ -93,10 +104,10 @@ class AssignmentChecks(unittest.TestCase):
                 (folder / "consumers").mkdir(parents=True)
                 (folder / "consumers/case.o").write_bytes(b"scratch")
                 (folder / "results.json").write_text(json.dumps(dict(stage="pa32", passed=passed)))
-            (base / "pa37").mkdir()
-            (base / "pa37/seed").touch()
-            (base / "pa32/0/link").symlink_to(base / "pa37", target_is_directory=True)
+            (base / "pa46").mkdir()
+            (base / "pa46/seed").touch()
+            (base / "pa32/0/link").symlink_to(base / "pa46", target_is_directory=True)
             checks.retire_passed_work(base, "pa32")
             self.assertEqual([p.name for p in (base / "pa32/0").iterdir()], ["results.json"])
             self.assertTrue((base / "pa32/1/consumers/case.o").is_file())
-            self.assertTrue((base / "pa37/seed").exists())
+            self.assertTrue((base / "pa46/seed").exists())

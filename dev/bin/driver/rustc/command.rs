@@ -1,4 +1,4 @@
-//! rustc's stable command line (`pa46/tests/README.md`, "Option census"):
+//! rustc's stable command line (`pa45/tests/README.md`, "Option census"):
 //! `@file` expansion, getopts' option syntax and each option's value.
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;

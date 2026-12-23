@@ -14,7 +14,7 @@
       "exit_status": 0,
       "input": "file",
       "features": [
-        "pa45.frontend-acceptance",
+        "pa46.frontend-acceptance",
         "pa25.const-memory",
         "pa25.const-callables"
       ],
@@ -38,7 +38,7 @@
       "exit_status": 0,
       "input": "file",
       "features": [
-        "pa45.frontend-acceptance",
+        "pa46.frontend-acceptance",
         "pa26.format-derive"
       ],
       "work_units": [
@@ -61,7 +61,7 @@
       "exit_status": 0,
       "input": "file",
       "features": [
-        "pa45.frontend-acceptance",
+        "pa46.frontend-acceptance",
         "pa27.raw-validity"
       ],
       "work_units": [
@@ -84,7 +84,7 @@
       "exit_status": 0,
       "input": "file",
       "features": [
-        "pa45.frontend-acceptance",
+        "pa46.frontend-acceptance",
         "pa30.c-abi"
       ],
       "work_units": [
@@ -111,7 +111,7 @@
       "exit_status": 0,
       "input": "file",
       "features": [
-        "pa45.frontend-acceptance",
+        "pa46.frontend-acceptance",
         "pa29.declarations",
         "pa34.host-graph-closure"
       ],
@@ -161,7 +161,7 @@
       "exit_status": 0,
       "input": "file",
       "features": [
-        "pa45.frontend-acceptance"
+        "pa46.frontend-acceptance"
       ],
       "work_units": [
         "frontend-acceptance"
@@ -183,7 +183,7 @@
       "exit_status": 0,
       "input": "file",
       "features": [
-        "pa45.frontend-acceptance"
+        "pa46.frontend-acceptance"
       ],
       "work_units": [
         "frontend-acceptance"
@@ -205,7 +205,7 @@
       "exit_status": 1,
       "input": "file",
       "features": [
-        "pa45.frontend-acceptance"
+        "pa46.frontend-acceptance"
       ],
       "work_units": [
         "frontend-acceptance"
@@ -223,7 +223,7 @@
       "exit_status": 1,
       "input": "file",
       "features": [
-        "pa45.frontend-acceptance",
+        "pa46.frontend-acceptance",
         "pa34.build-editions"
       ],
       "work_units": [
@@ -241,7 +241,7 @@
       "exit_status": 1,
       "input": "file",
       "features": [
-        "pa45.frontend-acceptance",
+        "pa46.frontend-acceptance",
         "pa25.const-machine"
       ],
       "work_units": [

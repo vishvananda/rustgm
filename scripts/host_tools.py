@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import build_self_hosting as whole  # noqa: E402
 import hosted_configuration  # noqa: E402
 import link_self_hosting as link_stage  # noqa: E402
-import pa37_self_host as pa37  # noqa: E402
+import self_host  # noqa: E402
 
 FORMAT = 'rustgm-host-tool/1'
 CACHE = ROOT / 'obj/host-tools'
@@ -152,7 +152,7 @@ def compile_program(configuration, sources, folder, compiler, timeout, optimizat
 
     `libraries` ({name, kind}) and `search` directories are native link
     directives beyond the graph's own, as Cargo passes from build scripts."""
-    linker = pa37.default_linker()
+    linker = self_host.default_linker()
     plan = whole.freeze(configuration, sources, compiler, linker, folder / 'graph.json')
     receipt = whole.build(folder / 'graph.json', sources, compiler, plan['stage0_sha256'],
                           folder / 'target', timeout)

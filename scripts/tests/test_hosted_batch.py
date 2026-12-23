@@ -162,7 +162,7 @@ class HostedCapabilities(TestCase):
 
 
 class InstalledFixtures(TestCase):
-    def test_pa46_uses_one_sysroot_for_success_and_expected_error(self):
+    def test_pa45_uses_one_sysroot_for_success_and_expected_error(self):
         import check_hosted_fixture as hosted
 
         with TemporaryDirectory() as folder:

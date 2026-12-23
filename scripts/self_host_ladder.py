@@ -57,9 +57,9 @@ def evidence_key(root, command, common, stage, kind):
     inputs = {stage: tree(root / stage / "tests")}
     if kind != "text":
         # Consumers and proc macros can also read shared libraries and other
-        # assignments' fixtures (e.g. PA34's build script in PA38).
-        for folder in ("obj/rust-src", "obj/vendor-crates", "dev/proc-macro-server", "pa38/hosted",
-                       "pa34/tests", "pa38/tests", "dev/src/expand/procedural"):
+        # assignments' fixtures (e.g. PA34's build script in PA36).
+        for folder in ("obj/rust-src", "obj/vendor-crates", "dev/proc-macro-server", "shared/hosted",
+                       "pa34/tests", "pa36/tests", "pa38/tests", "dev/src/expand/procedural"):
             inputs[folder] = tree(root / folder)
         if override := os.environ.get("RUSTGM_RUST_SRC"):
             inputs["RUSTGM_RUST_SRC"] = tree(root / override)
@@ -91,10 +91,16 @@ def run(root, work, app, plan, receipt_path, *, graded, force, text_ladder=False
         raise ValueError("ladder must have distinct checks")
     export = root / "export.json"
     if graded and export.is_file():
-        stage = "pa37" if text_ladder else "pa45"
-        spec = json.loads(export.read_bytes())["verification"]["stages"][stage]
-        if sorted(labels) != sorted(spec["gates"]["self-hosting"]["ladder_checks"]):
-            raise ValueError(f"{stage} ladder is missing required checks or contains unexpected ones")
+        stages = json.loads(export.read_bytes())["verification"]["stages"]
+        if text_ladder:
+            required = [f"text:pa{i}" for i in range(1, 25)]
+        else:
+            owners = [s["gates"]["self-hosting"] for s in stages.values() if "self-hosting" in s["gates"]]
+            if len(owners) != 1:
+                raise ValueError("expected one complete self-hosting grade")
+            required = owners[0]["ladder_checks"]
+        if sorted(labels) != sorted(required):
+            raise ValueError("ladder is missing required checks or contains unexpected ones")
     app_sha = digest(app)
     common = shared_inputs(root, app, labels)
     prior = previous(receipt_path, common, labels) if graded and not force else {}

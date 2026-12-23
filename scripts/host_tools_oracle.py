@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A host-tools stage's oracle: what the pinned rustc builds and prints for
-every case of PA38 or PA39 (`--stage`).
+every case of PA36, PA38 or PA39 (`--stage`).
 
 The outcomes in `STAGE/tests/outcomes.json` come first. This script then builds
 each case with the pinned rustc 1.98.0:

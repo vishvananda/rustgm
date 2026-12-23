@@ -1,4 +1,4 @@
-//! rustc's `-C` settings (`pa46/tests/README.md`, "Codegen settings").
+//! rustc's `-C` settings (`pa45/tests/README.md`, "Codegen settings").
 use super::Error;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]

@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "stage": "pa36",
+  "language": "Rust 1.98.0",
+  "target": "x86_64-unknown-linux-gnu",
+  "oracle": "scripts/host_tools_oracle.py: the pinned rustc builds each build script, each library, each macro crate as a proc-macro library and each program; their results are the references under tests/oracles",
+  "expectation_frozen_before_candidate": true,
+  "libraries": {
+    "directives": {
+      "package": "tests/build-scripts/directives",
+      "edition": "2021",
+      "root": "src/lib.rs",
+      "features": [
+        "extra"
+      ],
+      "script": "directives"
+    }
+  },
+  "scripts": [
+    {
+      "name": "pa34-driver",
+      "package": "../pa34/tests/build-driver/gen_lib",
+      "edition": "2024",
+      "features": [],
+      "status": 0
+    },
+    {
+      "name": "proc-macro2",
+      "crate": "proc-macro2-1.0.107",
+      "edition": "2021",
+      "features": [
+        "default",
+        "proc-macro"
+      ],
+      "status": 0
+    },
+    {
+      "name": "quote",
+      "crate": "quote-1.0.47",
+      "edition": "2021",
+      "features": [
+        "default",
+        "proc-macro"
+      ],
+      "status": 0
+    },
+    {
+      "name": "directives",
+      "package": "tests/build-scripts/directives",
+      "edition": "2021",
+      "features": [
+        "extra"
+      ],
+      "status": 0
+    },
+    {
+      "name": "exits",
+      "package": "tests/build-scripts/exits",
+      "edition": "2021",
+      "features": [],
+      "status": 3,
+      "stderr_contains": [
+        "exits: the required input is missing"
+      ]
+    },
+    {
+      "name": "panics",
+      "package": "tests/build-scripts/panics",
+      "edition": "2021",
+      "features": [],
+      "status": "failure",
+      "stderr_contains": [
+        "panics: PANICS_INPUT is not declared"
+      ]
+    }
+  ],
+  "macros": [],
+  "expansions": [],
+  "programs": [
+    {
+      "name": "generated",
+      "crates": [
+        "directives"
+      ],
+      "status": 0
+    }
+  ]
+}

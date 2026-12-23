@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Grade PA46, Cargo builds: the candidate compiler in place of rustc 1.98.0.
+"""Grade PA45, Cargo builds: the candidate compiler in place of rustc 1.98.0.
 
-`pa46/tests/outcomes.json` declares every case and its outcome before any
+`pa45/tests/outcomes.json` declares every case and its outcome before any
 oracle exists. The pinned rustc, and its Cargo for workspaces, runs each case
 first: its results are the oracle, and they must meet the declaration. They
-are recorded under `obj/oracle-cache/pa46` by the hash of everything they
+are recorded under `obj/oracle-cache/pa45` by the hash of everything they
 depend on (the pinned tools, this grader and the case's inputs), so a
 repeated grade asks rustc again only after one of those changes. The
 candidate runs every time, from a sysroot laid out beside it as
@@ -56,7 +56,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import assignment_checks  # noqa: E402
 from resource_runner import quiet_crash_reports  # noqa: E402
 
-NAME = 'pa46'
+NAME = 'pa45'
 STAGE = ROOT / NAME
 TESTS = STAGE / 'tests'
 FAMILIES = ('options', 'direct', 'diagnostics', 'workspaces', 'real-graphs', 'rebuilds', 'failures')
@@ -526,8 +526,8 @@ class Grader:
         command = [self.cargo_tool, *arguments[:split], '--offline', '--locked',
                    '--message-format=json']
         if registry is not None:
-            command += ['--config', 'source.crates-io.replace-with="pa46-vendor"',
-                        '--config', f'source.pa46-vendor.directory="{registry}"']
+            command += ['--config', 'source.crates-io.replace-with="pa45-vendor"',
+                        '--config', f'source.pa45-vendor.directory="{registry}"']
         command += arguments[split:]
         result = run(command, workspace, environment=environment)
         # Cargo's messages, and the rest of its standard output: what test

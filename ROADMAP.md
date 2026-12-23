@@ -5,13 +5,12 @@ current execution path: a faster validation loop, algorithmic frontend
 performance work taken from the CPPGM port, and self-hosting through a strict
 whole-graph build. It supersedes the execution order of the
 [self-hosting plan](docs/self-hosting-plan.md), whose milestone ladder stands.
-In the [student course order](student/README.md#course-order), PA37 is the
-self-hosting milestone after the library bootstrap and PA45 is final
-frontend acceptance. After PA37, the
-[full self-hosting plan](docs/full-self-hosting-plan.md), adopted 2026-12-03,
-governs PA38–PA45: RustGM compiles every Rust crate of a graded build,
-including build scripts and procedural-macro hosts, and PA45's gate is full
-self-hosting.
+The [student course order](student/README.md#course-order) puts the original
+standard library at PA35, build scripts at PA36, upstream crates at PA37
+and procedural macros at PA38–PA39. Cargo is PA45. PA46 combines frontend
+acceptance and reproducible self-hosting. The [migration guide](docs/assignment-order.md)
+maps older release records and student checkouts to this order. Historical
+entries below use the assignment numbers in force at the time.
 
 The [implicit result-field checkpoint](docs/pa20-implicit-result-fields.md)
 prepares exact solved protocol results before readonly drop queries.17 source

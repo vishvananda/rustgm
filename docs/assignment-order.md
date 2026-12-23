@@ -1,4 +1,63 @@
-# Assignment order and completion review
+# Assignment order after v3
+
+The [student guide](../student/README.md#course-order) lists the current
+sequence. Historical release reports keep their published numbers. Use the
+student repository tag and its corresponding RustGM source tag together.
+
+| Student tag | Source tag | Last assignment |
+| --- | --- | --- |
+| v1 | assignments-v1 | PA37, the original self-hosting milestone |
+| v2 | assignments-v2 | PA45, complete frontend acceptance with native grading |
+| v3 | assignments-v3 | PA46, Cargo builds |
+
+## Moving a compiler forward
+
+| v3 owner | Current owner | Contract |
+| --- | --- | --- |
+| PA1–PA34 | Same | Frontend, library foundations, mixed-edition builds and driver |
+| PA36 | PA35 | Original std and platform |
+| PA38 scripts | PA36 | Six build scripts, PA34 driver replay and the generated program |
+| PA35 | PA37 | Twelve upstream consumers with RustGM-built scripts |
+| PA38 macros | PA38 | Function-like macro hosts, expansions, native clients, identity and scaling |
+| PA39–PA44 | Same | Derive through async ownership |
+| PA46 | PA45 | Cargo and the installed regression runner |
+| PA45 and PA37 | PA46 | Cross-feature checks and one complete self-hosting grade |
+
+Start from a fresh student export, carrying over the compiler and its
+dependencies. Preserve the new handouts, verification scripts, tests,
+references and locks together. Keep original source bytes and crate names
+even where a fixture contains an older assignment number. Use the new
+paths when selecting cases. The recorded Cargo planner package name also
+belongs to the original frozen graph.
+
+Use `export.json` to select ordinary groups. PA36 owns script results.
+PA38 builds its required scripts independently when needed. The shared
+sysroot configuration is included with the first consumer suite. PA45
+runs the workspace grade. The installed regression set remains separate.
+PA46's ordinary checks run the cross-feature programs with the seed.
+Only the final full grade runs the complete stage 1 ladder. It includes
+the ordinary checks of PA46 itself and never starts another bootstrap.
+
+## Self-hosting commands
+
+Run `make bootstrap` to diagnose problems in the compiler's own sources
+once the upstream graph works. This optional run tries PA1–PA24 and the
+two native builds. Use `make inception` for the complete grade's
+self-hosting portion. Both use `obj/pa46`, with separate summaries and
+ladder receipts. The short run cannot substitute for full acceptance.
+The maintainer export workflow checks all ordinary groups with the
+packaged compiler and separately runs the short bootstrap twice to
+check reproducibility and cache reuse.
+
+A runner processing older pinned exports must use their own verification
+metadata. Determine the final assignment and self-hosting owner from the
+export. For current assignments the cumulative run through PA45 must
+include Cargo and perform zero compiler bootstraps. PA46 adds exactly one
+complete bootstrap. A short or filtered run is progress only.
+
+## Earlier implementation and release decisions
+
+The review below uses the stage numbers of its original releases.
 
 The assignments follow their dependencies for implementation and release.
 Assignment numbers identify feature ownership. Fixtures, feature tags,

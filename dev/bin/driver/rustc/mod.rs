@@ -1,4 +1,4 @@
-//! Rustc's interface (PA46). Queries use the compiler's own tables.
+//! Rustc's interface (PA45). Queries use the compiler's own tables.
 //! A compilation imports the installed sysroot and the unit's dependencies
 //! through the indexed metadata reader. Cargo supplies the unit graph and
 //! decides which commands to repeat after a change.
@@ -37,7 +37,7 @@ impl Error {
         Self::Usage(message.into())
     }
 
-    /// A census entry that a later PA46 step implements.
+    /// A census entry that a later PA45 step implements.
     fn later(option: &str) -> Self {
         Self::Usage(format!("{option} is not supported by RustGM yet"))
     }

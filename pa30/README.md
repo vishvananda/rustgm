@@ -7,7 +7,7 @@ Linux x86-64 with checked arithmetic and aborting panics.
 
 [The PA30 manifest](tests/manifest.json) covers the local C ABI, foreign
 imports, exact linkage, exported storage, callbacks, and calls with
-variadic arguments. PA45 carries the broader foreign representation and
+variadic arguments. PA46 carries the broader foreign representation and
 cross-crate metadata contracts.
 
 ## Callable signatures and safety
@@ -23,7 +23,7 @@ On Linux x86-64, [`extern "system"`](tests/spec/named-sysv/system.rs)
 uses the same register and stack convention as C. Keep the two ABIs
 distinct in trait selection and [pointer coercions](tests/spec/named-sysv/system-as-c.rs).
 Preserve the spelling and unwind permission in library metadata.
-PA46 also checks metadata for `win64` and `efiapi`. Those signatures
+PA45 also checks metadata for `win64` and `efiapi`. Those signatures
 use Microsoft x64, which the native backend does not implement.
 
 For variadic C calls, apply normal coercions to fixed parameters and check

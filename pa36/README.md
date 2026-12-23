@@ -1,54 +1,49 @@
-# RustGM Programming Assignment 36 — Std and platform bootstrap
+# RustGM Programming Assignment 36 — Build scripts
 
-Run `make -C pa36 test` to grade the original Rust 1.98.0 `std` crate graph
-in strict mode (zero bring-up records) across all 15 native consumers
-(`pa36/tests/std-consumer-outcomes.json`, covering stdout/stderr, `HashMap`,
-`env::args`, filesystem I/O, stdin, exit codes, TLS/sync, paths/time, panic
-hooks, float math, and threads) plus deterministic LowIR reproducibility.
+Compile and run the build-time tools of a crate graph. In
+[PA34](../pa34/README.md) the pinned host toolchain built the driver
+script. Now use your compiler and the [PA35 standard library](../pa35/README.md)
+to build it. The pinned rustc supplies reference results and recorded
+configuration. Your compiler builds every non-sysroot script.
 
-Build the original Rust 1.98.0 standard library for Linux x86-64 with
-aborting panics. Use [PA32's core](../pa32/README.md) and
-[PA33's alloc](../pa33/README.md), plus the selected dependency graph
-and build inputs from [PA34](../pa34/README.md).
+## Build scripts
 
-## Required implementation
+Plan the standard library's own graph as the pinned Cargo does. Use its
+selected features. Use its build-script outputs, recorded from the pinned
+toolchain as hosted configuration, instead of hand-written cfg values.
 
-Support the original library's platform and runtime contracts, including
-initialization, thread-local storage, threads and synchronization, I/O,
-errors, process entry, and symbol visibility. Keep the library algorithms
-in upstream Rust. Use declared native providers through the C ABI for
-host services.
+Compile every other build script with your compiler, link it and run it
+under the PA34 contract. Preserve these inputs and outputs.
 
-The selected source can require compiler-private features, target
-operations, and configuration. Implement the active subset needed by this
-profile. Build on [PA32's target prerequisites](../pa32/README.md#required-target-support-for-core)
-and check reached operations against the pinned backend. Unwinding is a
-follow-on assignment.
+- the package root as its working directory
+- its declared environment
+- ordered directives
+- a dedicated output directory
 
-In the [command environment consumer](tests/spec/std-consumers/command-env.rs),
-removing a key records an explicit removal. After clearing the environment,
-removing that key leaves no entry. Check both states without launching a child.
+Record its compiler-version probes as configuration inputs.
 
-When joining the library and client, match the calling convention of each
-import with its definition. Preserve parameter types, result storage and
-object layout. A library can prove the size and exclusive use of a private
-receiver even when the client cannot. Keep those guarantees where proved.
-Their absence at the call site must not cause a signature conflict.
-
-## Tool surface
-
-Build the original Rust sources and all selected target Rust dependencies
-with RustGM. Link native objects through CPPGM and the declared platform
-providers. Retain platform libraries, build-time inputs, and linker
-configuration for replay.
+Compile each library with Cargo's environment. Supply its package's `CARGO_PKG_*` values and `CARGO_MANIFEST_DIR` from the
+original manifest, `CARGO_CRATE_NAME`, and its script's `rustc-env` values and
+`OUT_DIR`. A fixture package without a manifest declares its folder's name and
+version 0.0.0. Its script runs with the same package values.
 
 ## Check your implementation
 
-Build default-feature `serde_json` and run consumers against the new
-standard library. Exercise runtime initialization, thread-local state,
-I/O, error propagation, and resource destruction. Repeat the build with
-the same inputs and compare artifacts. Record whole-library compile time
-and memory. The `alloc`-only graph in [PA35](../pa35/README.md) remains a
-separate check.
+Run `make -C pa36 test` from the root. Start with the PA34 driver and
+check that running it twice produces the same output. Next compare the
+[directives](tests/build-scripts/directives/build.rs) and generated files.
+The [library](tests/build-scripts/directives/src/lib.rs) reads its package
+environment, includes generated Rust and text, and selects code using cfg.
+Its [client](tests/native/generated.rs) must print the same result as
+the reference build.
 
-After the library bootstrap, complete the [PA37 self-hosting milestone](../pa37/README.md).
+Also build the original proc-macro2 and quote scripts. The procedural
+macro hosts that use their output come in [PA38](../pa38/README.md).
+Keep the script's output directory, feature settings and environment
+distinct for each build. A nonzero exit or a panic must reach the driver
+with its declared diagnostic.
+
+The [suite](tests/outcomes.json) grades six scripts, the PA34 replay
+and the native client. To isolate scripts in a student checkout, run
+`python3 scripts/verify_assignment.py pa36 --family scripts`. A full
+grade includes both families.

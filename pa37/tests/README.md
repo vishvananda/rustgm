@@ -1,24 +1,16 @@
 # PA37 fixture ownership
 
-Active self-hosting grading suite (`suite_kind: "self-hosting"`, `self-hosting`
-released). [suite.json](suite.json) is driven by `scripts/pa37_self_host.py`
-and `pa37/Makefile` (modeled on CPPGM PA35 `inception`):
+PA37 owns the core, alloc and Unicode groups. All three are required.
+[suite.json](suite.json) is run by `scripts/grade_consumers.py pa37` (or
+`make -C pa37 test`): it compiles and executes all 4 consumers in
+`spec/unicode-consumers/` over unmodified pinned Rust 1.98.0 stdlib and
+RustGM's locked upstream crates (`unicode-ident 1.0.24`, `tinyvec_macros 0.1.1`,
+`tinyvec 1.10.0`, `unicode-normalization 0.1.25`) in strict zero-bringup mode,
+comparing each binary (3 repeats) against pinned `rustc 1.98.0` `.stdout`
+oracles declared in `unicode-consumer-outcomes.json`, and checks byte-identical
+recompilation of `xid`. See
+[pa37-unicode-crates-release.md](../../docs/pa35-unicode-crates-release.md).
 
-- **Stage 0 (seed):** compiler binary built by pinned `rustc 1.98.0`.
-- **Stage 1 (`stage1` / `rustgm-self`):** strict zero-bringup whole-graph build
-  of unmodified Rust 1.98.0 `core`/`alloc`/`std`, locked dependencies, and
-  compiler sources, compiled through pinned CPPGM at `-O3`.
-- **Verification ladder (`test-through-pa24`, targets up to `test-through-pa30`):**
-  runs committed earlier assignment oracle suites with Stage 1 via
-  `RUSTGM_TEST_APP` (no regenerated or relaxed oracles).
-- **Stage 2 (`stage2` / `rustgm-inception`):** Stage 1 rebuilds the exact same
-  frozen source graph at `-O3` with the exact same CPPGM and linker pins.
-- **Byte comparison (`compare`):** verifies the native object and linked
-  `rustgm` executable match byte for byte between Stage 1 and Stage 2
-  (`MATCH rustgm`). LowIR serialization is not compared.
-- **Negative controls (`negative-controls`):** verifies a perturbed Stage 2 binary
-  and nonzero bring-up records are rejected by strict comparison and receipt
-  verification.
-
-See [pa37-self-hosting-release.md](../../docs/pa37-self-hosting-release.md) and
-[pa37/MAINTAINER.md](../MAINTAINER.md).
+Regenerate or compare the independent `rustc` stdout oracles with
+`scripts/consumer_oracle.py m4` (see the
+[runtime tracker](../../docs/self-hosting-runtime.md)).

@@ -688,27 +688,6 @@
       "release_evidence": "docs/pa32-core-bootstrap-release.md"
     },
     {
-      "id": "core-crates",
-      "owner": "pa35",
-      "title": "Original core-only crate graph",
-      "implementation": "implemented",
-      "publication": "released",
-      "depends_on": [
-        "core-artifact",
-        "build-editions"
-      ],
-      "scope": "Original itoa and no-default-features serde_core plus complete selected dependencies; alloc is not required for this unit.",
-      "requirements": [],
-      "exit": "Execute independently specified formatting/visitor consumers against the original complete graph.",
-      "suite_manifest": "pa35/tests/suite.json",
-      "implementation_evidence": [
-        "pa35/tests/suite.json",
-        "pa35/tests/core-crates-consumer-outcomes.json",
-        "docs/pa35-core-crates-release.md"
-      ],
-      "release_evidence": "docs/pa35-core-crates-release.md"
-    },
-    {
       "id": "alloc-artifact",
       "owner": "pa33",
       "title": "Original alloc and allocator/runtime consumers",
@@ -728,33 +707,12 @@
       "release_evidence": "docs/pa33-alloc-bootstrap-release.md"
     },
     {
-      "id": "alloc-crates",
-      "owner": "pa35",
-      "title": "Original alloc-only serde_json graph",
-      "implementation": "implemented",
-      "publication": "released",
-      "depends_on": [
-        "core-crates",
-        "alloc-artifact"
-      ],
-      "scope": "Pinned serde_json with alloc and its entire selected dependency graph.",
-      "requirements": [],
-      "exit": "Execute JSON parsing/serialization, numeric/string/error/depth and round-trip controls.",
-      "suite_manifest": "pa35/tests/suite.json",
-      "implementation_evidence": [
-        "pa35/tests/suite.json",
-        "pa35/tests/alloc-crates-consumer-outcomes.json",
-        "docs/pa35-alloc-crates-release.md"
-      ],
-      "release_evidence": "docs/pa35-alloc-crates-release.md"
-    },
-    {
       "id": "std-artifact",
-      "owner": "pa36",
+      "owner": "pa35",
       "title": "Original std and platform consumers",
       "implementation": "implemented",
       "publication": "released",
-      "suite_manifest": "pa36/tests/suite.json",
+      "suite_manifest": "pa35/tests/suite.json",
       "depends_on": [
         "alloc-artifact",
         "build-editions"
@@ -768,53 +726,15 @@
       "release_evidence": "docs/pa36-std-bootstrap-release.md"
     },
     {
-      "id": "unicode-crates",
-      "owner": "pa35",
-      "title": "Original locked Unicode and tinyvec crate consumers",
-      "implementation": "implemented",
-      "publication": "released",
-      "suite_manifest": "pa35/tests/suite.json",
-      "depends_on": [
-        "std-artifact"
-      ],
-      "scope": "Original pinned unicode-ident 1.0.24, tinyvec_macros 0.1.1, tinyvec 1.10.0 and unicode-normalization 0.1.25 with independent consumers.",
-      "requirements": [],
-      "exit": "Execute independent XID, normalization, identifier and small-vector consumers against unmodified upstream crates.",
-      "implementation_evidence": [
-        "docs/pa35-unicode-crates-release.md"
-      ],
-      "release_evidence": "docs/pa35-unicode-crates-release.md"
-    },
-    {
-      "id": "self-hosting",
-      "owner": "pa37",
-      "title": "Reproducible self-hosting",
-      "implementation": "implemented",
-      "publication": "released",
-      "suite_manifest": "pa37/tests/suite.json",
-      "depends_on": [
-        "std-artifact",
-        "unicode-crates"
-      ],
-      "scope": "RustGM and its dependency crates built by RustGM through CPPGM on original core, alloc and std in the abort profile. Procedural macros, unwinding and async are not prerequisites.",
-      "requirements": [],
-      "exit": "Stage 1 passes the committed PA1-PA24 oracles through RUSTGM_TEST_APP; stage 2 output is byte-identical to stage 1; strict mode reports zero bring-up records.",
-      "implementation_evidence": [
-        "docs/pa37-self-hosting-release.md"
-      ],
-      "release_evidence": "docs/pa37-self-hosting-release.md"
-    },
-    {
       "id": "host-tools",
-      "owner": "pa38",
+      "owner": "pa36",
       "title": "Build scripts compiled by RustGM",
       "implementation": "implemented",
       "publication": "released",
-      "suite_manifest": "pa38/tests/suite.json",
+      "suite_manifest": "pa36/tests/suite.json",
       "depends_on": [
         "std-artifact",
-        "build-editions",
-        "self-hosting"
+        "build-editions"
       ],
       "scope": "The real std-graph configuration (sysroot features from the pinned library workspace plan, sysroot build-script outputs recorded from the pinned toolchain) and non-sysroot build scripts compiled and run by RustGM; the pinned rustc is only an oracle and the source of recorded compiler probes.",
       "requirements": [],
@@ -823,6 +743,68 @@
         "docs/pa38-host-tools-release.md"
       ],
       "release_evidence": "docs/pa38-host-tools-release.md"
+    },
+    {
+      "id": "core-crates",
+      "owner": "pa37",
+      "title": "Original core-only crate graph",
+      "implementation": "implemented",
+      "publication": "released",
+      "depends_on": [
+        "core-artifact",
+        "build-editions",
+        "host-tools"
+      ],
+      "scope": "Original itoa and no-default-features serde_core plus complete selected dependencies; alloc is not required for this unit.",
+      "requirements": [],
+      "exit": "Execute independently specified formatting/visitor consumers against the original complete graph.",
+      "suite_manifest": "pa37/tests/suite.json",
+      "implementation_evidence": [
+        "pa37/tests/suite.json",
+        "pa37/tests/core-crates-consumer-outcomes.json",
+        "docs/pa35-core-crates-release.md"
+      ],
+      "release_evidence": "docs/pa35-core-crates-release.md"
+    },
+    {
+      "id": "alloc-crates",
+      "owner": "pa37",
+      "title": "Original alloc-only serde_json graph",
+      "implementation": "implemented",
+      "publication": "released",
+      "depends_on": [
+        "core-crates",
+        "alloc-artifact"
+      ],
+      "scope": "Pinned serde_json with alloc and its entire selected dependency graph.",
+      "requirements": [],
+      "exit": "Execute JSON parsing/serialization, numeric/string/error/depth and round-trip controls.",
+      "suite_manifest": "pa37/tests/suite.json",
+      "implementation_evidence": [
+        "pa37/tests/suite.json",
+        "pa37/tests/alloc-crates-consumer-outcomes.json",
+        "docs/pa35-alloc-crates-release.md"
+      ],
+      "release_evidence": "docs/pa35-alloc-crates-release.md"
+    },
+    {
+      "id": "unicode-crates",
+      "owner": "pa37",
+      "title": "Original locked Unicode and tinyvec crate consumers",
+      "implementation": "implemented",
+      "publication": "released",
+      "suite_manifest": "pa37/tests/suite.json",
+      "depends_on": [
+        "std-artifact",
+        "host-tools"
+      ],
+      "scope": "Original pinned unicode-ident 1.0.24, tinyvec_macros 0.1.1, tinyvec 1.10.0 and unicode-normalization 0.1.25 with independent consumers.",
+      "requirements": [],
+      "exit": "Execute independent XID, normalization, identifier and small-vector consumers against unmodified upstream crates.",
+      "implementation_evidence": [
+        "docs/pa35-unicode-crates-release.md"
+      ],
+      "release_evidence": "docs/pa35-unicode-crates-release.md"
     },
     {
       "id": "proc-host",
@@ -862,29 +844,6 @@
         "docs/pa39-derive-macros-release.md"
       ],
       "release_evidence": "docs/pa39-derive-macros-release.md"
-    },
-    {
-      "id": "complete-self-hosting",
-      "owner": "pa45",
-      "title": "Full self-hosting",
-      "implementation": "implemented",
-      "publication": "released",
-      "suite_manifest": "pa45/tests/suite.json",
-      "depends_on": [
-        "self-hosting",
-        "host-tools",
-        "proc-host",
-        "proc-derive"
-      ],
-      "scope": "Self-hosting under the rule that RustGM compiles every Rust crate in a graded build: real configuration, host tools, every RustGM package including dev/backend-bridge, and every active suite through stage 1.",
-      "requirements": [],
-      "exit": "F1-F4 of docs/full-self-hosting-plan.md: stage 1 built with the declared profile and recorded configuration builds rustgm and the backend bridge, passes every active suite and builds the PA35, PA36 and PA39 graphs; stage 2 is byte-identical to stage 1; no rustc compiles anything after stage 0.",
-      "implementation_evidence": [
-        "pa45/tests/suite.json",
-        "pa45/configuration.json",
-        "docs/pa45-complete-self-hosting-release.md"
-      ],
-      "release_evidence": "docs/pa45-complete-self-hosting-release.md"
     },
     {
       "id": "unwind",
@@ -1062,12 +1021,37 @@
       ]
     },
     {
-      "id": "frontend-acceptance",
+      "id": "cargo-builds",
       "owner": "pa45",
+      "title": "Cargo builds",
+      "implementation": "implemented",
+      "publication": "released",
+      "suite_manifest": "pa45/tests/suite.json",
+      "depends_on": [
+        "host-graph-closure",
+        "host-tools",
+        "proc-host",
+        "proc-derive",
+        "unwind",
+        "edition-closure",
+        "target-closure",
+        "async-ownership"
+      ],
+      "scope": "rustgm as a replacement for rustc, called directly by Cargo, build scripts and people: rustc command lines and queries, a RustGM sysroot, scoped extern lists and crate keys, dep-info, stable channel, library recipes, macro hosts and linked programs over the hosted std graph.",
+      "requirements": [],
+      "exit": "Offline workspaces, including a vendored crates.io graph, build under Cargo with outputs identical to the pinned toolchain's build. Rebuilds and dependency failures behave as with rustc.",
+      "implementation_evidence": [
+        "docs/pa46-cargo-builds-release.md"
+      ],
+      "release_evidence": "docs/pa46-cargo-builds-release.md"
+    },
+    {
+      "id": "frontend-acceptance",
+      "owner": "pa46",
       "title": "Complete frontend acceptance",
       "implementation": "implemented",
       "publication": "released",
-      "manifest": "pa45/tests/units/frontend-acceptance.json",
+      "manifest": "pa46/tests/units/frontend-acceptance.json",
       "depends_on": [
         "declarations",
         "unsafe-places",
@@ -1100,49 +1084,71 @@
         "alloc-crates",
         "std-artifact",
         "unicode-crates",
-        "self-hosting",
         "host-tools",
         "proc-host",
         "proc-derive",
-        "complete-self-hosting",
         "unwind",
         "edition-closure",
         "target-closure",
         "async",
-        "async-ownership"
+        "async-ownership",
+        "cargo-builds"
       ],
       "scope": "All retained assignment requirements, whole-library/crate graphs, debug locations, deterministic outputs, scaling and full self-hosting.",
       "requirements": [],
       "exit": "Full assignment closure, the full self-hosting gate, independent/source/native/debug/architecture/Clippy and performance release qualification.",
       "implementation_evidence": [
-        "pa45/tests/units/frontend-acceptance.json",
-        "pa45/tests/hosted-cross-feature-acceptance.json",
-        "pa45/tests/hosted-unwind-async-acceptance.json",
+        "pa46/tests/units/frontend-acceptance.json",
+        "pa46/tests/hosted-cross-feature-acceptance.json",
+        "pa46/tests/hosted-unwind-async-acceptance.json",
         "docs/pa45-frontend-acceptance-release.md"
       ],
       "release_evidence": "docs/pa45-frontend-acceptance-release.md"
     },
     {
-      "id": "cargo-builds",
+      "id": "self-hosting",
       "owner": "pa46",
-      "title": "Cargo builds",
+      "title": "Reproducible self-hosting",
       "implementation": "implemented",
       "publication": "released",
       "suite_manifest": "pa46/tests/suite.json",
       "depends_on": [
-        "host-graph-closure",
+        "std-artifact",
+        "unicode-crates",
+        "alloc-crates",
+        "cargo-builds"
+      ],
+      "scope": "Freeze the compiler source graph and verify two generations with the original sysroot and pinned native backend.",
+      "requirements": [],
+      "exit": "Stage 1 can run PA1 through PA24 as an optional checkpoint. The capstone verifies both generations, their object and executable identity and the negative controls.",
+      "implementation_evidence": [
+        "docs/pa37-self-hosting-release.md"
+      ],
+      "release_evidence": "docs/pa37-self-hosting-release.md"
+    },
+    {
+      "id": "complete-self-hosting",
+      "owner": "pa46",
+      "title": "Full self-hosting",
+      "implementation": "implemented",
+      "publication": "released",
+      "suite_manifest": "pa46/tests/suite.json",
+      "depends_on": [
+        "self-hosting",
         "host-tools",
         "proc-host",
         "proc-derive",
-        "complete-self-hosting"
+        "frontend-acceptance"
       ],
-      "scope": "rustgm as a replacement for rustc, called directly by Cargo, build scripts and people: rustc command lines and queries, a RustGM sysroot, scoped extern lists and crate keys, dep-info, stable channel, library recipes, macro hosts and linked programs over the hosted std graph.",
+      "scope": "Self-hosting under the rule that RustGM compiles every Rust crate in a graded build: real configuration, host tools, every RustGM package including dev/backend-bridge, and every active suite through stage 1.",
       "requirements": [],
-      "exit": "Offline workspaces, including a vendored crates.io graph, build under Cargo with outputs identical to the pinned toolchain's build. Rebuilds and dependency failures behave as with rustc.",
+      "exit": "Stage 1 passes every active ordinary suite including Cargo. The final generation reproduces stage 1 at -O3, with zero bring-up records and both negative controls rejected.",
       "implementation_evidence": [
-        "docs/pa46-cargo-builds-release.md"
+        "pa46/tests/suite.json",
+        "pa46/configuration.json",
+        "docs/pa45-complete-self-hosting-release.md"
       ],
-      "release_evidence": "docs/pa46-cargo-builds-release.md"
+      "release_evidence": "docs/pa45-complete-self-hosting-release.md"
     }
   ]
 }

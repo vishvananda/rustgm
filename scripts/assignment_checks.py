@@ -8,7 +8,7 @@ import shutil
 from native_execution import runtime_case
 
 
-CARGO_REGRESSIONS = "pa46/hosted/regressions.json"
+CARGO_REGRESSIONS = "pa45/hosted/regressions.json"
 
 
 def cargo_regressions(suite):
@@ -94,15 +94,15 @@ def contract(root, entry, declared):
     ordinary += {
         "pa34": ["driver"], "pa40": ["native"], "pa41": ["native"],
         "pa42": ["targets", "hosted"], "pa43": ["hosted"],
-        "pa44": ["hosted", "source-transport"], "pa45": ["hosted"],
+        "pa44": ["hosted", "source-transport"], "pa46": ["hosted"],
     }.get(stage, [])
     required = list(ordinary)
-    if stage in ("pa37", "pa45"):
+    if entry.get("self_hosting"):
         required.append("self-hosting")
     gates = {}
     for gate in required:
         target = {"host-tools": "test", "consumers": "test", "cargo": "test",
-                  "self-hosting": "test" if stage == "pa37" else "test-self-hosting"}.get(gate, f"test-{gate}")
+                  "self-hosting": "test-self-hosting"}.get(gate, f"test-{gate}")
         details = {"target": target, "count": 1, "unit": "gate"}
         if gate == kind:
             details.update(declared=declared, unit="cases")
@@ -124,7 +124,7 @@ def contract(root, entry, declared):
                 details["execution"] = "compile-all-run-supported"
         if gate == "self-hosting":
             details.update(optimization=3, artifacts=["object", "lowir"],
-                           ladder="pa1-pa24" if stage == "pa37" else "complete",
+                           ladder="complete",
                            checks=["stage1", "ladder", "stage2", "compare", "negative-controls"])
         gates[gate] = details
     return {"ordinary": ordinary, "full": required, "gates": gates,
@@ -133,10 +133,9 @@ def contract(root, entry, declared):
 
 def verification(root, entries, counts):
     stages = {entry["path"]: contract(root, entry, counts[entry["path"]]) for entry in entries}
-    if "pa37" in stages:
-        gate = stages["pa37"]["gates"]["self-hosting"]
-        gate["ladder_checks"] = [f"text:pa{i}" for i in range(1, 25)]
-    if "pa45" in stages:
+    for owner in stages.values():
+        if "self-hosting" not in owner["gates"]:
+            continue
         # Derive the required stage 1 checks independently from the driver's plan.
         # The outer self-hosting test supplies both generations and the comparison.
         extras = {
@@ -147,9 +146,9 @@ def verification(root, entries, counts):
             ("pa43", "hosted"): "hosted:pa43-async",
             ("pa44", "hosted"): "hosted:pa44-fixtures",
             ("pa44", "source-transport"): "hosted:pa44-source-transport",
-            ("pa45", "hosted"): "hosted:pa45-fixtures",
+            ("pa46", "hosted"): "hosted:pa46-fixtures",
         }
-        gate = stages["pa45"]["gates"]["self-hosting"]
+        gate = owner["gates"]["self-hosting"]
         gate["ladder_checks"] = sorted(extras.get((stage, check), f"{check}:{stage}")
                                        for stage, details in stages.items() for check in details["ordinary"])
     return {"schema": 1, "driver": "scripts/verify_assignment.py", "stages": stages}

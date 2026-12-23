@@ -506,7 +506,7 @@ def main():
             return grade_host_tools.main(["--app", str(Path(args.app).resolve()), "--stage", args.stage,
                                           *host_jobs, *selection])
         if suite_kind(ROOT, args.stage) == "cargo":
-            # PA46's Cargo builds have their own grader (scripts/grade_cargo.py), whose
+            # PA45's Cargo builds have their own grader (scripts/grade_cargo.py), whose
             # pinned-toolchain oracle is recorded under obj/oracle-cache.
             if args.bless or args.unit:
                 parser.error("a cargo suite has no text references to bless or units to select")

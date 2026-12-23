@@ -32,7 +32,7 @@ PUBLIC_FILES = {
     "scripts/storage.py", "scripts/storage_archives.py", "scripts/resource_locks.py",
     "scripts/resource_policy.py", "scripts/resource_runner.py",
     "scripts/setup_rust_src.py", "scripts/grade_consumers.py", "scripts/grade_pa34_driver.py",
-    "scripts/pa37_self_host.py", "scripts/build_self_hosting.py", "scripts/link_self_hosting.py",
+    "scripts/self_host.py", "scripts/self_host.mk", "scripts/build_self_hosting.py", "scripts/link_self_hosting.py",
     "scripts/compare_self_hosting.py", "scripts/stage1_run.py", "scripts/host_inputs.py",
     "scripts/host_process.py", "scripts/host_build_script.py", "scripts/host_profile.py",
     "scripts/build_environment.py", "scripts/build_script_output.py", "scripts/build_units.py",
@@ -74,7 +74,7 @@ def student_stage(stage):
 
 
 def selection(assignments, through):
-    through = through or "pa37"
+    through = through or "pa46"
     stages = sorted(assignments["stages"], key=lambda stage: stage["number"])
     for index, stage in enumerate(stages):
         if stage["path"] == through:
@@ -145,10 +145,6 @@ def driver_files(commit, stage):
     return paths
 
 
-def self_hosting_files(stage):
-    return {f"{stage}/README.md", f"{stage}/Makefile", f"{stage}/tests/suite.json"}
-
-
 def host_tool_files(commit, stage):
     """The handout, the suite and every tracked fixture, reference and hosted record."""
     tracked = git("ls-tree", "-rz", "--name-only", commit, "--", f"{stage}/tests",
@@ -201,7 +197,7 @@ def follow_on_runtime_files(commit, stages):
         for name in manifest["sources"]:
             check_relative_path(name, "pa41")
             public.add(f"pa41/tests/{name}")
-    for stage in ("pa42", "pa43", "pa44", "pa45"):
+    for stage in ("pa42", "pa43", "pa44", "pa46"):
         if stage in stages:
             public.update(hosted_fixture_files(commit, stage))
     if "pa42" in stages:
@@ -232,13 +228,13 @@ def follow_on_runtime_files(commit, stages):
         for name in git_json(commit, manifest)["sha256"]:
             check_relative_path(name, "pa44")
             public.add(f"{transport}/{name}")
-    if "pa45" in stages:
-        public.update((
-            "pa45/configuration.json",
-            "pa45/tests/suite.json",
-            "pa45/tests/units/frontend-acceptance.json",
-        ))
     if "pa46" in stages:
+        public.update((
+            "pa46/configuration.json",
+            "pa46/tests/suite.json",
+            "pa46/tests/units/frontend-acceptance.json",
+        ))
+    if "pa45" in stages:
         suite = git_json(commit, assignment_checks.CARGO_REGRESSIONS)
         public.update(hosted_plan_files(commit, assignment_checks.cargo_regressions(suite)))
     return public
@@ -306,11 +302,6 @@ def validate(tree, active_entries, public):
         elif kind == "consumers":
             _, outcomes, _ = grade_consumers.load_suite(tree, stage)
             counts[stage] = len(outcomes["cases"])
-        elif kind == "self-hosting":
-            suite = json.loads((tree / stage / "tests/suite.json").read_text())
-            if suite.get("schema") != 1 or suite.get("kind") != "self-hosting":
-                raise ValueError(f"{stage}: invalid self-hosting suite.json")
-            counts[stage] = len(suite["compare_outputs"]) + len(suite["negative_controls"])
         elif kind == "host-tools":
             suite = json.loads((tree / stage / "tests/suite.json").read_text())
             outcomes = json.loads((tree / stage / suite["outcomes"]).read_text())
@@ -358,8 +349,6 @@ def export(revision, through, destination, *, include_pending=False):
                 driver_stages.add(stage)
         elif kind == "consumers":
             public.update(consumer_files(commit, stage))
-        elif kind == "self-hosting":
-            public.update(self_hosting_files(stage))
         elif kind in ("host-tools", "cargo"):
             public.update(host_tool_files(commit, stage))
         else:
@@ -454,30 +443,18 @@ def export(revision, through, destination, *, include_pending=False):
                         '$(PYTHON) "$(ROOT)/scripts/check_pa44_source_transport.py" '
                         '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(or $(RUSTGM_CHECK_OUT),$(ROOT)/obj/pa44-transport/$$(date +%s%N))"\n'
                     )
-                if stage == "pa45":
+                if entry.get("self_hosting"):
                     makefile += (
-                        "\nPA45_WORK ?= $(ROOT)/obj/pa45\n"
-                        "PA45_OPT_LEVEL ?= 3\n"
-                        "RUSTGM_TEST_JOBS ?= 2\n"
-                        "ifdef PA45_ARTIFACT\n"
-                        "PA45_ARTIFACT_ARG := --artifact $(PA45_ARTIFACT)\n"
-                        "else\n"
-                        "PA45_ARTIFACT_ARG :=\n"
-                        "endif\n"
+                        "include ../scripts/self_host.mk\n"
                         "\ntest: test-hosted\n"
-                        ".PHONY: test-hosted test-self-hosting\n"
+                        ".PHONY: test-hosted\n"
                         "ifeq ($(origin RUSTGM_TEST_APP),file)\n"
                         "test-hosted: all\n"
                         "endif\n"
                         "test-hosted:\n"
-                        '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa45-hosted -- '
-                        '$(PYTHON) "$(ROOT)/scripts/check_hosted_fixture.py" --assignment pa45 '
-                        '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(or $(RUSTGM_CHECK_OUT),$(ROOT)/obj/pa45-hosted/$$(date +%s%N))"\n'
-                        "test-self-hosting:\n"
-                        '\t$(PYTHON) "$(ROOT)/scripts/pa37_self_host.py" '
-                        '--work "$(PA45_WORK)" --optimization "$(PA45_OPT_LEVEL)" '
-                        '--jobs "$(RUSTGM_TEST_JOBS)" $(PA45_ARTIFACT_ARG) '
-                        '$(PA45_ARGS) complete --build-stage0\n'
+                        '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa46-hosted -- '
+                        '$(PYTHON) "$(ROOT)/scripts/check_hosted_fixture.py" --assignment pa46 '
+                        '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(or $(RUSTGM_CHECK_OUT),$(ROOT)/obj/pa46-hosted/$$(date +%s%N))"\n'
                     )
                 (tree / stage / "Makefile").write_text(makefile, encoding="utf-8")
             elif kind == "consumers":
@@ -512,7 +489,7 @@ def main():
     parser.add_argument("--revision", default="HEAD", help="committed source revision (default: HEAD)")
     track = parser.add_mutually_exclusive_group(required=True)
     track.add_argument("--through", help="last student assignment in the export prefix, e.g. pa11")
-    track.add_argument("--self-hosting", action="store_true", help="select the student track through self-hosting (PA37)")
+    track.add_argument("--self-hosting", action="store_true", help="select the student track through self-hosting (PA46)")
     parser.add_argument("--include-pending-handouts", action="store_true",
                         help="preview planned handouts without their grading suites")
     parser.add_argument("destination", type=Path, help="new output directory")

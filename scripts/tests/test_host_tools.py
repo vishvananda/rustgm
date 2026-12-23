@@ -105,7 +105,7 @@ class Identity(unittest.TestCase):
                 host_tools.inputs_digest({"m": source})
 
 
-STAGES = ("pa38", "pa39")
+STAGES = ("pa36", "pa38", "pa39")
 
 
 class Suite(unittest.TestCase):

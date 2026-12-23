@@ -1,4 +1,4 @@
-"""Verify PA37 self-hosting student discovery, tree copying, and negative controls."""
+"""Verify PA46 self-hosting student discovery, tree copying, and negative controls."""
 from contextlib import redirect_stderr
 from io import StringIO
 import json
@@ -10,15 +10,15 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_self_hosting as whole
-import pa37_self_host
+import self_host
 
 
 class Pa37SelfHost(unittest.TestCase):
     def test_graded_gate_rejects_o0_before_building(self):
-        with (patch.object(sys, 'argv', ['pa37_self_host.py', '--optimization', '0', 'test']),
+        with (patch.object(sys, 'argv', ['self_host.py', '--optimization', '0', 'test']),
               redirect_stderr(StringIO()) as errors):
             with self.assertRaises(SystemExit) as status:
-                pa37_self_host.main()
+                self_host.main()
         self.assertEqual(status.exception.code, 2)
         self.assertIn('requires -O3 for both self-hosted stages', errors.getvalue())
 
@@ -40,7 +40,7 @@ class Pa37SelfHost(unittest.TestCase):
             (src / "target/out").write_text("bin\n")
             (src / ".rustgm-verified-sha256").write_text("deadbeef\n")
             (src / "link.rs").symlink_to(src / "sub/a.rs")
-            pa37_self_host.copy_tree_regular(src, dst, cargo_target=src / "build-cache")
+            self_host.copy_tree_regular(src, dst, cargo_target=src / "build-cache")
             self.assertFalse((dst / "build-cache").exists())
             self.assertEqual((dst / "src/target/mod.rs").read_text(), "pub mod features;\n")
             self.assertEqual((dst / "src/target/features.rs").read_text(), "pub const AVX: bool = true;\n")
@@ -68,8 +68,8 @@ class Pa37SelfHost(unittest.TestCase):
             module = root / "src/target/mod.rs"
             module.write_text("pub fn answer() -> u32 { 42 }\n")
             (root / "src/main.rs").write_text("fn main() { let _ = rustgm::answer(); }\n")
-            self.assertFalse(pa37_self_host.is_maintainer_repo(root))
-            config = pa37_self_host.discover_student_configuration(root, sources)
+            self.assertFalse(self_host.is_maintainer_repo(root))
+            config = self_host.discover_student_configuration(root, sources)
             guest_names = [g["name"] for g in config["guests"]]
             self.assertEqual(guest_names[-2:], ["rustgm", "app"])
             self.assertTrue((sources / "src/main.rs").is_file())
@@ -77,14 +77,14 @@ class Pa37SelfHost(unittest.TestCase):
             previous = whole.fingerprint(whole.inventory(sources.resolve()))
             module.write_text("pub fn answer() -> u32 { 43 }\n")
             changed = root.parent / "changed"
-            pa37_self_host.discover_student_configuration(root, changed)
+            self_host.discover_student_configuration(root, changed)
             self.assertNotEqual(whole.fingerprint(whole.inventory(changed.resolve())), previous)
             # Validated by build_self_hosting's strict configuration checker.
             whole.source_arguments(config)
-            (root / "pa37").mkdir()
-            (root / "pa37/student-configuration.json").write_text(json.dumps(config))
+            (root / "pa46").mkdir()
+            (root / "pa46/student-configuration.json").write_text(json.dumps(config))
             custom = Path(directory) / "custom"
-            self.assertEqual(pa37_self_host.discover_student_configuration(root, custom), config)
+            self.assertEqual(self_host.discover_student_configuration(root, custom), config)
             self.assertTrue((custom / "src/main.rs").is_file())
 
     def test_existing_cargo_seed_is_refreshed_before_the_freeze(self):
@@ -93,13 +93,13 @@ class Pa37SelfHost(unittest.TestCase):
             existing = work / "rustgm"
             existing.write_bytes(b"old")
             with (patch.dict("os.environ", {}, clear=True),
-                  patch.object(pa37_self_host, "default_linker", return_value=Path("/cc")),
-                  patch.object(pa37_self_host, "default_stage0", return_value=existing),
-                  patch.object(pa37_self_host, "build_stage0", return_value=existing) as cargo,
-                  patch.object(pa37_self_host, "do_stage1") as first,
+                  patch.object(self_host, "default_linker", return_value=Path("/cc")),
+                  patch.object(self_host, "default_stage0", return_value=existing),
+                  patch.object(self_host, "build_stage0", return_value=existing) as cargo,
+                  patch.object(self_host, "do_stage1") as first,
                   patch.object(sys, "argv", ["driver", "--work", directory, "--artifact", "lowir", "stage1"])):
-                self.assertEqual(pa37_self_host.main(), 0)
-                cargo.assert_called_once_with(pa37_self_host.ROOT)
+                self.assertEqual(self_host.main(), 0)
+                cargo.assert_called_once_with(self_host.ROOT)
                 self.assertEqual(first.call_args.args[2], existing)
                 self.assertEqual(first.call_args.kwargs["artifact"], "lowir")
 
@@ -131,7 +131,7 @@ class Pa37SelfHost(unittest.TestCase):
                 (tdir / "compile.stdout").write_bytes(b"")
                 (tdir / "compile.stderr").write_bytes(b"")
                 compiler_path = str(work / "stage1/native/rustgm") if stage == "stage2" else str(work / "stage0")
-                compiler_sha = pa37_self_host.digest(work / "stage1/native/rustgm") if stage == "stage2" else "1" * 64
+                compiler_sha = self_host.digest(work / "stage1/native/rustgm") if stage == "stage2" else "1" * 64
                 receipt = {
                     "format": whole.FORMAT,
                     "state": "complete",
@@ -149,13 +149,13 @@ class Pa37SelfHost(unittest.TestCase):
                     },
                     "outputs": {
                         "lowir": {"path": str(lowir), "bytes": lowir.stat().st_size,
-                                  "sha256": pa37_self_host.digest(lowir)},
+                                  "sha256": self_host.digest(lowir)},
                         "native_links": {"path": str(links), "bytes": links.stat().st_size,
-                                         "sha256": pa37_self_host.digest(links)},
+                                         "sha256": self_host.digest(links)},
                     },
                 }
                 (tdir / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
-            result = pa37_self_host.do_negative_controls(work)
+            result = self_host.do_negative_controls(work)
             self.assertTrue(result["perturbed_stage2_rejected"])
             self.assertTrue(result["bringup_record_rejected"])
 
@@ -166,22 +166,23 @@ class Pa37SelfHost(unittest.TestCase):
             "cargo::rustc-link-lib=dylib=dl\n"
             "cargo::rustc-env=RUSTGM_BRIDGE_RELEASE=v0.15.8\n"
         )
-        search, libs, envs = pa37_self_host.parse_bridge_directives(stdout)
+        search, libs, envs = self_host.parse_bridge_directives(stdout)
         self.assertEqual(search, ["/opt/cppgm/lib"])
         self.assertEqual(libs, [{"kind": "static", "name": "urc_c_api"}, {"kind": "dylib", "name": "dl"}])
         self.assertEqual(envs, {"RUSTGM_BRIDGE_RELEASE": "v0.15.8"})
         with self.assertRaises(ValueError):
-            pa37_self_host.parse_bridge_directives("cargo::error=missing abi\n")
+            self_host.parse_bridge_directives("cargo::error=missing abi\n")
 
-        checks = pa37_self_host.full_ladder_plan(pa37_self_host.ROOT, Path("/tmp/stage1"), Path("/tmp/work"))
+        checks = self_host.full_ladder_plan(self_host.ROOT, Path("/tmp/stage1"), Path("/tmp/work"))
         labels = [label for label, _ in checks]
         self.assertIn("text:pa1", labels)
         self.assertIn("text:pa44", labels)
         self.assertIn("consumers:pa32", labels)
+        self.assertIn("consumers:pa37", labels)
         self.assertIn("consumers:pa35", labels)
-        self.assertIn("consumers:pa36", labels)
         self.assertIn("driver:pa34", labels)
         self.assertIn("host-graph:archive", labels)
+        self.assertIn("host-tools:pa36", labels)
         self.assertIn("host-tools:pa38", labels)
         self.assertIn("host-tools:pa39", labels)
         self.assertIn("native:pa11", labels)
@@ -189,17 +190,17 @@ class Pa37SelfHost(unittest.TestCase):
         self.assertIn("hosted:pa41-editions", labels)
         self.assertIn("hosted:pa42-target-intrinsics", labels)
         self.assertIn("--run-supported", dict(checks)["hosted:pa42-fixtures"])
-        self.assertFalse(any("pa37_self_host.py" in str(arg) for _, cmd in checks for arg in cmd))
+        self.assertFalse(any("self_host.py" in str(arg) for _, cmd in checks for arg in cmd))
         self.assertIn("hosted:pa43-async", labels)
         self.assertIn("hosted:pa44-source-transport", labels)
-        self.assertIn("cargo:pa46", labels)
-        self.assertTrue(dict(checks)["cargo:pa46"][1].endswith("scripts/grade_cargo.py"))
+        self.assertIn("cargo:pa45", labels)
+        self.assertTrue(dict(checks)["cargo:pa45"][1].endswith("scripts/grade_cargo.py"))
 
     def test_ladder_installs_the_cargo_graph_before_grading(self):
         import setup_rust_src
         with (patch.object(setup_rust_src, "ensure_rust_library") as library,
               patch.object(setup_rust_src, "ensure_vendor_crates") as vendor):
-            pa37_self_host.prepare_ladder_sources(pa37_self_host.ROOT, [("cargo:pa46", [])])
+            self_host.prepare_ladder_sources(self_host.ROOT, [("cargo:pa45", [])])
         library.assert_called_once()
         names = {name for name, _, _ in vendor.call_args.kwargs["crates"]}
         self.assertTrue({"serde", "serde_json", "syn"} <= names)

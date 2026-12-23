@@ -71,7 +71,7 @@ jobs:
         # The course lanes of `make test-native`, which would repeat the maintainer step.
         run: |
           status=0
-          for stage in pa11 pa12 pa13 pa14 pa16 pa17 pa18 pa19 pa20 pa21 pa22 pa23 pa24 pa25 pa26 pa27 pa28 pa29 pa30 pa31 pa34 pa45; do
+          for stage in pa11 pa12 pa13 pa14 pa16 pa17 pa18 pa19 pa20 pa21 pa22 pa23 pa24 pa25 pa26 pa27 pa28 pa29 pa30 pa31 pa34 pa46; do
             python3 scripts/storage.py run -- python3 scripts/check_native.py "$stage" --app dev/rustgm || status=1
           done
           exit "$status"
@@ -90,7 +90,7 @@ jobs:
           case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
           export TMPDIR="$scratch"
           python3 scripts/storage.py run --no-prune -- rustup toolchain install 1.100.0 --profile minimal
-          make test-hosted-pa44 test-transport-pa44 test-hosted-pa45
+          make test-hosted-pa44 test-transport-pa44 test-hosted-pa46
       - name: Debug invariants
         run: make test-debug-invariants
       - name: Retire completed debug build cache

@@ -1,4 +1,4 @@
-"""The PA37 whole-graph procedure keeps frozen inputs and a strict stage chain."""
+"""The PA46 whole-graph procedure keeps frozen inputs and a strict stage chain."""
 import json
 from pathlib import Path
 import sys
@@ -116,16 +116,16 @@ class StrictSelfHosting(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'different native link tools'):
             compare(*self.stages, *self.links)
 
-    def freeze_pa37(self, transport):
+    def freeze_pa46(self, transport):
         self.plan.unlink()
         self.tools['object_optimization'] = 3
         pins = whole.link_pins(self.tools)
         with patch.object(whole, 'tool_pins', return_value=pins):
             whole.freeze(self.configuration, self.sources, self.stage0, self.stage0, self.plan,
-                         pa37={'artifact': transport, 'optimization': 3})
+                         bootstrap={'artifact': transport, 'optimization': 3})
 
-    def test_pa37_accepts_direct_object_transport_and_freezes_o3(self):
-        self.freeze_pa37('object')
+    def test_pa46_accepts_direct_object_transport_and_freezes_o3(self):
+        self.freeze_pa46('object')
         first, _ = self.stages_and_links()
         self.assertEqual(first['command']['argv'][1:3], ['--emit-object', '--object-opt-level=3'])
         self.assertEqual(set(first['outputs']), {'object', 'native_links'})
@@ -136,11 +136,11 @@ class StrictSelfHosting(unittest.TestCase):
         receipt = json.loads(path.read_bytes())
         receipt['tools']['object_optimization'] = 0
         whole.save(path, receipt)
-        with self.assertRaisesRegex(ValueError, 'optimization differs from the frozen PA37'):
+        with self.assertRaisesRegex(ValueError, 'optimization differs from the frozen PA46'):
             compare(*self.stages, *self.links)
 
-    def test_pa37_lowir_dumps_are_not_fixed_point_outputs(self):
-        self.freeze_pa37('lowir')
+    def test_pa46_lowir_dumps_are_not_fixed_point_outputs(self):
+        self.freeze_pa46('lowir')
         first = self.build(0, self.stage0)
         self.link(0, first)
         second = self.build(1, self.links[0])
@@ -155,12 +155,12 @@ class StrictSelfHosting(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'native compiler object differs between stages'):
             compare(*self.stages, *self.links)
 
-    def test_pa37_direct_object_goes_straight_to_the_host_linker(self):
+    def test_pa46_direct_object_goes_straight_to_the_host_linker(self):
         self.tools = {
             'cppgm': {'sha256': digest(self.stage0)}, 'linker': {'sha256': digest(self.stage0)},
             'backend_lock_sha256': digest(link_stage.backend.ROOT / 'backend.lock.json'),
         }
-        self.freeze_pa37('object')
+        self.freeze_pa46('object')
         first = self.build(0, self.stage0)
 
         def linker(command, **_options):
@@ -172,7 +172,7 @@ class StrictSelfHosting(unittest.TestCase):
         with (patch.object(link_stage.backend, 'load_tools', return_value={'cppgm': self.stage0}),
               patch.object(link_stage.backend, 'emit_object', side_effect=AssertionError('text path used')),
               patch.object(link_stage, 'measure', side_effect=linker)):
-            with self.assertRaisesRegex(ValueError, 'optimization differs from the frozen PA37'):
+            with self.assertRaisesRegex(ValueError, 'optimization differs from the frozen PA46'):
                 link_stage.link(self.stages[0], None, out, self.stage0, digest(self.stage0),
                                 optimization=0)
             receipt = link_stage.link(self.stages[0], None, out, self.stage0, digest(self.stage0),

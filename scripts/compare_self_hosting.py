@@ -116,15 +116,15 @@ def link_receipt(folder, target_sha256, binary, artifact, steps, *, graph_row=No
         raise ValueError(f'{binary} link receipt omits its binary target')
     if profile is not None:
         if receipt['tools']['object_optimization'] != profile['optimization']:
-            raise ValueError('linked object optimization differs from the frozen PA37 profile')
+            raise ValueError('linked object optimization differs from the frozen PA46 profile')
         path = binary.parent / f"unit-{selected['unit']}.o"
         objects = receipt['objects']
         if (len(objects) != 1 or objects[0]['unit'] != selected['unit']
                 or objects[0]['path'] != str(path) or path.is_symlink() or not path.is_file()):
-            raise ValueError('PA37 link receipt omits its independently built native object')
+            raise ValueError('PA46 link receipt omits its independently built native object')
         if (profile['artifact'] == 'object'
                 and objects[0]['sha256'] != graph_row['artifacts']['object']['sha256']):
-            raise ValueError('PA37 linker did not use the compiler-produced native object')
+            raise ValueError('PA46 linker did not use the compiler-produced native object')
     else:
         objects = []
     return selected['unit'], receipt['tools'], receipt['implementation_sha256'], objects
@@ -138,7 +138,7 @@ def compare_whole_graph(stages, receipts, receipt_hashes, binaries):
     linked = compare_files(*binaries, 'linked RustGM compiler')
     if linked['sha256'] != second['rustgm']['sha256']:
         raise ValueError('stage 2 did not use the linked stage 1 compiler')
-    profile = whole.pa37_profile(graph)
+    profile = whole.bootstrap_profile(graph)
     outputs = {}
     frontend_outputs = whole.OUTPUTS if profile is None else ()
     for name in frontend_outputs:

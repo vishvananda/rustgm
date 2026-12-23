@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Compare RustGM's rustc interface with the pinned rustc (PA46).
+"""Compare RustGM's rustc interface with the pinned rustc (PA45).
 
-A maintainer check until PA46's own option, direct and workspace families
+A maintainer check until PA45's own option, direct and workspace families
 exist (docs/cargo-builds-plan.md, step 9). Every case declares its outcome
 before either compiler runs; both must meet it.
 

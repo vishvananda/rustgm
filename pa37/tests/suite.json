@@ -1,19 +1,30 @@
 {
   "schema": 1,
-  "kind": "self-hosting",
+  "kind": "consumers",
   "stage": "pa37",
-  "configuration": "configuration.json",
-  "default_ladder_through": 24,
-  "max_ladder_through": 30,
-  "strict_zero_bringup": true,
-  "optimization": 3,
-  "compare_outputs": [
-    "object",
-    "rustgm"
-  ],
-  "negative_controls": [
-    "perturbed-stage2-executable",
-    "nonzero-bringup-record"
-  ],
-  "requires_rust_src": true
+  "requires_rust_src": true,
+  "requires_upstream_crates": true,
+  "groups": [
+    {
+      "unit": "core-crates",
+      "strategy": "whole-graph-core-crates",
+      "outcomes": "tests/core-crates-consumer-outcomes.json",
+      "programs_dir": "tests/spec/core-crates-consumers",
+      "reproducibility_case": "itoa-integers"
+    },
+    {
+      "unit": "alloc-crates",
+      "strategy": "whole-graph-alloc-crates",
+      "outcomes": "tests/alloc-crates-consumer-outcomes.json",
+      "programs_dir": "tests/spec/alloc-crates-consumers",
+      "reproducibility_case": "json-parse-serialize"
+    },
+    {
+      "unit": "unicode-crates",
+      "strategy": "whole-graph-unicode",
+      "outcomes": "tests/unicode-consumer-outcomes.json",
+      "programs_dir": "tests/spec/unicode-consumers",
+      "reproducibility_case": "xid"
+    }
+  ]
 }

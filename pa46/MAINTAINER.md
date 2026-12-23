@@ -1,8 +1,8 @@
-# RustGM Programming Assignment 45: Frontend acceptance
+# RustGM Programming Assignment 46 — Frontend acceptance
 
 The [student handout](README.md) gives the course instructions.
 
-Status: **implemented**. All 42 ordered dependency units in
+Status: **implemented**. All 43 ordered dependency units in
 [`assignment-plan.json`](../assignment-plan.json) and all 46 audited
 PA25–PA30 requirement families in
 [`docs/assignment-requirements.json`](../docs/assignment-requirements.json)
@@ -13,19 +13,19 @@ The source profile is Rust 1.98.0 across editions 2015–2024 on Linux x86-64.
 
 ## Carried requirements
 
-Every unit and requirement row originally carried from PA25–PA35 has been
+Every unit and requirement row originally carried from PA25–PA37 has been
 closed and released in its owning assignment; `assignments.json` records empty
-deferred and carried lists across PA25–PA35 and PA45.
+deferred and carried lists across PA25–PA37 and PA46.
 
 ## Required implementation
 
 Complete feature census, cross-feature corpus, debug locations and scaling.
 
 Include the complete required upstream core/alloc/std and real-crate acceptance
-graph, not only isolated language fixtures. The [PA37 self-hosting milestone](../pa37/README.md) follows the library
-bootstrap. PA45 covers final frontend integration.
+graph, not only isolated language fixtures. PA46 combines the former PA37 baseline and PA45 integration checks.
+See the [numbering guide](../docs/assignment-order.md) for the previous order.
 
-The `complete-self-hosting` unit is PA45's self-hosting gate: criteria F1–F4 of
+The `complete-self-hosting` unit is PA46's self-hosting gate: criteria F1–F4 of
 the [full self-hosting plan](../docs/full-self-hosting-plan.md).
 
 - **F1:** the recorded sysroot configuration and the declared profile.

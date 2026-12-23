@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Grade a host-tools stage (PA38, PA39): build scripts and procedural-macro
+"""Grade a host-tools stage (PA36, PA38, PA39): build scripts and procedural-macro
 hosts compiled by RustGM, and the expansions and programs that use them.
 
 `STAGE/tests/outcomes.json` declares every case before any reference exists.
@@ -91,6 +91,14 @@ def load():
     present = {path.relative_to(STAGE).as_posix() for path in TESTS.rglob('*.rs')}
     if present != declared:
         raise ValueError(f'{NAME}: declared and present sources differ: {sorted(present ^ declared)}')
+    if names := outcomes.get('prerequisite_scripts'):
+        # The macro libraries consume build outputs. Only PA36 grades the scripts.
+        source = json.loads((ROOT / 'pa36/tests/outcomes.json').read_text())
+        scripts = {entry['name']: entry for entry in source['scripts'] if 'crate' in entry}
+        if (outcomes['scripts'] or len(set(names)) != len(names) or not set(names) <= scripts.keys()
+                or set(names) != {lib['script'] for lib in outcomes['libraries'].values() if 'script' in lib}):
+            raise ValueError(f'{NAME}: invalid prerequisite build scripts')
+        outcomes['scripts'] = [scripts[name] for name in names]
     return outcomes
 
 
@@ -290,9 +298,13 @@ class Grader:
             try:
                 tool, observed = self.script(entry)
                 self.scripts[entry['name']] = observed
+                if self.outcomes.get('prerequisite_scripts'):
+                    return
                 self.record('scripts', entry['name'], identity=tool['identity'],
                             cached=tool['cached'], executable=tool['executable']['sha256'])
             except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                if self.outcomes.get('prerequisite_scripts'):
+                    raise ValueError(f"prerequisite {entry['name']}: {error}") from error
                 self.record('scripts', entry['name'], error)
         with ThreadPoolExecutor(max_workers=self.jobs) as pool:
             list(pool.map(task, self.outcomes['scripts']))

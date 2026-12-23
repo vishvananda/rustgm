@@ -85,24 +85,33 @@ def validate_workload_stage(root, stage):
         return suite, outcomes["cases"]
     if kind == "self-hosting":
         import build_self_hosting
-        import pa37_self_host
+        import self_host
         checked_path(root, f"{stage['path']}/{suite['configuration']}")
-        build_self_hosting.source_arguments(pa37_self_host.maintainer_configuration(root))
+        build_self_hosting.source_arguments(self_host.maintainer_configuration(root))
         if (suite.get("strict_zero_bringup") is not True
-                or suite.get("optimization") != pa37_self_host.GRADED_OPTIMIZATION
+                or suite.get("optimization") != self_host.GRADED_OPTIMIZATION
                 or suite.get("compare_outputs") != ["object", "rustgm"]
                 or suite.get("negative_controls") != ["perturbed-stage2-executable", "nonzero-bringup-record"]):
             raise ValueError(f"self-hosting suite manifest is incomplete: {stage['path']}")
+        if not suite.get("complete_ladder") or not suite.get("backend_bridge"):
+            raise ValueError(f"incomplete capstone: {stage['path']}")
         return suite, []
     if kind == "host-tools":
         import grade_host_tools
         grade_host_tools.select(stage["path"])
         outcomes = grade_host_tools.load()
         grade_host_tools.oracles()
+        families = suite["families"]
+        if not families or len(families) != len(set(families)) or set(families) - set(grade_host_tools.FAMILIES):
+            raise ValueError(f"invalid host-tools families: {stage['path']}")
+        cases = []
         for family in ("scripts", "macros", "expansions", "programs"):
-            if not outcomes.get(family):
-                raise ValueError(f"host-tools suite has no {family}: {stage['path']}")
-        return suite, outcomes["expansions"]
+            owned = outcomes.get(family) and not (family == "scripts" and outcomes.get("prerequisite_scripts"))
+            if bool(owned) != (family in families):
+                raise ValueError(f"host-tools suite disagrees with {family}: {stage['path']}")
+            if owned:
+                cases.extend(outcomes[family])
+        return suite, cases
     if kind == "cargo":
         import grade_cargo
         _, outcomes = grade_cargo.load()
@@ -112,6 +121,12 @@ def validate_workload_stage(root, stage):
 
 def collect(root=ROOT):
     stages = json.loads((root / "assignments.json").read_text())["stages"]
+    owners = [stage for stage in stages if stage.get("self_hosting")]
+    if owners and (owners != [stages[-1]] or owners[0]["self_hosting"] != "tests/suite.json"
+            or owners[0].get("suite_kind", "text") != "text"):
+        raise ValueError("the final text assignment must own the complete self-hosting grade")
+    if owners:
+        validate_workload_stage(root, dict(owners[0], suite_kind="self-hosting"))
     for stage in stages:
         if stage["status"] not in ("planned", "implemented-draft", "implemented"):
             raise ValueError(f"unknown assignment status: {stage['path']}: {stage['status']}")

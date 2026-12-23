@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lay out RustGM's sysroot as rustc's, under `obj/toolchain` (PA46 step 4).
+"""Lay out RustGM's sysroot as rustc's, under `obj/toolchain` (PA45 step 4).
 
 `rustgm` finds its sysroot from its own location, as rustc does, so Cargo can
 call it directly (`RUSTC=obj/toolchain/bin/rustgm cargo check`):

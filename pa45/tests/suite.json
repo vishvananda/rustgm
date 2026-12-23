@@ -1,19 +1,8 @@
 {
   "schema": 1,
-  "kind": "self-hosting",
+  "kind": "cargo",
   "stage": "pa45",
-  "configuration": "configuration.json",
-  "complete_ladder": true,
-  "backend_bridge": true,
-  "strict_zero_bringup": true,
-  "optimization": 3,
-  "compare_outputs": [
-    "object",
-    "rustgm"
-  ],
-  "negative_controls": [
-    "perturbed-stage2-executable",
-    "nonzero-bringup-record"
-  ],
+  "outcomes": "tests/outcomes.json",
+  "families": ["options", "direct", "diagnostics", "workspaces", "real-graphs", "rebuilds", "failures"],
   "requires_rust_src": true
 }

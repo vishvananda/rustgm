@@ -27,8 +27,8 @@ change only the spelling selected for a public alias.
 The four `hosted-edition-safety-*.json` cases run the same source with the
 original standard library. Compare the 2021 and 2024 calls, an explicit
 unsafe block, and a call through an unsafe function pointer in 2021.
-[PA46](../../pa46/README.md) includes these checks in
-`make -C pa46 test-regressions`.
+[PA45](../../pa45/README.md) includes these checks in
+`make -C pa45 test-regressions`.
 
 Required families: 2015/2018/2021/2024 differences; capture; drop scope; fragment editions.
 

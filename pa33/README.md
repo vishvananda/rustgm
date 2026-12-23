@@ -60,4 +60,4 @@ fundamental, so alloc's `Iterator for Box<I, A>` can apply only if this
 crate makes `Values<T>` an `Iterator`. The implementation does not overlap
 core's `impl<I: Iterator> IntoIterator for I`. Complete the full library
 build and execute the linked consumers. Then run the allocation-dependent
-graph in [PA35](../pa35/README.md).
+graph in [PA37](../pa37/README.md).

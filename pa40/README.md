@@ -1,6 +1,6 @@
 # RustGM Programming Assignment 40 — Panic and unwinding
 
-Extend [PA36](../pa36/README.md)'s panic-abort profile with unwinding.
+Extend [PA35](../pa35/README.md)'s panic-abort profile with unwinding.
 Reuse [PA17](../pa17/README.md)'s cleanup plans and
 [PA30](../pa30/README.md)'s foreign-call rules.
 
@@ -135,4 +135,4 @@ python3 scripts/storage.py run --prune-under obj/hosted-fixtures -- \
 ```
 
 The same [fixture](tests/hosted-resume.json) runs with the installed
-standard library in [PA46](../pa46/README.md#reproduce-a-crate-regression).
+standard library in [PA45](../pa45/README.md#reproduce-a-crate-regression).

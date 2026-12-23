@@ -4,8 +4,8 @@ GUARDED = $(PYTHON) scripts/storage.py run --
 export CARGO_INCREMENTAL := 0
 ROOT := $(CURDIR)
 export CARGO_TARGET_DIR := $(ROOT)/obj/rust
-ACTIVE_PAS := pa1 pa2 pa3 pa4 pa5 pa6 pa7 pa8 pa9 pa10 pa11 pa12 pa13 pa14 pa15 pa16 pa17 pa18 pa19 pa20 pa21 pa22 pa23 pa24 pa25 pa26 pa27 pa28 pa29 pa30 pa31 pa34 pa40 pa41 pa42 pa43 pa44 pa45
-WORKLOAD_PAS := pa32 pa33 pa35 pa36 pa37 pa38 pa39 pa46
+ACTIVE_PAS := pa1 pa2 pa3 pa4 pa5 pa6 pa7 pa8 pa9 pa10 pa11 pa12 pa13 pa14 pa15 pa16 pa17 pa18 pa19 pa20 pa21 pa22 pa23 pa24 pa25 pa26 pa27 pa28 pa29 pa30 pa31 pa34 pa40 pa41 pa42 pa43 pa44 pa46
+WORKLOAD_PAS := pa32 pa33 pa35 pa36 pa37 pa38 pa39 pa45
 RUSTGM_TEST_APP ?= $(ROOT)/dev/rustgm
 REF_TEST_APP ?= $(ROOT)/dev/rustgm-ref
 
@@ -17,13 +17,13 @@ all:
 observe:
 	$(PYTHON) scripts/storage.py run --no-prune -- env CARGO_INCREMENTAL=1 CARGO_BUILD_JOBS=8 $(CARGO) build --manifest-path dev/Cargo.toml --profile observe --locked --bin rustgm
 .PHONY: toolchain
-# RustGM's sysroot laid out as rustc's under obj/toolchain (PA46), for
+# RustGM's sysroot laid out as rustc's under obj/toolchain (PA45), for
 # RUSTC=obj/toolchain/bin/rustgm cargo check. Install metadata and objects for the current compiler.
 # Example: make toolchain TOOLCHAIN_ARGS='--compiler obj/rust/dev-fast/rustgm'
 toolchain:
 	$(PYTHON) scripts/storage.py run --no-prune -- $(PYTHON) scripts/rustgm_toolchain.py $(TOOLCHAIN_ARGS)
 .PHONY: test-rustc-interface
-# The PA46 maintainer probe that preceded `make test-pa46`: queries, probes,
+# The PA45 maintainer probe that preceded `make test-pa45`: queries, probes,
 # programs and Cargo workspaces against the pinned rustc. Needs `make toolchain`.
 test-rustc-interface:
 	$(PYTHON) scripts/storage.py run --prune-under obj/parallel/rustc-interface -- $(PYTHON) scripts/check_rustc_interface.py --rustgm obj/toolchain/bin/rustgm --cargo
@@ -65,9 +65,9 @@ test-maintainer: test-backend
 test-report: all
 	@status=0; for stage in $(ACTIVE_PAS); do $(PYTHON) scripts/course.py $$stage --app "$(RUSTGM_TEST_APP)" || status=1; done; exit $$status
 	$(GUARDED) $(PYTHON) scripts/course.py --released-units --app "$(RUSTGM_TEST_APP)"
-	@echo 'PA1-PA46: all 46 assignments active; PA25-PA31, PA34, PA35: all owned units released; PA32, PA33, PA36-PA46: implemented'
+	@echo 'PA1-PA46: all 46 assignments active'
 setup-rust-src:
-	$(PYTHON) scripts/setup_rust_src.py --with-pa35-crates
+	$(PYTHON) scripts/setup_rust_src.py --with-upstream-crates
 .PHONY: test-reductions
 test-reductions: all
 	@status=0; for check in check native env counts; do \
@@ -80,12 +80,18 @@ test-pa34-driver: all
 test-workloads: all
 	$(GUARDED) $(PYTHON) scripts/grade_consumers.py pa32 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/grade_consumers.py pa33 --app "$(RUSTGM_TEST_APP)"
+	$(GUARDED) $(PYTHON) scripts/grade_consumers.py pa37 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/grade_consumers.py pa35 --app "$(RUSTGM_TEST_APP)"
-	$(GUARDED) $(PYTHON) scripts/grade_consumers.py pa36 --app "$(RUSTGM_TEST_APP)"
+.PHONY: bootstrap test-pa36
+bootstrap: all
+	$(MAKE) -C pa46 test-bootstrap RUSTGM_STAGE0="$(ROOT)/obj/rust/release/rustgm"
+
 inception: all
-	$(MAKE) -C pa45 test-self-hosting RUSTGM_STAGE0="$(ROOT)/obj/rust/release/rustgm"
-# PA38: build scripts and procedural-macro hosts compiled by RustGM.
-test-host-tools test-pa38: all
+	$(MAKE) -C pa46 test-self-hosting RUSTGM_STAGE0="$(ROOT)/obj/rust/release/rustgm"
+test-host-tools: test-pa36 test-pa38
+test-pa36: all
+	$(GUARDED) $(PYTHON) scripts/grade_host_tools.py --stage pa36 --app "$(RUSTGM_TEST_APP)"
+test-pa38: all
 	$(GUARDED) $(PYTHON) scripts/grade_host_tools.py --app "$(RUSTGM_TEST_APP)"
 test-pa39: all
 	$(GUARDED) $(PYTHON) scripts/grade_host_tools.py --stage pa39 --app "$(RUSTGM_TEST_APP)"
@@ -117,16 +123,16 @@ test-transport-pa44: all
 	$(PYTHON) scripts/storage.py run --prune-under obj/pa44-transport -- \
 		$(PYTHON) scripts/check_pa44_source_transport.py --app "$(RUSTGM_TEST_APP)" \
 		--rustc "$$(rustup which rustc)" --out "obj/pa44-transport/$$(date +%s%N)"
-.PHONY: test-hosted-pa45
-test-hosted-pa45: all
-	$(PYTHON) scripts/storage.py run --prune-under obj/pa45-hosted -- \
-		$(PYTHON) scripts/check_hosted_fixture.py --assignment pa45 --app "$(RUSTGM_TEST_APP)" \
-		--out "obj/pa45-hosted/$$(date +%s%N)"
-.PHONY: test-pa46
-# PA46: rustc's command line and Cargo workspaces, the pinned toolchain's results
-# recorded under obj/oracle-cache/pa46. PA46_ARGS='--family workspaces' selects.
-test-pa46: all
-	$(MAKE) -C pa46 test RUSTGM_TEST_APP="$(RUSTGM_TEST_APP)"
+.PHONY: test-hosted-pa46
+test-hosted-pa46: all
+	$(PYTHON) scripts/storage.py run --prune-under obj/pa46-hosted -- \
+		$(PYTHON) scripts/check_hosted_fixture.py --assignment pa46 --app "$(RUSTGM_TEST_APP)" \
+		--out "obj/pa46-hosted/$$(date +%s%N)"
+.PHONY: test-pa45
+# PA45: rustc's command line and Cargo workspaces, the pinned toolchain's results
+# recorded under obj/oracle-cache/pa45. PA45_ARGS='--family workspaces' selects.
+test-pa45: all
+	$(MAKE) -C pa45 test RUSTGM_TEST_APP="$(RUSTGM_TEST_APP)"
 test-pa%: all
 	$(PYTHON) scripts/course.py pa$* --app "$(RUSTGM_TEST_APP)"
 ref-test: all
@@ -193,7 +199,7 @@ test-native: test-maintainer-native
 	$(GUARDED) $(PYTHON) scripts/check_native.py pa31 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_instance_linkage.py --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_native.py pa34 --app "$(RUSTGM_TEST_APP)"
-	$(GUARDED) $(PYTHON) scripts/check_native.py pa45 --app "$(RUSTGM_TEST_APP)"
+	$(GUARDED) $(PYTHON) scripts/check_native.py pa46 --app "$(RUSTGM_TEST_APP)"
 	$(PA40_NATIVE)
 	$(PA41_HOSTED)
 test-native-pa40: all
@@ -238,7 +244,7 @@ test-rustc: all test-layouts
 	$(GUARDED) $(PYTHON) scripts/check_syntax.py pa30 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_syntax.py pa31 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_syntax.py pa34 --app "$(RUSTGM_TEST_APP)"
-	$(GUARDED) $(PYTHON) scripts/check_syntax.py pa45 --app "$(RUSTGM_TEST_APP)"
+	$(GUARDED) $(PYTHON) scripts/check_syntax.py pa46 --app "$(RUSTGM_TEST_APP)"
 .PHONY: perf-codegen
 perf-codegen:
 	$(PYTHON) scripts/codegen_bench.py $(CODEGEN_ARGS)

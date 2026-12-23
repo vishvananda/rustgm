@@ -330,7 +330,7 @@ def check_lowir(text, rows):
 
 
 def qualify_installed(app, manifests, out, *, cpu_policy):
-    """Exercise the PA46 command line and its compiled std for every crate."""
+    """Exercise the PA45 command line and its compiled std for every crate."""
     from grade_cargo import toolchain
     from rustgm_toolchain import executable
 
@@ -376,7 +376,7 @@ def qualify_installed(app, manifests, out, *, cpu_policy):
 
 def qualify_assignment(app, stage, out, *, cpu_policy="strict"):
     """Keep negative contracts separate and share each positive hosted graph."""
-    if stage == "pa46":
+    if stage == "pa45":
         suite = json.loads((ROOT / CARGO_REGRESSIONS).read_bytes())
         manifests = [ROOT / path for path in cargo_regressions(suite)]
         return qualify_installed(app, manifests, out, cpu_policy=cpu_policy)
@@ -405,10 +405,10 @@ def main():
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--manifest", type=Path)
     selection.add_argument("--installed-manifest", type=Path,
-                           help="check one manifest with the PA46 driver and its installed libraries")
+                           help="check one manifest with the PA45 driver and its installed libraries")
     selection.add_argument("--batch", type=Path, nargs="+")
     selection.add_argument("--assignment", choices=(
-        "pa26", "pa27", "pa28", "pa30", "pa31", "pa42", "pa43", "pa44", "pa45", "pa46"))
+        "pa26", "pa27", "pa28", "pa30", "pa31", "pa42", "pa43", "pa44", "pa46", "pa45"))
     policy = parser.add_mutually_exclusive_group()
     policy.add_argument("--allow-missing-avx512", dest="cpu_policy", action="store_const",
                         const="avx512", help="allow compile-only results for missing AVX-512 flags")

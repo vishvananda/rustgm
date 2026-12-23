@@ -54,7 +54,7 @@ them.
 
 Use the pinned CPPGM library directly to compile the checked state machines,
 poll calls, and cleanup paths. Reuse [PA11](../pa11/README.md)'s object output
-and [PA37](../pa37/README.md)'s whole-graph build path. Keep the existing
+and [PA35](../pa35/README.md)'s whole-graph build path. Keep the existing
 LowIR text output for diagnostics and execution by the student grader. Do not use a
 LowIR text round trip as your compiler's normal object-generation path.
 
@@ -80,4 +80,4 @@ hosted checks use the project Rust pin except for the suspending-array
 comparison. Install that case's independent oracle with
 `rustup toolchain install 1.100.0 --profile minimal`. Rust 1.98.0 can restart
 a suspended array element instead of resuming it. This additional toolchain
-does not build the graded program or replace PA37's seed.
+does not build the graded program or replace PA46's seed.

@@ -94,7 +94,7 @@ Unicode tables, edition, target, panic mode and overflow-check mode in each
 relevant test manifest. PA34 adds the Rust 2021 crate profile; PA41 closes the
 remaining editions. Original std's legacy-edition dependencies (cfg-if 2018,
 rustc-demangle 2015) brought forward the edition rules they exercise,
-each with independent controls. PA41 adds the remaining legacy rules. PA31–PA36 require original upstream core, alloc and std,
+each with independent controls. PA41 adds the remaining legacy rules. PA31–PA35 require original upstream core, alloc and std,
 with real-crate acceptance beginning after core and expanding with alloc/std.
 Rustc-private binary/metadata compatibility
 and a drop-in Cargo/rustc interface remain separate objectives.
@@ -3067,8 +3067,8 @@ through the ordinary parser rather than being reinterpreted downstream.
 
 ## Host tools and procedural macros
 
-PA38 owns this contract; the [PA38 plan](docs/pa38-plan.md) records its design
-and phases. RustGM compiles every host tool of a graded build. The pinned rustc
+PA36 owns build scripts. PA38 owns procedural macro hosts. The original
+[host tools plan](docs/pa38-plan.md) records the design. RustGM compiles every host tool of a graded build. The pinned rustc
 is only a test oracle and the source of recorded hosted configuration.
 
 ### Host tools
@@ -3101,7 +3101,7 @@ script's cfgs in its own scope (`--source-guest-cfg`), and its script's
 - The guest needs its own `--source-guest-cfg` scope, as Cargo gives a
   script's directives to its crate alone.
 
-The PA32, PA33, PA35 and PA36 consumer suites and PA37's self-hosting graph
+The PA32, PA33, PA35 and PA37 consumer suites and PA46's self-hosting graph
 use the same configuration; no session sets a sysroot cfg or variable for
 every crate.
 
@@ -8295,8 +8295,7 @@ enter the same cleanup a second time.
 
 Use the shared LowIR model contract. Validate an in-process module through
 the library API. The text compatibility adapter accepts and validates
-serialized LowIR. PA37 assesses the resulting native artifacts, not the
-serialization. No oracle object or reference function may replace a failed
+serialized LowIR. PA46 compares the resulting native objects and linked executables. No oracle object or reference function may replace a failed
 Rust compilation. General assembly and target intrinsics require an explicit
 capability review before their first required workload and broad closure at PA42;
 the initial backend is not assumed complete. A required backend extension is

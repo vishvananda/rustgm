@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and test real Cargo projects with RustGM as the compiler (PA46, step 10).
+"""Build and test real Cargo projects with RustGM as the compiler (PA45, step 10).
 
 The pinned Cargo plans and drives each project with `RUSTC` naming RustGM's
 rustc interface, as a user would. Each project gets two runs:

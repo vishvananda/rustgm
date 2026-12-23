@@ -1,33 +1,10 @@
-# RustGM Programming Assignment 38 — Host tools and procedural macros
+# RustGM Programming Assignment 38 — Procedural macro hosts
 
-Compile the build-time tools of a crate graph with your own compiler and run
-them. [PA34](../pa34/README.md) ran build scripts compiled by the pinned host
-toolchain; from this assignment on, the pinned rustc is only a reference
-oracle and the source of recorded configuration. Build every host tool against
-the [standard-library profile](../pa36/README.md) that your compiler builds
-from the original sources.
-
-## Build scripts
-
-Plan the standard library's own graph as the pinned Cargo does. Use its
-selected features. Use its build-script outputs, recorded from the pinned
-toolchain as hosted configuration, instead of hand-written cfg values.
-
-Compile every other build script with your compiler, link it and run it
-under PA34's contract:
-
-- the package root as its working directory
-- its declared environment
-- ordered directives
-- a dedicated output directory
-
-Record its compiler-version probes as configuration inputs.
-
-Compile each library and macro crate with the environment Cargo gives that
-compile: its package's `CARGO_PKG_*` values and `CARGO_MANIFEST_DIR` from the
-original manifest, `CARGO_CRATE_NAME`, and its script's `rustc-env` values and
-`OUT_DIR`. A fixture package has no manifest; it declares its folder's name and
-version 0.0.0. Its script runs with the same package values.
+Use the [PA36 build scripts](../pa36/README.md) to configure macro
+dependencies. Build each host with your compiler, using the original
+[PA35 standard library](../pa35/README.md) and the abort profile. The
+grader prepares the proc-macro2 and quote scripts even when you run
+this assignment alone. PA36 owns their results.
 
 ## Procedural macros
 
@@ -86,8 +63,6 @@ describes [procedural macros](../doc/rust-reference/src/procedural-macros.md).
 
 ## Check your implementation
 
-- **Build scripts:** compare your script's directives and generated files with
-  those of the reference build.
 - **Macros:** test token and span round trips with a small macro crate, then
   with a macro crate over the original `proc-macro2` and `quote`. Check:
   - nested and delimiter-free groups
@@ -116,16 +91,13 @@ make -C pa38 test-selected RUSTGM_TEST_APP=/absolute/path/to/rustgm \
 
 ## Grading
 
-Run `make test` here, or `make test-host-tools` at the root. The suite is
+Run `make -C pa38 test` at the root for all 48 checks. The suite is
 [outcomes.json](tests/outcomes.json), declared before any reference existed;
 [tests/README.md](tests/README.md) describes its families. The pinned rustc's
 results are recorded under `tests/oracles/`, with their hashes in
 `tests/oracles.json`. The grader builds every host tool with your compiler and
 caches it by identity under `obj/host-tools`.
 
-- **Scripts:** each build script's status, directives, generated files and
-  compiler probes equal those of the rustc-built script. PA34's driver then
-  replays its suite with the script your compiler built.
 - **Macros:** each macro crate builds into a host, over original crates that
   the scripts your compiler built have configured.
 - **Expansions:** each case's `OUT` constant, read from the crate expansion

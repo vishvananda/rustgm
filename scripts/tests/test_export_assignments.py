@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from assignment_checks import cargo_regressions
 from export_assignments import (HOSTED_FILES, PUBLIC_FILES, STUDENT_FILES, follow_on_runtime_files,
-                                selection, self_hosting_files, student_stage)
+                                selection, student_stage)
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 
@@ -34,24 +34,24 @@ def imported_scripts(*names, eager=False):
 
 class ExportAssignments(unittest.TestCase):
     def test_self_hosting_and_follow_on_use_unified_consecutive_paths(self):
-        stages = [{"number": n, "path": f"pa{n}"} for n in range(1, 46)]
+        stages = [{"number": n, "path": f"pa{n}"} for n in range(1, 47)]
         assignments = {"stages": stages}
         track = selection(assignments, None)
-        self.assertEqual(track, stages[:37])
-        self.assertEqual(track, selection(assignments, "pa37"))
+        self.assertEqual(track, stages)
+        self.assertEqual(track, selection(assignments, "pa46"))
         self.assertEqual(selection(assignments, "pa38")[-1], stages[37])
-        full = [student_stage(stage) for stage in selection(assignments, "pa45")]
+        full = [student_stage(stage) for stage in selection(assignments, "pa46")]
         self.assertEqual(full, stages)
 
     def test_student_stage_drops_maintainer_release_evidence_only(self):
         stage = {
             "number": 30, "path": "pa30",
-            "contract": {"kind": "finite", "carried_by": "pa45"},
+            "contract": {"kind": "finite", "carried_by": "pa46"},
             "release_evidence": ["docs/pa30-c-abi-release.md"],
         }
         exported = student_stage(stage)
         self.assertNotIn("release_evidence", exported)
-        self.assertEqual(exported["contract"]["carried_by"], "pa45")
+        self.assertEqual(exported["contract"]["carried_by"], "pa46")
         self.assertIn("release_evidence", stage)
 
     def test_workload_scripts_and_self_hosting_files_are_public(self):
@@ -59,19 +59,16 @@ class ExportAssignments(unittest.TestCase):
             "scripts/setup_rust_src.py",
             "scripts/grade_consumers.py",
             "scripts/grade_pa34_driver.py",
-            "scripts/pa37_self_host.py",
+            "scripts/self_host.py",
             "scripts/original_core_manifest.json",
         ):
             self.assertIn(name, PUBLIC_FILES)
         self.assertIn("assignment-consumers.mk", STUDENT_FILES)
         self.assertIn("assignment-host-tools.mk", STUDENT_FILES)
-        self.assertEqual(
-            self_hosting_files("pa37"),
-            {"pa37/README.md", "pa37/Makefile", "pa37/tests/suite.json"},
-        )
+        self.assertIn("scripts/self_host.mk", PUBLIC_FILES)
 
     def test_every_workload_grader_and_its_imports_are_public(self):
-        graders = ("grade_consumers", "grade_pa34_driver", "pa37_self_host", "grade_host_tools")
+        graders = ("grade_consumers", "grade_pa34_driver", "self_host", "grade_host_tools")
         self.assertEqual(imported_scripts(*graders) - PUBLIC_FILES, set())
 
     def test_hosted_configuration_inputs_are_exported(self):
@@ -96,13 +93,13 @@ class ExportAssignments(unittest.TestCase):
 
     def test_cargo_regressions_export_each_earlier_manifest_and_its_source(self):
         root = SCRIPTS.parent
-        inventory = json.loads((root / "pa46/hosted/regressions.json").read_text())
+        inventory = json.loads((root / "pa45/hosted/regressions.json").read_text())
 
         def read(_commit, path):
             return json.loads((root / path).read_text())
 
         with patch("export_assignments.git_json", side_effect=read):
-            runtime = follow_on_runtime_files("HEAD", ["pa46"])
+            runtime = follow_on_runtime_files("HEAD", ["pa45"])
         self.assertEqual(imported_scripts("check_hosted_fixture", eager=True) - PUBLIC_FILES - runtime, set())
         self.assertIn("pa26/tests/hosted-forwarded-try-wrong.json", runtime)
         self.assertIn("pa27/tests/hosted-raw-slice-length.json", runtime)
@@ -174,11 +171,11 @@ class ExportAssignments(unittest.TestCase):
                      "pa42/tests/units/target-closure.json"):
             self.assertIn(name, runtime)
 
-    def test_pa45_runtime_is_cutoff_gated_and_packs_hosted_and_suite_files(self):
+    def test_pa46_runtime_is_cutoff_gated_and_packs_hosted_and_suite_files(self):
         root = SCRIPTS.parent
-        runtime = follow_on_runtime_files("HEAD", ["pa45"])
-        self.assertFalse(any(path.startswith("pa45/") for path in follow_on_runtime_files("HEAD", ["pa44"])))
-        tests = root / "pa45/tests"
+        runtime = follow_on_runtime_files("HEAD", ["pa46"])
+        self.assertFalse(any(path.startswith("pa46/") for path in follow_on_runtime_files("HEAD", ["pa44"])))
+        tests = root / "pa46/tests"
         strategies = set()
         for manifest in tests.glob("hosted-*.json"):
             row = json.loads(manifest.read_text())
@@ -186,8 +183,8 @@ class ExportAssignments(unittest.TestCase):
             self.assertIn(manifest.relative_to(root).as_posix(), runtime)
             self.assertIn((tests / row["source"]).relative_to(root).as_posix(), runtime)
         self.assertEqual(strategies, {"abort", "unwind"})
-        for name in ("scripts/check_hosted_fixture.py", "pa45/configuration.json",
-                     "pa45/tests/suite.json", "pa45/tests/units/frontend-acceptance.json"):
+        for name in ("scripts/check_hosted_fixture.py", "pa46/configuration.json",
+                     "pa46/tests/suite.json", "pa46/tests/units/frontend-acceptance.json"):
             self.assertIn(name, runtime)
 
 

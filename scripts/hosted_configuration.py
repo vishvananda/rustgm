@@ -5,10 +5,10 @@ Every crate's features and edition come from the frozen Cargo unit graph of
 `std` (`pa34/tests/spec/stdlib-unit-graphs/course-profile/std.json`). The cfgs
 and environment that the sysroot's own build scripts add come from their
 outputs, recorded once from the pinned toolchain in
-`pa38/hosted/configuration.json`. Nothing here is a hand-written cfg.
+`shared/hosted/configuration.json`. Nothing here is a hand-written cfg.
 
 RustGM supplies only what rustc supplies itself. `compiler_builtins` is RustGM's
-empty stand-in (`pa38/hosted/compiler_builtins.rs`); the host's libgcc links the
+empty stand-in (`shared/hosted/compiler_builtins.rs`); the host's libgcc links the
 symbols. Edges that Cargo renames to the workspace shims (`core` and `alloc`
 from `rustc-std-workspace-*`) resolve to the crates the shims re-export, because
 a whole-graph session names each crate once.
@@ -18,10 +18,10 @@ which executes the original scripts under the pinned toolchain.
 
 A test harness (`rustc --test`) adds the original `test` crate and getopts to
 the unwind graph. `record-test` plans `std,panic_unwind,proc_macro,test` with
-the pinned Cargo (`pa46/hosted/test.json`, paths normalized as in PA40's
+the pinned Cargo (`pa45/hosted/test.json`, paths normalized as in PA40's
 graph), checks that every unit it shares with PA40's graph is unchanged, and
 records the output of `test`'s own build script, run by the pinned toolchain
-(`pa46/hosted/test-configuration.json`).
+(`pa45/hosted/test-configuration.json`).
 """
 import argparse
 import hashlib
@@ -32,11 +32,11 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 GRAPH = ROOT / 'pa34/tests/spec/stdlib-unit-graphs/course-profile/std.json'
-RECORDED = ROOT / 'pa38/hosted/configuration.json'
+RECORDED = ROOT / 'shared/hosted/configuration.json'
 UNWIND_GRAPH = ROOT / 'pa40/hosted/std.json'
 UNWIND_RECORDED = ROOT / 'pa40/hosted/configuration.json'
-TEST_GRAPH = ROOT / 'pa46/hosted/test.json'
-TEST_RECORDED = ROOT / 'pa46/hosted/test-configuration.json'
+TEST_GRAPH = ROOT / 'pa45/hosted/test.json'
+TEST_RECORDED = ROOT / 'pa45/hosted/test-configuration.json'
 TEST_FORMAT = 'rustgm-hosted-test-configuration/1'
 TEST_PLAN = ROOT / 'obj/hosted-test-plan'
 PINNED_TOOLCHAIN = '1.98.0'
@@ -44,8 +44,9 @@ TARGET = 'x86_64-unknown-linux-gnu'
 # The pinned Cargo's dev profile set to the unwind graph's: PA40's profile.
 TEST_PROFILE = {'OPT_LEVEL': '0', 'DEBUG': '0', 'DEBUG_ASSERTIONS': 'false',
                 'OVERFLOW_CHECKS': 'true', 'PANIC': 'unwind', 'INCREMENTAL': 'false'}
+# The recorded Cargo graph retains its original package identity.
 TEST_PLANNER = 'pa46-test-observer'
-BUILTINS = ROOT / 'pa38/hosted/compiler_builtins.rs'
+BUILTINS = ROOT / 'shared/hosted/compiler_builtins.rs'
 BUILTINS_PATH = 'hosted/compiler_builtins.rs'
 CORE_DISAMBIGUATOR = 'core_1_98_88d9'
 FORMAT = 'rustgm-hosted-configuration/1'
@@ -281,17 +282,17 @@ def assemble(sources, library_subtrees=(), vendor_crates=(), library=None):
     """Copy the std graph's original sources, the workspace shims and the
     builtins stand-in under `sources`, plus further library subtrees and
     vendored crates that a host tool needs. Existing copies are kept."""
-    import pa37_self_host as pa37
+    import self_host
     import setup_rust_src
     if library is None:
         library = setup_rust_src.ensure_rust_library(ROOT, verify=False)
-    for sub in (*pa37.STDLIB_LIBRARY_SUBTREES, 'rustc-std-workspace-core',
+    for sub in (*self_host.STDLIB_LIBRARY_SUBTREES, 'rustc-std-workspace-core',
                 'rustc-std-workspace-alloc', *library_subtrees):
         if not (sources / 'library' / sub).exists():
-            pa37.copy_tree_regular(library / sub, sources / 'library' / sub)
-    for crate in (*pa37.STDLIB_VENDOR_CRATES, *vendor_crates):
+            self_host.copy_tree_regular(library / sub, sources / 'library' / sub)
+    for crate in (*self_host.STDLIB_VENDOR_CRATES, *vendor_crates):
         if not (sources / 'library/vendor' / crate).exists():
-            pa37.copy_tree_regular(library / 'vendor' / crate, sources / 'library/vendor' / crate)
+            self_host.copy_tree_regular(library / 'vendor' / crate, sources / 'library/vendor' / crate)
     builtins = sources / BUILTINS_PATH
     builtins.parent.mkdir(parents=True, exist_ok=True)
     builtins.write_bytes(BUILTINS.read_bytes())

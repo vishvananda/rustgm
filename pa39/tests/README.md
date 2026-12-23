@@ -16,7 +16,7 @@ declared outcome. Never edit an oracle by hand.
 
 proc-macro2 1.0.107, quote 1.0.47 and unicode-ident 1.0.26 are PA38's crates.
 Original syn 3.0.7, serde_derive 1.0.229, serde 1.0.229 and serde_core 1.0.229
-are added to them. All come from `scripts/setup_rust_src.py --with-pa35-crates`,
+are added to them. All come from `scripts/setup_rust_src.py --with-upstream-crates`,
 checked against their locked SHA-256s.
 
 - `attribute-order`: attribute macros expand in source order. Each sees the

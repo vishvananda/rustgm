@@ -75,7 +75,7 @@ evaluating checked constant bodies, and inspecting the resulting values.
 
 The [PA25 manifest](tests/manifest.json) also covers constant memory, symbolic
 allocation graphs, slice and unsized constant values, and const callables
-(including closures and method/associated calls). PA45
+(including closures and method/associated calls). PA46
 exercises these rules together with editions, macros, unwinding, async, and
 cross-crate artifacts.
 
