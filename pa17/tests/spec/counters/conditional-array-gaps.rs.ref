@@ -87,8 +87,6 @@ function @rg.19(%p0 : i1) -> void {
     %t27 = index u8 %t26, 32
     %t28 = addr $s24
     copyobj 8x8 %t28, %t27
-    store u8 0, $s13
-    store u8 0, $s14
     %t29 = addr $s25
     %t30 = addr $s6
     copyobj 40x8 %t29, %t30

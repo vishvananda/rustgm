@@ -109,9 +109,10 @@ your Rust frontend.
 
 In a [conditional initialization](tests/spec/counters/conditional.rs),
 omit a redundant drop flag clear when another write to the same flag
-follows in the same block with only storage-live and flag markers between
-them. Keep the clear if a path can observe it first. Check both paths by
-counting destructor calls.
+follows in the same block. Storage-live events, other flag writes and
+a store of an already evaluated value into a plain local can intervene.
+Keep the clear across an operation that can observe it or unwind. Check
+both paths by counting destructor calls.
 
 Consume typed statement, cleanup and flag events; never reparse rendered proof
 text. Shared destructor glue is emitted on demand as `rg.drop.N`, with one

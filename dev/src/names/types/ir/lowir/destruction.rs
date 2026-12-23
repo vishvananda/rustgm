@@ -25,7 +25,11 @@ impl Lower<'_> {
         for statement in rest.iter().take(8) {
             match statement.kind {
                 Instruction::DropFlag(other, _) if other == index => return true,
-                Instruction::DropFlag(..) | Instruction::Live(_) => {}
+                // The value has already been evaluated. Only the write
+                // to the local remains. It neither reads a flag nor unwinds.
+                Instruction::DropFlag(..)
+                | Instruction::Live(_)
+                | Instruction::Store(Place::Local(_), _) => {}
                 _ => break,
             }
         }

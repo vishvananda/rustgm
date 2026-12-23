@@ -1,5 +1,10 @@
 # PA17 fixture ownership
 
+The [eight-arm match](spec/field-moves/scaling-arms-8.rs) and
+[partially initialized array](spec/counters/conditional-array-gaps.rs)
+exercise immediately overwritten flag clears around local stores.
+Check the transfer itself and the destructor counts on both exits.
+
 Every source is registered in `manifest.json` with declared frontend, rustc and,
 for accepted programs, native outcomes. These are original RustGM tests;
 `maintainer_origin` records promoted vectors. No upstream reference text is used.

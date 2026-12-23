@@ -34,7 +34,6 @@ function @rg.19(%p0 : ptr) -> void {
     %t0 = load ptr $s0
     %t1 = addr $s4
     call void @rg.14(%t1, %t0)
-    store u8 0, $s3
     %t2 = addr $s4
     %t3 = addr $s1
     copyobj 8x8 %t2, %t3

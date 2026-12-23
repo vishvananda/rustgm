@@ -34,7 +34,6 @@ function @rg.18(%p0 : i1) -> void {
     %t9 = index u8 %t8, 2
     %t10 = addr $s6
     copyobj 1x1 %t10, %t9
-    store u8 0, $s3
     %t11 = addr $s7
     %t12 = addr $s1
     copyobj 3x1 %t11, %t12

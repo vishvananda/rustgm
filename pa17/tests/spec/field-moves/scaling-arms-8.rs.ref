@@ -445,8 +445,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     %t26 = addr $s77
     %t27 = addr $s76
     call void @rg.24(%t26, %t27, 7)
-    store u8 0, $s52
-    store u8 0, $s53
     store u8 1, $s52
     store u8 1, $s53
     %t28 = load i64 $s77
@@ -585,8 +583,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     %t80 = addr $s84
     %t81 = addr $s83
     call void @rg.24(%t80, %t81, 6)
-    store u8 0, $s55
-    store u8 0, $s56
     store u8 1, $s55
     store u8 1, $s56
     %t82 = load i64 $s84
@@ -725,8 +721,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     %t134 = addr $s91
     %t135 = addr $s90
     call void @rg.24(%t134, %t135, 5)
-    store u8 0, $s58
-    store u8 0, $s59
     store u8 1, $s58
     store u8 1, $s59
     %t136 = load i64 $s91
@@ -865,8 +859,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     %t188 = addr $s98
     %t189 = addr $s97
     call void @rg.24(%t188, %t189, 4)
-    store u8 0, $s61
-    store u8 0, $s62
     store u8 1, $s61
     store u8 1, $s62
     %t190 = load i64 $s98
@@ -1005,8 +997,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     %t242 = addr $s105
     %t243 = addr $s104
     call void @rg.24(%t242, %t243, 3)
-    store u8 0, $s64
-    store u8 0, $s65
     store u8 1, $s64
     store u8 1, $s65
     %t244 = load i64 $s105
@@ -1145,8 +1135,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     %t296 = addr $s112
     %t297 = addr $s111
     call void @rg.24(%t296, %t297, 2)
-    store u8 0, $s67
-    store u8 0, $s68
     store u8 1, $s67
     store u8 1, $s68
     %t298 = load i64 $s112
@@ -1285,8 +1273,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     %t350 = addr $s119
     %t351 = addr $s118
     call void @rg.24(%t350, %t351, 1)
-    store u8 0, $s70
-    store u8 0, $s71
     store u8 1, $s70
     store u8 1, $s71
     %t352 = load i64 $s119
@@ -1425,8 +1411,6 @@ function @rg.42(%p0 : ptr, %p1 : i1) -> u32 {
     %t404 = addr $s126
     %t405 = addr $s125
     call void @rg.24(%t404, %t405, 0)
-    store u8 0, $s73
-    store u8 0, $s74
     store u8 1, $s73
     store u8 1, $s74
     %t406 = load i64 $s126

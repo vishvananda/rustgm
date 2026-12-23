@@ -101,7 +101,6 @@ function @rg.25(%p0 : u8) -> void {
     %t33 = addr $s4
     %t34 = addr $s22
     copyobj 24x8 %t33, %t34
-    store u8 0, $s11
     %t35 = addr $s22
     %t36 = addr $s6
     copyobj 24x8 %t35, %t36
