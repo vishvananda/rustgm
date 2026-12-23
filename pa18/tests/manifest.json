@@ -9237,6 +9237,55 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/bounds/nested/field-mut-ref.rs",
+      "source_sha256": "13002ae25ecae2139bf7f59199c10e52a8d6a10ad2835877e9dbd74200850218",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa18.bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/bounds/nested/constant.rs",
+      "source_sha256": "375783f0143ad2d0a74d5f25d6edf0556ccb8737e49931dbc88436885da2e0f7",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa18.bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/bounds/nested/field-shared.rs",
+      "source_sha256": "1f91324bfe1915a8af8a04884f6594a70309ce61c547372cd306c477e1778b93",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa18.bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

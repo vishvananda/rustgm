@@ -1,0 +1,1 @@
+ERROR: file 0: 77: bound lifetime in an associated type equality must appear in a trait input

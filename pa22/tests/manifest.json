@@ -6901,6 +6901,59 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/projections/field-size/determined.rs",
+      "source_sha256": "e9083c0f3b5c5cb757a7311f8dfc708b1176356082385d6b82094988c10fdc28",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa22.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/field-size/slice.rs",
+      "source_sha256": "907c53105d639337643d8b469af81c7c2255af8f93bb931d319bcc0f48775569",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa22.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/projections/field-size/static-slice.rs",
+      "source_sha256": "d45ed0f66adf7bb4bfce5527ec6188446c579a1e68e93915b3d46a49d9b03651",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa22.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

@@ -858,6 +858,15 @@ impl Formation {
         result: TypeId,
         (solver, terms): (&mut TraitProof, &mut Terms),
     ) -> Result<()> {
+        let mut result = result;
+        if checker.typed.types.contains_projection(result) {
+            self.assumptions.normalize_equations(
+                checker,
+                site,
+                std::slice::from_mut(&mut result),
+                0,
+            )?;
+        }
         self.proof.well_formed(&checker.typed, result, false, site);
         self.applications.start([result]);
         while let Some((ty, depth)) = self.applications.next(&checker.typed.types) {
@@ -921,7 +930,16 @@ impl Formation {
         } else if !matches!(predicate, Predicate::Capability(ty, cap, _) if cap.holds(&checker.typed.types, ty))
         {
             let predicate = match predicate {
-                Predicate::Capability(ty, cap, _) => {
+                Predicate::Capability(mut ty, cap, _) => {
+                    assumptions.normalize_equations(
+                        checker,
+                        site,
+                        std::slice::from_mut(&mut ty),
+                        0,
+                    )?;
+                    if cap.holds(&checker.typed.types, ty) {
+                        return Ok(());
+                    }
                     Predicate::Capability(ty, cap, CapabilityCause::TraitResult)
                 }
                 predicate => predicate,

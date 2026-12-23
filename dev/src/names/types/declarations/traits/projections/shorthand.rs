@@ -160,7 +160,7 @@ impl Annotation<'_, '_> {
                     let assumed = self
                         .projection_assumptions
                         .is_some_and(|scope| scope.contains(goal))
-                        && !goal.has_concrete_inputs(&self.checker.typed.types);
+                        && !goal.has_runtime_inputs(&self.checker.typed);
                     // A where clause can use the projection on either side
                     // of the colon, including inside its receiver type.
                     let bound = self.checker.for_lowir
@@ -217,7 +217,7 @@ impl Annotation<'_, '_> {
                     if (self.projection_parent == Some(owner)
                         && self.signature_source.is_some()
                         && (self.checker.inspect_traits
-                            || !goal.has_concrete_inputs(&self.checker.typed.types))
+                            || !goal.has_runtime_inputs(&self.checker.typed))
                         || (self.checker.inspect_traits || self.checker.constants.inspect)
                             && self.projection_owner.is_some_and(|def| {
                                 self.checker.typed.traits.constant_owner(def).is_some()

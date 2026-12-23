@@ -2038,6 +2038,7 @@ impl Checker<'_> {
         self.validate_legacy_frames()?;
         if self.flow.regions {
             self.complete_nominal_regions()?;
+            self.apply_field_equalities()?;
         }
         drop_impls.complete(self)?;
         let applications = self.prepare_application_range(self.listing.semantics)?;

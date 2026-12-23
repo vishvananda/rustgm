@@ -116,6 +116,8 @@
   "tests/spec/unions/pattern-safe.rs",
   "tests/spec/unions/pattern-two-fields.rs",
   "tests/spec/unions/pattern-unsafe.rs",
+  "tests/spec/unions/projected-byte.rs",
+  "tests/spec/unions/projected-owner.rs",
   "tests/spec/unions/raw-address-safe.rs",
   "tests/spec/unions/raw-array-element-safe.rs",
   "tests/spec/unions/raw-nested-field-safe.rs",
@@ -6315,6 +6317,46 @@
   {
    "path": "tests/spec/union-borrows/length-byte-reject.rs",
    "source_sha256": "522c2945c0dd467b214498cd9f2b7c2b6bb5f6eecb16fceb6677ace5be1c4707",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.unions"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   }
+  },
+  {
+   "path": "tests/spec/unions/projected-byte.rs",
+   "source_sha256": "9647b4a5fd8965b3e26d5a8b16044918ebe78ee1ed8f8f80a4b0061354d4c5c8",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.unions"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/unions/projected-owner.rs",
+   "source_sha256": "ab96daf928744f2140d84fa93afa189aeab1be07837ccca5c21da4fa1fb32045",
    "exit_status": 1,
    "input": "file",
    "features": [

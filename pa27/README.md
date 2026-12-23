@@ -162,6 +162,11 @@ containing union. Use the canonical `ManuallyDrop` rules for eligible fields,
 and run an explicit union destructor without automatically destroying the
 overlapping fields.
 
+For a projected field, apply the union's declared equalities before
+checking whether the field is allowed. [`Item = u8`](tests/spec/unions/projected-byte.rs)
+allows a byte field. [`Item = Owner`](tests/spec/unions/projected-owner.rs)
+requires a wrapper such as `ManuallyDrop` when `Owner` lacks `Copy`.
+
 A reference read from a field written with another pointer type keeps the
 stored address and metadata and views that storage at its own pointee type,
 as a pointer cast does. A pointer to a slice, a `str` or a struct ending in

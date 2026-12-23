@@ -31,6 +31,14 @@ instantiates it for the requested application; it does not grant the caller a
 new universal assumption or equate unrelated lifetimes. Preserve correlations
 across multiple bound lifetimes, associated results and nested callable binders.
 
+Check the bounds of nested types even in an unused
+[where clause](tests/spec/binders/nested/predicate.rs) or impl header.
+For `Option<Window<T>>` where `Window` requires `T: for<'a> Read<'a>`,
+compare a [universal impl](tests/spec/binders/nested/impl-all.rs) with
+[one for `'static`](tests/spec/binders/nested/impl-static.rs). Reject
+[a binder used only in an associated equality's result](tests/spec/binders/nested/missing-input.rs).
+Its lifetime must also appear in the trait's inputs.
+
 A quantified equality determines a callee parameter the same way when its
 result does not name the binder's lifetimes: `F: for<'a> Apply<&'a T, Out = X>`
 infers `X` from the normal form of `<F as Apply<&'a T>>::Out` for a fresh `'a`,
@@ -137,6 +145,11 @@ A [family equality](tests/spec/families/member-bounds/borrow.rs) that
 borrows `Self::Word` for `'a` can use the family's own `Self::Word: 'a`
 clause. Reject the equality if that [bound is missing](tests/spec/families/member-bounds/borrow-reject.rs)
 and no other premise proves it.
+
+Use the enclosing impl's equalities together with the family's own bounds.
+For example, [`T: View<Item = u8>`](tests/spec/families/sized-equality.rs)
+proves that a family defined as `T::Item` satisfies its default `Sized`
+requirement even if `View` permits unsized items.
 
 Apply the pinned rules for required where clauses on GAT declarations, including
 requirements inferred from method uses, their intersection across multiple uses

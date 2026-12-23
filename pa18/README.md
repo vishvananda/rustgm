@@ -143,6 +143,13 @@ reference well-formedness. An assumption about a composite type is not a proof
 of an arbitrary stronger element bound. Imported or reexported built-ins keep
 their identity; a user trait with the same spelling does not acquire it.
 
+Check the bounds of each type application nested in a field or constant
+annotation, even if no value of that type is constructed. A
+[shared reference](tests/spec/bounds/nested/field-shared.rs) satisfies
+`Packet<T: Copy>`. A [mutable reference](tests/spec/bounds/nested/field-mut-ref.rs)
+fails that requirement. Initializing an [optional packet](tests/spec/bounds/nested/constant.rs)
+with `None` still requires its payload type to be well formed.
+
 Composite builtin assumptions respect proved lifetime identity. For example,
 `(&'x u8, &'x u8, T): Copy` permits copying `(&'x u8, &'y u8, T)` when
 `'x: 'y` and `'y: 'x` establish equality. Transitive, static and implied

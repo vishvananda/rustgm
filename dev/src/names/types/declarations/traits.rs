@@ -1383,6 +1383,67 @@ impl Checker<'_> {
         Ok(())
     }
 
+    fn check_impl_subject(
+        &mut self,
+        (source, target): (Site, Site),
+        implementation: Implementation,
+        nested: &mut super::generics::NominalApplications,
+        assumptions: &Assumptions,
+        (proof, trait_proof, terms): (&mut regions::Proof, &mut TraitProof, &mut Terms),
+    ) -> Result<()> {
+        let goal = implementation.application;
+        let mut nominal_input = false;
+        if let Some(&inputs) = self
+            .typed
+            .associated
+            .header_inputs
+            .get(&implementation.owner)
+        {
+            proof.assume_input_formation(&self.typed, inputs, source);
+            nominal_input = (self.graph.has_source_sysroot()
+                || self.typed.nominal_parameter_outlives(goal.subject))
+                && self.typed.types.lists.get(inputs).contains(&goal.subject);
+        }
+        if self.generics.has_nominal_requirements() {
+            nested.start([goal.subject]);
+            if matches!(self.typed.types.get(goal.subject), Shape::Aggregate(..)) {
+                // The owner itself has special implied outlives rules below.
+                nested.next(&self.typed.types);
+            }
+            self.require_header_nominals(target, nested, assumptions, (proof, trait_proof, terms))?;
+        }
+        let required = self.nominal_requirements(target, goal.subject, false)?;
+        proof.well_formed(&self.typed, goal.subject, false, target);
+        for predicate in required {
+            if matches!(
+                predicate,
+                Predicate::Trait(_) | Predicate::ProjectionEq(..) | Predicate::ForAll(_)
+            ) {
+                if !trait_proof.prove_type_requirement(
+                    self,
+                    source,
+                    terms,
+                    assumptions,
+                    predicate,
+                    proof,
+                )? {
+                    return Err(self.error(
+                        source,
+                        "nominal type argument must implement its declared trait",
+                    ));
+                }
+            } else {
+                // A nominal receiver carries its declared outlives
+                // bounds. Use the written input rather than inferring
+                // premises from a projection selected during formation.
+                let implied = nominal_input
+                    && matches!(predicate, Predicate::Type(..) | Predicate::Region(..));
+                proof.predicate(&self.typed, predicate, implied, source);
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::names::types) fn validate_trait_headers(
         &mut self,
         quantified_supertraits: &mut Vec<regions::quantified::Clause>,
@@ -1417,6 +1478,7 @@ impl Checker<'_> {
         let mut conformance = conformance::Conformance::default();
         let mut projected_outlives = results::ProjectionOutlives::default();
         let mut callable_methods = Vec::new();
+        let mut nested = super::generics::NominalApplications::default();
         let mut result_formation = self
             .typed
             .traits
@@ -1486,47 +1548,13 @@ impl Checker<'_> {
                 &assumptions,
                 (&mut trait_proof, &mut terms, &mut proof),
             )?;
-            let mut nominal_input = false;
-            if let Some(&inputs) = self
-                .typed
-                .associated
-                .header_inputs
-                .get(&implementation.owner)
-            {
-                proof.assume_input_formation(&self.typed, inputs, source);
-                nominal_input = (self.graph.has_source_sysroot()
-                    || self.typed.nominal_parameter_outlives(goal.subject))
-                    && self.typed.types.lists.get(inputs).contains(&goal.subject);
-            }
-            let required = self.nominal_requirements(source.child(target), goal.subject, false)?;
-            proof.well_formed(&self.typed, goal.subject, false, source.child(target));
-            for predicate in required {
-                if matches!(
-                    predicate,
-                    Predicate::Trait(_) | Predicate::ProjectionEq(..) | Predicate::ForAll(_)
-                ) {
-                    if !trait_proof.prove_type_requirement(
-                        self,
-                        source,
-                        &mut terms,
-                        &assumptions,
-                        predicate,
-                        &mut proof,
-                    )? {
-                        return Err(self.error(
-                            source,
-                            "nominal type argument must implement its declared trait",
-                        ));
-                    }
-                } else {
-                    // A nominal receiver carries its declared outlives
-                    // bounds. Use the written input rather than inferring
-                    // premises from a projection selected during formation.
-                    let implied = nominal_input
-                        && matches!(predicate, Predicate::Type(..) | Predicate::Region(..));
-                    proof.predicate(&self.typed, predicate, implied, source);
-                }
-            }
+            self.check_impl_subject(
+                (source, source.child(target)),
+                implementation,
+                &mut nested,
+                &assumptions,
+                (&mut proof, &mut trait_proof, &mut terms),
+            )?;
             let result_start = proof.requirement_count();
             if let Some(formation) = &mut result_formation {
                 formation.check(

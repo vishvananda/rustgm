@@ -1261,6 +1261,10 @@ impl ResultFormation {
             if self.walk.exhausted {
                 return Err(checker.error(site, "associated type lifetime work budget exhausted"));
             }
+            let mut ty = ty;
+            if checker.typed.types.contains_projection(ty) {
+                assumptions.normalize_equations(checker, site, std::slice::from_mut(&mut ty), 0)?;
+            }
             if checker.typed.types.contains_projection(ty) {
                 let premises = self.projection_premises.get_or_insert_with(Box::default);
                 let first = premises.implied.len();

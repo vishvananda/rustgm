@@ -34107,6 +34107,170 @@
         "kind": "codegen",
         "reason": "Type inference in an unused body is checked during compilation. The entry point is empty."
       }
+    },
+    {
+      "path": "tests/spec/associated-types/equality-formation/unbounded.rs",
+      "source_sha256": "feaa7af9b250cdea0eb0ff5d1da3df411eebf1917db0894f8a8d992757efeee7",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.associated-types"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/associated-types/equality-formation/static.rs",
+      "source_sha256": "2eb7a8294a3e16d70e946cdab756eff581218893223a4a6c2b6f212230d9d19a",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.associated-types"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/associated-types/equality-formation/copy.rs",
+      "source_sha256": "5710ca12d4e4215ceb282155997e9feddc5ce828e76a00477684a1ea287eb853",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.associated-types"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/associated-types/equality-formation/sibling.rs",
+      "source_sha256": "e016d5cc66fa6d4266965e54b3cb50bec3f7283480ca4ff5e7a1078823b9a28d",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.associated-types"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/associated-types/equality-formation/projected-borrow.rs",
+      "source_sha256": "0c53b3b5100d2fb3dbbbfe95d863b1e83839041d724b092bdbce8381173c8a03",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.associated-types"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/reference-selected.rs",
+      "source_sha256": "f54642c170b00ab23115f67c0344e44c0e83c29c11195349d7211a09caae4197",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/reference-body.rs",
+      "source_sha256": "c9fb49be54d9622f209e1fff2403156268007dcf36a4b70ecf3749cd587aab7d",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/reference-projected.rs",
+      "source_sha256": "9a8b84a661f039ac63a0f4c08f2623ab67287b058d26e0a4a31b4515becfd6c8",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/normalized-method-result.rs",
+      "source_sha256": "7ceecfc765ad9fab249b1749ac52880618d233d398f007ce8e2b644d51bd4b51",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

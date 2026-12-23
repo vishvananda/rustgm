@@ -1,0 +1,32 @@
+function @rg.20() -> void {
+  slot $s0 : obj<1x1>
+  block ^b0:
+    store u8 9, $s0
+    %t0 = addr $s0
+    %t1 = call u8 @rg.19.i1(%t0)
+    %t2 = cmp eq u8 %t1, 9
+    %t3 = convert trunc i1 i64 %t2
+    %t4 = copy u8 %t3
+    %t5 = cmp eq u8 %t4, 0
+    branch %t5, ^b1, ^b2
+  block ^b2:
+    %t6 = binary udiv u8 1, %t4
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.19.i1(%p0 : ptr) -> u8 {
+  slot $s0 : obj<1x1>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 1x1 %p0, %t0
+    %t1 = load u8 $s0
+    return u8 %t1
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.20()
+    return i64 0
+}

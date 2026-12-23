@@ -37,7 +37,7 @@ impl Checker<'_> {
             .results
             .as_ref()?
             .impl_application(owner)?;
-        (!goal.has_concrete_inputs(&self.typed.types) && assumptions.contains(goal))
+        (!goal.has_runtime_inputs(&self.typed) && assumptions.contains(goal))
             .then(|| self.typed.types.get(signature))
     }
 
@@ -747,7 +747,7 @@ impl Conformance {
     ) -> Result<TypeId> {
         let arguments = environment.extra;
         if arguments.len() == rigid
-            || goal.has_concrete_inputs(&environment.checker.typed.types)
+            || goal.has_runtime_inputs(&environment.checker.typed)
             || !promises.iter().any(|&(_, predicate)| {
                 matches!(predicate, Predicate::Trait(bound) if bound.subject == goal.subject)
             })

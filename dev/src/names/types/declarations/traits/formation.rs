@@ -530,8 +530,10 @@ impl Checker<'_> {
         let mut trace = Elaboration::default();
         let mut shapes = AssumptionShapes::default();
         let mut applications = Vec::new();
+        let mut equalities = Vec::new();
         let mut quantified_inputs = Vec::new();
         let mut argument_requirements = HashMap::default();
+        let mut nominals = super::generics::NominalApplications::default();
         let mut projected_outlives = results::ProjectionOutlives::default();
         let mut written_bounds = Vec::new();
         let mut written_members = Vec::new();
@@ -593,33 +595,22 @@ impl Checker<'_> {
             if self.for_lowir && self.typed.contracts.quantifiers.get().is_some() {
                 self.quantified_formation_inputs(owner, &written_bounds, &mut quantified_inputs);
             }
+            equalities.clear();
+            equalities.extend(
+                self.owner_predicates(owner)
+                    .iter()
+                    .chain(&written_bounds)
+                    .copied()
+                    .filter(|&(_, p)| matches!(p, Predicate::ProjectionEq(..))),
+            );
             if applications.is_empty()
+                && equalities.is_empty()
                 && quantified_inputs.is_empty()
                 && predicate_annotations.is_none()
             {
                 continue;
             }
-            let source = self
-                .graph
-                .def(owner)
-                .site
-                .or_else(|| self.graph.operator_trait(owner).map(|header| header.source))
-                .or_else(|| {
-                    self.graph.iteration_trait(owner)?;
-                    Some(self.graph.iteration.as_ref()?.1)
-                })
-                .or_else(|| {
-                    let header = self.graph.comparison.as_ref()?;
-                    header.trait_kind(owner).map(|_| header.source)
-                })
-                .ok_or(Missing("iteration entry"))?;
-            let signature = self.typed.definitions[owner.index()].and_then(|ty| {
-                if let Shape::Item(_, signature, ..) = self.typed.types.get(ty) {
-                    Some(signature)
-                } else {
-                    None
-                }
-            });
+            let (source, signature) = self.trait_bound_context(owner)?;
             let checkpoint = ((!self.bound_signature_equations(owner).is_empty()
                 || !self.caller_signature_equations(owner).is_empty()
                 || self.captured_result_proof(owner).is_some()
@@ -719,9 +710,15 @@ impl Checker<'_> {
                     &assumptions,
                     (&mut proof, &mut solver, &mut terms),
                     &mut argument_requirements,
+                    &mut nominals,
                 )?;
             }
-            self.form_result_equalities(&written_bounds, &assumptions, &mut proof)?;
+            self.form_result_equalities(
+                &equalities,
+                &mut nominals,
+                &assumptions,
+                (&mut proof, &mut solver, &mut terms),
+            )?;
             proof.prove_capabilities(&self.typed, self.graph, source, [])?;
             let outlives = proof.check_outlives(self.graph, source, ARGUMENT_LIFETIME);
             if outlives.is_err()
@@ -761,15 +758,21 @@ impl Checker<'_> {
     // of Z. Forming the reference still requires `Self::W: 'a`, even
     // when the trait has no implementation.
     fn form_result_equalities(
-        &self,
+        &mut self,
         bounds: &[(Site, Predicate)],
+        nominals: &mut super::generics::NominalApplications,
         assumptions: &Assumptions,
-        proof: &mut regions::Proof,
+        (proof, solver, terms): (&mut regions::Proof, &mut TraitProof, &mut Terms),
     ) -> Result<()> {
         for &(site, predicate) in bounds {
-            let Predicate::ProjectionEq(left, right) = predicate else {
+            let Predicate::ProjectionEq(left, mut right) = predicate else {
                 continue;
             };
+            if self.typed.types.contains_projection(right) {
+                assumptions.normalize_equations(self, site, std::slice::from_mut(&mut right), 0)?;
+            }
+            nominals.start([right]);
+            self.require_header_nominals(site, nominals, assumptions, (proof, solver, terms))?;
             if !self.typed.types.has_regions(right) {
                 continue;
             }
@@ -790,6 +793,31 @@ impl Checker<'_> {
             }
         }
         Ok(())
+    }
+
+    fn trait_bound_context(&self, owner: DefId) -> Result<(Site, Option<TypeId>)> {
+        let source = self
+            .graph
+            .def(owner)
+            .site
+            .or_else(|| self.graph.operator_trait(owner).map(|header| header.source))
+            .or_else(|| {
+                self.graph.iteration_trait(owner)?;
+                Some(self.graph.iteration.as_ref()?.1)
+            })
+            .or_else(|| {
+                let header = self.graph.comparison.as_ref()?;
+                header.trait_kind(owner).map(|_| header.source)
+            })
+            .ok_or(Missing("iteration entry"))?;
+        let signature = self.typed.definitions[owner.index()].and_then(|ty| {
+            if let Shape::Item(_, signature, ..) = self.typed.types.get(ty) {
+                Some(signature)
+            } else {
+                None
+            }
+        });
+        Ok((source, signature))
     }
 
     fn trait_application_owners(&self) -> (Vec<DefId>, Vec<(DefId, DefId)>) {
@@ -973,6 +1001,49 @@ impl Checker<'_> {
         solver.prove_type_requirement(checker, owner, terms, assumptions, spelled, proof)
     }
 
+    // A bound is evidence about its subject. It does not discharge the
+    // obligations of a nested nominal used to write that subject or its inputs.
+    pub(super) fn require_header_nominals(
+        &mut self,
+        site: Site,
+        applications: &mut super::generics::NominalApplications,
+        assumptions: &Assumptions,
+        (proof, solver, terms): (&mut regions::Proof, &mut TraitProof, &mut Terms),
+    ) -> Result<()> {
+        if !self.generics.has_nominal_requirements() {
+            return Ok(());
+        }
+        let mut substitutions = regions::substitute::Substituter::default();
+        while let Some((ty, depth)) = applications.next(&self.typed.types) {
+            for bound in self.nominal_requirements(site, ty, false)? {
+                let Some(requirement) = super::generics::storage_requirement(
+                    &mut self.typed,
+                    &mut substitutions,
+                    bound,
+                    depth,
+                ) else {
+                    continue;
+                };
+                if let Predicate::Capability(..) = requirement {
+                    proof.predicate(&self.typed, requirement, false, site);
+                } else if !solver.prove_type_requirement(
+                    self,
+                    site,
+                    terms,
+                    assumptions,
+                    requirement,
+                    proof,
+                )? {
+                    return Err(self.error(
+                        site,
+                        "nominal type argument must implement its declared trait",
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn validate_trait_arguments(
         &mut self,
         (owner, site): (Site, Site),
@@ -980,7 +1051,22 @@ impl Checker<'_> {
         assumptions: &Assumptions,
         (proof, solver, terms): (&mut regions::Proof, &mut TraitProof, &mut Terms),
         argument_requirements: &mut HashMap<DefId, Vec<Predicate>>,
+        applications: &mut super::generics::NominalApplications,
     ) -> Result<()> {
+        let types = &self.typed.types;
+        applications.start(
+            std::iter::once(goal.subject).chain(
+                types
+                    .arguments
+                    .get(goal.arguments)
+                    .iter()
+                    .filter_map(|&arg| match arg {
+                        Argument::Type(ty) => ty.concrete(),
+                        Argument::Const(_) => None,
+                    }),
+            ),
+        );
+        self.require_header_nominals(site, applications, assumptions, (proof, solver, terms))?;
         let types = &self.typed.types;
         // A trait bound may assume its subject implements the trait, but its
         // storage must still be well formed, even for an unused declaration.

@@ -18417,6 +18417,94 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/binders/nested/predicate.rs",
+      "source_sha256": "df3cbc9acfe1a1d9a2950968b31344580902a58fe490fd0140bd88d322b64823",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/nested/impl-static.rs",
+      "source_sha256": "53ff88a8512d6df04bd28a83f2d65d11e3529108ff93934bfc8016cf8c2cae0e",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/nested/impl-all.rs",
+      "source_sha256": "f4a129ba2be6e1ae5ac27dd11bb92e03dcaa6e8db082afd03a4a061eaee90ce8",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/nested/missing-input.rs",
+      "source_sha256": "c2802157e73b4249cf6121cac8cb9a41981b6da40f9b63278bfd162a53aae4ca",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/families/sized-equality.rs",
+      "source_sha256": "76c2b6fe3f4b84dd2f7ac1ef767a77734666edf049a759baeb446a2f0199c703",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

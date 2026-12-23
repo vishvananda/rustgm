@@ -49,6 +49,56 @@ impl FieldDeclarations {
 }
 
 impl Checker<'_> {
+    // Check parameter uses and variance against the written field before
+    // replacing a projection. Only this owner's explicit equalities determine
+    // its field storage and constructor input types.
+    pub(in crate::names::types) fn apply_field_equalities(&mut self) -> Result<()> {
+        use super::super::declarations::traits::Assumptions;
+        if !self.typed.aggregates.has_projected_fields {
+            return Ok(());
+        }
+        let mut equations = Assumptions::default();
+        let mut roots = Vec::new();
+        for index in 0..self.typed.aggregates.nominals.len() {
+            let nominal = &self.typed.aggregates.nominals[index];
+            if !nominal.projected_fields {
+                continue;
+            }
+            let Shape::Aggregate(def, ..) = self.typed.types.get(nominal.ty) else {
+                unreachable!()
+            };
+            let Some(contract) = self.typed.contracts.nominals.get(&def) else {
+                continue;
+            };
+            equations.clear();
+            for &(_, predicate) in &contract.declared {
+                if let Predicate::ProjectionEq(left, right) = predicate {
+                    equations.record_equation(left, right);
+                }
+            }
+            if !equations.has_equations() {
+                continue;
+            }
+            let source = nominal.source;
+            for variant in nominal.variants.clone() {
+                let range = self.typed.aggregates.variants[variant as usize]
+                    .fields
+                    .clone();
+                roots.clear();
+                roots.extend(
+                    range
+                        .clone()
+                        .map(|field| self.typed.aggregates.fields[field as usize].ty),
+                );
+                equations.normalize_equations(self, source, &mut roots, 0)?;
+                for (field, ty) in range.zip(roots.drain(..)) {
+                    self.typed.aggregates.fields[field as usize].ty = ty;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn record_projected_field(&mut self, index: u32, ty: TypeId) {
         let aggregates = &mut self.typed.aggregates;
         let nominal = &mut aggregates.nominals[index as usize];
@@ -89,16 +139,7 @@ impl Checker<'_> {
                     debug_assert_eq!(completed, Some(def));
                 }
                 let predicates = predicates?;
-                let quantified = predicates
-                    .iter()
-                    .any(|&(_, predicate)| matches!(predicate, Predicate::ForAll(_)));
-                if quantified
-                    || predicates
-                        .iter()
-                        .any(|&(_, predicate)| matches!(predicate, Predicate::Trait(_)))
-                {
-                    self.generics.record_nominal_trait_bounds(def, quantified);
-                }
+                self.generics.record_nominal_bounds(def, &predicates);
                 self.typed.contracts.nominals.insert(
                     def,
                     super::super::regions::nominals::Nominal::new(arity.unwrap_or(0), predicates),

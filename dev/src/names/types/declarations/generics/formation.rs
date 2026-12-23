@@ -459,6 +459,21 @@ fn rebase_region(
     }
 }
 
+pub(in crate::names::types::declarations) fn storage_requirement(
+    typed: &mut TypedCrate,
+    substitute: &mut regions::substitute::Substituter,
+    predicate: Predicate,
+    enclosing: u32,
+) -> Option<Predicate> {
+    if matches!(
+        predicate,
+        Predicate::Capability(_, regions::Capability::Copy | regions::Capability::Clone, _)
+    ) {
+        return Some(predicate);
+    }
+    rebase_nominal_requirement(typed, substitute, predicate, enclosing)
+}
+
 pub(super) fn rebase_nominal_requirement(
     typed: &mut TypedCrate,
     substitute: &mut regions::substitute::Substituter,
@@ -591,17 +606,18 @@ impl Checker<'_> {
             let mut started = false;
             while let Some((ty, depth)) = applications.next(&self.typed.types) {
                 for predicate in self.nominal_requirements(source, ty, false)? {
-                    let Some(requirement) = rebase_nominal_requirement(
-                        &mut self.typed,
-                        &mut substitutions,
-                        predicate,
-                        depth,
-                    ) else {
+                    let Some(requirement) =
+                        storage_requirement(&mut self.typed, &mut substitutions, predicate, depth)
+                    else {
                         continue;
                     };
                     if !started {
                         started = true;
                         proof.start(0, 0, &[]);
+                    }
+                    if let Predicate::Capability(..) = requirement {
+                        proof.predicate(&self.typed, requirement, false, source);
+                        continue;
                     }
                     let Predicate::Trait(goal) = requirement else {
                         if !solver.prove_type_requirement(
@@ -652,6 +668,7 @@ impl Checker<'_> {
                 }
             }
             if started {
+                proof.prove_capabilities(&self.typed, self.graph, source, [])?;
                 proof.check(self.graph, source)?;
             }
         }
@@ -663,7 +680,7 @@ impl Checker<'_> {
         witness_ends: &mut HashMap<DefId, NonZeroU32>,
     ) -> Result<()> {
         use super::super::traits::{Assumptions, DeclarationAliases, TraitProof};
-        if !self.generics.has_nominal_traits() {
+        if !self.generics.has_nominal_requirements() {
             return Ok(());
         }
         let mut applications = NominalApplications::default();
@@ -703,6 +720,7 @@ impl Checker<'_> {
                 if !self
                     .generics
                     .has_nominal_trait_bounds(Some(self.typed.types.get(field)))
+                    && !matches!(self.typed.types.get(field), Shape::Aggregate(def,..) if self.generics.nominals_with_capabilities.contains(&def))
                 {
                     continue;
                 }
@@ -711,12 +729,9 @@ impl Checker<'_> {
                     previous = Some(field);
                 }
                 for &predicate in &requirements {
-                    let Some(requirement) = rebase_nominal_requirement(
-                        &mut self.typed,
-                        &mut substitutions,
-                        predicate,
-                        depth,
-                    ) else {
+                    let Some(requirement) =
+                        storage_requirement(&mut self.typed, &mut substitutions, predicate, depth)
+                    else {
                         continue;
                     };
                     if !started {
@@ -738,6 +753,10 @@ impl Checker<'_> {
                         for &(site, predicate) in &assumptions.implied {
                             proof.predicate(&self.typed, predicate, true, site);
                         }
+                    }
+                    if let Predicate::Capability(..) = requirement {
+                        proof.predicate(&self.typed, requirement, false, source);
+                        continue;
                     }
                     if let Predicate::ForAll(id) = requirement {
                         let mut clause = self.typed.quantified(id);
@@ -797,6 +816,7 @@ impl Checker<'_> {
                 }
             }
             if started {
+                proof.prove_capabilities(&self.typed, self.graph, source, [])?;
                 proof.check(self.graph, source).map_err(|_| self.error(
                     source,
                     "trait argument lifetime requirement is not satisfied: required lifetime does not outlive its target",

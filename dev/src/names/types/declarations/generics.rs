@@ -6,6 +6,7 @@ mod parameter_constraints;
 mod record_results;
 mod signature_regions;
 use crate::names::types::store::length_words;
+pub(super) use formation::storage_requirement;
 pub(in crate::names::types) use formation::{
     NominalApplications, rebase_callable_goal, rebase_callable_requirement, rebase_callable_types,
     rewrite_goal_regions,
@@ -125,6 +126,7 @@ pub(in crate::names::types) struct Generics {
     default_lifetime_bounds: Option<Box<HashSet<Site>>>,
     object_defaults: Option<Box<HashMap<DefId, ObjectDefault>>>,
     nominals_with_trait_bounds: HashMap<DefId, bool>,
+    nominals_with_capabilities: HashSet<DefId>,
     active_defaults: Vec<DefId>,
     const_types: HashMap<DefId, TypeId>,
     active_const_types: Vec<DefId>,
@@ -219,12 +221,41 @@ impl Generics {
         !self.nominals_with_trait_bounds.is_empty()
     }
 
-    pub(in crate::names::types) fn record_nominal_trait_bounds(
+    pub(in crate::names::types) fn record_nominal_bounds(
         &mut self,
         owner: DefId,
-        quantified: bool,
+        predicates: &[(Site, Predicate)],
     ) {
-        self.nominals_with_trait_bounds.insert(owner, quantified);
+        let quantified = predicates
+            .iter()
+            .any(|&(_, p)| matches!(p, Predicate::ForAll(_)));
+        if quantified
+            || predicates
+                .iter()
+                .any(|&(_, p)| matches!(p, Predicate::Trait(_)))
+        {
+            self.nominals_with_trait_bounds.insert(owner, quantified);
+        }
+        if self.parameters[self.range(owner)]
+            .iter()
+            .any(|p| p.required & (COPY | CLONE) != 0)
+            || predicates.iter().any(|&(_, p)| {
+                matches!(
+                    p,
+                    Predicate::Capability(
+                        _,
+                        regions::Capability::Copy | regions::Capability::Clone,
+                        _
+                    )
+                )
+            })
+        {
+            self.nominals_with_capabilities.insert(owner);
+        }
+    }
+
+    pub(super) fn has_nominal_requirements(&self) -> bool {
+        self.has_nominal_traits() || !self.nominals_with_capabilities.is_empty()
     }
 
     pub(in crate::names::types) fn has_nominal_trait_bounds<T: Copy>(
@@ -367,7 +398,7 @@ impl Checker<'_> {
         if !check_capabilities && !declared_outlives && !declared_traits {
             return Ok(());
         }
-        if declared_traits {
+        if self.generics.has_nominal_requirements() {
             self.check_initializer_nominal_traits()?;
         }
         let mut proof = regions::Proof::default();

@@ -1,6 +1,7 @@
 use super::{
-    Annotation, Application, Assumptions, Checker, DefId, Evidence, HashMap, LifetimeMode, List,
-    Missing, Predicate, ProofWork, Region, Result, Shape, Site, TypeId, formation, regions,
+    Annotation, Application, Assumptions, Checker, DefId, Evidence, HashMap, ItemKind,
+    LifetimeMode, List, Missing, Predicate, ProofWork, Region, Result, Shape, Site, TypeId,
+    formation, regions,
 };
 use regions::substitute::Substituter;
 
@@ -23,6 +24,134 @@ struct ProvedReceiver {
 }
 
 impl Annotation<'_, '_> {
+    pub(super) fn select_signature_member(
+        &mut self,
+        source: Site,
+        original: TypeId,
+        (member, goal): (DefId, Application),
+        owner: DefId,
+        family: bool,
+        written: bool,
+    ) -> Result<TypeId> {
+        let index_output = self.checker.for_lowir
+            && self
+                .checker
+                .graph
+                .index_operator(false)
+                .is_some_and(|header| Some(member) == header.output);
+        // A concrete receiver can name a member from another impl.
+        // This includes a supertrait's member for a struct borrowing
+        // through an impl lifetime. Select its storage for the signature
+        // while the declaration still proves the lifetime obligations.
+        let receiver_member = self.checker.for_lowir
+            && !family
+            && written
+            && match self.checker.typed.types.get(goal.subject) {
+                Shape::Reference(..) => true,
+                Shape::Aggregate(..) => self.projection_parent.is_some_and(|parent| {
+                    self.checker
+                        .typed
+                        .traits
+                        .results
+                        .as_ref()
+                        .and_then(|results| results.impl_application(parent))
+                        .is_some_and(|current| {
+                            current.subject == goal.subject && current.definition != goal.definition
+                        })
+                }),
+                _ => false,
+            };
+        // A concrete projection on another trait can determine an impl
+        // method's ABI, even when its trait arguments borrow for lifetimes
+        // introduced by that method. Leave projections of the implemented
+        // trait to the method's own premises.
+        let concrete_result = (self.checker.for_lowir || self.checker.inspect_traits)
+            && !family
+            && written
+            && goal.arguments != List::EMPTY
+            && self.signature_source.is_some_and(|signature| {
+                matches!(self.checker.item(signature).kind,
+                    ItemKind::Function { result: Some(node), .. } if signature.child(node) == source)
+            })
+            && self.projection_parent.is_none_or(|parent| {
+                self.checker.typed.traits.results.as_ref()
+                    .and_then(|results| results.impl_application(parent))
+                    .is_some_and(|current| current.definition != goal.definition)
+            });
+        if self.signature_source.is_none()
+            || self.projection_parent.is_some()
+                && !index_output
+                && !receiver_member
+                && !concrete_result
+            || self.checker.header_readiness.is_some()
+            || self.checker.parameterized(owner)
+            || self
+                .checker
+                .owner_predicates(owner)
+                .iter()
+                .any(|&(_, predicate)| {
+                    matches!(predicate, Predicate::Trait(_) | Predicate::ProjectionEq(..))
+                })
+        {
+            return Ok(original);
+        }
+        let types = &self.checker.typed.types;
+        if !goal.has_concrete_inputs(types) {
+            return Ok(original);
+        }
+        // The declaration owns the parent proof, including the original
+        // lifetime inputs. The signature and its ABI can use the selected
+        // shape as soon as the registered impl determines it.
+        let captured = if !family && written && self.checker.inspect_traits {
+            self.normalize_concrete_capture(source, original, member, goal)?
+        } else {
+            None
+        };
+        let body_binders = if family
+            && written
+            && self.checker.inspect_generics
+            && self.frames.len() == 1
+            && self.checker.borrowed_family_projection(original)
+            && let Some(signature) = self.signature_source
+            && matches!(self.checker.item(signature).kind, ItemKind::Function { body: Some(_), result, .. }
+                if self.signature_component == Some(source)
+                    || result.is_some_and(|result| signature.child(result) == source))
+        {
+            self.frames[0].next
+        } else {
+            0
+        };
+        let checker = &mut *self.checker;
+        let result = match captured {
+            Some(result) => Some(result),
+            None => {
+                checker.selected_projection_view(source, original, (member, goal), body_binders)?
+            }
+        };
+        let Some(result) = result else {
+            return Ok(original);
+        };
+        // A concrete implementation may forward its member to another
+        // projection containing a signature lifetime. Resolve that member
+        // before using the selected type as a receiver or ABI input. The
+        // declaration still proves the forwarding lifetime obligations.
+        let result = if checker.for_lowir
+            && written
+            && !family
+            && matches!(checker.typed.types.get(result), Shape::Projection(..))
+        {
+            checker.normalize_projected_storage(source, result)?
+        } else {
+            result
+        };
+        if written && (checker.inspect_traits || concrete_result) {
+            checker
+                .typed
+                .retain_normalized_node(source, original, result);
+        }
+        Ok(result)
+    }
+
     pub(super) fn normalize_signature_receiver(
         &mut self,
         source: Site,

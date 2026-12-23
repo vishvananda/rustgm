@@ -164,11 +164,7 @@ impl Assumptions {
             .map(|result| result.unwrap_or(projection))
     }
 
-    pub(in crate::names::types::declarations::traits) fn record_equation(
-        &mut self,
-        left: TypeId,
-        right: TypeId,
-    ) {
+    pub(in crate::names::types) fn record_equation(&mut self, left: TypeId, right: TypeId) {
         self.record_ordinary_equation(left, right, false);
     }
 
@@ -278,7 +274,7 @@ impl Assumptions {
         }
     }
 
-    pub(in crate::names::types::declarations::traits) fn has_equations(&self) -> bool {
+    pub(in crate::names::types) fn has_equations(&self) -> bool {
         self.has_ordinary_equations() || self.has_quantified_equations()
     }
 

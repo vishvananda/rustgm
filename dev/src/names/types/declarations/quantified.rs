@@ -46,6 +46,19 @@ impl Annotation<'_, '_> {
                     .checker
                     .error(source, "nested lifetime quantification is not allowed"));
             }
+            if let Predicate::ProjectionEq(left, right) = *predicate {
+                let mut walk = regions::types::Walk::signature_export();
+                let typed = &self.checker.typed;
+                let inputs = walk.summary(typed, left).free.clone();
+                if walk.any_free_region(typed, right, |region| {
+                    matches!(region, Region::Bound { depth: 0, .. }) && !inputs.contains(&region)
+                }) {
+                    return Err(self.checker.error(
+                        source,
+                        "bound lifetime in an associated type equality must appear in a trait input",
+                    ));
+                }
+            }
             let clause = quantified::Clause {
                 regions: binder.next,
                 predicate: *predicate,

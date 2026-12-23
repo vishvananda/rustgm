@@ -18,6 +18,11 @@ Support the following storage tails and conversions.
   enum fields and array elements must remain sized. A tuple may have an
   unsized last element, but stable Rust does not permit tuple unsizing
   coercions.
+  Resolve the enclosing type's equalities before checking a projected
+  field. The first field of `Pair(T::Item, u8)` is valid for
+  [`Item = u8`](tests/spec/projections/field-size/determined.rs) and invalid
+  for [`Item = [u8]`](tests/spec/projections/field-size/slice.rs). The latter
+  equality also lets an impl return a [shared reference to a slice](tests/spec/projections/field-size/static-slice.rs).
 - Infer sizedness from the instantiated storage tail. A nominal type cannot
   remain unconditionally `Sized` merely because its identity was reserved
   before its fields were completed. Keep declaration requirements, caller

@@ -272,103 +272,7 @@ impl Annotation<'_, '_> {
                 .retain_normalized_node(source, original, result);
             return Ok(result);
         }
-        let index_output = self.checker.for_lowir
-            && self
-                .checker
-                .graph
-                .index_operator(false)
-                .is_some_and(|header| Some(member) == header.output);
-        // A concrete receiver can name a member from another impl.
-        // This includes a supertrait's member for a struct borrowing
-        // through an impl lifetime. Select its storage for the signature
-        // while the declaration still proves the lifetime obligations.
-        let receiver_member = self.checker.for_lowir
-            && !family
-            && written
-            && match self.checker.typed.types.get(goal.subject) {
-                Shape::Reference(..) => true,
-                Shape::Aggregate(..) => self.projection_parent.is_some_and(|parent| {
-                    self.checker
-                        .typed
-                        .traits
-                        .results
-                        .as_ref()
-                        .and_then(|results| results.impl_application(parent))
-                        .is_some_and(|current| {
-                            current.subject == goal.subject && current.definition != goal.definition
-                        })
-                }),
-                _ => false,
-            };
-        if self.signature_source.is_none()
-            || self.projection_parent.is_some() && !index_output && !receiver_member
-            || self.checker.header_readiness.is_some()
-            || self.checker.parameterized(owner)
-            || self
-                .checker
-                .owner_predicates(owner)
-                .iter()
-                .any(|&(_, predicate)| {
-                    matches!(predicate, Predicate::Trait(_) | Predicate::ProjectionEq(..))
-                })
-        {
-            return Ok(original);
-        }
-        let types = &self.checker.typed.types;
-        if !goal.has_concrete_inputs(types) {
-            return Ok(original);
-        }
-        // The declaration owns the parent proof, including the original
-        // lifetime inputs. The signature and its ABI can use the selected
-        // shape as soon as the registered impl determines it.
-        let captured = if !family && written && self.checker.inspect_traits {
-            self.normalize_concrete_capture(source, original, member, goal)?
-        } else {
-            None
-        };
-        let body_binders = if family
-            && written
-            && self.checker.inspect_generics
-            && self.frames.len() == 1
-            && self.checker.borrowed_family_projection(original)
-            && let Some(signature) = self.signature_source
-            && matches!(self.checker.item(signature).kind, ItemKind::Function { body: Some(_), result, .. }
-                if self.signature_component == Some(source)
-                    || result.is_some_and(|result| signature.child(result) == source))
-        {
-            self.frames[0].next
-        } else {
-            0
-        };
-        let checker = &mut *self.checker;
-        let result = match captured {
-            Some(result) => Some(result),
-            None => {
-                checker.selected_projection_view(source, original, (member, goal), body_binders)?
-            }
-        };
-        let Some(result) = result else {
-            return Ok(original);
-        };
-        // A concrete implementation may forward its member to another
-        // projection containing a signature lifetime. Resolve that member
-        // before using the selected type as a receiver or ABI input. The
-        // declaration still proves the forwarding lifetime obligations.
-        let result = if checker.for_lowir
-            && written
-            && !family
-            && matches!(checker.typed.types.get(result), Shape::Projection(..))
-        {
-            checker.normalize_projected_storage(source, result)?
-        } else {
-            result
-        };
-        if written && checker.inspect_traits {
-            checker
-                .typed
-                .retain_normalized_node(source, original, result);
-        }
-        Ok(result)
+        self.select_signature_member(source, original, (member, goal), owner, family, written)
     }
 
     pub(super) fn normalize_assumed_projection(
@@ -3062,9 +2966,24 @@ impl ScopedProof {
         // application that instantiates the clause forms its own inputs.
         let formed = if binders == 0 { goal } else { written };
         Self::application_inputs(&checker.typed.types, formed, &mut self.inputs);
-        for &input in &self.inputs {
+        // A blanket impl can return u8 for every Q. In that case a
+        // projected result with Q = &'a &'b T contributes no 'b: 'a
+        // requirement. Selection and declared bounds still apply below.
+        if binders == 0
+            && matches!(requirement, ProjectionRequirement::Written)
+            && let Some((before, after)) = checker.typed.normalized_node(source)
+            && before != after
+            && let Shape::Projection(member, ..) = checker.typed.types.get(before)
+            && checker.family(member).is_none()
+            && checker.projection_goal(before).1 == goal
+        {
             self.regions
-                .well_formed_under_binders(&checker.typed, input, binders, source);
+                .well_formed(&checker.typed, after, false, source);
+        } else {
+            for &input in &self.inputs {
+                self.regions
+                    .well_formed_under_binders(&checker.typed, input, binders, source);
+            }
         }
         if let Some(first) = first_local {
             Self::application_inputs(&checker.typed.types, goal, &mut self.inputs);
