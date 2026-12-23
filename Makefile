@@ -80,8 +80,8 @@ test-pa34-driver: all
 test-workloads: all
 	$(GUARDED) $(PYTHON) scripts/grade_consumers.py pa32 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/grade_consumers.py pa33 --app "$(RUSTGM_TEST_APP)"
-	$(GUARDED) $(PYTHON) scripts/grade_consumers.py pa37 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/grade_consumers.py pa35 --app "$(RUSTGM_TEST_APP)"
+	$(GUARDED) $(PYTHON) scripts/grade_consumers.py pa37 --app "$(RUSTGM_TEST_APP)"
 .PHONY: bootstrap test-pa36
 bootstrap: all
 	$(MAKE) -C pa46 test-bootstrap RUSTGM_STAGE0="$(ROOT)/obj/rust/release/rustgm"

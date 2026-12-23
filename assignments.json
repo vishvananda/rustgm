@@ -949,8 +949,8 @@
         }
       },
       "release_evidence": [
-        "pa45/README.md",
-        "pa45/reference.json",
+        "pa46/README.md",
+        "pa46/reference.json",
         "docs/pa45-complete-self-hosting-release.md",
         "docs/pa45-frontend-acceptance-release.md",
         "docs/pa37-self-hosting-release.md"

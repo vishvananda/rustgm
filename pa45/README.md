@@ -43,7 +43,7 @@ dependency chain of length *n* should check *n* crates. Reading each
 dependency's source again at every step would check *n(n + 1)/2* crates.
 
 1. **Prepare the sysroot.** The setup script puts the original sources and
-   [PA36](../pa36/README.md)'s recorded configuration under
+   the [recorded standard library configuration](../shared/hosted/configuration.json) under
    `lib/rustlib` and runs `bin/rustgm --rustgm-build-sysroot`. Implement
    this setup command in your compiler. Build the hosted libraries from
    those sources for unwind and abort. Extend the unwind set with the

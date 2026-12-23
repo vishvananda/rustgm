@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify and prepare pinned Rust 1.98.0 library sources and locked PA37/PA46 crates."""
+"""Verify and prepare pinned Rust 1.98.0 library sources and locked PA36 through PA39 crates."""
 import argparse
 import fcntl
 import hashlib
