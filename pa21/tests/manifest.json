@@ -18505,6 +18505,26 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/families/tuple-result.rs",
+      "source_sha256": "a264a13670b0ab12be5378b887ed20df204d22992b8f5637c7b9c88beb4e1bc6",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

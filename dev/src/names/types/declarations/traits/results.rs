@@ -1242,9 +1242,6 @@ impl ResultFormation {
                     .types
                     .intern(application.projection(declaration));
             }
-            if !checker.typed.types.well_formed(ty) {
-                return Err(checker.error(site, "associated type definition must be well-formed"));
-            }
             if checker.typed.types.has_regions(ty)
                 && self
                     .walk
@@ -1261,9 +1258,14 @@ impl ResultFormation {
             if self.walk.exhausted {
                 return Err(checker.error(site, "associated type lifetime work budget exhausted"));
             }
+            // Capture checks use the written lifetimes. Storage uses the
+            // normalized result, including non-final tuple elements.
             let mut ty = ty;
             if checker.typed.types.contains_projection(ty) {
                 assumptions.normalize_equations(checker, site, std::slice::from_mut(&mut ty), 0)?;
+            }
+            if !checker.typed.types.well_formed(ty) {
+                return Err(checker.error(site, "associated type definition must be well-formed"));
             }
             if checker.typed.types.contains_projection(ty) {
                 let premises = self.projection_premises.get_or_insert_with(Box::default);

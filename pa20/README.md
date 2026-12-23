@@ -26,6 +26,13 @@ the promised result under its actual parameter environment. A caller can use tha
 promise only after proving the parent trait application. A requirement on an
 associated result does not imply the same requirement on its inputs.
 
+Normalize each element of a composite result before checking its storage.
+For [`type Result = (T::Out, u16)`](tests/spec/associated-types/equality-formation/tuple-result.rs),
+the impl's `T: Slot<Out = u8>` proves that the first element is sized
+and that the pair is `Copy`. If `Slot` allows unsized outputs,
+[`T: Slot` alone](tests/spec/associated-types/equality-formation/tuple-result-unproved.rs)
+leaves the first element's size unproved.
+
 Check the types written in [associated equalities](tests/spec/associated-types/sibling-borrow.rs)
 at the declaration. In `type View: Values<Item = &'static Self::Word>`,
 the reference requires [`Self::Word: 'static`](tests/spec/associated-types/sibling-borrow-reject.rs)

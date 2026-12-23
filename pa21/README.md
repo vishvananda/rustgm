@@ -151,6 +151,12 @@ For example, [`T: View<Item = u8>`](tests/spec/families/sized-equality.rs)
 proves that a family defined as `T::Item` satisfies its default `Sized`
 requirement even if `View` permits unsized items.
 
+Apply those equalities inside composite results as well. For a
+[family returning `(X::Out, u16)`](tests/spec/families/tuple-result.rs),
+the family's own `X: Slot<Out = u8>` determines the first element.
+Use the resulting pair both when checking `Copy` at the definition
+and when a caller uses the selected type.
+
 Apply the pinned rules for required where clauses on GAT declarations, including
 requirements inferred from method uses, their intersection across multiple uses
 and propagation through associated result bounds. Do not assume every GAT needs

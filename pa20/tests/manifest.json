@@ -34271,6 +34271,42 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/associated-types/equality-formation/tuple-result.rs",
+      "source_sha256": "c6971c533afca625399970a2d05c61f4a8bd982f3b994fdc2268b69cbf4260e0",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.associated-types"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/associated-types/equality-formation/tuple-result-unproved.rs",
+      "source_sha256": "c006b9042802feb9b0f5400f5ff5198402d756ba4826d003a5e4e10427e91e34",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.associated-types"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

@@ -853,7 +853,25 @@ impl Checker<'_> {
             .ok_or_else(|| {
                 self.error(site, "implementation is missing a required associated type")
             })?;
-        Ok((definition, self.complete_selected_type(site, definition)?))
+        let mut result = self.complete_selected_type(site, definition)?;
+        // Apply the definition's equalities before substituting a concrete
+        // argument for X. Otherwise a tuple containing X::Out can keep an
+        // unsized element even when the family requires X::Out = u8.
+        if !self.typed.types.well_formed(result) && self.typed.types.contains_projection(result) {
+            let mut equations = Assumptions::default();
+            let family = self.require_family(definition)?;
+            for &(_, predicate) in self
+                .owner_predicates(owner)
+                .iter()
+                .chain(&family.predicates)
+            {
+                if let Predicate::ProjectionEq(left, right) = predicate {
+                    equations.record_equation(left, right);
+                }
+            }
+            equations.normalize_equations(self, site, std::slice::from_mut(&mut result), 0)?;
+        }
+        Ok((definition, result))
     }
 
     pub(in crate::names::types::declarations::traits) fn instantiate_family_template(

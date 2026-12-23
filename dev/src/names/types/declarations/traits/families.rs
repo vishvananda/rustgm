@@ -689,11 +689,9 @@ impl Formation {
         self.prepare_contract(checker, implementation, declaration, definition, universals)?;
         let source = checker.graph.def(implementation.owner).source_site()?;
         let result = checker.typed.definition_type(definition)?;
-        if !checker.typed.types.well_formed(result) {
-            return Err(checker.error(site, "associated type definition must be well-formed"));
-        }
         self.check_captures(checker, implementation, result, site)?;
         if self.declared_inputs.is_empty() && self.defined_inputs.is_empty()
+            && checker.typed.types.well_formed(result)
             && !checker.typed.types.has_regions(result)
             && !checker.typed.types.has_generic_aggregates()
             && self.outputs.iter().all(|predicate| {
@@ -867,6 +865,9 @@ impl Formation {
                 std::slice::from_mut(&mut result),
                 0,
             )?;
+        }
+        if !checker.typed.types.well_formed(result) {
+            return Err(checker.error(site, "associated type definition must be well-formed"));
         }
         self.proof.well_formed(&checker.typed, result, false, site);
         self.applications.start([result]);
