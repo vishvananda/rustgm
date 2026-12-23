@@ -33,7 +33,9 @@ For [long constant evaluations](tests/direct/compiled/long_eval.rs),
 count loop backedges and calls. At two million, apply
 `long_running_const_eval` at the constant being evaluated. The default
 is deny. An allowance on a constant also covers its array length.
-Keep a separate guard against runaway evaluations.
+Take the lint level from the constant even if evaluation enters another
+function. Point the diagnostic at the loop or call that reaches the
+limit. Keep a separate guard against runaway evaluations.
 
 ## Separate compilation
 
@@ -215,6 +217,10 @@ because Cargo and build scripts parse them.
   tokens come from imported rules. Keep the position of an argument supplied
   by the caller. When `format_args!` has too few operands for its implicit
   placeholders, point to the first such placeholder in the source string.
+  For a missing numbered argument, point at its index. Locate width
+  and precision errors at the count or precision dot, an invalid trait
+  at its specifier, and unused arguments at their values. Map decoded
+  text back to the written literal, including escapes and raw delimiters.
 - **Outputs.** Leave every file the requested emit kinds name, using Cargo's
   names. A library built with `--emit=dep-info,metadata,link` leaves
   `lib<crate><extra>.rlib`, `lib<crate><extra>.rmeta` and `<crate><extra>.d`.

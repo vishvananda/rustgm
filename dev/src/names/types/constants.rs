@@ -613,15 +613,16 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                     .checker
                     .error(source, "constant execution storage limit exceeded"));
             }
-            if matches!(
-                task,
-                Task::InvokeConst(_)
-                    | Task::InvokeConstValue(_)
-                    | Task::Control(
-                        statements::Task::LoopBody(..)
-                            | statements::Task::Transfer(_, statements::Transfer::Continue)
-                    )
-            ) {
+            let turn = match &task {
+                Task::InvokeConst(call) => Some(call.source),
+                Task::InvokeConstValue(call) => Some(call.source),
+                Task::Control(
+                    statements::Task::LoopBody(site, ..)
+                    | statements::Task::Transfer(site, statements::Transfer::Continue),
+                ) => Some(*site),
+                _ => None,
+            };
+            if let Some(turn) = turn {
                 self.turns += 1;
                 if self.turns == 2_000_000
                     && self.checker.graph.has_source_sysroot()
@@ -629,7 +630,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                         &mut self.checker
                     && let Some(attributes) = &mut checker.attributes
                 {
-                    attributes.long_running_const_eval(checker.graph, source)?;
+                    attributes.long_running_const_eval(checker.graph, source, turn)?;
                 }
             }
             match task {

@@ -125,22 +125,37 @@ struct Planner<'a> {
     named: HashMap<NameId, u16>,
     allow_capture: bool,
     implicit: usize,
+    first_implicit: Option<usize>,
     explicit_count: usize,
     operands: Vec<Operand>,
     captures: Vec<Box<str>>,
 }
 
-/// A failure may identify a byte of the decoded format string.
+pub(super) enum FormatSite {
+    Template,
+    Byte(usize),
+    Operand(usize),
+}
+
 pub(super) struct FormatError {
     pub(super) message: &'static str,
-    pub(super) offset: Option<usize>,
+    pub(super) site: FormatSite,
+}
+
+impl FormatError {
+    fn at(offset: usize, message: &'static str) -> Self {
+        Self {
+            message,
+            site: FormatSite::Byte(offset),
+        }
+    }
 }
 
 impl From<&'static str> for FormatError {
     fn from(message: &'static str) -> Self {
         Self {
             message,
-            offset: None,
+            site: FormatSite::Template,
         }
     }
 }
@@ -160,13 +175,13 @@ pub(super) fn encode(
         allow_capture,
         explicit_count,
         implicit: 0,
+        first_implicit: None,
         operands: (0..explicit_count).map(|_| Operand::default()).collect(),
         captures: Vec::new(),
     };
     let mut pieces = Vec::new();
     let mut literal = String::new();
     let mut literal_start = 0;
-    let mut first_implicit = None;
     let mut rest = format;
     while let Some(next) = rest.find(['{', '}']) {
         literal.push_str(&rest[..next]);
@@ -177,36 +192,47 @@ pub(super) fn encode(
             rest = &rest[1..];
             continue;
         }
+        let start = format.len() - rest.len();
         if brace == b'}' {
-            return Err("unmatched closing brace in format string".into());
+            return Err(FormatError::at(
+                start - 1,
+                "unmatched closing brace in format string",
+            ));
         }
         let Some(end) = rest.find('}') else {
-            return Err("unclosed placeholder in format string".into());
+            return Err(FormatError::at(
+                format.len(),
+                "unclosed placeholder in format string",
+            ));
         };
-        if rest[..end].contains('{') {
-            return Err("unexpected opening brace in format placeholder".into());
+        if let Some(nested) = rest[..end].find('{') {
+            return Err(FormatError::at(
+                start + nested,
+                "unexpected opening brace in format placeholder",
+            ));
         }
         if literal_start < literal.len() {
             pieces.push(Piece::Literal(literal_start..literal.len()));
         }
         literal_start = literal.len();
-        let placeholder = planner.placeholder(&rest[..end]);
-        if planner.implicit != 0 {
-            first_implicit.get_or_insert(format.len() - rest.len() - 1);
-        }
-        // An argument shortage is reported on the group of implicit
-        // placeholders, starting at the first one, even with escaped braces.
-        pieces.push(Piece::Placeholder(placeholder.map_err(|message| {
-            FormatError {
-                message,
-                offset: first_implicit.filter(|_| planner.implicit > planner.explicit_count),
-            }
-        })?));
+        pieces.push(Piece::Placeholder(
+            planner.placeholder(&rest[..end], start)?,
+        ));
         rest = &rest[end + 1..];
     }
     literal.push_str(rest);
     if newline {
         literal.push('\n');
+    }
+    if let Some(index) = planner
+        .operands
+        .iter()
+        .position(|operand| operand.formatters == 0)
+    {
+        return Err(FormatError {
+            message: "supplied formatting argument is unused",
+            site: FormatSite::Operand(index),
+        });
     }
     planner
         .finish(literal, pieces, literal_start, append_display_literal)
@@ -252,11 +278,14 @@ impl Planner<'_> {
         Descriptor { operand, formatter }
     }
 
-    fn placeholder(&mut self, inside: &str) -> Result<Placeholder> {
-        let (position, options) = inside
-            .trim_end()
-            .split_once(':')
-            .unwrap_or((inside.trim_end(), ""));
+    fn placeholder(
+        &mut self,
+        inside: &str,
+        start: usize,
+    ) -> std::result::Result<Placeholder, FormatError> {
+        let inside = inside.trim_end();
+        let end = start + inside.len();
+        let (position, options) = inside.split_once(':').unwrap_or((inside, ""));
         let (rest, mut flags) = alignment(options);
         let rest = if let Some(rest) = rest.strip_prefix('+') {
             flags |= 1 << 21;
@@ -280,14 +309,21 @@ impl Planner<'_> {
         } else {
             rest
         };
-        let (width, rest) = self.count(rest)?;
+        let (width, rest) = self
+            .count(rest)
+            .map_err(|message| FormatError::at(end - rest.len(), message))?;
+        let precision_start = end - rest.len();
         let (precision, rest) = if let Some(rest) = rest.strip_prefix('.') {
             if let Some(rest) = rest.strip_prefix('*') {
-                let operand = self.argument("")?;
+                let offset = *self.first_implicit.get_or_insert(precision_start);
+                let operand = self
+                    .argument("")
+                    .map_err(|message| FormatError::at(offset, message))?;
                 self.descriptor(operand, Formatter::Count);
                 (Count::Argument(operand), rest)
             } else {
-                self.count(rest)?
+                self.count(rest)
+                    .map_err(|message| FormatError::at(precision_start, message))?
             }
         } else {
             (Count::Absent, rest)
@@ -306,7 +342,10 @@ impl Planner<'_> {
             "b" => Formatter::Binary,
             "e" => Formatter::LowerExp,
             "E" => Formatter::UpperExp,
-            _ => return Err("invalid formatting trait or flags"),
+            _ => {
+                let offset = end - rest.len() + usize::from(rest.starts_with('?'));
+                return Err(FormatError::at(offset, "invalid formatting trait or flags"));
+            }
         };
         if !matches!(width, Count::Absent) {
             flags |= 1 << 27;
@@ -314,7 +353,16 @@ impl Planner<'_> {
         if !matches!(precision, Count::Absent) {
             flags |= 1 << 28;
         }
-        let operand = self.argument(position)?;
+        // Implicit arguments share a diagnostic starting at the first
+        // placeholder. A numbered operand identifies its own index.
+        let offset = if position.is_empty() {
+            *self.first_implicit.get_or_insert(start - 1)
+        } else {
+            start + position.len() - position.trim_start().len()
+        };
+        let operand = self
+            .argument(position)
+            .map_err(|message| FormatError::at(offset, message))?;
         let value = self.descriptor(operand, formatter);
         Ok(Placeholder {
             value,
@@ -354,9 +402,6 @@ impl Planner<'_> {
         start: usize,
         append_display_literal: impl FnMut(u16, &mut Option<String>) -> bool,
     ) -> Result<Encoding> {
-        if self.operands.iter().any(|operand| operand.formatters == 0) {
-            return Err("supplied formatting argument is unused");
-        }
         if self.operands.is_empty() {
             return Ok(Encoding::Literal(literal));
         }

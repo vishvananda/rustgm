@@ -147,15 +147,24 @@ impl Session<'_> {
                 })
                 .ok_or_else(|| literal_required(self))?
                 .map_err(|error| {
-                    let offset = error.offset.and_then(|index| {
-                        crate::literal::utf8_spelling_offset(file.source.spelling(span), index)
-                    });
-                    self.error(
-                        id,
-                        span.start + offset.unwrap_or(0),
-                        error.message,
-                        Some(context),
-                    )
+                    // Decoded byte positions refer only to a literal from
+                    // this invocation. A generated template (e.g. concat!)
+                    // has no byte-for-byte correspondence with its caller.
+                    let at = match error.site {
+                        format_plan::FormatSite::Byte(index) if input.allow_capture => {
+                            span.start
+                                + crate::literal::utf8_spelling_offset(
+                                    file.source.spelling(span),
+                                    index,
+                                )
+                                .unwrap_or(0)
+                        }
+                        format_plan::FormatSite::Operand(index) => operands
+                            .get(index)
+                            .map_or(span.start, |&node| file.span(node).start),
+                        _ => span.start,
+                    };
+                    self.error(id, at, error.message, Some(context))
                 })?;
             (encoded, operands, span)
         } else {

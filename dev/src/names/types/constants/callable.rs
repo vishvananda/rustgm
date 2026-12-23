@@ -12,7 +12,7 @@ use crate::names::types::declarations::traits::Application;
 
 #[derive(Clone, Copy)]
 pub(super) struct Call {
-    source: Site,
+    pub(super) source: Site,
     receiver: Site,
     subject: TypeId,
     signature: TypeId,

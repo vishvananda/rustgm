@@ -2844,16 +2844,6 @@
             "--cfg=permitted"
           ],
           "status": 0
-        },
-        {
-          "args": [
-            "--edition=2024",
-            "compiled/long_eval.rs",
-            "--crate-type=lib",
-            "--emit=metadata",
-            "--cfg=long"
-          ],
-          "status": 1
         }
       ]
     }
@@ -3027,6 +3017,156 @@
         "--cfg",
         "raw",
         "expansion/lib.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "diagnostic-expansion-numbered",
+      "files": [
+        "expansion/lib.rs",
+        "expansion/first.rs",
+        "expansion/last.rs"
+      ],
+      "format": "human",
+      "position": "expansion/first.rs:15:41",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg",
+        "numbered",
+        "expansion/lib.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "diagnostic-expansion-raw-index",
+      "files": [
+        "expansion/lib.rs",
+        "expansion/first.rs",
+        "expansion/last.rs"
+      ],
+      "format": "human",
+      "position": "expansion/first.rs:17:34",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg",
+        "raw_index",
+        "expansion/lib.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "diagnostic-expansion-width",
+      "files": [
+        "expansion/lib.rs",
+        "expansion/first.rs",
+        "expansion/last.rs"
+      ],
+      "format": "human",
+      "position": "expansion/first.rs:19:29",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg",
+        "width",
+        "expansion/lib.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "diagnostic-expansion-precision",
+      "files": [
+        "expansion/lib.rs",
+        "expansion/first.rs",
+        "expansion/last.rs"
+      ],
+      "format": "human",
+      "position": "expansion/first.rs:21:31",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg",
+        "precision",
+        "expansion/lib.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "diagnostic-expansion-specifier",
+      "files": [
+        "expansion/lib.rs",
+        "expansion/first.rs",
+        "expansion/last.rs"
+      ],
+      "format": "human",
+      "position": "expansion/first.rs:23:29",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg",
+        "specifier",
+        "expansion/lib.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "diagnostic-expansion-closing",
+      "files": [
+        "expansion/lib.rs",
+        "expansion/first.rs",
+        "expansion/last.rs"
+      ],
+      "format": "human",
+      "position": "expansion/first.rs:25:28",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg",
+        "closing",
+        "expansion/lib.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "diagnostic-expansion-unused-argument",
+      "files": [
+        "expansion/lib.rs",
+        "expansion/first.rs",
+        "expansion/last.rs"
+      ],
+      "format": "human",
+      "position": "expansion/first.rs:27:43",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg",
+        "unused_argument",
+        "expansion/lib.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "diagnostic-const-limit",
+      "base": "direct",
+      "files": [
+        "compiled/long_eval.rs"
+      ],
+      "format": "human",
+      "position": "compiled/long_eval.rs:3:5",
+      "args": [
+        "--edition=2024",
+        "compiled/long_eval.rs",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg=long"
       ],
       "status": 1
     },

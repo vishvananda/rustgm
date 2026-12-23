@@ -1174,7 +1174,14 @@ impl Attributes {
         self.marked[&ty]
     }
 
-    pub(super) fn long_running_const_eval(&mut self, graph: &Graph, site: Site) -> Result<()> {
+    pub(super) fn long_running_const_eval(
+        &mut self,
+        graph: &Graph,
+        site: Site,
+        turn: Site,
+    ) -> Result<()> {
+        // The constant owns the lint level, even when execution has
+        // reached a loop or call in a different function.
         let at = graph.modules.file(site.file).span(site.node).start;
         let lint = LintKind::LongRunningConstEval;
         if self
@@ -1184,8 +1191,8 @@ impl Attributes {
         {
             self.lint(
                 graph,
-                site.file,
-                at,
+                turn.file,
+                graph.modules.file(turn.file).span(turn.node).start,
                 lint,
                 self.levels_at(graph, site.file, at),
                 "constant evaluation is taking a long time",
