@@ -133,6 +133,10 @@ Check each [family's result bounds](tests/spec/families/member-bounds/)
 under its own parameter bounds and where clauses. For example,
 `type Map<K>: Lookup<K::Id> where K: Key` can use the associated type
 `Id` from `Key`. The clause applies only to `Map`.
+A [family equality](tests/spec/families/member-bounds/borrow.rs) that
+borrows `Self::Word` for `'a` can use the family's own `Self::Word: 'a`
+clause. Reject the equality if that [bound is missing](tests/spec/families/member-bounds/borrow-reject.rs)
+and no other premise proves it.
 
 Apply the pinned rules for required where clauses on GAT declarations, including
 requirements inferred from method uses, their intersection across multiple uses

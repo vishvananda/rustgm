@@ -721,6 +721,7 @@ impl Checker<'_> {
                     &mut argument_requirements,
                 )?;
             }
+            self.form_result_equalities(&written_bounds, &assumptions, &mut proof)?;
             proof.prove_capabilities(&self.typed, self.graph, source, [])?;
             let outlives = proof.check_outlives(self.graph, source, ARGUMENT_LIFETIME);
             if outlives.is_err()
@@ -753,6 +754,41 @@ impl Checker<'_> {
             }
         }
         self.finish_item_trait_budgets(budgets);
+        Ok(())
+    }
+
+    // In `type Y: C<Z = &'a Self::W>`, the equality promises the type
+    // of Z. Forming the reference still requires `Self::W: 'a`, even
+    // when the trait has no implementation.
+    fn form_result_equalities(
+        &self,
+        bounds: &[(Site, Predicate)],
+        assumptions: &Assumptions,
+        proof: &mut regions::Proof,
+    ) -> Result<()> {
+        for &(site, predicate) in bounds {
+            let Predicate::ProjectionEq(left, right) = predicate else {
+                continue;
+            };
+            if !self.typed.types.has_regions(right) {
+                continue;
+            }
+            if let Shape::Projection(_, subject, ..) = self.typed.types.get(left)
+                && let Shape::Projection(member, ..) = self.typed.types.get(subject)
+                && let Some(family) = self.family(member)
+            {
+                // A family's local lifetimes and where clause apply only here.
+                let mut local = regions::Proof::default();
+                local.start(family.regions, 0, &[]);
+                for &(site, premise) in assumptions.implied.iter().chain(&family.predicates) {
+                    local.predicate(&self.typed, premise, true, site);
+                }
+                local.well_formed(&self.typed, right, false, site);
+                local.check_outlives(self.graph, site, ARGUMENT_LIFETIME)?;
+            } else {
+                proof.well_formed(&self.typed, right, false, site);
+            }
+        }
         Ok(())
     }
 

@@ -18195,6 +18195,42 @@
       }
     },
     {
+      "path": "tests/spec/families/member-bounds/borrow.rs",
+      "source_sha256": "5d821542d920e1cc47707b19db31585f03561d524fde58f5e69874d599676681",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/families/member-bounds/borrow-reject.rs",
+      "source_sha256": "5b3eedf4b64ed63f49be2e72ccb71aaf5b8dd84da744d4a1c09258ce85f35d64",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/families/required/projected-argument.rs",
       "source_sha256": "8e669e80854e733840d780a00d3cca2a47f20a4ad55875b6e266abff3390f639",
       "exit_status": 0,

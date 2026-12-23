@@ -26,6 +26,11 @@ the promised result under its actual parameter environment. A caller can use tha
 promise only after proving the parent trait application. A requirement on an
 associated result does not imply the same requirement on its inputs.
 
+Check the types written in [associated equalities](tests/spec/associated-types/sibling-borrow.rs)
+at the declaration. In `type View: Values<Item = &'static Self::Word>`,
+the reference requires [`Self::Word: 'static`](tests/spec/associated-types/sibling-borrow-reject.rs)
+even when the trait has no implementations.
+
 In a [default method](tests/spec/projections/member-promise/), a declaration
 `type Entry: Row<Item = T>` lets a bound on `<Self::Entry as Row>::Item`
 supply that same bound on `T`. Use it when looking up methods on `T`.
@@ -93,6 +98,11 @@ to `fn accept<S: Values>(&S, &S::Item)`, use that choice to check the
 second argument. A value of type `&&S::Item` can then coerce to
 `&S::Item` whether the caller infers `S` or writes it explicitly. The
 caller still needs evidence that an unrelated element type matches.
+
+In a call taking `&C` and `C::Item`, allow a [shared borrow inside a wrapper](tests/spec/projections/borrow-arguments/wrapped.rs)
+to shorten covariantly in either argument order. A [mutable reference](tests/spec/projections/borrow-arguments/wrapped-mut-reject.rs)
+to `C` keeps its referent invariant. A result cannot
+[outlive the source of the borrow](tests/spec/projections/borrow-arguments/wrapped-escape-reject.rs).
 
 When a [method](tests/spec/projections/method-equalities/) requires
 `F: Feed<Item = Self::Part>`, an implementation can repeat that equality.

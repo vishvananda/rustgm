@@ -231,7 +231,12 @@ impl Body<'_, '_> {
                                 && self.checker.inspect_generics
                                 && self.checker.early_projected_signature(def)
                                 && self.has_quantified_signature_projections(def)
-                            || direct && !has_inputs && named == Region::Static;
+                            // An explicit static argument on a generic
+                            // item must satisfy its bounds even if the
+                            // item is never called.
+                            || (direct || generic && self.checker.for_lowir)
+                                && !has_inputs
+                                && named == Region::Static;
                         let inferred = if rigid {
                             named
                         } else if let Some(&region) = shared.get(&named) {

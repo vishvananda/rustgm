@@ -144,6 +144,10 @@ relationships use the same proof. One-way bounds do not establish equality.
 Retain inferred call requirements until the body lifetime proof can validate
 them, including nested composite uses and unused generic bodies. Concrete
 specializations must still satisfy their substituted requirements.
+[Selecting a function item](tests/spec/bounds/item-lifetime.rs) with
+`::<'static, (U, u16)>` must prove `U: 'static` when its type parameter
+must outlive the named lifetime, even if the caller
+[never invokes the item](tests/spec/bounds/item-lifetime-reject.rs).
 
 Perform initialization, move, promotion, region and loan checks on unused
 bodies too. Reject double moves, uninitialized reads, invalid field moves,

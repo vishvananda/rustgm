@@ -30533,6 +30533,58 @@
       "mode": "--emit-lowir"
     },
     {
+      "path": "tests/spec/projections/borrow-arguments/wrapped.rs",
+      "source_sha256": "e40fbfcef121560a6f9f7474a6f2b9047b6a1fe9f4f6ce1c410315d8906eacf5",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/borrow-arguments/wrapped-mut-reject.rs",
+      "source_sha256": "06f064716d0f09b2a4ec2d14e3b2ac659013399f00d823e9329afa52573cf78a",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/borrow-arguments/wrapped-escape-reject.rs",
+      "source_sha256": "3a53925f78584bd18f68d233028eccc7587885176024578ccbf638585f7f7be4",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/projections/array-header-arguments/inferred.rs",
       "source_sha256": "eb74b31b0c6decb57f9aa6f14aec6043a70aa3f1bcfc239c7d33aa574615919c",
       "exit_status": 0,
@@ -33433,6 +33485,36 @@
         "default_lints": true
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/associated-types/sibling-borrow-reject.rs",
+      "source_sha256": "444d3079dc99555576a97ac0010c6691a81158f3f971b0986dca442cbe633b27",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa20.associated-types"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/associated-types/sibling-borrow.rs",
+      "source_sha256": "00bbdff624817263fb58ca0b831ae116729e011ab9f5605f5a7f300fe07afddf",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa20.associated-types"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
     },
     {
       "path": "tests/spec/assoc-bounds/projected-supertrait-valid.rs",

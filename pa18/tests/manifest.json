@@ -7076,6 +7076,40 @@
       "maintainer_origin": "PA18 lifetime identity in composite builtin bounds"
     },
     {
+      "path": "tests/spec/bounds/item-lifetime-reject.rs",
+      "source_sha256": "418c22b6a14e8429985b80eab725533a06739458133f5482f349ca1d333fdd6b",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa18.bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/bounds/item-lifetime.rs",
+      "source_sha256": "d538ac605f84f55650ef9b4209d1b24bc9559057c264bc24df3ece8febca26b3",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa18.bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/call-argument-context/unconstrained-item.rs",
       "exit_status": 0,
       "features": [

@@ -404,12 +404,15 @@ impl Body<'_, '_> {
         {
             return Ok(());
         }
-        // An earlier operand can determine the lifetime in C::Input once
-        // the impl is selected. Coerce a shared borrow to that lifetime
-        // without equating it with the lifetime supplied by the caller.
-        if position != 0
-            && let Some(actual) = actual.concrete()
-            && matches!(types.get(actual), Shape::Reference(false, ..))
+        // Another operand can determine the lifetime in C::Input once
+        // the impl is selected. Coerce a shared borrow to that lifetime,
+        // including inside a wrapper. The argument coercion enforces the
+        // declared variance of the wrapper's arguments.
+        if let Some(actual) = actual.concrete()
+            && matches!(
+                types.get(actual),
+                Shape::Reference(false, ..) | Shape::Aggregate(..) | Shape::Tuple(..)
+            )
             && let Some(&formal) = types.lists.get(template.parameters).get(position)
             && matches!(types.get(formal), Shape::Projection(..))
         {
