@@ -134,16 +134,32 @@ build scripts, and renamed dependencies.
 
 Compile the active stdarch and portable SIMD source as part of the crate.
 Implement its `repr(simd)` layout, selected ABI and real target-feature
-requirements. Qualify the original `_mm_stream_ps` path through CPPGM
-with its generated template, full-width vector input and typed memory
-effects. Check the resulting non-temporal store's instruction and its
-effect on all 128 input bits and the surrounding bytes.
+requirements.
 
-Retain typed assembly operands, effect and safety facts across expansion,
-lowering, and any library artifact consumed by a separate crate. Evaluate
-operands in source order. Check target features, alignment and register
-classes before lowering the selected operations. Keep the broader
-target features and assembly forms for the follow-on track.
+Use [PA31](../pa31/README.md)'s source binding and feature rules to
+identify the assembly builtin. Reuse [PA27](../pa27/README.md)'s unsafe
+place checks and [PA28](../pa28/README.md)'s typed memory and intrinsic
+effects. The original `_mm_stream_ps` exercises the first end-to-end path.
+Preserve its generated template, pointer register, real 128-bit vector
+operand, `nostack`, and `preserves_flags` options.
+
+1. Retain the parsed template, operands, modifiers, and source spans
+   through expansion. Check register and operand types, option
+   combinations, initialized inputs, writable outputs, unsafe permission,
+   and actual target features.
+2. Preserve left-to-right operand evaluation and left-to-right output
+   writes after the assembly effect. Retain memory, flags, clobbers, and
+   divergence in the typed CFG. Const and symbol operands keep their
+   constant and relocation identities.
+3. Implement the required SIMD storage, ABI, and lane checks for the
+   actual substituted type. Keep the vector operand in its selected
+   register class and enforce call compatibility.
+4. Emit the required non-temporal store through the backend. Link the
+   original function and check every input bit, the target storage,
+   surrounding sentinels, and the emitted instruction. A source body
+   exported to a consumer retains the checked operand and target facts.
+
+Keep the broader target features and assembly forms for PA42.
 
 ## Diagnostics used by core
 

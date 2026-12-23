@@ -163,8 +163,12 @@ class Suite(unittest.TestCase):
                          "1 lines != 2 lines")
 
     def test_pre_unwind_stages_request_abort_even_with_pa40_installed(self):
-        for _ in self.stages():
+        for stage in self.stages():
             outcomes = grade_host_tools.load()
+            if stage == "pa36":
+                self.assertFalse(outcomes["macros"])
+                self.assertTrue(outcomes["scripts"])
+                continue
             macro = next(item for item in outcomes["macros"] if "package" in item)
             with tempfile.TemporaryDirectory() as scratch, \
                     mock.patch.object(grade_host_tools.proc_macro_host, "build_graph") as build:
