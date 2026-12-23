@@ -189,6 +189,14 @@ In [the retry program](tests/spec/guard-reborrow/guard-retry.rs), check the
 arm's shared reborrow up to its last use, then allow a write through the
 original exclusive reference. The same field can be tested on a retry.
 
+In [the swap program](tests/spec/guard-reborrow/paired-alternatives.rs),
+each alternative can bind `a` and `b` to different fields. The call takes
+two mutable reborrows from the same successful alternative. Keep the loan
+origins together when paths join. The first field can supply either
+argument, but no single path supplies it to both. The [unguarded pair](tests/spec/guard-reborrow/paired-by-tag.rs)
+uses the same rule. If a [later choice](tests/spec/guard-reborrow/paired-conflict-reject.rs)
+lets both arguments borrow the same field on any path, reject the call.
+
 Reading an [enum discriminant](tests/spec/guard-reborrow/tag-read-reject.rs)
 conflicts with a live exclusive borrow of a variant field. When consecutive
 arms [first test the same discriminant](tests/spec/guard-reborrow/shared-decision.rs),

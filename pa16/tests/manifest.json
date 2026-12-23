@@ -6652,6 +6652,58 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/paired-alternatives.rs",
+      "source_sha256": "590da0f805039027ea265a2ee88f0eea0a6e1c47a4e5b2b42fa07e8add9650f7",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/paired-conflict-reject.rs",
+      "source_sha256": "a7e95070884cb0622ebb7c5f0f56aff7a0eb82c1d7eefd6528fae57fdcec1d2b",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa13.guards",
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/paired-by-tag.rs",
+      "source_sha256": "63717662368b5db71d74fc77505d522b804f1f83385375ea89fe7e688eacd4ce",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ],
   "additional_modes": [

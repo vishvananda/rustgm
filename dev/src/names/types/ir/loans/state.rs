@@ -1201,7 +1201,7 @@ impl Transfer<'_, '_> {
                     .places
                     .capture_path(loan)
                     .map(|path| (path, slot || matches!(access, Access::EndStorage), None));
-                for (other, shallow, origin) in paths.chain(anchor) {
+                'origins: for (other, shallow, origin) in paths.chain(anchor) {
                     self.budget.charge(1)?;
                     if self.places.overlaps(
                         candidate.path,
@@ -1302,45 +1302,45 @@ impl Transfer<'_, '_> {
                             }
                             break;
                         }
-                        // Pairs in the may-live row can come from different
-                        // paths. Only discount a conflict when the selected
-                        // loan and the conflicting loan cannot coexist.
+                        // Two reborrows after a join can both be live and
+                        // still select mutually exclusive parent loans. In
+                        // (a, b) | (b, a), for example, each field can reach
+                        // either binding but never both on one path.
+                        let live = |id: u32| {
+                            row.binary_search_by_key(&(id / 64), |word| word.index)
+                                .is_ok_and(|index| row[index].live & (1 << (id % 64)) != 0)
+                        };
                         let parents = activating
                             .into_iter()
                             .chain(self.provenance.ancestors(candidate));
-                        let mut exclusive = false;
                         for parent in parents {
                             self.budget.charge(1)?;
-                            let Ok(word) =
-                                row.binary_search_by_key(&(parent / 64), |word| word.index)
-                            else {
-                                continue;
-                            };
-                            if row[word].live & (1 << (parent % 64)) == 0 {
+                            if !live(parent) {
                                 continue;
                             }
-                            let parent_loan = &self.places.loans[parent as usize];
-                            let parent_at = self
-                                .provenance
-                                .generation(parent_loan)
-                                .ok_or("missing loan generation")?;
-                            if self.coexistence.exclusive(
-                                self.points,
-                                self.regions,
-                                self.drop_facts,
-                                (parent, loan),
-                                [
-                                    (parent_at, parent_loan.region),
-                                    (other_at, other_loan.region),
-                                ],
-                                self.budget,
-                            )? {
-                                exclusive = true;
-                                break;
+                            let ancestors = origin
+                                .into_iter()
+                                .flat_map(|other| self.provenance.ancestors(other));
+                            for source in std::iter::once(loan).chain(ancestors) {
+                                self.budget.charge(1)?;
+                                if !live(source)
+                                    || !self.coexistence.exclusive(
+                                        self.points,
+                                        self.regions,
+                                        self.drop_facts,
+                                        (parent, source),
+                                        (self.places, self.provenance),
+                                        self.budget,
+                                    )?
+                                {
+                                    continue;
+                                }
+                                if source == loan {
+                                    break 'origins;
+                                }
+                                // Only this particular origin is excluded.
+                                continue 'origins;
                             }
-                        }
-                        if exclusive {
-                            break;
                         }
                         return Err(CONFLICT);
                     }

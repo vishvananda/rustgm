@@ -1,6 +1,7 @@
 use crate::fasthash::HashMap;
 
 use super::drop_origins::DropFacts;
+use super::places::Places;
 use super::points::Points;
 use super::provenance::{Candidate, Location, Provenance, ReachingDefinition};
 use super::regions::Regions;
@@ -38,13 +39,24 @@ impl Coexistence {
         regions: &Regions,
         drops: &DropFacts,
         (left, right): (u32, u32),
-        [(left_at, left_region), (right_at, right_region)]: [(Location, u32); 2],
+        (places, provenance): (&Places, &Provenance),
         budget: &mut Budget,
     ) -> Check<bool> {
         let key = (left.min(right), left.max(right));
         if let Some(&exclusive) = self.pairs.get(&key) {
             return Ok(exclusive);
         }
+        let issuance = |id: u32| -> Check<_> {
+            let loan = &places.loans[id as usize];
+            Ok((
+                provenance
+                    .generation(loan)
+                    .ok_or("missing loan generation")?,
+                loan.region,
+            ))
+        };
+        let (left_at, left_region) = issuance(left)?;
+        let (right_at, right_region) = issuance(right)?;
         // To coexist, the earlier loan must survive to the later generation.
         // Predecessors include the imaginary edges of the proof CFG.
         let exclusive = !self.reaches(
