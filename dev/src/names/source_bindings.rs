@@ -104,8 +104,18 @@ pub(crate) struct SourceLayout {
     pub(crate) compact: bool,
 }
 
+/// The installed command follows rustc's lint defaults and diagnostic
+/// locations. Course listings keep their own stable text contract.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum LintProfile {
+    #[default]
+    Course,
+    Rustc,
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct SourceOptions {
+    pub(crate) lint_profile: LintProfile,
     pub(crate) sysroot: Sysroot,
     pub(crate) identity: Option<Box<CrateIdentity>>,
     pub(crate) inspection: SourceInspection,

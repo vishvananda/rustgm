@@ -23,6 +23,9 @@ Changing reachability reverses the expected outcome in each pair.
 The nested-item cases check when a local function can be reported and
 when an expectation on it remains unfulfilled. The type-name cases
 change only the spelling selected for a public alias.
+The [type-name listings](spec/type-names/) check identifier locations,
+generic parameters, trait declarations, macro tokens and the limits of
+the `repr(C)` exemption. They request the naming lint explicitly.
 
 The four `hosted-edition-safety-*.json` cases run the same source with the
 original standard library. Compare the 2021 and 2024 calls, an explicit

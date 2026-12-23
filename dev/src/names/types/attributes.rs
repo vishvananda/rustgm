@@ -307,6 +307,9 @@ impl Attributes {
 
     pub(super) fn check(graph: &Graph) -> Result<Self> {
         let mut defaults = Levels::DEFAULT;
+        if graph.source_options.lint_profile == crate::names::LintProfile::Rustc {
+            defaults.set(LintKind::NonCamelCaseTypes, Level::Warn);
+        }
         if graph.edition() < crate::edition::Edition::E2024 {
             defaults.set(LintKind::StaticMutRefs, Level::Warn);
         }
@@ -722,7 +725,14 @@ impl Attributes {
                 return Err(malformed_path());
             }
             if !qualified && !capped {
-                self.apply_lint_name(graph, id, (levels, expected), attr.offset, level, word)?;
+                let at = if level == Level::Expect
+                    && graph.source_options.lint_profile == crate::names::LintProfile::Rustc
+                {
+                    token.span.start
+                } else {
+                    attr.offset
+                };
+                self.apply_lint_name(graph, id, (levels, expected), at, level, word)?;
             }
         }
         Ok(())

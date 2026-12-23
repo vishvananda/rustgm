@@ -3,7 +3,7 @@ mod dead_code;
 use crate::fasthash::HashSet;
 
 use crate::names::source_bindings::Role;
-use crate::names::{Access, Kind, ROOT};
+use crate::names::{Access, Kind, Namespace, ROOT, ScopeFlags, Syntax};
 use crate::syntax::configuration::NameAttribute;
 
 use super::{
@@ -54,8 +54,17 @@ impl Checker<'_> {
 
 fn camel_case(name: &str) -> bool {
     let text = name.trim_matches('_');
-    let cased = |c: char| c.is_lowercase() || c.is_uppercase();
-    if text.starts_with(char::is_lowercase) || text.contains("__") {
+    // Georgian Mkhedruli keeps the same letters in title case. Other
+    // uncased identifiers, including numeric components, can also flank
+    // an underscore without breaking the naming convention.
+    let cased = |c: char| {
+        if c.is_ascii() {
+            c.is_ascii_alphabetic()
+        } else {
+            !matches!(c, '\u{10D0}'..='\u{10FF}') && c.to_lowercase().ne(c.to_uppercase())
+        }
+    };
+    if text.starts_with(|c: char| c.is_lowercase() && cased(c)) || text.contains("__") {
         return false;
     }
     let mut chars = text.chars().peekable();
@@ -70,42 +79,82 @@ fn camel_case(name: &str) -> bool {
 }
 
 impl Attributes {
-    fn type_names(&mut self, graph: &Graph) -> Result<()> {
+    fn type_names(&mut self, graph: &Graph, typed: &TypedCrate) -> Result<()> {
         let lint = LintKind::NonCamelCaseTypes;
-        let mut emitted = HashSet::default();
-        for (_, definition) in graph.definitions.locals() {
+        for (index, definition) in graph.definitions.locals() {
             let Some(site) = definition.site else {
                 continue;
             };
-            if !matches!(
-                definition.kind,
-                Kind::Alias
-                    | Kind::Struct
-                    | Kind::Enum
-                    | Kind::Variant
-                    | Kind::Trait
-                    | Kind::TraitAlias
-                    | Kind::ForeignType
-            ) {
+            // Unit and tuple variants have both a type and a value entry.
+            // Only the type entry declares the spelling.
+            if definition.namespace != Namespace::Type {
                 continue;
             }
-            let name = graph.names.get(definition.name);
-            if !camel_case(name) && emitted.insert(site) {
-                let at = graph.modules.file(site.file).span(site.node).start;
-                let levels = self.levels_at(graph, site.file, at);
-                if levels[lint as usize] != Level::Allow {
-                    self.lint(
-                        graph,
-                        site.file,
-                        at,
-                        lint,
-                        levels,
-                        format!(
-                            "{} `{name}` should have an upper camel case name",
-                            definition.kind.label()
-                        ),
-                    )?;
+            let label = match definition.kind {
+                Kind::Alias => {
+                    let flags = graph.scope(definition.scope).flags;
+                    if flags.has(ScopeFlags::ASSOCIATED) {
+                        if !flags.has(ScopeFlags::TRAIT_BODY) {
+                            // A trait implementation must repeat the trait's name.
+                            continue;
+                        }
+                        "associated type"
+                    } else {
+                        "type"
+                    }
                 }
+                Kind::Generic => "type parameter",
+                Kind::Struct | Kind::Enum => {
+                    if let Some(Shape::Aggregate(_, nominal, ..)) =
+                        typed.definitions[index].map(|ty| typed.types.get(ty))
+                        && typed.aggregates.nominals[nominal as usize].repr.c
+                    {
+                        continue;
+                    }
+                    "type"
+                }
+                Kind::Variant | Kind::Trait | Kind::TraitAlias | Kind::ForeignType => {
+                    definition.kind.label()
+                }
+                _ => continue,
+            };
+            let name = graph.names.get(definition.name);
+            if camel_case(name) {
+                continue;
+            }
+            let file = graph.modules.file(site.file);
+            let items = &file.arena.items;
+            let span = match graph.syntax(site) {
+                Syntax::Variant(id) => items.variants[id as usize].name,
+                Syntax::Generic(id) => items.generics[id as usize].name,
+                Syntax::Item(id, _) => items.records[id.0 as usize]
+                    .name
+                    .ok_or(Missing("type name"))?,
+                _ => continue,
+            };
+            let at = span.start;
+            // A built-in derive copies the original generic parameters.
+            // Only their source declaration introduces those names.
+            if definition.kind == Kind::Generic
+                && graph
+                    .expansion
+                    .as_ref()
+                    .is_some_and(|expansion| expansion.generated_by_derive(site.file, at))
+            {
+                continue;
+            }
+            // The declaration owns the policy. Its identifier may come
+            // from a macro argument and retain the caller's token origin.
+            let levels = self.levels_at(graph, site.file, file.span(site.node).start);
+            if levels[lint as usize] != Level::Allow {
+                self.lint(
+                    graph,
+                    site.file,
+                    at,
+                    lint,
+                    levels,
+                    format!("{label} `{name}` should have an upper camel case name"),
+                )?;
             }
         }
         Ok(())
@@ -144,7 +193,7 @@ impl Attributes {
             .any(|levels| levels[LintKind::NonCamelCaseTypes as usize] != Level::Allow);
         let public_lints = levels.any(active);
         if type_names {
-            self.type_names(graph)?;
+            self.type_names(graph, typed)?;
         }
         if !dead_code && !public_lints {
             return Ok(());

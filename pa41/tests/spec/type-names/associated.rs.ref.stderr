@@ -1,0 +1,1 @@
+warning[non_camel_case_types]: file 0: 56: associated type `item` should have an upper camel case name

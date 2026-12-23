@@ -59,6 +59,27 @@ then goes unfulfilled. A nested module or an unnamed constant remains
 live. For `non_camel_case_types`, check the [declared type name](tests/spec/hosted-type-names/naming.rs)
 before deciding whether its expectation was fulfilled.
 
+The installed compiler warns about type names by default. For a typed
+listing, request this lint explicitly. Point to the name, including a
+raw identifier's `r#` prefix. Check [type parameters and associated types](tests/spec/type-names/trait-parameters.rs)
+where they are declared. The [trait implementation](tests/spec/type-names/associated.rs)
+repeats a required name, and a built-in derive reuses the item's type
+parameters. Neither introduces a second naming warning. A parameter can
+[fulfill its owner's expectation](tests/spec/type-names/parameter-expect.rs).
+When reporting an unfulfilled expectation on the installed command line,
+point to the lint name inside `#[expect(...)]`.
+
+Ignore leading and trailing underscores. Compare `X86_64` with `X86__64`
+and `A_B`. Flag consecutive internal underscores and a separator next to
+a cased letter. Flag a lowercase initial such as `é` in `étoile`. Georgian
+Mkhedruli keeps its spelling in title case, so `აბ` is allowed.
+The [spelling controls](tests/spec/type-names/repr-and-spelling.rs) also
+show how `#[repr(C)]` exempts a type name. Keep checking the
+[variants](tests/spec/type-names/variant-reject.rs) of that enum.
+For a [macro-generated declaration](tests/spec/type-names/expanded.rs),
+use the declaration's lint scope and trace each name to the token in
+the invocation or the macro definition.
+
 For an explicit `unreachable_code` request, check the first active
 statement or tail expression after control has left a block. Keep its
 attributes in scope, including those introduced by a macro. A

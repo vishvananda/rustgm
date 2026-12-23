@@ -180,6 +180,21 @@ impl Default for Bindings {
     }
 }
 
+impl super::Expanded {
+    pub(in crate::names) fn generated_by_derive(
+        &self,
+        file: super::FileId,
+        offset: Offset,
+    ) -> bool {
+        self.origin(Location { file, offset })
+            .and_then(|origin| origin.context)
+            .and_then(|context| {
+                self.source_builtin(self.calls[context.get() as usize - 1].selected)
+            })
+            .is_some_and(SourceBuiltin::derive)
+    }
+}
+
 impl Session<'_> {
     pub(super) fn client_builtin_provider(&self, provider: &str) -> bool {
         self.graph.source_client()

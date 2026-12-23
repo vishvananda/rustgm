@@ -9379,6 +9379,108 @@
         "kind": "program",
         "status": 0
       }
+    },
+    {
+      "path": "tests/spec/type-names/trait-parameters.rs",
+      "source_sha256": "d572d281fb2c3308fb9936d4a4aa133a27ec1eea6a772875cf12c180cc223deb",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/type-names/associated.rs",
+      "source_sha256": "381207064bc0988a7a3ceaf2ff854c44008445f44a6f2c6792afcfdd0e48d21e",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/type-names/repr-and-spelling.rs",
+      "source_sha256": "d2ada563072dcb357428490fc316bcd24f44ba465c2c7b952df7ab8679ffee7e",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/type-names/variant-reject.rs",
+      "source_sha256": "a61f494cf0dee14d97fe300d1ac9c59162b78c63b739255dd6f9c3517a89dadb",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/type-names/expanded.rs",
+      "source_sha256": "8169ffdeffaa152ff36d53c8c829ee2555764a7e1f675d4a4956ff0adfc58eb7",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/type-names/parameter-expect.rs",
+      "source_sha256": "a04fad79f451a9c0ed2eb74aed3abe6a1834c44c5c971c130b0fb242a8df0b24",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
     }
   ],
   "additional_modes": [

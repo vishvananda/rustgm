@@ -881,6 +881,7 @@ impl SourceUnit<'_> {
         let mut options = self.options.clone();
         options.channel = self.channel;
         if let Some(lints) = &self.profile.lints {
+            options.lint_profile = names::LintProfile::Rustc;
             options.cap_lints = lints.cap == Some(LintCap::Allow);
             options.lint_cap = (lints.cap == Some(LintCap::Warn))
                 .then_some(crate::syntax::configuration::Level::Warn);

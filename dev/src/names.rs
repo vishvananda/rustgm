@@ -15,7 +15,7 @@ mod resolve;
 mod resumable;
 mod source_bindings;
 pub(crate) use source_bindings::{
-    AllocatorSelection, Arithmetic, InlineCalls, ReleaseChannel, SourceContractLimits,
+    AllocatorSelection, Arithmetic, InlineCalls, LintProfile, ReleaseChannel, SourceContractLimits,
     SourceOptions, Sysroot,
 };
 mod types;

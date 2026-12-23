@@ -1,0 +1,3 @@
+warning[non_camel_case_types]: file 0: 150: type `from_caller` should have an upper camel case name
+warning[non_camel_case_types]: file 0: 115: type `from_definition` should have an upper camel case name
+  in macro declare at file 0: 141; defined at file 0: 32
