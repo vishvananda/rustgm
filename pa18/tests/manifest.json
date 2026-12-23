@@ -9286,6 +9286,25 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/demand/guard-storage.rs",
+      "source_sha256": "2791a3e7b74d9f15b2abc6133e3ad9fdcc4566bce514a7f15566b437e1ab58f8",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa18.demand"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

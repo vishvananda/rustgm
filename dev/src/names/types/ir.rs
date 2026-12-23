@@ -732,6 +732,9 @@ struct Block {
 }
 
 impl Model {
+    // Exclude proof scratch such as guard_decisions. The next body clears it
+    // before building its own decisions, so it cannot be charged to either
+    // body's retained storage.
     fn retained_storage(&self) -> usize {
         fn bytes<T>(records: &[T]) -> usize {
             std::mem::size_of_val(records)
@@ -766,7 +769,6 @@ impl Model {
             + bytes(&self.statements)
             + bytes(&self.blocks)
             + bytes(&self.guard_bodies)
-            + bytes(&self.guard_decisions)
             + bytes(&self.guards)
             + bytes(&self.guard_tests)
             + bytes(&self.guard_views)

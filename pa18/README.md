@@ -305,6 +305,12 @@ The type substitution, layout, promotion, ownership and cleanup
 budgets also apply. Report a resource limit if the work cannot be
 completed within the applicable bound.
 
+Count only data kept across bodies toward retained storage. In
+[the guarded classifier](tests/spec/demand/guard-storage.rs), the checker
+can discard the match decisions when it moves on to `short`. Clearing
+that temporary data must leave the next body's storage count valid.
+The failed guard selects 17, which the destructor checks at scope exit.
+
 [Source sysroot builds](../pa31/README.md#source-runtime) scale retained
 storage and dependency work with the distinct templates and ordinary
 bodies demanded. The [shared helper](tests/spec/demand/shared-leaf.rs)
