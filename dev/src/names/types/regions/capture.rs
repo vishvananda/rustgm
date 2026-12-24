@@ -31,8 +31,10 @@ impl OutputSources {
         proof.facts(typed, facts, body);
         for &(owner, site, predicate) in predicates {
             if owner == body
-                && (matches!(predicate, Predicate::Region(..))
-                    || include_type_bounds && matches!(predicate, Predicate::Type(..)))
+                && (matches!(
+                    predicate,
+                    Predicate::Region(..) | Predicate::Type(_, Region::Pending(_))
+                ) || include_type_bounds && matches!(predicate, Predicate::Type(..)))
             {
                 proof.predicate(typed, predicate, false, site);
             }

@@ -147,6 +147,14 @@ impl Checker<'_> {
                         );
                     }
                 }
+                for &(index, shorter) in &contract.parameter_bounds {
+                    if let Some(Argument::Type(ty)) =
+                        self.typed.types.arguments.get(generic).get(index as usize)
+                        && let Some(ty) = ty.concrete()
+                    {
+                        proof.predicate(&self.typed, Predicate::Type(ty, shorter), true, source);
+                    }
+                }
             }
             seen.clear();
             while let Some((ty, site, depth)) = pending.pop() {
