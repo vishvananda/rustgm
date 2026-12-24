@@ -2935,6 +2935,10 @@ impl Body<'_, '_> {
                     Predicate::ProjectionEq(left, right) => {
                         body.queue_projection_equality(site, left, right);
                     }
+                    Predicate::Type(ty, shorter) => {
+                        let ty = body.normalize_required_type(site, ty)?;
+                        body.require_predicate(site, Predicate::Type(ty, shorter));
+                    }
                     _ => body.require_predicate(site, predicate),
                 }
             }

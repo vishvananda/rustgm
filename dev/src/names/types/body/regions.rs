@@ -2394,16 +2394,17 @@ impl Body<'_, '_> {
             return false;
         }
         let source = self.reborrow_source(source);
-        let Syntax::Call(callee, _) = self.checker.syntax(source) else {
-            return false;
-        };
-        self.checker
-            .references
-            .get(&self.transparent(source.child(callee)))
-            .is_some_and(|&def| {
-                self.checker.graph.def(def).kind == crate::names::Kind::Function
-                    && self.checker.typed.templates.contains_key(&def)
-            })
+        match self.checker.syntax(source) {
+            Syntax::Call(callee, _) => self
+                .checker
+                .references
+                .get(&self.transparent(source.child(callee)))
+                .is_some_and(|&def| {
+                    self.checker.graph.def(def).kind == crate::names::Kind::Function
+                }),
+            Syntax::MethodCall(..) | Syntax::GenericMethodCall(..) => true,
+            _ => false,
+        }
     }
 
     pub(super) fn finish_known_input(&mut self, site: Site, term: Term) -> Result<Option<TypeId>> {
@@ -2445,6 +2446,91 @@ impl Body<'_, '_> {
                     .error(source, "region contract work budget exhausted")
             })?;
         Ok((fresh != ty).then_some(fresh.into()))
+    }
+
+    pub(super) fn prepare_generic_result_regions(
+        &mut self,
+        actual: Term,
+        expected: Term,
+        source: Site,
+    ) -> Result<()> {
+        let args = match self.checker.syntax(source) {
+            Syntax::Call(callee, args)
+                if self
+                    .checker
+                    .references
+                    .get(&self.transparent(source.child(callee)))
+                    .is_some_and(|&def| {
+                        self.checker.graph.def(def).kind == crate::names::Kind::Function
+                    }) =>
+            {
+                args
+            }
+            Syntax::MethodCall(_, _, args) | Syntax::GenericMethodCall(_, _, args) => args,
+            _ => return Ok(()),
+        };
+        if self
+            .checker
+            .graph
+            .modules
+            .file(source.file)
+            .arena
+            .children(args)
+            .any(|arg| {
+                matches!(
+                    self.checker.syntax(self.transparent(source.child(arg))),
+                    Syntax::Closure { .. }
+                )
+            })
+        {
+            return Ok(());
+        }
+        let (actual, Some(Shape::Aggregate(def, _, _, actual_args))) = self.shape(actual) else {
+            return Ok(());
+        };
+        let (expected, Some(Shape::Aggregate(expected_def, _, _, expected_args))) =
+            self.shape(expected)
+        else {
+            return Ok(());
+        };
+        if def != expected_def {
+            return Ok(());
+        }
+        let pairs: Vec<_> = {
+            let terms = &self.scratch.terms;
+            let types = &self.checker.typed.types;
+            terms
+                .item_arguments(types, actual, actual_args)
+                .iter()
+                .zip(terms.item_arguments(types, expected, expected_args))
+                .filter_map(|(&a, &b)| match (a, b) {
+                    (Argument::Type(a), Argument::Type(b)) => Some((a, b)),
+                    _ => None,
+                })
+                .collect()
+        };
+        for (a, b) in pairs {
+            let (left, ls) = self.shape(a);
+            if ls.is_none()
+                && self.scratch.terms.is_generic_argument(left)
+                && !self.scratch.terms.is_captured_input(left)
+                && !self.scratch.terms.is_deferred_object(left)
+                && let Some(ty) = b.concrete()
+                && self.checker.typed.types.has_regions(ty)
+                && !contains_object_type(&self.checker.typed.types, ty)
+                && self
+                    .scratch
+                    .region_types
+                    .summary(&self.checker.typed, ty)
+                    .free
+                    .iter()
+                    .any(|region| matches!(region, Region::Bound { depth: 0, .. }))
+            {
+                let fresh = self.fresh_regions_at(source, ty, 0, RegionOrigin::Inference)?;
+                self.unify(left, fresh.into(), source)?;
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn prepare_region_holes(
@@ -2758,6 +2844,45 @@ fn hole_region(region: Region, mut context: u32, environments: &[u32]) -> HoleRe
     } else {
         HoleRegion::Callable(context, index)
     }
+}
+
+fn contains_object_type(types: &super::Types, root: TypeId) -> bool {
+    if !types.has_object_types() {
+        return false;
+    }
+    let mut stack = vec![root];
+    let mut seen = crate::names::types::HashSet::default();
+    while let Some(ty) = stack.pop() {
+        if !seen.insert(ty) {
+            continue;
+        }
+        match types.get(ty) {
+            Shape::Object(..) => return true,
+            Shape::Reference(_, _, inner)
+            | Shape::Pointer(_, inner)
+            | Shape::Slice(inner)
+            | Shape::Array(inner, _)
+            | Shape::DependentArray(inner, _) => stack.push(inner),
+            Shape::Tuple(list) => stack.extend_from_slice(types.lists.get(list)),
+            Shape::Aggregate(_, _, _, args) | Shape::Opaque(_, _, _, args) => {
+                for &arg in types.arguments.get(args) {
+                    if let Argument::Type(term) = arg
+                        && let Some(inner) = term.concrete()
+                    {
+                        stack.push(inner);
+                    }
+                }
+            }
+            Shape::Function {
+                parameters, result, ..
+            } => {
+                stack.extend_from_slice(types.lists.get(parameters));
+                stack.push(result);
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 fn leave_callable(region: Region) -> FactResult<Region> {

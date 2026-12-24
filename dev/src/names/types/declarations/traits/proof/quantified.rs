@@ -151,6 +151,7 @@ impl TraitProof {
 pub(super) struct Witnesses {
     pub(super) depth: u32,
     pub(super) origins: Vec<(NonZeroU32, RegionOrigin)>,
+    pub(super) bound_inputs: Vec<(TypeId, NonZeroU32)>,
 }
 
 impl Witnesses {
@@ -162,6 +163,28 @@ impl Witnesses {
             self.origins
                 .push((id, RegionOrigin::QuantifiedWitness(self.depth)));
         }
+    }
+
+    pub(super) fn current_universal_first(&self) -> Option<NonZeroU32> {
+        if self.depth == 0 {
+            return None;
+        }
+        let target = self.depth;
+        let matches_depth =
+            |origin| matches!(origin, RegionOrigin::QuantifiedUniversal(depth) if depth == target);
+        let mut iter = self
+            .origins
+            .iter()
+            .rev()
+            .skip_while(|&&(_, origin)| !matches_depth(origin));
+        let mut first = iter.next()?.0;
+        for &(id, origin) in iter {
+            if !matches_depth(origin) {
+                break;
+            }
+            first = id;
+        }
+        Some(first)
     }
 }
 
@@ -688,6 +711,7 @@ impl Premises {
         checker: &mut Checker<'_>,
         source: Site,
         certify: bool,
+        implied: &mut Vec<Clause>,
     ) -> Result<Vec<Clause>> {
         let mut uncertified = Vec::new();
         let mut withheld = None;
@@ -706,7 +730,14 @@ impl Premises {
             if let Predicate::Trait(goal) = clause.predicate {
                 let proven = source_parents && self.seen.contains(&clause);
                 Self::expand_trait(checker, source, goal, clause.regions, |types, derived| {
-                    if certify
+                    if matches!(
+                        derived.predicate,
+                        Predicate::Type(..) | Predicate::Capability(..) | Predicate::Region(..)
+                    ) {
+                        if self.seen.insert(derived) {
+                            implied.push(derived);
+                        }
+                    } else if certify
                         && matches!(derived.predicate, Predicate::Trait(parent)
                         if projection_arguments_on_result(types, parent)
                             && !(proven && super::assumptions::forwards_projected_inputs(types, goal, parent)))
@@ -777,6 +808,18 @@ impl Premises {
                                     site,
                                     left,
                                 ))
+                    }
+                    Predicate::Type(ty, _) | Predicate::Capability(ty, ..) => {
+                        ty == identity.subject
+                            || !checker.has_erased_binder(site)
+                                && super::assumptions::is_implied_supertrait_constraint(
+                                    checker,
+                                    goal.definition,
+                                    schema.self_def,
+                                    identity.subject,
+                                    site,
+                                    ty,
+                                )
                     }
                     _ => false,
                 };
@@ -1368,6 +1411,28 @@ impl TraitProof {
             let witnesses = self.quantified_witnesses.get_or_insert_with(Box::default);
             witnesses.depth = depth;
             witnesses.origins.clear();
+            witnesses.bound_inputs.clear();
+        }
+    }
+
+    pub(super) fn publish_bound_inputs(
+        &self,
+        source: Site,
+        unit: &RegionUnit,
+        end: NonZeroU32,
+        facts: &mut Vec<RegionFact>,
+    ) {
+        if let Some(witnesses) = &self.quantified_witnesses {
+            for &(ty, first) in &witnesses.bound_inputs {
+                if first < end {
+                    facts.push(RegionFact::BoundInput {
+                        body: unit.root,
+                        source,
+                        ty,
+                        first,
+                    });
+                }
+            }
         }
     }
 
@@ -1388,6 +1453,13 @@ impl TraitProof {
                 .is_some_and(|&(id, _)| end.is_none_or(|end| id >= end))
             {
                 witnesses.origins.pop();
+            }
+            while witnesses
+                .bound_inputs
+                .last()
+                .is_some_and(|&(_, id)| end.is_none_or(|end| id >= end))
+            {
+                witnesses.bound_inputs.pop();
             }
         }
     }
@@ -1504,6 +1576,36 @@ impl TraitProof {
         result
     }
 
+    fn record_quantified_bound_inputs(&mut self, checker: &Checker<'_>, predicate: Predicate) {
+        let Some(witnesses) = &mut self.quantified_witnesses else {
+            return;
+        };
+        let Some(first) = witnesses.current_universal_first() else {
+            return;
+        };
+        let types = &checker.typed.types;
+        let goal = match predicate {
+            Predicate::Trait(goal) => goal,
+            Predicate::ProjectionEq(left, _)
+                if matches!(types.get(left), Shape::Projection(..)) =>
+            {
+                checker.projection_goal(left).1
+            }
+            _ => return,
+        };
+        if types.has_regions(goal.subject) {
+            witnesses.bound_inputs.push((goal.subject, first));
+        }
+        for &argument in types.arguments.get(goal.arguments) {
+            if let Argument::Type(input) = argument
+                && let Some(input) = input.concrete()
+                && types.has_regions(input)
+            {
+                witnesses.bound_inputs.push((input, first));
+            }
+        }
+    }
+
     pub(super) fn open_quantified_witnesses(
         &mut self,
         checker: &Checker<'_>,
@@ -1563,6 +1665,9 @@ impl TraitProof {
         predicate: Predicate,
         quantified: bool,
     ) -> Result<Conditions> {
+        if quantified && checker.for_lowir {
+            self.record_quantified_bound_inputs(checker, predicate);
+        }
         let source_callable = quantified && checker.for_lowir && checker.graph.has_source_sysroot();
         match predicate {
             Predicate::Trait(application) => {

@@ -1968,11 +1968,55 @@ impl Body<'_, '_> {
             }
             _ => self.require_predicate(site, predicate),
         }
-        if clause.regions != 0 && self.checker.graph.has_source_sysroot() && self.checker.for_lowir
-        {
-            self.discharge_quantified_callable_input(site, predicate, first_use, lifetimes)?;
+        if clause.regions != 0 && self.checker.for_lowir {
+            self.record_quantified_bound_inputs(site, predicate, lifetimes);
+            if self.checker.graph.has_source_sysroot() {
+                self.discharge_quantified_callable_input(site, predicate, first_use)?;
+            }
         }
         Ok(())
+    }
+
+    fn record_quantified_bound_inputs(
+        &mut self,
+        site: Site,
+        predicate: Predicate,
+        lifetimes: &[Region],
+    ) {
+        let [Region::Pending(slot), ..] = *lifetimes else {
+            return;
+        };
+        let types = &self.checker.typed.types;
+        let goal = match predicate {
+            Predicate::Trait(goal) => goal,
+            Predicate::ProjectionEq(left, _)
+                if matches!(types.get(left), Shape::Projection(..)) =>
+            {
+                self.checker.projection_goal(left).1
+            }
+            _ => return,
+        };
+        if types.has_regions(goal.subject) {
+            self.checker.typed.regions.push(RegionFact::BoundInput {
+                body: self.regions.root,
+                source: site,
+                ty: goal.subject,
+                first: slot,
+            });
+        }
+        for &argument in types.arguments.get(goal.arguments) {
+            if let Argument::Type(input) = argument
+                && let Some(input) = input.concrete()
+                && types.has_regions(input)
+            {
+                self.checker.typed.regions.push(RegionFact::BoundInput {
+                    body: self.regions.root,
+                    source: site,
+                    ty: input,
+                    first: slot,
+                });
+            }
+        }
     }
 
     fn discharge_quantified_callable_input(
@@ -1980,7 +2024,6 @@ impl Body<'_, '_> {
         site: Site,
         predicate: Predicate,
         first: usize,
-        lifetimes: &[Region],
     ) -> Result<()> {
         let types = &self.checker.typed.types;
         let inputs = match predicate {
@@ -2001,19 +2044,6 @@ impl Body<'_, '_> {
         let Some(input) = input.concrete() else {
             return Ok(());
         };
-        // Normalizing a projected argument can also require formation
-        // of a nested borrow. It gets the same structural assumptions as
-        // its enclosing argument, only for this binder's fresh lifetimes.
-        if let [Region::Pending(slot), ..] = *lifetimes
-            && types.has_regions(input)
-        {
-            self.checker.typed.regions.push(RegionFact::BoundInput {
-                body: self.regions.root,
-                source: site,
-                ty: input,
-                first: slot,
-            });
-        }
         let uses = &self.checker.typed.contracts.uses;
         if !uses[first..]
             .iter()

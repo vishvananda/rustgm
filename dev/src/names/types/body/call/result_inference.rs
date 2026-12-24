@@ -2853,6 +2853,9 @@ impl Body<'_, '_> {
             site
         };
         if !constructor && result_shape.is_some() {
+            if self.checker.flow.regions && self.checker.for_lowir {
+                self.prepare_generic_result_regions(result, target, site)?;
+            }
             // A nominal result hint fills open arguments. The expression
             // consuming the result checks variance of its known arguments.
             self.relate(result, target, Relation::Coerce, diagnostic)?;

@@ -397,7 +397,7 @@ impl Body<'_, '_> {
                     {
                         index
                     }
-                    Region::Bound { depth: 0, .. } if !captured => {
+                    Region::Bound { depth: 0, .. } if !captured && !creator.caller_component => {
                         return Ok(None);
                     }
                     Region::Pending(_) | Region::Bound { depth: 0, .. } => {
@@ -446,9 +446,13 @@ impl Body<'_, '_> {
                 depth: nesting,
                 index,
             },
-            Region::Bound { depth, index } if captured && depth == nesting => pending
-                .get(&Region::Bound { depth: 0, index })
-                .map_or(region, |&index| Region::Bound { depth, index }),
+            Region::Bound { depth, index }
+                if (captured || creator.caller_component) && depth == nesting =>
+            {
+                pending
+                    .get(&Region::Bound { depth: 0, index })
+                    .map_or(region, |&index| Region::Bound { depth, index })
+            }
             Region::Pending(_) => pending.get(&region).map_or(region, |&index| Region::Bound {
                 depth: nesting,
                 index,

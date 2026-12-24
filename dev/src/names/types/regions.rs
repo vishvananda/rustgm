@@ -1430,16 +1430,6 @@ impl Proof {
             {
                 self.well_formed(typed, ty, true, source);
             }
-            if let Some(implied) = typed.contracts.nominal_implied_types.get(owner) {
-                for &predicate in implied {
-                    // These premises use the same rigid type parameters in
-                    // both bodies and carry no local region slots.
-                    if matches!(predicate, Predicate::Type(ty, Region::Static) if !typed.types.has_regions(ty))
-                    {
-                        self.predicate(typed, predicate, true, source);
-                    }
-                }
-            }
             let Some(Shape::Item(_, signature, ..)) =
                 typed.definitions[owner.index()].map(|item| typed.types.get(item))
             else {
@@ -1460,6 +1450,40 @@ impl Proof {
                 .get(owner)
                 .copied()
                 .unwrap_or(binders);
+            if let Some(implied) = typed.contracts.nominal_implied_types.get(owner) {
+                let in_enclosing = |region| match region {
+                    Region::Static | Region::Erased => true,
+                    Region::Bound { depth: 0, index } => index < enclosing,
+                    _ => false,
+                };
+                let mut walk = std::mem::take(&mut self.walk);
+                let mut inherited = Vec::new();
+                for &predicate in implied {
+                    // These premises use the same rigid type parameters and
+                    // universal prefix in both bodies, with no local region slots.
+                    let ok = match predicate {
+                        Predicate::Type(ty, shorter) => {
+                            in_enclosing(shorter)
+                                && !walk.any_free_region(typed, ty, |region| !in_enclosing(region))
+                        }
+                        Predicate::Region(longer, shorter) => {
+                            in_enclosing(longer) && in_enclosing(shorter)
+                        }
+                        Predicate::WellFormed(ty) => {
+                            !walk.any_free_region(typed, ty, |region| !in_enclosing(region))
+                        }
+                        _ => false,
+                    };
+                    if ok {
+                        inherited.push(predicate);
+                    }
+                }
+                self.overflow |= walk.exhausted;
+                self.walk = walk;
+                for predicate in inherited {
+                    self.predicate(typed, predicate, true, source);
+                }
+            }
             for ty in typed
                 .types
                 .lists

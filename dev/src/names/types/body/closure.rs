@@ -1314,7 +1314,7 @@ impl Body<'_, '_> {
                     parameters, result, ..
                 }) if self.checker.for_lowir => match self.shape(result).1 {
                     Some(Shape::Aggregate(..) | Shape::Tuple(..)) if parameters == List::EMPTY => {
-                        (true, hint.is_some())
+                        (true, true)
                     }
                     Some(Shape::Opaque(..)) => (false, true),
                     // An unconstrained result can acquire a borrow from a
@@ -1386,6 +1386,7 @@ impl Body<'_, '_> {
             // under a signature binder. Translate those names on resumption.
             if !caller_result
                 || captures.end() != scope.lexical()
+                || scope.lexical() < self.universal_slots
                 || matches!(self.shape(public).1,
                     Some(Shape::Function { result, .. })
                         if !open.contains(&self.scratch.terms.find_root(result)))
@@ -1994,7 +1995,7 @@ impl Body<'_, '_> {
             output,
             (scope, capture_regions),
             facts,
-            &inputs,
+            &mut inputs,
             (context.is_some(), expected_result, &requested),
         )?;
         if !context_holes.is_empty() {

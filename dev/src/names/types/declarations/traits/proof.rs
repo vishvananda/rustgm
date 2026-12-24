@@ -2798,6 +2798,7 @@ impl TraitProof {
                     .map_or(origin, |&(_, origin)| origin);
                 unit.fresh(facts, source, origin);
             }
+            self.publish_bound_inputs(source, unit, end, facts);
         }
         self.start_quantified_witnesses(0);
     }

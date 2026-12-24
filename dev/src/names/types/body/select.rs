@@ -96,7 +96,9 @@ pub(super) struct Selection {
 #[derive(Default)]
 struct PatternOrigins {
     current: Option<Region>,
+    subject: Option<Site>,
     edges: Vec<(Site, Region, Region)>,
+    places: Vec<(Site, Region, Site)>,
 }
 
 impl Selection {
@@ -104,6 +106,12 @@ impl Selection {
         self.borrow_origins
             .as_deref()
             .map_or(&[], |origins| origins.edges.as_slice())
+    }
+
+    pub(super) fn borrow_places(&self) -> &[(Site, Region, Site)] {
+        self.borrow_origins
+            .as_deref()
+            .map_or(&[], |origins| origins.places.as_slice())
     }
 }
 
@@ -927,7 +935,27 @@ impl<'g> Body<'_, 'g> {
         } else {
             Mode::Value
         };
-        let pattern = self.select_with_mode(site, input, mode)?;
+        let previous_subject = if self.scratch.selection.track_borrow_origins
+            && let Some(subject) = subject
+        {
+            Some(
+                self.scratch
+                    .selection
+                    .borrow_origins
+                    .get_or_insert_with(Box::default)
+                    .subject
+                    .replace(subject),
+            )
+        } else {
+            None
+        };
+        let pattern = self.select_with_mode(site, input, mode);
+        if let Some(previous) = previous_subject
+            && let Some(origins) = &mut self.scratch.selection.borrow_origins
+        {
+            origins.subject = previous;
+        }
+        let pattern = pattern?;
         if let Some(subject) = subject {
             self.select_capture_pattern(subject, pattern)?;
         }
@@ -1216,14 +1244,17 @@ impl<'g> Body<'_, 'g> {
                                 self.checker.error(site, "unresolved pattern binding")
                             })?
                         };
+                    let existing = self.scratch.locals.get(&def).copied();
+                    let in_or_pattern = !self.scratch.selection.alternatives.is_empty();
                     let (local, capture) = if !by_ref && (mode.by_value() || mutable) {
-                        let local = if self.checker.flow.regions
-                            && (mode == Mode::Iteration && mutable
-                                || !self.scratch.selection.alternatives.is_empty())
+                        let local = if self.checker.flow.regions && in_or_pattern {
+                            self.bind_or_pattern_value(site, input, shape, existing)?
+                        } else if self.checker.flow.regions
+                            && mode == Mode::Iteration
+                            && mutable
                             && let Some(Shape::Reference(mutable, origin, referent)) = shape
                         {
-                            // Alternatives can supply independent borrows. A
-                            // mutable loop binding can also be reassigned to a
+                            // A mutable loop binding can be reassigned to a
                             // borrow valid only for this iteration. Shorten the
                             // outer lifetime without changing the referent.
                             let region = self.region_var(site, RegionOrigin::PatternInput);
@@ -1253,10 +1284,12 @@ impl<'g> Body<'_, 'g> {
                             selection.borrow = selection.borrow.max(permission);
                         }
                         let region = self.region_var(site, RegionOrigin::PatternBorrow);
-                        if let Some(origins) = &mut self.scratch.selection.borrow_origins
-                            && let Some(origin) = origins.current
-                        {
-                            origins.edges.push((site, origin, region));
+                        if let Some(origins) = &mut self.scratch.selection.borrow_origins {
+                            if let Some(origin) = origins.current {
+                                origins.edges.push((site, origin, region));
+                            } else if let Some(subject) = origins.subject {
+                                origins.places.push((site, region, subject));
+                            }
                         }
                         let borrowed = self.scratch.terms.structure(
                             &mut self.checker.typed.types,
@@ -1268,8 +1301,10 @@ impl<'g> Body<'_, 'g> {
                         };
                         (borrowed, Capture::Ref(region, mutable))
                     };
-                    let local = if let Some(&original) = self.scratch.locals.get(&def) {
-                        self.unify(original, local, site)?;
+                    let local = if let Some(original) = existing {
+                        if original != local {
+                            self.unify(original, local, site)?;
+                        }
                         original
                     } else {
                         self.scratch.locals.insert(def, local);
@@ -1595,6 +1630,48 @@ impl<'g> Body<'_, 'g> {
             variant: None,
             fields,
         })
+    }
+
+    fn bind_or_pattern_value(
+        &mut self,
+        site: Site,
+        input: Term,
+        shape: Option<Shape<Term>>,
+        existing: Option<Term>,
+    ) -> Result<Term> {
+        if let Some(original) = existing {
+            // Alternatives can supply covariant nominals or borrows with
+            // different lifetimes (e.g. `Range<'a>` vs `Range<'b>`). Relate
+            // with variance instead of forcing exact equality.
+            if self.relate(input, original, Relation::Coerce, site)? {
+                self.scratch.region_coercions.push((
+                    site,
+                    input,
+                    original,
+                    RegionCoercion::SameShape,
+                ));
+            }
+            return Ok(original);
+        }
+        if let Some(ty) = self.finish_known_input(site, input)?
+            && self.checker.typed.types.has_regions(ty)
+        {
+            let fresh: Term = self.fresh_operand_regions(site, ty)?.into();
+            self.scratch
+                .region_coercions
+                .push((site, input, fresh, RegionCoercion::SameShape));
+            return Ok(fresh);
+        }
+        if let Some(Shape::Reference(mutable, origin, referent)) = shape {
+            let region = self.region_var(site, RegionOrigin::PatternInput);
+            self.require_predicate(site, super::Predicate::Region(origin, region));
+            return Ok(self.scratch.terms.structure(
+                &mut self.checker.typed.types,
+                Shape::Reference(mutable, region, referent),
+                &[],
+            ));
+        }
+        Ok(input)
     }
 
     fn array_pattern(
@@ -2372,7 +2449,9 @@ impl<'g> Body<'_, 'g> {
         self.scratch.selection.nodes.clear();
         self.scratch.selection.track_borrow_origins = false;
         if let Some(origins) = &mut self.scratch.selection.borrow_origins {
+            origins.subject = None;
             origins.edges.clear();
+            origins.places.clear();
         }
         for index in 0..self.scratch.selection.ranges.len() {
             let pending = self.scratch.selection.ranges[index];
