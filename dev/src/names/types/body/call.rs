@@ -1126,6 +1126,7 @@ impl Body<'_, '_> {
         self.record_quantified_call_inputs(site, source, operand, arity);
         if let Some(Shape::Closure(id, ..)) = operand {
             self.advance_call_captures(site, id)?;
+            self.advance_numeric_operands()?;
         }
         if let Some(dispatch) = dispatch {
             self.settle_operand_dispatch(dispatch, result)?;

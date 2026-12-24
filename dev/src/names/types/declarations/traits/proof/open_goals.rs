@@ -10,8 +10,8 @@
 use std::collections::hash_map::Entry;
 
 use super::{
-    Application, Argument, Assumptions, Checker, ConstArgument, DefId, Goal, HashMap, Outcome,
-    Result, Site, Term, Terms, TraitProof, TypeId, Types,
+    Application, Argument, Assumptions, Checker, Class, ConstArgument, DefId, Goal, HashMap,
+    Outcome, Result, Site, Term, Terms, TraitProof, TypeId, Types,
 };
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +121,7 @@ impl<'a> HeaderInputs<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Input {
     Open,
+    Numeric(Class),
     Known(TypeId),
     Constant(ConstArgument),
     Partial,
@@ -180,7 +181,10 @@ impl ActiveGoals {
     /// input and generalizes an enclosing open goal of the same trait.
     fn repeats_enclosing(&self, definition: DefId, start: usize) -> bool {
         let current = &self.inputs[start..];
-        if !current.contains(&Input::Open) {
+        if !current
+            .iter()
+            .any(|input| matches!(input, Input::Open | Input::Numeric(_)))
+        {
             return false;
         }
         let mut end = start;
@@ -444,7 +448,10 @@ fn type_input(types: &Types, terms: &Terms, term: Term) -> Input {
     if let Some(ty) = root.concrete() {
         Input::Known(ty)
     } else if terms.shape(types, root).is_none() {
-        Input::Open
+        match terms.variable_class(root) {
+            Some(class @ (Class::Integer | Class::Float)) => Input::Numeric(class),
+            _ => Input::Open,
+        }
     } else {
         // A partly inferred structure matches no enclosing input here, so
         // the search continues into its components.
@@ -462,6 +469,6 @@ fn generalizes(current: &[Input], enclosing: &[Input]) -> bool {
             .all(|(&current, &enclosing)| match current {
                 Input::Open => true,
                 Input::Partial => false,
-                Input::Known(_) | Input::Constant(_) => current == enclosing,
+                Input::Numeric(_) | Input::Known(_) | Input::Constant(_) => current == enclosing,
             })
 }

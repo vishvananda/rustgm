@@ -70,8 +70,9 @@ impl Body<'_, '_> {
             && (self.unresolved_operator_output(subject.term)
                 || rhs.is_some_and(|(_, rhs)| self.unresolved_operator_output(rhs.term)))
         {
-            // A preceding generic operator can still determine whether
-            // these operands have primitive storage.
+            // A preceding generic operator or closure can still determine
+            // whether these operands have primitive storage.
+            self.advance_numeric_operands()?;
             self.advance_callable_traits()?;
         }
         // Literal widths alone can stay on the primitive path. An open
@@ -223,26 +224,54 @@ impl Body<'_, '_> {
     }
 
     pub(in crate::names::types::body) fn infer_numeric_operands(&mut self) -> Result<()> {
-        if let Some(pending) = self.scratch.deferred_numeric_operands.take() {
-            for (site, definition, subject, other, output) in *pending {
-                let terms = &self.scratch.terms;
-                if [subject, other].into_iter().any(|operand| {
-                    matches!(
-                        terms.variable_class(terms.find_root(operand)),
-                        Some(Class::Integer | Class::Float)
-                    )
-                }) {
-                    // A literal can rule out overloads involving a local type.
-                    // The closure still has to prove its dispatch obligation.
-                    let goal = Goal {
-                        definition,
-                        subject,
-                        lifetimes: store::List::EMPTY,
-                        arguments: vec![Argument::Type(other)],
-                        assumption_only: false,
-                        origin: None,
-                    };
-                    self.prove_body_trait(site, &goal)?;
+        self.resolve_numeric_operands(true)?;
+        if self.checker.for_lowir && self.has_deferred_numeric_closure() {
+            self.advance_child_calls()?;
+            self.advance_callable_traits()?;
+        }
+        Ok(())
+    }
+
+    pub(in crate::names::types::body) fn advance_numeric_operands(&mut self) -> Result<()> {
+        if self
+            .scratch
+            .deferred_numeric_operands
+            .get()
+            .is_some_and(|pending| !pending.is_empty())
+        {
+            self.resolve_numeric_operands(false)?;
+        }
+        Ok(())
+    }
+
+    fn resolve_numeric_operands(&mut self, finalizing: bool) -> Result<()> {
+        let Some(mut pending) = self.scratch.deferred_numeric_operands.take() else {
+            return Ok(());
+        };
+        let mut remaining = Vec::new();
+        loop {
+            let mut progressed = false;
+            for entry @ (site, definition, subject, other, output) in pending.drain(..) {
+                if finalizing {
+                    let terms = &self.scratch.terms;
+                    if [subject, other].into_iter().any(|operand| {
+                        matches!(
+                            terms.variable_class(terms.find_root(operand)),
+                            Some(Class::Integer | Class::Float)
+                        )
+                    }) {
+                        // A literal can rule out overloads involving a local type.
+                        // The closure still has to prove its dispatch obligation.
+                        let goal = Goal {
+                            definition,
+                            subject,
+                            lifetimes: store::List::EMPTY,
+                            arguments: vec![Argument::Type(other)],
+                            assumption_only: false,
+                            origin: None,
+                        };
+                        self.prove_body_trait(site, &goal)?;
+                    }
                 }
                 // A caller may immediately use the closure's result in
                 // another operation. Primitive arithmetic and shifts return
@@ -264,6 +293,9 @@ impl Body<'_, '_> {
                         && let Some(right) = self.numeric_operator_operand(other)
                     {
                         self.unify(left, right, site)?;
+                        progressed = true;
+                    } else if !finalizing {
+                        remaining.push(entry);
                     }
                     continue;
                 };
@@ -274,6 +306,7 @@ impl Body<'_, '_> {
                         self.unify(left, right, site)?;
                     }
                     self.unify(output, left, site)?;
+                    progressed = true;
                 } else if self.shape(output).1.is_none()
                     && let Some(Shape::Item(_, signature, ..)) = self.checker.typed.definitions
                         [method.index()]
@@ -292,12 +325,19 @@ impl Body<'_, '_> {
                         types.intern(Shape::Projection(member, lhs, store::List::EMPTY, inputs));
                     let result = self.normalize_required_type(site, projection)?;
                     self.unify(output, result.into(), site)?;
+                    progressed = true;
+                } else if !finalizing {
+                    remaining.push(entry);
                 }
             }
+            if finalizing || !progressed || remaining.is_empty() {
+                break;
+            }
+            std::mem::swap(&mut *pending, &mut remaining);
         }
-        if self.checker.for_lowir && self.has_deferred_numeric_closure() {
-            self.advance_child_calls()?;
-            self.advance_callable_traits()?;
+        if !remaining.is_empty() {
+            *pending = remaining;
+            self.scratch.deferred_numeric_operands.restore(pending);
         }
         Ok(())
     }
@@ -382,7 +422,17 @@ impl Body<'_, '_> {
             assumption_only: false,
             origin: Some(GoalOrigin::OperatorInput),
         };
-        let proved = matches!(self.prove_body_trait(site, &goal)?, Outcome::Proven(_));
+        let mut outcome = self.prove_body_trait(site, &goal)?;
+        // A forwarding impl like `impl<A: ?Sized, B: ?Sized> PartialOrd<&B> for &A
+        // where A: PartialOrd<B>` checks `B: PointeeSized` before `A: PartialOrd<B>`
+        // determines `B`, returning `Partial` on the first pass with `expected` set.
+        for _ in 0..8 {
+            if !matches!(outcome, Outcome::Partial) || self.shape(expected).1.is_none() {
+                break;
+            }
+            outcome = self.prove_body_trait(site, &goal)?;
+        }
+        let proved = matches!(outcome, Outcome::Proven(_));
         Ok((proved && self.shape(expected).1.is_some()).then_some(expected))
     }
 

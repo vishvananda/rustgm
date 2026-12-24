@@ -393,24 +393,32 @@ impl Body<'_, '_> {
         left: Term,
         (source, right): (Site, Value),
     ) -> Result<Term> {
-        let (Some(Shape::Reference(false, ..)), Some(Shape::Reference(true, _, pointee))) =
-            (self.shape(left).1, self.shape(right.term).1)
-        else {
+        let (left_shape, right_shape) = (self.shape(left).1, self.shape(right.term).1);
+        let Some(Shape::Reference(right_mutable, _, pointee)) = right_shape else {
             return Ok(right.term);
         };
+        if left_shape.is_none() {
+            return Ok(right.term);
+        }
         self.prepare_trait_assumptions()?;
         if self.probe_operator_input(site, definition, left, right.term)? != Some(false) {
             return Ok(right.term);
         }
-        let region = self.region_var(source, RegionOrigin::Inference);
-        let shared = self.scratch.terms.structure(
-            &mut self.checker.typed.types,
-            Shape::Reference(false, region, pointee),
-            &[],
-        );
-        if self.probe_operator_input(site, definition, left, shared)? == Some(true) {
-            self.coerce(right.term, shared, source, site)?;
-            return Ok(shared);
+        if matches!(left_shape, Some(Shape::Reference(false, ..))) && right_mutable {
+            let region = self.region_var(source, RegionOrigin::Inference);
+            let shared = self.scratch.terms.structure(
+                &mut self.checker.typed.types,
+                Shape::Reference(false, region, pointee),
+                &[],
+            );
+            if self.probe_operator_input(site, definition, left, shared)? == Some(true) {
+                self.coerce(right.term, shared, source, site)?;
+                return Ok(shared);
+            }
+        }
+        if let Some(expected) = self.infer_operator_input(site, definition, left)? {
+            self.coerce(right.term, expected, source, site)?;
+            return Ok(expected);
         }
         Ok(right.term)
     }

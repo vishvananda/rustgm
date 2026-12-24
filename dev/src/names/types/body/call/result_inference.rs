@@ -645,9 +645,24 @@ impl Body<'_, '_> {
         ) else {
             return Ok(None);
         };
-        if quantified_only && binders == 0 {
+        let projected_signature = match signature {
+            ContextualCallable::Function(ty, _) => types.contains_projection(ty),
+            ContextualCallable::Source {
+                parameters, result, ..
+            } => {
+                types.contains_projection(result)
+                    || types
+                        .lists
+                        .get(parameters)
+                        .iter()
+                        .any(|&ty| types.contains_projection(ty))
+            }
+        };
+        if quantified_only && binders == 0 && !projected_signature {
             // An ordinary output equality already participates in the
-            // call's inference worklist. Its operands need no extra preview.
+            // call's inference worklist. Its operands need no extra preview
+            // unless the callable signature contains a projection whose own
+            // inputs depend on this callable's signature.
             return Ok(None);
         }
         let kind = signature.kind();
@@ -2473,7 +2488,6 @@ impl Body<'_, '_> {
                     .finish_known(&mut self.checker.typed.types, *term)
                     .map_err(|failure| self.checker.error(source, failure.message()))?
                     && self.checker.typed.types.contains_projection(ty)
-                    && !self.checker.typed.types.has_regions(ty)
                 {
                     *term = self.normalize_required_type(source, ty)?.into();
                 }

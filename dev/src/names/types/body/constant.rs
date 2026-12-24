@@ -49,14 +49,38 @@ impl ConstantContext {
     }
 }
 
-pub(super) struct DeferredConstant {
-    site: Site,
-    declaration: DefId,
-    goal: Goal,
-    prefix: Option<Site>,
-    explicit: bool,
-    term: Term,
-    reachable: bool,
+pub(super) enum DeferredConstant {
+    Trait {
+        site: Site,
+        declaration: DefId,
+        goal: Goal,
+        prefix: Option<Site>,
+        explicit: bool,
+        term: Term,
+        reachable: bool,
+    },
+    Inherent {
+        site: Site,
+        def: DefId,
+        prefix: Site,
+        actual: Term,
+        annotation: bool,
+        term: Term,
+        reachable: bool,
+    },
+}
+
+impl DeferredConstant {
+    fn site(&self) -> Site {
+        match *self {
+            Self::Trait { site, .. } | Self::Inherent { site, .. } => site,
+        }
+    }
+}
+
+enum InherentCaptureOutcome {
+    Resolved(InherentCapture),
+    Deferred(Term),
 }
 
 impl Body<'_, '_> {
@@ -696,7 +720,7 @@ impl Body<'_, '_> {
                     member,
                     prefix,
                     subject.into(),
-                    (false, context, None),
+                    (false, context, None, false),
                 )
                 .map(Some);
         }
@@ -761,7 +785,7 @@ impl Body<'_, '_> {
                     def,
                     prefix,
                     subject,
-                    (annotation, context, result_hint),
+                    (annotation, context, result_hint, false),
                 )
                 .map(Some);
         }
@@ -1329,7 +1353,7 @@ impl Body<'_, '_> {
         self.scratch
             .deferred_constants
             .ensure()
-            .push(DeferredConstant {
+            .push(DeferredConstant::Trait {
                 site,
                 declaration,
                 goal,
@@ -1345,29 +1369,55 @@ impl Body<'_, '_> {
         self.scratch
             .deferred_constants
             .get()
-            .is_some_and(|pending| pending.iter().any(|constant| constant.site == site))
+            .is_some_and(|pending| pending.iter().any(|constant| constant.site() == site))
     }
 
     pub(super) fn finish_deferred_constants(&mut self) -> Result<()> {
         if let Some(mut pending) = self.scratch.deferred_constants.take() {
-            for DeferredConstant {
-                site,
-                declaration,
-                goal,
-                prefix,
-                explicit,
-                term,
-                reachable,
-            } in pending.drain(..)
-            {
-                let value = self.trait_constant_value(
-                    site,
-                    declaration,
-                    goal,
-                    (prefix, explicit, true),
-                    ConstantContext::Expression { reachable },
-                )?;
-                self.unify(value.term, term, site)?;
+            for entry in pending.drain(..) {
+                match entry {
+                    DeferredConstant::Trait {
+                        site,
+                        declaration,
+                        goal,
+                        prefix,
+                        explicit,
+                        term,
+                        reachable,
+                    } => {
+                        let value = self.trait_constant_value(
+                            site,
+                            declaration,
+                            goal,
+                            (prefix, explicit, true),
+                            ConstantContext::Expression { reachable },
+                        )?;
+                        self.unify(value.term, term, site)?;
+                    }
+                    DeferredConstant::Inherent {
+                        site,
+                        def,
+                        prefix,
+                        actual,
+                        annotation,
+                        term,
+                        reachable,
+                    } => {
+                        let value = self.inherent_constant_value(
+                            site,
+                            def,
+                            prefix,
+                            actual,
+                            (
+                                annotation,
+                                ConstantContext::Expression { reachable },
+                                Some(term),
+                                true,
+                            ),
+                        )?;
+                        self.unify(value.term, term, site)?;
+                    }
+                }
             }
             self.scratch.deferred_constants.restore(pending);
         }
@@ -1486,7 +1536,7 @@ impl Body<'_, '_> {
         def: DefId,
         prefix: Site,
         actual: Term,
-        (annotation, context, hint): (bool, ConstantContext, Option<Term>),
+        (annotation, context, hint, resumed): (bool, ConstantContext, Option<Term>, bool),
     ) -> Result<Value> {
         if !self
             .checker
@@ -1513,13 +1563,34 @@ impl Body<'_, '_> {
         {
             self.relate(actual, expected, Relation::TraitEqual, site)?;
         }
-        let capture = self.inherent_constant_capture(
+        let capture = match self.inherent_constant_capture(
             site,
             (def, owner_def),
             actual,
             (template, hint),
             context,
-        )?;
+            resumed,
+        )? {
+            InherentCaptureOutcome::Resolved(capture) => capture,
+            InherentCaptureOutcome::Deferred(term) => {
+                let ConstantContext::Expression { reachable } = context else {
+                    unreachable!();
+                };
+                self.scratch
+                    .deferred_constants
+                    .ensure()
+                    .push(DeferredConstant::Inherent {
+                        site,
+                        def,
+                        prefix,
+                        actual,
+                        annotation,
+                        term,
+                        reachable,
+                    });
+                return Ok(Value::new(term));
+            }
+        };
         let ty = if let Some(ty) = capture.ty.concrete() {
             if self.checker.typed.constant_publication.is_some() {
                 self.checker.publish_constant_result(site, owner_def, ty);
@@ -1737,7 +1808,8 @@ impl Body<'_, '_> {
         actual: Term,
         (template, hint): (TypeId, Option<Term>),
         context: ConstantContext,
-    ) -> Result<InherentCapture> {
+        resumed: bool,
+    ) -> Result<InherentCaptureOutcome> {
         let mut target = self.checker.typed.definition_type(owner)?;
         let arity = self
             .checker
@@ -1777,11 +1849,11 @@ impl Body<'_, '_> {
                 lifetimes: List::EMPTY,
                 arguments: List::EMPTY,
             };
-            return Ok(InherentCapture {
+            return Ok(InherentCaptureOutcome::Resolved(InherentCapture {
                 ty: template.into(),
                 written: use_,
                 selected: use_,
-            });
+            }));
         }
         let witness_base = self.regions.next;
         let lifetimes: Vec<_> = (0..arity)
@@ -1822,16 +1894,7 @@ impl Body<'_, '_> {
             substitute.apply_callable(target, false, &mut self.scratch.call_substitution)?;
         let actual = self.pattern_constant_subject(site, actual, context, false);
         self.relate(pattern, actual, Relation::TraitEqual, site)?;
-        let root = self.regions.root;
-        let region_source = context.region_source(site, root, self.checker.inspect_traits);
-        let owner_equations = self.checker.typed.regions.len();
-        self.checker.typed.regions.extend(
-            self.scratch
-                .terms
-                .region_pairs
-                .iter()
-                .map(|&(left, right)| RegionFact::equality(root, region_source, left, right)),
-        );
+        let pattern_pairs: Vec<_> = self.scratch.terms.region_pairs.clone();
         // A selected generic constant can expose its owner's parameters
         // through a different type, as `[Slot<T>; N]` exposes both T and N.
         // Match that shape before requiring a closed initializer identity.
@@ -1852,6 +1915,22 @@ impl Body<'_, '_> {
             .apply_reusing(template, &mut self.scratch.call_substitution)?;
             self.relate(result, expected, Relation::TraitEqual, site)?;
         }
+        if !resumed
+            && !self.const_query
+            && matches!(context, ConstantContext::Expression { .. })
+            && let Some(term) = self
+                .defer_unresolved_inherent_constant(site, owner, template, &lifetimes, &arguments)?
+        {
+            return Ok(InherentCaptureOutcome::Deferred(term));
+        }
+        let root = self.regions.root;
+        let region_source = context.region_source(site, root, self.checker.inspect_traits);
+        let owner_equations = self.checker.typed.regions.len();
+        self.checker.typed.regions.extend(
+            pattern_pairs
+                .iter()
+                .map(|&(left, right)| RegionFact::equality(root, region_source, left, right)),
+        );
         let premise_start = self.checker.typed.regions.len();
         for argument in &mut arguments {
             *argument = match *argument {
@@ -1876,7 +1955,7 @@ impl Body<'_, '_> {
         let selected = if (self.const_query
             || self.checker.for_lowir && !self.checker.inspect_traits)
             && !lifetimes.is_empty()
-            && !self.scratch.terms.region_pairs.is_empty()
+            && !pattern_pairs.is_empty()
         {
             // The body retains the owner equations for its region proof.
             // An initializer dependency needs the caller's actual captures.
@@ -1888,11 +1967,7 @@ impl Body<'_, '_> {
                 .captures(
                     types,
                     witness_base,
-                    self.scratch
-                        .terms
-                        .region_pairs
-                        .iter()
-                        .map(|&(owner, caller)| (caller, owner)),
+                    pattern_pairs.iter().map(|&(owner, caller)| (caller, owner)),
                     written.arguments,
                     written.lifetimes,
                 );
@@ -1934,11 +2009,67 @@ impl Body<'_, '_> {
         {
             publication.capture(self.regions.root, template, written, selected);
         }
-        Ok(InherentCapture {
+        Ok(InherentCaptureOutcome::Resolved(InherentCapture {
             ty,
             written,
             selected,
-        })
+        }))
+    }
+
+    fn defer_unresolved_inherent_constant(
+        &mut self,
+        site: Site,
+        owner: DefId,
+        template: TypeId,
+        lifetimes: &[Region],
+        arguments: &[Argument],
+    ) -> Result<Option<Term>> {
+        if !self.checker.typed.types.has_parameters(template) {
+            return Ok(None);
+        }
+        let mut unresolved = false;
+        for &argument in arguments {
+            match argument {
+                Argument::Type(ty) => {
+                    if self
+                        .scratch
+                        .terms
+                        .finish_known(&mut self.checker.typed.types, ty)
+                        .map_err(|failure| self.checker.error(site, failure.message()))?
+                        .is_none()
+                    {
+                        unresolved = true;
+                        break;
+                    }
+                }
+                Argument::Const(value) => {
+                    if matches!(
+                        self.scratch.terms.const_root(value),
+                        ConstArgument::Infer(_)
+                    ) {
+                        unresolved = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if !unresolved {
+            return Ok(None);
+        }
+        let term = if self.checker.typed.types.contains_projection(template) {
+            self.scratch.terms.variable(Class::Any)
+        } else {
+            Substitute::new(
+                &mut self.checker.typed.types,
+                &mut self.scratch.terms,
+                self.checker.graph,
+                site,
+                |def| self.checker.generics.argument(owner, arguments, def),
+            )
+            .with_region_arguments(lifetimes)
+            .apply_reusing(template, &mut self.scratch.call_substitution)?
+        };
+        Ok(Some(term))
     }
 
     fn inherent_constant_result(

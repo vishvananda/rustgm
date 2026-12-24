@@ -94,7 +94,13 @@ impl Terms {
         if scope & OBJECT_INPUT != 0 && self.region_pairs[first..].iter().any(|(a, b)| a != b) {
             match relation {
                 Relation::CoerceObjectRegions => self.retain_object_equalities(first),
-                Relation::ObjectInference => {}
+                Relation::ObjectInference
+                | Relation::Equal
+                | Relation::CallPremise
+                | Relation::TraitEqual
+                | Relation::CallableProof
+                | Relation::ClosureInference
+                | Relation::CallableInference { .. } => {}
                 _ => return Err(Failure::Mismatch),
             }
         }
@@ -195,13 +201,24 @@ impl Terms {
         let right = self.object_term(types, right).ok_or(Failure::Mismatch)?;
         let infer_object = relation == Relation::ObjectInference;
         let retain_object_regions = relation == Relation::CoerceObjectRegions;
+        let allow_object_regions = matches!(
+            relation,
+            Relation::ObjectInference
+                | Relation::CoerceObjectRegions
+                | Relation::Equal
+                | Relation::CallPremise
+                | Relation::TraitEqual
+                | Relation::CallableProof
+                | Relation::ClosureInference
+                | Relation::CallableInference { .. }
+        );
         let depth = scope & !INVARIANT_INPUT;
         let alpha = alpha.get_or_insert_with(Alpha::default);
         if rigid {
             if let Some((left, right)) = alpha.align(depth, left.region, right.region, false)?
                 && left != right
             {
-                if scope & OBJECT_INPUT != 0 && !(infer_object || retain_object_regions) {
+                if scope & OBJECT_INPUT != 0 && !allow_object_regions {
                     return Err(Failure::Mismatch);
                 }
                 self.region_pairs.push((left, right));

@@ -2314,6 +2314,9 @@ impl Body<'_, '_> {
         constructor: Option<Term>,
         misses: Option<&mut ProbeMisses>,
     ) -> Result<Option<(MethodSelection, SelectedReceiver)>> {
+        if self.shape(actual).1.is_none() {
+            self.advance_numeric_operands()?;
+        }
         self.advance_receiver_projections(site, actual)?;
         let root = self.scratch.terms.root(actual);
         let default = match self.scratch.terms.variable_class(root) {
