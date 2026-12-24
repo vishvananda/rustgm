@@ -558,6 +558,8 @@ impl Session<'_> {
             &mut self.tokens.iter().copied(),
             if action.is_assembly() {
                 MacroSite::AssemblyArguments
+            } else if matches!(action, EagerAction::Format(_)) {
+                MacroSite::FormatArguments
             } else {
                 MacroSite::EagerArguments
             },

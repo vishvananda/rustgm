@@ -576,7 +576,7 @@ impl Lower<'_> {
                     .get(environment)
                     .ok_or(Missing("native type layout"))?,
             ),
-            CallableReceiver::Borrowed(_) => None,
+            CallableReceiver::Borrowed(_) | CallableReceiver::ByValueFunction => None,
             CallableReceiver::DirectOwned(_) | CallableReceiver::Method { .. } => unreachable!(),
         };
         let passes_receiver = owned.is_none_or(|layout| layout.size != 0)
@@ -616,11 +616,14 @@ impl Lower<'_> {
                 Callee::Direct(Symbol::Rust(def))
             } else {
                 let mut pointer = Operand::parameter(receiver);
-                let CallableReceiver::Borrowed(layers) = target.receiver else {
-                    unreachable!()
-                };
-                for _ in 0..=layers {
-                    pointer = build.load_memory(Ty::Ptr, Memory::Pointer(pointer));
+                match target.receiver {
+                    CallableReceiver::ByValueFunction => {}
+                    CallableReceiver::Borrowed(layers) => {
+                        for _ in 0..=layers {
+                            pointer = build.load_memory(Ty::Ptr, Memory::Pointer(pointer));
+                        }
+                    }
+                    _ => unreachable!(),
                 }
                 Callee::Indirect(pointer)
             };
@@ -805,7 +808,9 @@ impl Lower<'_> {
                 }
                 data
             }
-            CallableReceiver::DirectOwned(_) | CallableReceiver::Method { .. } => unreachable!(),
+            CallableReceiver::DirectOwned(_)
+            | CallableReceiver::ByValueFunction
+            | CallableReceiver::Method { .. } => unreachable!(),
         };
         args.reserve(locals.len());
         for (abi, layout, slot) in locals {

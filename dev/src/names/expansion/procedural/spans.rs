@@ -6,6 +6,7 @@ use super::{
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Hygiene {
     Inherited(Context),
+    CallSite(Context),
     Mixed,
     Definition,
 }
@@ -82,6 +83,10 @@ impl SpanTable {
         definition: Span,
     ) -> Self {
         let call = Place::in_source(expansion, file, invocation);
+        let call_hygiene = match call.hygiene {
+            Hygiene::Inherited(context) | Hygiene::CallSite(context) => Hygiene::CallSite(context),
+            other => other,
+        };
         let places = vec![
             Place {
                 file: None,
@@ -89,7 +94,10 @@ impl SpanTable {
                 hygiene: Hygiene::Definition,
                 ancestor: 0,
             },
-            call,
+            Place {
+                hygiene: call_hygiene,
+                ..call
+            },
             Place {
                 hygiene: Hygiene::Mixed,
                 ..call

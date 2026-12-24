@@ -186,8 +186,27 @@ impl<'a> TokenReader<'a> {
         (adjacent, joint): (bool, bool),
         locate: &mut impl FnMut(Span) -> u32,
     ) -> Result<(), Diagnostic> {
-        let token = lexed.token;
-        let text = self.source.spelling(token.span);
+        let text = self.source.spelling(lexed.token.span);
+        let boundary = (lexed.suffix_start - lexed.token.span.start) as usize;
+        self.token_with_text(
+            lexed.token,
+            text,
+            boundary,
+            false,
+            (adjacent, joint),
+            locate,
+        )
+    }
+
+    pub(crate) fn token_with_text(
+        &mut self,
+        token: crate::lexer::Token,
+        text: &str,
+        boundary: usize,
+        synthetic: bool,
+        (adjacent, joint): (bool, bool),
+        locate: &mut impl FnMut(Span) -> u32,
+    ) -> Result<(), Diagnostic> {
         if token.kind == Kind::Punctuation {
             let delimiter = match text {
                 "(" | ")" => Some(Delimiter::Parenthesis),
@@ -225,18 +244,31 @@ impl<'a> TokenReader<'a> {
                 Tree::ident(&text[if raw { 3 } else { 1 }..], raw, span, flags)
             }
             Kind::Punctuation => {
-                for (start, ch) in (token.span.start..token.span.end).zip(text.bytes()) {
-                    let span = locate(Span {
-                        start,
-                        end: start + 1,
-                    });
-                    let internal = start + 1 < token.span.end;
-                    self.stream.push(Tree::punct(
-                        ch,
-                        internal || joint,
-                        span,
-                        if internal { spacing::JOINT } else { flags },
-                    ));
+                if synthetic {
+                    let span = locate(token.span);
+                    for (index, ch) in text.bytes().enumerate() {
+                        let internal = index + 1 < text.len();
+                        self.stream.push(Tree::punct(
+                            ch,
+                            internal || joint,
+                            span,
+                            if internal { spacing::JOINT } else { flags },
+                        ));
+                    }
+                } else {
+                    for (start, ch) in (token.span.start..token.span.end).zip(text.bytes()) {
+                        let span = locate(Span {
+                            start,
+                            end: start + 1,
+                        });
+                        let internal = start + 1 < token.span.end;
+                        self.stream.push(Tree::punct(
+                            ch,
+                            internal || joint,
+                            span,
+                            if internal { spacing::JOINT } else { flags },
+                        ));
+                    }
                 }
                 return Ok(());
             }
@@ -250,12 +282,7 @@ impl<'a> TokenReader<'a> {
                     .tokens(span, &mut self.stream);
                     return Ok(());
                 }
-                let literal = literal(
-                    other,
-                    text,
-                    (lexed.suffix_start - token.span.start) as usize,
-                )
-                .ok_or(Diagnostic {
+                let literal = literal(other, text, boundary).ok_or(Diagnostic {
                     offset: token.span.start,
                     message: "invalid procedural macro token",
                 })?;

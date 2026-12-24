@@ -251,10 +251,11 @@ impl Session<'_> {
                 && op.kind == BinaryOp::Assign
                 && matches!(file.arena.node(name).kind, Syntax::Name)
             {
+                let spelling = file.source.spelling(file.span(name));
                 let name = self
                     .graph
                     .names
-                    .intern(file.source.spelling(file.span(name)));
+                    .intern(spelling.strip_prefix("r#").unwrap_or(spelling));
                 if named.insert(name, index).is_some() {
                     return Err(self.error(
                         id,

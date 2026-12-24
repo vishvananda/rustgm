@@ -211,9 +211,8 @@ impl Selection {
         Ok((signature, call.borrow.map(specialize)))
     }
 
-    // A qualified Fn::call or FnMut::call on a builtin callable has
-    // no written impl body. Its Rust-call ABI takes a borrowed receiver
-    // and expands the tuple, just like the corresponding table entry.
+    // A qualified Fn::call, FnMut::call_mut or FnOnce::call_once on a builtin
+    // callable has no written impl body. Its Rust-call ABI expands the tuple.
     pub(super) fn borrowed_call_target(
         &mut self,
         checker: &mut Checker<'_>,
@@ -221,9 +220,7 @@ impl Selection {
         definition: DefId,
         arguments: List,
     ) -> Result<Option<DefId>> {
-        let Some(kind @ (CallTrait::Shared | CallTrait::Mutable)) =
-            checker.graph.source_call_kind(definition)
-        else {
+        let Some(kind) = checker.graph.source_call_kind(definition) else {
             return Ok(None);
         };
         let types = &mut checker.typed.types;
@@ -237,12 +234,108 @@ impl Selection {
         ) {
             return Ok(None);
         }
-        let inputs = store::ObjectInputs {
-            arguments: types.arguments.intern(&[tuple]),
-            lifetimes: List::EMPTY,
-            binders: 0,
+        if kind != CallTrait::Once {
+            let inputs = store::ObjectInputs {
+                arguments: types.arguments.intern(&[tuple]),
+                lifetimes: List::EMPTY,
+                binders: 0,
+            };
+            return self.callable_table_entry(checker, site, subject, kind, inputs);
+        }
+        self.owned_call_target(checker, site, subject)
+    }
+
+    fn owned_call_target(
+        &mut self,
+        checker: &mut Checker<'_>,
+        site: Site,
+        subject: TypeId,
+    ) -> Result<Option<DefId>> {
+        let mut ty = subject;
+        let mut layers = 0u32;
+        while let Shape::Reference(_, _, referent) = checker.typed.types.get(ty) {
+            ty = referent;
+            layers += 1;
+        }
+        if matches!(checker.typed.types.get(ty), Shape::Opaque(..)) {
+            ty = self.opaque_storage.reveal(
+                checker,
+                &mut self.terms,
+                &mut self.trait_proof,
+                site,
+                ty,
+            )?;
+        }
+        let (signature, callee, receiver, closure, regions) = match checker.typed.types.get(ty) {
+            Shape::Item(def, signature, arguments, _) => {
+                self.select_callable(checker, site, None, ty, def, arguments)?;
+                let target = self.instances.symbols[&ty];
+                if layers == 0 {
+                    return Ok(Some(target));
+                }
+                (
+                    signature,
+                    Some(target),
+                    CallableReceiver::Borrowed(layers - 1),
+                    None,
+                    List::EMPTY,
+                )
+            }
+            Shape::Function { .. } => {
+                let receiver = if layers == 0 {
+                    CallableReceiver::ByValueFunction
+                } else {
+                    CallableReceiver::Borrowed(layers - 1)
+                };
+                (ty, None, receiver, None, List::EMPTY)
+            }
+            Shape::Closure(id, signature, arguments, env) => {
+                let actual = checker.typed.closure_kind(id)?;
+                let body = self.select_closure(checker, site, ty, id, arguments)?;
+                if layers == 0 && (env == store::UNIT || actual == CallTrait::Once) {
+                    self.reference_closure(checker.graph, body);
+                    return Ok(Some(body));
+                }
+                let receiver = if layers == 0 {
+                    let recipe = self.callable_storage_recipe(checker, site, ty, false)?;
+                    CallableReceiver::Owned {
+                        environment: env,
+                        recipe,
+                        erased: false,
+                    }
+                } else {
+                    CallableReceiver::Borrowed(layers - 1)
+                };
+                let regions = if env == store::UNIT {
+                    List::EMPTY
+                } else {
+                    self.object_closure_regions(&mut checker.typed, ty)
+                };
+                if regions == List::EMPTY {
+                    self.reference_closure(checker.graph, body);
+                }
+                (
+                    signature,
+                    Some(body),
+                    receiver,
+                    (env != store::UNIT).then_some(CallTrait::Once),
+                    regions,
+                )
+            }
+            _ => return Ok(None),
         };
-        self.callable_table_entry(checker, site, subject, kind, inputs)
+        let (adapter, new) = self.intern_callable_target(
+            ty,
+            signature,
+            callee,
+            receiver,
+            closure,
+            AdapterSource::ObjectTable(regions),
+        )?;
+        if new {
+            self.forward_callable_target(checker, site, adapter, ty, regions)?;
+        }
+        Ok(Some(adapter))
     }
 
     pub(super) fn select_written_call(

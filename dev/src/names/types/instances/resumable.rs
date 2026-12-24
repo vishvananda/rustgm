@@ -1,9 +1,54 @@
 use super::{
-    BodyUse, Checker, DefId, Instance, InstanceSubstitution, List, Result, Selection, Shape, Site,
-    Substitution, TypeId, Work, dependencies, object,
+    Argument, BodyUse, Checker, DefId, Instance, InstanceSubstitution, List, Missing, Result,
+    Selection, Shape, Site, Substitution, TypeId, Work, dependencies, object,
 };
 
+struct PinnedSignature {
+    receiver: TypeId,
+    second: TypeId,
+    result: TypeId,
+    binders: u32,
+    unsafe_: bool,
+    abi: super::store::Abi,
+    variadic: bool,
+}
+
 impl Selection {
+    pub(super) fn canonical_future_frame(
+        &mut self,
+        checker: &mut Checker<'_>,
+        site: Site,
+        pointee: TypeId,
+    ) -> Result<TypeId> {
+        let mut frame = self.opaque_storage.reveal(
+            checker,
+            &mut self.terms,
+            &mut self.trait_proof,
+            site,
+            pointee,
+        )?;
+        if let Shape::Future(id, _, arguments) = checker.typed.types.get(frame)
+            && checker.typed.async_function(id.owner).is_some()
+            && checker.typed.generator_body(frame).is_none()
+        {
+            let arguments = self.normalize(&mut checker.typed.types, arguments)?;
+            if let Some(shape) = checker.typed.named_future_storage(id, arguments)
+                && let Some(canonical) = checker.typed.types.find_shape(shape)
+                && checker.typed.generator_body(canonical).is_some()
+            {
+                let storage = checker
+                    .typed
+                    .types
+                    .opaque_storage
+                    .get_or_insert_with(Box::default);
+                storage.insert(frame, canonical);
+                storage.insert(pointee, canonical);
+                frame = canonical;
+            }
+        }
+        Ok(frame)
+    }
+
     pub(super) fn reveal_pinned_resume_receiver(
         &mut self,
         checker: &mut Checker<'_>,
@@ -19,33 +64,190 @@ impl Selection {
                 .typed
                 .pinned_resume_receiver(checker.graph, signature)
         {
-            let frame = self.opaque_storage.reveal(
-                checker,
-                &mut self.terms,
-                &mut self.trait_proof,
-                site,
-                pointee,
-            )?;
-            if let Shape::Future(id, _, arguments) = checker.typed.types.get(frame)
-                && checker.typed.async_function(id.owner).is_some()
-                && checker.typed.generator_body(frame).is_none()
-            {
-                let arguments = self.normalize(&mut checker.typed.types, arguments)?;
-                if let Some(shape) = checker.typed.named_future_storage(id, arguments)
-                    && let Some(canonical) = checker.typed.types.find_shape(shape)
-                    && checker.typed.generator_body(canonical).is_some()
-                {
-                    let storage = checker
-                        .typed
-                        .types
-                        .opaque_storage
-                        .get_or_insert_with(Box::default);
-                    storage.insert(frame, canonical);
-                    storage.insert(pointee, canonical);
-                }
-            }
+            self.canonical_future_frame(checker, site, pointee)?;
         }
         Ok(())
+    }
+
+    pub(super) fn resumable_object_entry(
+        &mut self,
+        checker: &mut Checker<'_>,
+        site: Site,
+        method: DefId,
+        concrete: TypeId,
+    ) -> Result<Option<DefId>> {
+        use crate::names::source_bindings::Role;
+        let future_poll = checker.graph.role(Role::FuturePoll) == Some(method);
+        let coroutine_resume = checker.graph.role(Role::CoroutineResume) == Some(method);
+        if !future_poll && !coroutine_resume {
+            let revealed = checker.typed.types.revealed(concrete).unwrap_or(concrete);
+            if matches!(checker.typed.types.get(revealed), Shape::Generator(..))
+                && checker
+                    .graph
+                    .iteration
+                    .as_deref()
+                    .is_some_and(|(header, _)| header.iterator.method == method)
+            {
+                return self
+                    .select_generated_resume(checker, site, method, revealed, None)
+                    .map(Some);
+            }
+            return Ok(None);
+        }
+        let frame = self.canonical_future_frame(checker, site, concrete)?;
+        if future_poll && matches!(checker.typed.types.get(frame), Shape::Future(..)) {
+            let signature = Self::future_poll_signature(checker, site, method, frame)?;
+            if let Some(target) = checker.typed.async_drop_target(checker.graph, frame) {
+                let arguments = checker.typed.types.arguments.intern(&[frame.into()]);
+                let item = checker.typed.types.intern(Shape::Item(
+                    method,
+                    signature,
+                    arguments,
+                    List::EMPTY,
+                ));
+                self.select_async_drop_poll(
+                    checker,
+                    site,
+                    (method, item, signature),
+                    (frame, target),
+                )?;
+                return Ok(Some(self.instances.symbols[&item]));
+            }
+            return self
+                .select_generated_resume(checker, site, method, frame, Some(signature))
+                .map(Some);
+        }
+        if coroutine_resume && matches!(checker.typed.types.get(frame), Shape::Coroutine(..)) {
+            let signature = Self::coroutine_resume_signature(checker, site, method, frame)?;
+            return self
+                .select_generated_resume(checker, site, method, frame, Some(signature))
+                .map(Some);
+        }
+        Ok(None)
+    }
+
+    fn pinned_method_signature(
+        checker: &mut Checker<'_>,
+        site: Site,
+        method: DefId,
+        frame: TypeId,
+    ) -> Result<PinnedSignature> {
+        if checker.typed.definitions[method.index()].is_none() {
+            checker.demand_imported_declaration(method, site)?;
+        }
+        let original = checker.typed.definition_type(method)?;
+        let types = &mut checker.typed.types;
+        let Shape::Item(_, signature, ..) = types.get(original) else {
+            return Err(Missing("resumable method item").into());
+        };
+        let Shape::Function {
+            binders,
+            parameters,
+            result,
+            unsafe_,
+            abi,
+            variadic,
+        } = types.get(signature)
+        else {
+            return Err(Missing("resumable method signature").into());
+        };
+        let [pin, second] = *types.lists.get(parameters) else {
+            return Err(Missing("resumable method parameters").into());
+        };
+        let Shape::Aggregate(pin_def, pin_nominal, pin_regions, pin_args) = types.get(pin) else {
+            return Err(Missing("resumable method pin").into());
+        };
+        let [Argument::Type(orig_ref)] = *types.arguments.get(pin_args) else {
+            return Err(Missing("resumable method reference").into());
+        };
+        let Shape::Reference(true, ref_region, _) = types.get(orig_ref.resolved_type()?) else {
+            return Err(Missing("resumable method mutable reference").into());
+        };
+        let reference = types.intern(Shape::Reference(true, ref_region, frame));
+        let pin_args = types.arguments.intern(&[reference.into()]);
+        let receiver = types.intern(Shape::Aggregate(
+            pin_def,
+            pin_nominal,
+            pin_regions,
+            pin_args,
+        ));
+        Ok(PinnedSignature {
+            receiver,
+            second,
+            result,
+            binders,
+            unsafe_,
+            abi,
+            variadic,
+        })
+    }
+
+    fn future_poll_signature(
+        checker: &mut Checker<'_>,
+        site: Site,
+        method: DefId,
+        frame: TypeId,
+    ) -> Result<TypeId> {
+        let output = checker
+            .typed
+            .future_output(frame)
+            .ok_or(Missing("future output"))?;
+        let base = Self::pinned_method_signature(checker, site, method, frame)?;
+        let types = &mut checker.typed.types;
+        let Shape::Aggregate(poll_def, poll_nominal, poll_regions, _) = types.get(base.result)
+        else {
+            return Err(Missing("future poll result").into());
+        };
+        let poll_args = types.arguments.intern(&[output.into()]);
+        let result = types.intern(Shape::Aggregate(
+            poll_def,
+            poll_nominal,
+            poll_regions,
+            poll_args,
+        ));
+        let parameters = types.lists.intern(&[base.receiver, base.second]);
+        Ok(types.intern(Shape::Function {
+            binders: base.binders,
+            parameters,
+            result,
+            unsafe_: base.unsafe_,
+            abi: base.abi,
+            variadic: base.variadic,
+        }))
+    }
+
+    fn coroutine_resume_signature(
+        checker: &mut Checker<'_>,
+        site: Site,
+        method: DefId,
+        frame: TypeId,
+    ) -> Result<TypeId> {
+        let [input, item, output] = checker
+            .typed
+            .coroutine_types(frame)
+            .ok_or(Missing("coroutine types"))?;
+        let base = Self::pinned_method_signature(checker, site, method, frame)?;
+        let types = &mut checker.typed.types;
+        let Shape::Aggregate(state_def, state_nominal, state_regions, _) = types.get(base.result)
+        else {
+            return Err(Missing("coroutine resume result").into());
+        };
+        let state_args = types.arguments.intern(&[item.into(), output.into()]);
+        let result = types.intern(Shape::Aggregate(
+            state_def,
+            state_nominal,
+            state_regions,
+            state_args,
+        ));
+        let parameters = types.lists.intern(&[base.receiver, input]);
+        Ok(types.intern(Shape::Function {
+            binders: base.binders,
+            parameters,
+            result,
+            unsafe_: base.unsafe_,
+            abi: base.abi,
+            variadic: base.variadic,
+        }))
     }
 
     pub(super) fn select_generated_resume(

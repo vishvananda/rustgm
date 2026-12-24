@@ -344,12 +344,32 @@ pub(crate) fn parse_expansion(
     let first_node = parser.arena.len();
     let result = (|| {
         let root = match site {
-            MacroSite::EagerArguments => {
+            MacroSite::EagerArguments | MacroSite::FormatArguments => {
+                let named_keywords = site == MacroSite::FormatArguments;
                 let has_arguments = parser.peek()?.is_some();
                 let start = if has_arguments { parser.offset()? } else { 0 };
                 let mark = parser.scratch.len();
-                while parser.peek()?.is_some() {
-                    let argument = parser.expression()?;
+                while let Some(first) = parser.peek()? {
+                    let argument = if named_keywords
+                        && first.token.kind == Kind::Identifier
+                        && parser.grammar_text(first) != "_"
+                        && parser
+                            .cursor
+                            .peek_next()?
+                            .is_some_and(|next| parser.grammar_text(next) == "=")
+                    {
+                        let name_span = parser.take()?;
+                        let name = parser.arena.push(name_span, Syntax::Name);
+                        let eq_span = parser.take()?;
+                        let operator = crate::syntax::BinaryOperator {
+                            kind: crate::syntax::BinaryOp::Assign,
+                            start: eq_span.start,
+                        };
+                        let value = parser.expression()?;
+                        parser.push(name_span.start, Syntax::Binary(operator, name, value))
+                    } else {
+                        parser.expression()?
+                    };
                     parser.scratch.push(argument);
                     if !parser.eat(",")? {
                         break;

@@ -203,11 +203,13 @@ struct AttributeTokens {
     depth: u32,
     inside: Option<(u32, AttributeGroup)>,
     before_group: Option<AttributeGroup>,
+    before_value: bool,
+    after_value: bool,
 }
 
 #[derive(Clone, Copy)]
 enum AttributeGroup {
-    Literal,
+    ExprLiteral,
     Repr,
 }
 
@@ -216,12 +218,17 @@ impl AttributeTokens {
         match kind {
             FragmentKind::Meta => true,
             FragmentKind::Path => self.at_path,
-            FragmentKind::Literal => self.inside.is_some(),
-            // A repr argument needs one unsuffixed integer token even
-            // when forwarded as an expression. Leave rejecting compound
-            // expressions and invalid values to the representation checks.
+            FragmentKind::Literal => self.inside.is_some() || self.after_value,
+            // Built-in literal-taking attributes (e.g. `repr`, `target_feature`,
+            // `deprecated`, `must_use`, `path`, lint `reason`) accept a single
+            // literal forwarded as an `:expr` fragment. Leave rejecting compound
+            // expressions and invalid values to each attribute's consumer.
             FragmentKind::Expr | FragmentKind::Expr2021 => {
-                matches!(self.inside, Some((_, AttributeGroup::Repr)))
+                self.after_value
+                    || matches!(
+                        self.inside,
+                        Some((_, AttributeGroup::Repr | AttributeGroup::ExprLiteral))
+                    )
             }
             _ => false,
         }
@@ -248,15 +255,17 @@ impl AttributeTokens {
                 _ => {}
             }
         }
+        self.after_value = self.before_value && token.kind == Kind::Punctuation && text == "=";
         self.at_path = token.kind == Kind::Punctuation && text == "[" && self.depth == 0;
-        self.before_group = if matches!(token.kind, Kind::Identifier | Kind::RawIdentifier) {
-            match text.strip_prefix("r#").unwrap_or(text) {
-                "doc" | "target_feature" => Some(AttributeGroup::Literal),
-                "repr" => Some(AttributeGroup::Repr),
-                _ => None,
-            }
-        } else {
-            None
-        };
+        let name = matches!(token.kind, Kind::Identifier | Kind::RawIdentifier)
+            .then(|| text.strip_prefix("r#").unwrap_or(text));
+        self.before_group = name.and_then(|word| match word {
+            "doc" | "target_feature" | "deprecated" | "allow" | "warn" | "deny" | "forbid"
+            | "expect" => Some(AttributeGroup::ExprLiteral),
+            "repr" => Some(AttributeGroup::Repr),
+            _ => None,
+        });
+        self.before_value =
+            name.is_some_and(|word| matches!(word, "deprecated" | "must_use" | "path"));
     }
 }
