@@ -495,6 +495,7 @@ impl Body<'_, '_> {
                         dereferences,
                         borrow: Some(mutable),
                         unsize: true,
+                        const_pointer: false,
                         borrow_term: None,
                         argument_borrows: None,
                         lifetimes: ReceiverLifetimes::Ordinary,
@@ -504,6 +505,117 @@ impl Body<'_, '_> {
             }
         }
         Ok(None)
+    }
+
+    /// Probes by-value trait methods on `*const T` when the current receiver
+    /// step is `*mut T`, matching rustc's `ToConstPtr` receiver adjustment.
+    /// Inherent `*const T` methods and autoref receivers are excluded.
+    pub(super) fn select_const_pointer_receiver(
+        &mut self,
+        site: Site,
+        name: crate::names::NameId,
+        base: Term,
+        dereferences: u8,
+        (lexical, unavailable): (&mut Option<List>, &mut Option<DefId>),
+    ) -> Result<Option<(MethodSelection, SelectedReceiver)>> {
+        let Some(Shape::Pointer(true, pointee)) = self.shape(base).1 else {
+            return Ok(None);
+        };
+        let candidates = if let Some(candidates) = *lexical {
+            candidates
+        } else {
+            let candidates = self.checker.trait_visibility.candidates(
+                self.checker.graph,
+                &self.checker.typed.traits,
+                site,
+                name,
+            )?;
+            *lexical = Some(candidates);
+            candidates
+        };
+        if candidates == List::EMPTY {
+            return Ok(None);
+        }
+        let const_ptr = self.scratch.terms.structure(
+            &mut self.checker.typed.types,
+            Shape::Pointer(false, pointee),
+            &[],
+        );
+        let Some(choice) = self.dot_trait(
+            site,
+            name,
+            candidates,
+            (&[], &[const_ptr], false),
+            unavailable,
+        )?
+        else {
+            return Ok(None);
+        };
+        Ok(Some((
+            MethodSelection::Trait(choice),
+            SelectedReceiver {
+                base,
+                dereferences,
+                borrow: None,
+                unsize: false,
+                const_pointer: true,
+                borrow_term: None,
+                argument_borrows: None,
+                lifetimes: ReceiverLifetimes::Ordinary,
+                inspection: ReceiverInspection::Immediate,
+            },
+        )))
+    }
+
+    pub(super) fn finish_dot_receiver(
+        &mut self,
+        mut selected: MethodSelection,
+        (layers, referents): (&[ReceiverLayer], &[Term]),
+        (dereferences, mut borrow, target_shape): (usize, Option<bool>, Option<Shape<Term>>),
+        (lifetimes, inspection): (ReceiverLifetimes, ReceiverInspection),
+    ) -> Result<(MethodSelection, SelectedReceiver)> {
+        let count = layers.len() - 1;
+        let mut place_depth = dereferences;
+        // Keep a place reborrow when receiver lookup selected an
+        // inferred reference-valued Self. Other shared thin
+        // receivers can pass their existing pointer.
+        if borrow.is_none()
+            && dereferences < count
+            && (layers[dereferences + 1] == ReceiverLayer::Mutable
+                || matches!(target_shape, Some(Shape::Object(..)))
+                || self.reborrow_method_receiver(
+                    &selected,
+                    referents[dereferences],
+                    referents[dereferences + 1],
+                ))
+        {
+            place_depth += 1;
+            borrow = Some(layers[place_depth] == ReceiverLayer::Mutable);
+            if let MethodSelection::Trait(LexicalSelection::Inferred {
+                subject, autoref, ..
+            }) = &mut selected
+                && *subject == referents[dereferences]
+            {
+                // A reference-valued Self uses the region of the
+                // place reborrow.
+                *subject = referents[place_depth];
+                *autoref = borrow;
+            }
+        }
+        Ok((
+            selected,
+            SelectedReceiver {
+                base: referents[place_depth],
+                dereferences: u8::try_from(place_depth)?,
+                borrow,
+                unsize: false,
+                const_pointer: false,
+                borrow_term: None,
+                argument_borrows: None,
+                lifetimes,
+                inspection,
+            },
+        ))
     }
 
     pub(in crate::names::types::body) fn slice_inherent(

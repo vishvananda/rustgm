@@ -836,13 +836,7 @@ impl Annotation<'_, '_> {
             self.reserve_opaque_return(owner, site, (capture, Some(bounds)), required)?;
         let first = self.predicates.len();
         let opaque_frame = self.opaque_result_frame.take();
-        self.lower_bound_list(
-            site,
-            bounds,
-            Predicate::Type(opaque, Region::Static),
-            (false, false),
-            (None, Some(id)),
-        )?;
+        self.lower_opaque_bound_list(site, bounds, Predicate::Type(opaque, Region::Static), id)?;
         self.opaque_result_frame = opaque_frame;
         let clauses = self.predicates.split_off(first).into_boxed_slice();
         let returns = self
@@ -871,6 +865,162 @@ impl Annotation<'_, '_> {
         declaration.quantified_family = quantified_family;
         declaration.region_map = region_map;
         Ok(Some(opaque))
+    }
+
+    /// Lowers a return-position `impl Trait` bound list, allowing omitted
+    /// trait lifetime arguments to elide to the function's output lifetime
+    /// candidate (e.g., `-> impl Iterator<Item = &str> + Captures`).
+    fn lower_opaque_bound_list(
+        &mut self,
+        site: Site,
+        bounds: Children,
+        subject: Predicate,
+        opaque_id: OpaqueId,
+    ) -> Result<()> {
+        let first = self.predicates.len();
+        let elide_output = self
+            .frames
+            .last()
+            .is_some_and(|frame| matches!(frame.mode, super::LifetimeMode::Output));
+        let bounds: Vec<_> = self.checker.children(site, bounds).collect();
+        for bound in bounds {
+            if matches!(self.checker.syntax(bound), Syntax::PreciseCapture(_)) {
+                continue;
+            }
+            let Syntax::Bound(relaxed, binders, name, constant) = self.checker.syntax(bound) else {
+                return Err(self.checker.error(bound, "unsupported outlives bound"));
+            };
+            let start = self.predicates.len();
+            if let Some(binders) = binders {
+                if !self.advanced_bounds() {
+                    let message = if self.checker.listing.semantics || self.checker.for_lowir {
+                        "higher-ranked trait bounds require advanced generic relationships"
+                    } else {
+                        "unsupported outlives bound"
+                    };
+                    return Err(self.checker.error(bound, message));
+                }
+                self.lower_quantified_bound(
+                    site,
+                    (bound, name),
+                    binders,
+                    subject,
+                    (false, false),
+                    None,
+                )?;
+            } else {
+                let mut lowered = false;
+                if !relaxed
+                    && elide_output
+                    && let Predicate::Type(ty, _) = subject
+                {
+                    lowered = self.lower_elided_opaque_trait_bound(
+                        bound,
+                        bound.child(name),
+                        ty,
+                        constant,
+                    )?;
+                }
+                if !lowered {
+                    self.lower_single_bound(
+                        site,
+                        (bound, name),
+                        relaxed,
+                        subject,
+                        (false, false),
+                        None,
+                    )?;
+                }
+            }
+            if matches!(self.predicates.get(start), Some((_, Predicate::ForAll(_)))) {
+                self.checker
+                    .typed
+                    .opaque_returns
+                    .as_mut()
+                    .ok_or(Missing("opaque return table"))?
+                    .record_quantified_group(
+                        opaque_id,
+                        start - first..self.predicates.len() - first,
+                    )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn lower_elided_opaque_trait_bound(
+        &mut self,
+        bound: Site,
+        name: Site,
+        subject: TypeId,
+        constant: crate::syntax::BoundConst,
+    ) -> Result<bool> {
+        if is_lifetime(self.checker, name) {
+            return Ok(false);
+        }
+        let Some(definition) = self.checker.resolved_type(name) else {
+            return Ok(false);
+        };
+        if self.checker.graph.def(definition).kind == Kind::TraitAlias
+            || !self.checker.trait_bound_identity(definition)
+            || self.checker.graph.auto_marker(definition).is_some()
+            || self.checker.graph.call_trait(definition).is_some()
+            || self.advanced_bounds() && self.source_call_bound_output(name, definition).is_some()
+        {
+            return Ok(false);
+        }
+        if self
+            .checker
+            .typed
+            .traits
+            .schemas
+            .get(&definition)
+            .is_none_or(|schema| schema.lifetimes == 0)
+        {
+            return Ok(false);
+        }
+        let (lifetimes, mut explicit) = generics::split_arguments(self.checker, name)?;
+        if !lifetimes.is_empty() {
+            return Ok(false);
+        }
+        let mut constraints = Vec::new();
+        explicit.retain(|&argument| {
+            if matches!(self.checker.syntax(argument), Syntax::Constraint(..)) {
+                constraints.push(argument);
+                false
+            } else {
+                true
+            }
+        });
+        let before = self.bound_lifetime_state();
+        let outer = std::mem::replace(
+            &mut self.projection_requirement,
+            super::ProjectionRequirement::Bound(name),
+        );
+        let goal = self.trait_goal_with_arguments(
+            name,
+            subject.into(),
+            definition,
+            (lifetimes, explicit),
+            (&[], super::RegionOrigin::Annotation, true),
+        );
+        self.projection_requirement = outer;
+        let goal = goal?;
+        let types = &mut self.checker.typed.types;
+        let application = goal
+            .resolve(types, self.terms)
+            .map_err(|failure| self.checker.error(name, failure.message()))?
+            .ok_or_else(|| self.checker.error(name, super::traits::UNSATISFIED))?;
+        self.checker.record_const_bound(
+            self.projection_owner,
+            bound,
+            constant,
+            application,
+            false,
+        )?;
+        self.record_bound_lifetimes(bound, application, (false, false), before);
+        self.predicates.push((bound, Predicate::Trait(application)));
+        self.lower_trait_constraints(constraints, application)?;
+        Ok(true)
     }
 
     pub(super) fn lower_async_return(
@@ -1450,17 +1600,25 @@ fn elides_path_lifetimes(checker: &Checker<'_>, site: Site) -> bool {
     let Some(&def) = checker.references.get(&site) else {
         return false;
     };
-    if !matches!(
-        checker.graph.def(def).kind,
-        Kind::Struct | Kind::Enum | Kind::Alias
-    ) || checker
-        .typed
-        .contracts
-        .arities
-        .get(&def)
-        .is_none_or(|&arity| arity == 0)
-        || checker.family(def).is_some()
-    {
+    let has_lifetimes = match checker.graph.def(def).kind {
+        Kind::Struct | Kind::Enum | Kind::Alias => {
+            checker
+                .typed
+                .contracts
+                .arities
+                .get(&def)
+                .is_some_and(|&arity| arity != 0)
+                && checker.family(def).is_none()
+        }
+        Kind::Trait => checker
+            .typed
+            .traits
+            .schemas
+            .get(&def)
+            .is_some_and(|schema| schema.lifetimes != 0),
+        _ => false,
+    };
+    if !has_lifetimes {
         return false;
     }
     // Nominal `Self` resolves to its declaration but names the applied type.

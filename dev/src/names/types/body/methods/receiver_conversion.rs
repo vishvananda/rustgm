@@ -293,6 +293,12 @@ impl Body<'_, '_> {
         let mut coercion = if selection.unsize {
             self.convert_slice_receiver(source, actual, receiver)?;
             Some(RegionCoercion::ArrayToSlice)
+        } else if selection.const_pointer
+            && let (Some(Shape::Pointer(true, from)), Some(Shape::Pointer(false, to))) =
+                (self.shape(actual).1, self.shape(receiver).1)
+        {
+            self.relate_raw_pointees((actual, from), (receiver, to), source, source)?;
+            None
         } else if self.relate(actual, receiver, Relation::Coerce, source)? {
             Some(
                 if selection.borrow.is_none()
