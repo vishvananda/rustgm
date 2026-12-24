@@ -1489,10 +1489,13 @@ impl Body<'_, '_> {
         let output = self.scratch.terms.find_root(child.output);
         let stalled = projections
             && output.concrete().is_none()
-            && matches!(
+            && (matches!(
                 self.scratch.terms.shape(&self.checker.typed.types, output),
-                Some(Shape::Aggregate(..))
-            );
+                Some(Shape::Aggregate(..) | Shape::Tuple(..))
+            ) || matches!(
+                self.scratch.terms.variable_class(output),
+                Some(Class::Integer | Class::Float)
+            ));
         if !child.body_holes.is_empty() || !stalled && !Self::has_pending_formations(scratch) {
             return Ok(());
         }
@@ -1505,6 +1508,7 @@ impl Body<'_, '_> {
         {
             return Ok(());
         }
+        let start = FactStart::new(&self.checker.typed)?;
         let regions = std::mem::replace(&mut child.regions, RegionUnit::new(pending.root));
         let mut body = Body::with_regions(
             self.checker,
@@ -1524,6 +1528,7 @@ impl Body<'_, '_> {
             .and_then(|()| body.advance_capture_formations())
             .and_then(|()| {
                 if stalled {
+                    body.advance_child_calls()?;
                     body.advance_callable_traits()?;
                     body.advance_factory_projections()
                 } else {
@@ -1534,6 +1539,29 @@ impl Body<'_, '_> {
         std::mem::swap(&mut body.scratch.terms, &mut self.scratch.terms);
         child.binder = body.binder;
         child.regions = body.regions;
+        let added = start.take(&mut self.checker.typed, pending.root)?;
+        let prior_regions = pending.facts.regions.len();
+        let prior_uses = pending.facts.uses.len();
+        for &dispatch_index in &added.dispatch {
+            let proof = &mut self.checker.typed.contracts.dispatch_proofs[dispatch_index as usize];
+            let shift =
+                |value: u32, from: usize, to: usize| output_index(value as usize - from + to);
+            let region_base = pending.facts.start.regions + prior_regions;
+            let use_base = pending.facts.start.uses + prior_uses;
+            proof.facts = shift(proof.facts.start, added.start.regions, region_base)?
+                ..shift(proof.facts.end, added.start.regions, region_base)?;
+            proof.requirements = shift(proof.requirements.start, added.start.uses, use_base)?
+                ..shift(proof.requirements.end, added.start.uses, use_base)?;
+        }
+        pending.facts.links.extend(added.links);
+        pending.facts.scalars.extend(added.scalars);
+        pending.facts.operations.extend(added.operations);
+        pending.facts.adjustments.extend(added.adjustments);
+        pending.facts.regions.extend(added.regions);
+        pending.facts.uses.extend(added.uses);
+        pending.facts.annotations.extend(added.annotations);
+        pending.facts.promotions.extend(added.promotions);
+        pending.facts.dispatch.extend(added.dispatch);
         result
     }
 

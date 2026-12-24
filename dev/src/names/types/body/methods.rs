@@ -291,15 +291,32 @@ impl Body<'_, '_> {
                 .checker
                 .error(site, "Self value requires a tuple or unit struct"));
         }
-        let constructor = typed.aggregates.nominals[nominal as usize]
-            .constructor
-            .ok_or_else(|| {
-                self.checker
-                    .error(site, "Self value requires a tuple or unit constructor")
-            })?;
-        if !graph.allows(graph.def(constructor).access, self.module) {
+        let Some(constructor) = self.ensure_nominal_constructor(site, def, nominal)? else {
+            let data = &self.checker.typed.aggregates.nominals[nominal as usize];
+            let variant = &self.checker.typed.aggregates.variants[data.variants.start as usize];
+            let private = matches!(variant.form, crate::syntax::items::Shape::Tuple)
+                && self
+                    .checker
+                    .typed
+                    .aggregates
+                    .fields(variant)
+                    .iter()
+                    .any(|field| !self.checker.graph.allows(field.access, self.module));
+            let message = if private {
+                "Self constructor is private"
+            } else {
+                "Self value requires a tuple or unit constructor"
+            };
+            return Err(self.checker.error(site, message));
+        };
+        if !self
+            .checker
+            .graph
+            .allows(self.checker.graph.def(constructor).access, self.module)
+        {
             return Err(self.checker.error(site, "Self constructor is private"));
         }
+        self.check_constructor_value(site, constructor)?;
         if self.const_query {
             self.checker
                 .require_const_constructor(constructor, site, Some(target))?;

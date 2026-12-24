@@ -836,8 +836,14 @@ impl Body<'_, '_> {
         diagnostic: Site,
     ) -> Result<bool> {
         self.complete_object_referents(from, to, diagnostic)?;
-        let unsize =
-            self.checker.for_lowir && self.relate_storage_unsizing(from, to, diagnostic)?;
+        let open_any = self
+            .scratch
+            .terms
+            .variable_class(self.scratch.terms.find_root(from))
+            == Some(Class::Any);
+        let unsize = self.checker.for_lowir
+            && !open_any
+            && self.relate_storage_unsizing(from, to, diagnostic)?;
         if unsize || self.relate(from, to, Relation::Coerce, diagnostic)? {
             self.scratch.region_coercions.push((
                 source,

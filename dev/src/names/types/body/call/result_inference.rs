@@ -2159,6 +2159,7 @@ impl Body<'_, '_> {
                         Shape::Projection(_, _, store::List::EMPTY, store::List::EMPTY)
                     ) && match crate_data.types.get(right) {
                         Shape::Reference(..) | Shape::Tuple(..) => true,
+                        Shape::Aggregate(..) => specialized || !crate_data.types.has_regions(right),
                         // I: Values<Item = T> supplies the whole input of
                         // FnMut(T). A tuple pattern can read its fields
                         // before the call's usual output equations run.
@@ -2191,13 +2192,15 @@ impl Body<'_, '_> {
                 Shape::Parameter(formal, _) => Some(formal),
                 // A callback can read just one element of an associated
                 // tuple, as in I: IntoIterator<Item = (K, T)>. An instantiated
-                // clause can also place a hole inside a lifetime-bearing
-                // result. Its ordinary lifetimes belong to this call.
+                // clause can also place a hole inside an aggregate or
+                // lifetime-bearing result. Its ordinary lifetimes belong to
+                // this call.
                 Shape::Aggregate(..) | Shape::Tuple(..)
                     if binder.is_none()
                         && borrow.is_none()
                         && types.has_parameters(right)
-                        && (types.has_regions(right)
+                        && (specialized
+                            || !types.has_regions(right)
                             || matches!(types.get(right), Shape::Tuple(..)))
                         && !types.contains_projection(right) =>
                 {

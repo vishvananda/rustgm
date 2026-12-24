@@ -1724,8 +1724,7 @@ impl<'a, 'g> Body<'a, 'g> {
             && self.checker.graph.def(def).kind == crate::names::Kind::Struct
             && let Some(ty) = self.checker.typed.definitions[def.index()]
             && let Shape::Aggregate(_, nominal, _, _) = self.checker.typed.types.get(ty)
-            && let Some(constructor) =
-                self.checker.typed.aggregates.nominals[nominal as usize].constructor
+            && let Some(constructor) = self.ensure_nominal_constructor(site, def, nominal)?
         {
             self.checker.references.insert(site, constructor);
         }
