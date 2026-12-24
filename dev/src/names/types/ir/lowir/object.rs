@@ -611,7 +611,9 @@ impl Lower<'_> {
             let next = output_index(self.program.callable_target_names.len())?;
             self.program.callable_target_names.insert(symbol, next);
             let callee = if let Some(def) = target.callee {
-                Callee::Direct(Symbol::Rust(self.addressable_callable(def)?))
+                let def = self.addressable_callable(def)?;
+                self.record_import_signature(def, inner);
+                Callee::Direct(Symbol::Rust(def))
             } else {
                 let mut pointer = Operand::parameter(receiver);
                 let CallableReceiver::Borrowed(layers) = target.receiver else {
@@ -694,7 +696,9 @@ impl Lower<'_> {
                 Some(Operand::parameter(index))
             }
         });
-        let target = Callee::Direct(Symbol::Rust(self.addressable_callable(target)?));
+        let target = self.addressable_callable(target)?;
+        self.record_import_signature(target, inner);
+        let target = Callee::Direct(Symbol::Rust(target));
         let value = build.call(target, inner, result, args);
         build.end(if never {
             End::Unreachable
@@ -721,6 +725,7 @@ impl Lower<'_> {
             Scalar(Operand),
         }
         let def = self.demand_rust(target.callee.ok_or(Missing("callable target"))?)?;
+        self.record_import_signature(def, signature);
         let Shape::Function {
             parameters, result, ..
         } = self.source.types.get(target.signature)

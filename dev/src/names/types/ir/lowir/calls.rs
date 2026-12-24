@@ -100,7 +100,7 @@ impl Lower<'_> {
             body,
             id,
             (call_target, callee_type),
-            (target, intrinsic),
+            (target, intrinsic, signature),
             build,
         )?;
         let result = self.object_layout(result_ty);
@@ -267,7 +267,11 @@ impl Lower<'_> {
         body: &Body,
         id: ValueId,
         (call_target, callee_type): (ValueId, TypeId),
-        (target, intrinsic): (Option<super::DefId>, Option<Intrinsic>),
+        (target, intrinsic, call_signature): (
+            Option<super::DefId>,
+            Option<Intrinsic>,
+            super::SignatureId,
+        ),
         build: &mut Builder,
     ) -> Result<Callee> {
         Ok(match (target, intrinsic) {
@@ -287,7 +291,11 @@ impl Lower<'_> {
                 };
                 Callee::Direct(self.demand_x86_immediate(operation, signature, immediates)?)
             }
-            (Some(def), _) => Callee::Direct(Symbol::Rust(self.demand_rust(def)?)),
+            (Some(def), _) => {
+                let def = self.demand_rust(def)?;
+                self.record_import_signature(def, call_signature);
+                Callee::Direct(Symbol::Rust(def))
+            }
             (None, _) => {
                 let mut pointer = self.operand(call_target)?;
                 let mut ty = callee_type;
@@ -648,6 +656,7 @@ impl Lower<'_> {
             .then(|| self.caller_operand(body, site, output, build))
             .transpose()?;
         let signature = self.call_signature(callback, tracked)?;
+        self.record_import_signature(target, signature);
         let abi = self.program.signatures[signature.index()].result;
         self.call_args.clear();
         let slot = self.object_layout(result).map(|layout| {

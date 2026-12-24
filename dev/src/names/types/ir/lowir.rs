@@ -517,6 +517,7 @@ impl BodyCrate {
             intrinsic_operands: &prepared.intrinsic_operands,
             x86_immediates: None,
             index,
+            import_signatures: HashMap::default(),
             shared_sources,
             signatures: vec![None; self.types.shapes.len()],
             slice_read: None,
@@ -765,17 +766,23 @@ impl Lower<'_> {
                         }
                     }
                 }
-                Symbol::Rust(def) => Procedure {
-                    symbol,
-                    signature: self.call_signature(
-                        *self
-                            .imports
+                Symbol::Rust(def) => {
+                    let signature = match self.imports.get(&def).copied() {
+                        Some(ty) if self.native[ty.index()].is_some() => {
+                            self.call_signature(ty, source.tracks_caller(def))?
+                        }
+                        _ => self
+                            .import_signatures
                             .get(&def)
+                            .copied()
                             .ok_or(Missing("imported function signature"))?,
-                        source.tracks_caller(def),
-                    )?,
-                    body: None,
-                },
+                    };
+                    Procedure {
+                        symbol,
+                        signature,
+                        body: None,
+                    }
+                }
                 Symbol::ReadSliceCursor => self.slice_read_procedure()?,
                 Symbol::X86Immediate(index) => self.x86_immediate_procedure(index)?,
                 Symbol::RemF32 | Symbol::RemF64 => {
@@ -922,6 +929,7 @@ struct Lower<'a> {
     intrinsic_operands: &'a HashMap<usize, immediates::CheckedOperand>,
     x86_immediates: Option<Box<inline_assembly::X86Immediates>>,
     index: HashMap<DefId, Demand>,
+    import_signatures: HashMap<DefId, SignatureId>,
     shared_sources: Option<Box<HashMap<DefId, Option<usize>>>>,
     signatures: Vec<Option<SignatureId>>,
     slice_read: Option<(SignatureId, Layout)>,
@@ -1067,6 +1075,30 @@ impl Lower<'_> {
         } else {
             self.demands.push_back(symbol);
         }
+    }
+
+    pub(super) fn record_import_signature(&mut self, def: DefId, signature: SignatureId) {
+        if self
+            .imports
+            .get(&def)
+            .is_some_and(|&ty| self.native[ty.index()].is_none())
+        {
+            self.import_signatures.entry(def).or_insert(signature);
+        }
+    }
+
+    fn record_import_callable_type(&mut self, def: DefId, item: TypeId) -> LowerResult<()> {
+        if self
+            .imports
+            .get(&def)
+            .is_some_and(|&ty| self.native[ty.index()].is_none())
+            && let Shape::Item(_, sig, ..) = self.source.types.get(item)
+            && self.native[sig.index()].is_some()
+        {
+            let lowered = self.call_signature(sig, self.source.tracks_caller(def))?;
+            self.import_signatures.entry(def).or_insert(lowered);
+        }
+        Ok(())
     }
 
     fn demand_rust(&mut self, def: DefId) -> LowerResult<DefId> {
@@ -2076,7 +2108,9 @@ impl Lower<'_> {
             }
             Rvalue::Reify(input) | Rvalue::Cast(Cast::FunctionPointer, input) => {
                 if let Some(def) = self.source.callable_in(body.def, value_type(input)) {
-                    build.addr(self.addressable_callable(def)?)
+                    let target = self.addressable_callable(def)?;
+                    self.record_import_callable_type(target, value_type(input))?;
+                    build.addr(target)
                 } else {
                     self.operand(input)?
                 }
@@ -2137,7 +2171,9 @@ impl Lower<'_> {
             Rvalue::Cast(kind @ (Cast::FunctionToInteger | Cast::FunctionToPointer), input) => {
                 let pointer =
                     if let Some(def) = self.source.callable_in(body.def, value_type(input)) {
-                        build.addr(self.addressable_callable(def)?)
+                        let target = self.addressable_callable(def)?;
+                        self.record_import_callable_type(target, value_type(input))?;
+                        build.addr(target)
                     } else {
                         self.operand(input)?
                     };
