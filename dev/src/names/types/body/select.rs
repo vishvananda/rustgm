@@ -1247,14 +1247,12 @@ impl<'g> Body<'_, 'g> {
                     let existing = self.scratch.locals.get(&def).copied();
                     let in_or_pattern = !self.scratch.selection.alternatives.is_empty();
                     let (local, capture) = if !by_ref && (mode.by_value() || mutable) {
-                        let local = if self.checker.flow.regions && in_or_pattern {
-                            self.bind_or_pattern_value(site, input, shape, existing)?
-                        } else if self.checker.flow.regions
-                            && mode == Mode::Iteration
-                            && mutable
+                        let local = if self.checker.flow.regions
+                            && (mode == Mode::Iteration && mutable || in_or_pattern)
                             && let Some(Shape::Reference(mutable, origin, referent)) = shape
                         {
-                            // A mutable loop binding can be reassigned to a
+                            // Alternatives can supply independent borrows. A
+                            // mutable loop binding can also be reassigned to a
                             // borrow valid only for this iteration. Shorten the
                             // outer lifetime without changing the referent.
                             let region = self.region_var(site, RegionOrigin::PatternInput);
@@ -1264,6 +1262,8 @@ impl<'g> Body<'_, 'g> {
                                 Shape::Reference(mutable, region, referent),
                                 &[],
                             )
+                        } else if self.checker.flow.regions && in_or_pattern {
+                            self.bind_or_pattern_value(site, input, existing)?
                         } else {
                             input
                         };
@@ -1636,11 +1636,10 @@ impl<'g> Body<'_, 'g> {
         &mut self,
         site: Site,
         input: Term,
-        shape: Option<Shape<Term>>,
         existing: Option<Term>,
     ) -> Result<Term> {
         if let Some(original) = existing {
-            // Alternatives can supply covariant nominals or borrows with
+            // Alternatives can supply covariant nominals or tuples with
             // different lifetimes (e.g. `Range<'a>` vs `Range<'b>`). Relate
             // with variance instead of forcing exact equality.
             if self.relate(input, original, Relation::Coerce, site)? {
@@ -1661,15 +1660,6 @@ impl<'g> Body<'_, 'g> {
                 .region_coercions
                 .push((site, input, fresh, RegionCoercion::SameShape));
             return Ok(fresh);
-        }
-        if let Some(Shape::Reference(mutable, origin, referent)) = shape {
-            let region = self.region_var(site, RegionOrigin::PatternInput);
-            self.require_predicate(site, super::Predicate::Region(origin, region));
-            return Ok(self.scratch.terms.structure(
-                &mut self.checker.typed.types,
-                Shape::Reference(mutable, region, referent),
-                &[],
-            ));
         }
         Ok(input)
     }

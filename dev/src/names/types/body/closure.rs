@@ -1477,6 +1477,21 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    pub(super) fn has_deferred_numeric_closure(&mut self) -> bool {
+        let terms = &mut self.scratch.terms;
+        self.scratch.pending_closures.iter().any(|pending| {
+            let State::Deferred(child) = &pending.state else {
+                return false;
+            };
+            let output = terms.find_root(child.output);
+            output.concrete().is_none()
+                && matches!(
+                    terms.variable_class(output),
+                    Some(Class::Integer | Class::Float)
+                )
+        })
+    }
+
     fn advance_deferred_child(&mut self, index: usize, projections: bool) -> Result<()> {
         let pending = &mut self.scratch.pending_closures[index];
         let State::Deferred(child) = &mut pending.state else {

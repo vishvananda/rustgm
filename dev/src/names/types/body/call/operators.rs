@@ -295,10 +295,8 @@ impl Body<'_, '_> {
                 }
             }
         }
-        if self.checker.for_lowir {
-            if !self.scratch.pending_closures.is_empty() {
-                self.advance_child_calls()?;
-            }
+        if self.checker.for_lowir && self.has_deferred_numeric_closure() {
+            self.advance_child_calls()?;
             self.advance_callable_traits()?;
         }
         Ok(())
