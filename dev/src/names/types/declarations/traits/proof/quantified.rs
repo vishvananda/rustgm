@@ -752,7 +752,7 @@ impl Premises {
                 if checker.indirect_self_bound(site) {
                     return None;
                 }
-                let inherits = match predicate {
+                let inherits_inner = |inner: Predicate| match inner {
                     Predicate::Trait(required) => {
                         required.subject == identity.subject
                             || !checker.has_erased_binder(site)
@@ -780,6 +780,10 @@ impl Premises {
                     }
                     _ => false,
                 };
+                let inherits = match predicate {
+                    Predicate::ForAll(id) => inherits_inner(checker.typed.quantified(id).predicate),
+                    other => inherits_inner(other),
+                };
                 inherits.then_some(predicate)
             }))
             .collect();
@@ -801,10 +805,38 @@ impl Premises {
             &lifetimes,
             &arguments,
         );
+        let mut scratch = regions::substitute::Substituter::default();
         for predicate in supers {
             env.checker.spend_trait_work(source)?;
-            let predicate = env.predicate(predicate)?;
-            retain(&env.checker.typed.types, Clause { regions, predicate });
+            if let Predicate::ForAll(id) = predicate {
+                let inner = env.quantified_clause(id)?;
+                let flattened = regions::quantified::rewrite(
+                    &mut env.checker.typed.types,
+                    &mut scratch,
+                    inner.predicate,
+                    &|region, depth| match region {
+                        Region::Bound { depth: d, index } if d == depth => Region::Bound {
+                            depth,
+                            index: index + regions,
+                        },
+                        Region::Bound { depth: d, index } if d > depth => Region::Bound {
+                            depth: d - 1,
+                            index,
+                        },
+                        _ => region,
+                    },
+                );
+                retain(
+                    &env.checker.typed.types,
+                    Clause {
+                        regions: regions + inner.regions,
+                        predicate: flattened,
+                    },
+                );
+            } else {
+                let predicate = env.predicate(predicate)?;
+                retain(&env.checker.typed.types, Clause { regions, predicate });
+            }
         }
         Ok(())
     }

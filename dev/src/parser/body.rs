@@ -242,7 +242,24 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 "let" => self.let_statement(true, false)?,
                 "super" if self.next_text()? == "let" => self.let_statement(true, true)?,
                 _ if CLASSIFIED && self.opaque_kind()? == Some(super::FragmentKind::Stmt) => {
-                    self.install_opaque_kind(super::FragmentKind::Stmt, super::FragmentKind::Stmt)?
+                    let stmt = self.install_opaque_kind(
+                        super::FragmentKind::Stmt,
+                        super::FragmentKind::Stmt,
+                    )?;
+                    if !expansion
+                        && self.text()? == close
+                        && let Syntax::Statement(expr, false) = self.arena.node(stmt).kind
+                    {
+                        let attributed = self.attach(expr, owner, attrs, None)?;
+                        if attributed != expr
+                            && let Some(closing) = self.peek()?
+                        {
+                            self.arena.set_end(attributed, closing.token.span.end);
+                        }
+                        tail = Some(attributed);
+                        break;
+                    }
+                    stmt
                 }
                 _ if self.starts_item(spelling)? => {
                     let item = self.attributed_item(Owner::Free, owner, attrs)?;

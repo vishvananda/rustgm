@@ -447,7 +447,8 @@ impl Session<'_> {
             )?;
         }
         let extern_test = if edition_2015 {
-            "#[doc(hidden)]\n#[allow(unused_extern_crates)]\nextern crate test as $test_crate;\n"
+            "#[doc(hidden)]\n#[allow(unused_extern_crates)]\nextern crate core as $core_crate;\n\
+             #[doc(hidden)]\n#[allow(unused_extern_crates)]\nextern crate test as $test_crate;\n"
         } else {
             ""
         };
@@ -561,9 +562,15 @@ impl Session<'_> {
         let function = function.strip_prefix("r#").unwrap_or(function).to_owned();
         let raw = if edition_2015 { "" } else { "r#" };
         let options = test_options(file, effects)?;
-        let ignore_message = options
-            .ignore_message
-            .map_or_else(|| "None".to_owned(), |reason| format!("Some({reason})"));
+        let option_path = if edition_2015 {
+            "::$core_crate::option::Option"
+        } else {
+            "::core::option::Option"
+        };
+        let ignore_message = options.ignore_message.map_or_else(
+            || format!("{option_path}::None"),
+            |reason| format!("{option_path}::Some({reason})"),
+        );
         let should_panic = match options.should_panic {
             ShouldPanic::No => format!("{test_crate}::ShouldPanic::No"),
             ShouldPanic::Yes => format!("{test_crate}::ShouldPanic::Yes"),

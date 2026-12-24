@@ -555,7 +555,15 @@ impl TraitProof {
             }
             && !key.contains_projection(types)
             && !self.active.contains_key(&key)
-            && checker.closed_trait_inputs_with(key, |ty| !types.has_parameters(ty))
+            && checker.closed_trait_inputs_with(key, |ty| {
+                !key.has_regions(types)
+                    && self.depth != 0
+                    && matches!(
+                        types.get(key.subject),
+                        Shape::Aggregate(_, _, _, arguments) if arguments != List::EMPTY
+                    )
+                    || !types.has_parameters(ty)
+            })
     }
 
     pub(super) fn witnessed_member(

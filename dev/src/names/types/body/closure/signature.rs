@@ -2317,9 +2317,17 @@ impl Body<'_, '_> {
             } else {
                 None
             };
+            let mut diagnostic = source;
+            if let Some(Shape::Reference(false, region, _)) = shape
+                && region != Region::Static
+                && !self.shared_callback_output(expected)
+                && let Some((callee, _)) = self.aggregate_callable_context
+            {
+                diagnostic = callee;
+            }
             if let Some(view) = view {
                 self.scratch.region_coercions.push((
-                    source,
+                    diagnostic,
                     result,
                     view,
                     super::RegionCoercion::SameShape,
