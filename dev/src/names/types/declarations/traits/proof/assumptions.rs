@@ -1206,11 +1206,10 @@ impl Assumptions {
                     Predicate::Type(ty, Region::Static) | Predicate::Capability(ty, ..)
                         if !checker.typed.types.has_regions(ty)
                 );
-            let predicate = if unquantified {
-                clause.predicate
-            } else {
-                checker.typed.intern_quantified(clause)
-            };
+            if !unquantified {
+                continue;
+            }
+            let predicate = clause.predicate;
             self.implied.push((context, predicate));
             self.derived.push(predicate);
             self.quantified_outlives.take();

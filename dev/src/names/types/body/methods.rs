@@ -2179,7 +2179,7 @@ impl Body<'_, '_> {
         // common Self without either input outliving the other.
         let open_tuple = match terms.shape(&crate_data.types, root) {
             Some(Shape::Tuple(fields)) if root.concrete().is_none() => Some(fields),
-            Some(Shape::Aggregate(..)) if concrete.is_none() => None,
+            Some(Shape::Aggregate(..)) if unborrowed && concrete.is_none() => None,
             Some(Shape::Aggregate(..) | Shape::Tuple(_) | Shape::Reference(..))
                 if concrete.is_some_and(|ty| crate_data.types.has_regions(ty)) =>
             {
