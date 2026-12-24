@@ -744,7 +744,7 @@ impl Body<'_, '_> {
         for i in 0..self.scratch.repeat_operands.len() {
             let (site, operand, element) = self.scratch.repeat_operands[i];
             let ty = self.finish_term(element)?;
-            if !self.checker.typed.types.is_copy(ty) && !self.repeat_constant(operand) {
+            if !self.repeat_operand_is_copy(site, ty)? && !self.repeat_constant(operand) {
                 let message = "repeated array element must implement Copy";
                 if !self.scratch.retain_template {
                     return Err(self.checker.error(site, message));

@@ -24,7 +24,6 @@ const POINTER_BYTES: u32 = 8;
 const OBJECT_LIMIT: u64 = i64::MAX as u64;
 const INHABITED: u8 = 1;
 const REFERENCES: u8 = 2;
-const ALIGNED: u8 = 4;
 const SIMD: u8 = 8;
 const ZERO_FIELDS: u8 = 16;
 
@@ -1611,11 +1610,7 @@ impl Layouts {
 
     fn field_layout(&self, types: &Types, ty: TypeId) -> Option<Layout> {
         self.get(ty).or_else(|| match types.get(ty) {
-            Shape::Slice(element) => self.get(element).map(|layout| Layout {
-                size: 0,
-                flags: layout.flags & !ALIGNED,
-                ..layout
-            }),
+            Shape::Slice(element) => self.get(element).map(|layout| Layout { size: 0, ..layout }),
             Shape::Primitive(Primitive::Str) | Shape::Object(..) | Shape::Foreign(_) => {
                 Some(Layout::scalar(0))
             }
@@ -1704,7 +1699,7 @@ impl Layouts {
                     .checked_mul(length)
                     .filter(|&size| size <= OBJECT_LIMIT)
                     .ok_or_else(|| failure("layout exceeds the target object-size limit"))?;
-                let mut flags = element.flags & !(ALIGNED | SIMD | ZERO_FIELDS);
+                let mut flags = element.flags & !(SIMD | ZERO_FIELDS);
                 if length == 0 {
                     flags |= INHABITED;
                 }
@@ -1801,6 +1796,12 @@ impl Layouts {
         if repr.simd {
             return simd::layout(types, aggregates, graph, ty, index);
         }
+        if repr.packed != 0 && packed_contains_aligned(types, aggregates, index) {
+            return Err(graph.type_diagnostic(
+                nominal.source,
+                "packed aggregate transitively contains an explicitly aligned type",
+            ));
+        }
         let transparent_pointer_abi = repr.transparent
             && !nominal.is_union
             && matches!(types.get(ty), Shape::Aggregate(def, ..) if graph.source_pointer_abi(def));
@@ -1868,12 +1869,6 @@ impl Layouts {
                         "aggregate field layout is outside the supported profile",
                     )
                 })?;
-                if repr.packed != 0 && item.flags & ALIGNED != 0 {
-                    return Err(graph.type_diagnostic(
-                        nominal.source,
-                        "packed aggregate transitively contains an explicitly aligned type",
-                    ));
-                }
                 let offset = if nominal.is_union && !repr.transparent {
                     record.size = record.size.max(item.size);
                     let align = if repr.packed == 0 {
@@ -1882,7 +1877,7 @@ impl Layouts {
                         item.align().min(repr.packed)
                     };
                     record.align = record.align.max(align);
-                    record.flags |= item.flags & (REFERENCES | ALIGNED);
+                    record.flags |= item.flags & REFERENCES;
                     0
                 } else if repr.transparent {
                     if item.size != 0 || item.align() != 1 || !types.sized(field_type) {
@@ -1919,7 +1914,7 @@ impl Layouts {
                     }
                     if nominal.is_union {
                         // A union's alternative fields do not constrain its validity.
-                        record.flags |= item.flags & (REFERENCES | ALIGNED);
+                        record.flags |= item.flags & REFERENCES;
                     } else {
                         record.include(item);
                     }
@@ -1956,7 +1951,6 @@ impl Layouts {
             }
         }
         if repr.align != 0 {
-            result.flags |= ALIGNED;
             result.raise_alignment(repr.align);
         }
         result.size = align_up(result.size, result.align()).ok_or_else(overflow)?;
@@ -2026,7 +2020,7 @@ impl Record {
     }
 
     fn include(&mut self, field: Layout) {
-        self.flags |= field.flags & (REFERENCES | ALIGNED);
+        self.flags |= field.flags & REFERENCES;
         if !field.inhabited() {
             self.flags &= !INHABITED;
         }
@@ -2262,4 +2256,30 @@ impl LayoutView {
             types.shapes.len()
         )
     }
+}
+
+fn packed_contains_aligned(types: &Types, aggregates: &Aggregates, root: u32) -> bool {
+    let mut pending = vec![root];
+    let mut seen = vec![root];
+    while let Some(nominal) = pending.pop() {
+        for variant in aggregates.variants(nominal) {
+            for field in variant.fields.as_usize() {
+                let Shape::Aggregate(_, child, ..) = types.get(aggregates.fields[field].ty) else {
+                    continue;
+                };
+                let target = &aggregates.nominals[child as usize];
+                if target.is_enum {
+                    continue;
+                }
+                if target.repr.align != 0 {
+                    return true;
+                }
+                if !seen.contains(&child) {
+                    seen.push(child);
+                    pending.push(child);
+                }
+            }
+        }
+    }
+    false
 }

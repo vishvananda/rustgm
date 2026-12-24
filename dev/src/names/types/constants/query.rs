@@ -1042,7 +1042,7 @@ impl SchemaWalk {
                         && !checker.typed.types.has_parameters(ty)
                         && checker.typed.aggregates.has_applied_fields(ty)
                     {
-                        checker.normalize_application_fields(ty, index)?;
+                        checker.normalize_const_storage_fields(ty, index)?;
                     }
                 }
             }

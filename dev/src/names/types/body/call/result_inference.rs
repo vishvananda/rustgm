@@ -1027,6 +1027,21 @@ impl Body<'_, '_> {
                 if self.scratch.terms.find_root(result).concrete().is_none())
             && matches!(self.shape(actual).1, Some(Shape::Function { binders, .. }) if binders != 0)
         {
+            // When every binder slot in the item's result is fixed by the
+            // caller's inputs, lift its shape into the caller before the
+            // enclosing call settles opaque return obligations.
+            let checkpoint = self.scratch.terms.checkpoint();
+            let inferred = self.scratch.terms.infer_callback_result(
+                &mut self.checker.typed.types,
+                actual,
+                expected,
+            );
+            self.scratch
+                .terms
+                .resolve_checkpoint(checkpoint, inferred.is_ok());
+            if let Err(terms::Failure::Budget) = inferred {
+                return Err(self.checker.error(source, terms::Failure::Budget.message()));
+            }
             // Matching inputs can succeed while a borrowed result cannot
             // yet leave the item's binder. An enclosing call can supply
             // the missing result type after this preview.

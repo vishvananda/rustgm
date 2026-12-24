@@ -117,13 +117,30 @@ impl Checker<'_> {
         owner: TypeId,
         nominal: u32,
     ) -> Result<bool> {
+        self.normalize_fields_guarded(owner, nominal, false)
+    }
+
+    pub(in crate::names::types) fn normalize_const_storage_fields(
+        &mut self,
+        owner: TypeId,
+        nominal: u32,
+    ) -> Result<bool> {
+        self.normalize_fields_guarded(owner, nominal, true)
+    }
+
+    fn normalize_fields_guarded(
+        &mut self,
+        owner: TypeId,
+        nominal: u32,
+        demand_deferred: bool,
+    ) -> Result<bool> {
         let work = self.storage_properties.get_or_insert_with(Box::default);
         if work.states.contains_key(&owner) || work.normalizing == Some(owner) {
             return Ok(false);
         }
         let previous = work.normalizing.replace(owner);
         let revision = work.revision;
-        let result = self.normalize_storage_fields(owner, nominal, false);
+        let result = self.normalize_storage_fields(owner, nominal, demand_deferred);
         let work = self
             .storage_properties
             .as_mut()

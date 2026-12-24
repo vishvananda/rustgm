@@ -354,6 +354,52 @@ impl Body<'_, '_> {
         Ok(assumptions.contains(application))
     }
 
+    pub(super) fn repeat_operand_is_copy(&mut self, site: Site, ty: TypeId) -> Result<bool> {
+        if self.checker.copy_property_for_use(ty)? {
+            return Ok(true);
+        }
+        if !self.checker.for_lowir || !self.checker.graph.has_source_sysroot() {
+            return Ok(false);
+        }
+        let Some(copy) = self
+            .checker
+            .graph
+            .role(crate::names::source_bindings::Role::Copy)
+        else {
+            return Ok(false);
+        };
+        let mut pending = vec![ty];
+        let mut seen = HashSet::default();
+        while let Some(current) = pending.pop() {
+            if self.checker.copy_property_for_use(current)? || !seen.insert(current) {
+                continue;
+            }
+            match self.checker.typed.types.get(current) {
+                Shape::Tuple(items) => {
+                    pending.extend_from_slice(self.checker.typed.types.lists.get(items));
+                }
+                Shape::Array(element, _) | Shape::DependentArray(element, _) => {
+                    pending.push(element);
+                }
+                Shape::Aggregate(..) => {
+                    let Some(requirements) =
+                        self.body_copy_requirements(site, copy, current, &mut None)?
+                    else {
+                        return Ok(false);
+                    };
+                    let requirements = requirements.to_vec();
+                    for predicate in requirements {
+                        if matches!(predicate, Predicate::Type(..) | Predicate::Region(..)) {
+                            self.require_predicate(site, predicate);
+                        }
+                    }
+                }
+                _ => return Ok(false),
+            }
+        }
+        Ok(true)
+    }
+
     pub(super) fn captured_value_is_copy(&mut self, site: Site, ty: TypeId) -> Result<bool> {
         if self.checker.copy_property_for_use(ty)? {
             return Ok(true);

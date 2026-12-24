@@ -465,16 +465,67 @@ impl Checker<'_> {
             .take()
             .unwrap_or_default();
         work.regions.start(binders, 0, &[]);
-        let evidence = work.solver.check_application(
-            self,
-            site,
-            &mut work.terms,
-            &work.assumptions,
-            goal,
-            &mut work.regions,
-        );
+        let opaques = self.collect_projection_opaques(goal);
+        let evidence = (|| {
+            for opaque in &opaques {
+                work.assumptions
+                    .extend_opaque_contract(self, site, *opaque)?;
+            }
+            work.solver.check_application(
+                self,
+                site,
+                &mut work.terms,
+                &work.assumptions,
+                goal,
+                &mut work.regions,
+            )
+        })();
+        if !opaques.is_empty() {
+            work.assumptions.clear();
+        }
         self.typed.traits.results_mut()?.projections.scratch = Some(work);
         evidence
+    }
+
+    fn collect_projection_opaques(&self, goal: Application) -> Vec<TypeId> {
+        let types = &self.typed.types;
+        let push_args = |pending: &mut Vec<TypeId>, args: List| {
+            for &arg in types.arguments.get(args) {
+                if let super::super::super::generics::Argument::Type(inner) = arg
+                    && let Some(inner) = inner.concrete()
+                {
+                    pending.push(inner);
+                }
+            }
+        };
+        let mut pending = vec![goal.subject];
+        push_args(&mut pending, goal.arguments);
+        let mut opaques = Vec::new();
+        while let Some(ty) = pending.pop() {
+            match types.get(ty) {
+                Shape::Opaque(..) => {
+                    if !opaques.contains(&ty) {
+                        opaques.push(ty);
+                    }
+                }
+                Shape::Reference(_, _, inner)
+                | Shape::Pointer(_, inner)
+                | Shape::Slice(inner)
+                | Shape::Array(inner, _)
+                | Shape::DependentArray(inner, _)
+                | Shape::Pattern(inner, _) => pending.push(inner),
+                Shape::Tuple(items) => pending.extend_from_slice(types.lists.get(items)),
+                Shape::Aggregate(_, _, _, args) | Shape::Future(_, _, args) => {
+                    push_args(&mut pending, args);
+                }
+                Shape::Projection(_, base, _, args) => {
+                    pending.push(base);
+                    push_args(&mut pending, args);
+                }
+                _ => {}
+            }
+        }
+        opaques
     }
 
     fn resolve_storage_projection(

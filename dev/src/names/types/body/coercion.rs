@@ -576,7 +576,7 @@ impl Body<'_, '_> {
                 let source = self.reborrow_source(source);
                 self.relate_raw_pointees((actual, from), (expected, to), source, diagnostic)?;
                 if mutable {
-                    self.reborrow_raw_pointer(source, actual, want_mutable, from);
+                    self.reborrow_raw_pointer(source, actual, want_mutable, from)?;
                 }
                 self.adjusted(source, Adjustment::RawPointer, expected);
             }
@@ -588,7 +588,7 @@ impl Body<'_, '_> {
                 self.scratch.sized.push((diagnostic, to, true));
                 let source = self.reborrow_source(source);
                 if mutable {
-                    self.reborrow_raw_pointer(source, actual, want_mutable, from);
+                    self.reborrow_raw_pointer(source, actual, want_mutable, from)?;
                 }
                 self.adjusted(source, Adjustment::RawPointer, expected);
             }
@@ -809,7 +809,7 @@ impl Body<'_, '_> {
         actual: Term,
         mutable: bool,
         referent: Term,
-    ) {
+    ) -> FactResult<()> {
         let region = self.region_var(source, RegionOrigin::Inference);
         let borrow = self.scratch.terms.structure(
             &mut self.checker.typed.types,
@@ -819,11 +819,13 @@ impl Body<'_, '_> {
         self.scratch
             .region_coercions
             .push((source, actual, borrow, RegionCoercion::Reborrow));
+        self.capture_reborrow(source, (actual, 0), mutable)?;
         self.adjusted(
             source,
             Adjustment::Reborrow(borrow, ReborrowKind::Shorten),
             borrow,
         );
+        Ok(())
     }
 
     pub(super) fn relate_raw_pointees(
