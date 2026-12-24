@@ -1,4 +1,5 @@
 mod dead_code;
+mod private_bounds;
 
 use crate::fasthash::HashSet;
 
@@ -190,9 +191,15 @@ impl Attributes {
         let type_names = levels
             .clone()
             .any(|levels| levels[LintKind::NonCamelCaseTypes as usize] != Level::Allow);
+        let private_bounds = levels
+            .clone()
+            .any(|levels| levels[LintKind::PrivateBounds as usize] != Level::Allow);
         let public_lints = levels.any(active);
         if type_names {
             self.type_names(graph, typed)?;
+        }
+        if private_bounds {
+            self.private_bounds(graph, typed)?;
         }
         if !public_lints {
             return Ok(());

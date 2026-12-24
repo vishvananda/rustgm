@@ -40,6 +40,7 @@ impl Levels {
         // Check dead and unreachable code on explicit request.
         levels.set(LintKind::DeadCode, Level::Allow);
         levels.set(LintKind::NonCamelCaseTypes, Level::Allow);
+        levels.set(LintKind::PrivateBounds, Level::Allow);
         levels.set(LintKind::LongRunningConstEval, Level::Deny);
         levels.set(LintKind::UnreachableCode, Level::Allow);
         levels.set(UnreachablePub, Level::Allow);

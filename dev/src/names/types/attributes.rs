@@ -60,10 +60,11 @@ pub enum LintKind {
     UnreachableCode,
     NonCamelCaseTypes,
     LongRunningConstEval,
+    PrivateBounds,
 }
 
 impl LintKind {
-    const ALL: [Self; 34] = [
+    const ALL: [Self; 35] = [
         Self::UnusedAttributes,
         Self::UnusedMustUse,
         Self::MisplacedDiagnostic,
@@ -98,6 +99,7 @@ impl LintKind {
         Self::UnreachableCode,
         Self::NonCamelCaseTypes,
         Self::LongRunningConstEval,
+        Self::PrivateBounds,
     ];
 
     /// Name used by the lint attributes and the diagnostic stream.
@@ -138,6 +140,7 @@ impl LintKind {
             Self::NonCamelCaseTypes => "non_camel_case_types",
             Self::LongRunningConstEval => "long_running_const_eval",
             Self::DangerousImplicitAutorefs => "dangerous_implicit_autorefs",
+            Self::PrivateBounds => "private_bounds",
         }
     }
 
@@ -167,6 +170,7 @@ impl LintKind {
                                 | Self::UnreachableCode
                                 | Self::NonCamelCaseTypes
                                 | Self::LongRunningConstEval
+                                | Self::PrivateBounds
                         )
                 }
                 "nonstandard_style" | "bad_style" => self == Self::NonCamelCaseTypes,
@@ -310,6 +314,7 @@ impl Attributes {
         let mut defaults = Levels::DEFAULT;
         if graph.source_options.lint_profile == crate::names::LintProfile::Rustc {
             defaults.set(LintKind::NonCamelCaseTypes, Level::Warn);
+            defaults.set(LintKind::PrivateBounds, Level::Warn);
         }
         if graph.edition() < crate::edition::Edition::E2024 {
             defaults.set(LintKind::StaticMutRefs, Level::Warn);
