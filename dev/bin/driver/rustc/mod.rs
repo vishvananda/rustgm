@@ -71,6 +71,9 @@ pub(super) fn run(args: Vec<OsString>, files: &dyn SourceFiles) -> ExitCode {
     if args.len() == 1 && args[0] == "--rustgm-build-sysroot" {
         return finish(sysroot::build(files), &Emitter::early());
     }
+    if args.len() == 2 && args[0] == "--rustgm-compile-cgu" {
+        return finish(link::compile_cgu_worker(&args[1], files), &Emitter::early());
+    }
     if args.is_empty() {
         return finish(usage(), &Emitter::early());
     }

@@ -2,6 +2,7 @@ use std::io;
 
 use super::super::inline_assembly::{Assembly, Carrier};
 use super::super::model::Ty;
+use super::sink::AssemblySpec;
 use super::{Unit, abi, object_type, scalar};
 use crate::assembly::{
     ASM_ATT, ASM_NOMEM, ASM_NOSTACK, ASM_PRESERVES_FLAGS, ASM_PURE, ASM_READONLY, AssemblyRegister,
@@ -30,12 +31,12 @@ impl Unit<'_> {
         if let Some(id) = self.black_box {
             return Ok(id);
         }
-        let mut packet = abi::Assembly {
+        let mut packet = AssemblySpec {
             dialect: 1,
             memory: 3,
             properties: 1,
             arguments: 1,
-            ..abi::Assembly::default()
+            ..AssemblySpec::default()
         };
         packet.operand(
             scalar(Ty::Ptr),
@@ -44,7 +45,7 @@ impl Unit<'_> {
             1,
             false,
             Some((1, false, registers(AssemblyRegister::General))),
-        )?;
+        );
         let id = self.context.assembly(&packet)?;
         self.black_box = Some(id);
         Ok(id)
@@ -58,14 +59,14 @@ impl Unit<'_> {
         if let Some(id) = self.frame_fence {
             return Ok(id);
         }
-        let packet = abi::Assembly {
+        let packet = AssemblySpec {
             dialect: 1,
             memory: 0,
             properties: 1,
             state_read: 24,
             state_write: 0,
             arguments: 0,
-            ..abi::Assembly::default()
+            ..AssemblySpec::default()
         };
         let id = self.context.assembly(&packet)?;
         self.frame_fence = Some(id);
@@ -81,20 +82,18 @@ impl Unit<'_> {
             return Ok(id);
         }
         let (memory, state_read, state_write) = memory_effects(operation.instruction());
-        let mut packet = abi::Assembly {
+        let text = instruction_text(operation.instruction());
+        let mut packet = AssemblySpec {
             dialect: 1,
             memory,
             properties: 1,
             state_read,
             state_write,
             arguments: crate::source::output_index(argument_count(operation))?,
-            text: instruction_text(operation.instruction()),
-            ..abi::Assembly::default()
+            text: text.to_owned(),
+            ..AssemblySpec::default()
         };
-        packet.pieces.push(abi::piece_text(
-            0,
-            crate::source::output_index(packet.text.len())?,
-        ));
+        packet.piece_text(0, crate::source::output_index(packet.text.len())?);
         for (index, (ty, register, access, output)) in operands(operation)?.enumerate() {
             let register = abi::register(0, register, 0, 0);
             packet.operand(
@@ -104,7 +103,7 @@ impl Unit<'_> {
                 access,
                 false,
                 Some((1, false, vec![register])),
-            )?;
+            );
         }
         let id = self.context.assembly(&packet)?;
         self.memory_assemblies.insert(tag, id);
@@ -112,10 +111,10 @@ impl Unit<'_> {
     }
 }
 
-fn inline_template(assembly: &Assembly) -> io::Result<abi::Assembly<'_>> {
+fn inline_template(assembly: &Assembly) -> io::Result<AssemblySpec> {
     let template = &assembly.template;
     let options = template.options;
-    let mut result = abi::Assembly {
+    let mut result = AssemblySpec {
         dialect: u8::from(options & ASM_ATT == 0),
         memory: match options & (ASM_NOMEM | ASM_READONLY) {
             ASM_NOMEM => 0,
@@ -133,8 +132,8 @@ fn inline_template(assembly: &Assembly) -> io::Result<abi::Assembly<'_>> {
             0
         },
         arguments: abi::count(assembly.arguments().len())?,
-        text: &template.text,
-        ..abi::Assembly::default()
+        text: template.text.to_string(),
+        ..AssemblySpec::default()
     };
     let mut argument = 0;
     let mut indices = [0; crate::assembly::template::MAX_OPERANDS];
@@ -155,12 +154,12 @@ fn inline_template(assembly: &Assembly) -> io::Result<abi::Assembly<'_>> {
         operand(&mut result, constraint, carrier, &mut argument)?;
     }
     if template.labels != 0 {
-        result.operand(scalar(Ty::I32), abi::NO_ID, argument, 66, false, None)?;
+        result.operand(scalar(Ty::I32), abi::NO_ID, argument, 66, false, None);
     }
     clobbers(assembly, &mut result)?;
     for &piece in &template.pieces {
-        result.pieces.push(match piece {
-            Piece::Text(start, end) => abi::piece_text(start, end),
+        match piece {
+            Piece::Text(start, end) => result.piece_text(start, end),
             Piece::Operand(index, modifier) => {
                 let index = usize::from(index);
                 let class = template.operands[index].class;
@@ -170,9 +169,9 @@ fn inline_template(assembly: &Assembly) -> io::Result<abi::Assembly<'_>> {
                     OperandClass::Constant | OperandClass::Symbol => 1,
                     OperandClass::Label => 3,
                 };
-                abi::piece_operand(indices[index], format, width, offset)
+                result.piece_operand(indices[index], format, width, offset);
             }
-        });
+        }
     }
     Ok(result)
 }
@@ -187,7 +186,7 @@ fn next_argument(index: &mut u32, present: bool) -> u32 {
 }
 
 fn operand(
-    assembly: &mut abi::Assembly<'_>,
+    assembly: &mut AssemblySpec,
     constraint: Constraint,
     carrier: Carrier,
     index: &mut u32,
@@ -221,7 +220,8 @@ fn operand(
         flags,
         constraint.input && carrier.storage.is_some(),
         Some(alternative),
-    )
+    );
+    Ok(())
 }
 
 fn registers(register: AssemblyRegister) -> Vec<abi::Register> {
@@ -251,7 +251,7 @@ fn registers(register: AssemblyRegister) -> Vec<abi::Register> {
         .collect()
 }
 
-fn clobbers(source: &Assembly, assembly: &mut abi::Assembly<'_>) -> io::Result<()> {
+fn clobbers(source: &Assembly, assembly: &mut AssemblySpec) -> io::Result<()> {
     let template = &source.template;
     let outputs = template
         .operands
@@ -287,7 +287,7 @@ fn clobbers(source: &Assembly, assembly: &mut abi::Assembly<'_>) -> io::Result<(
     Ok(())
 }
 
-fn add_clobber(assembly: &mut abi::Assembly<'_>, register: ExplicitRegister) {
+fn add_clobber(assembly: &mut AssemblySpec, register: ExplicitRegister) {
     if let Some(bank) = register.clobber_bank() {
         let (bank, bits) = match bank {
             "st" => (3, 80),

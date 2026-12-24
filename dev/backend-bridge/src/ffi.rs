@@ -21,7 +21,9 @@ mod native {
     use std::slice;
 
     // The Linux x86-64 library entry in backend.lock.json.
+    const PIN_HASH: &str = "6b612c863780851db7d618c34077013f142374fd8f9e451c89b9e2b8f0606e64";
     const PIN: &str = "obj/backend/pins/6b612c863780851db7d618c34077013f142374fd8f9e451c89b9e2b8f0606e64/liburc_c_api.so";
+    const PIN_FILE: &str = "liburc_c_api.so";
     const VERSION: &[u8] = b"0.15.8";
     const ABI: u32 = 6;
     const CODE_PIC: u32 = 1;
@@ -106,22 +108,65 @@ mod native {
 
     struct Library(NonNull<c_void>);
 
+    fn json_string_field<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+        let needle = format!("\"{key}\"");
+        let rest = text.split_once(&needle)?.1;
+        let rest = rest.trim_start().strip_prefix(':')?.trim_start();
+        let rest = rest.strip_prefix('"')?;
+        let end = rest.find('"')?;
+        let value = &rest[..end];
+        (!value.contains('\\')).then_some(value)
+    }
+
+    fn locate_pin() -> io::Result<PathBuf> {
+        let exe = std::env::current_exe()?;
+        let ancestors = || {
+            exe.ancestors().chain(
+                option_env!("CARGO_MANIFEST_DIR")
+                    .into_iter()
+                    .flat_map(|dir| Path::new(dir).ancestors()),
+            )
+        };
+        if let Some(path) = ancestors().find_map(|dir| {
+            let path = dir.join(PIN);
+            path.is_file().then_some(path)
+        }) {
+            return Ok(path);
+        }
+        // An installed sysroot in a git worktree records the shared pin root
+        // through its text-backend path; derive the verified pinned library
+        // beside it using the exact PIN_HASH.
+        if let Some(sysroot) = exe.parent().and_then(Path::parent)
+            && let Ok(text) =
+                std::fs::read_to_string(sysroot.join("lib/rustlib/rustgm/text-backend"))
+            && let Some(line) = text.lines().next().filter(|line| !line.is_empty())
+            && let Some(pins) = Path::new(line).parent().and_then(Path::parent)
+        {
+            let path = pins.join(PIN_HASH).join(PIN_FILE);
+            if path.is_file() {
+                return Ok(path);
+            }
+        }
+        if let Some(path) = ancestors().find_map(|dir| {
+            let text = std::fs::read_to_string(dir.join("backend.local.json")).ok()?;
+            let folder = Path::new(json_string_field(&text, "library")?);
+            if folder.file_name() != Some(std::ffi::OsStr::new(PIN_HASH)) {
+                return None;
+            }
+            let path = folder.join(PIN_FILE);
+            path.is_file().then_some(path)
+        }) {
+            return Ok(path);
+        }
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "pinned CPPGM library is missing, run python3 scripts/setup_backend.py",
+        ))
+    }
+
     impl Library {
         fn open() -> io::Result<Self> {
-            let exe = std::env::current_exe()?;
-            let path = exe
-                .ancestors()
-                .chain(option_env!("CARGO_MANIFEST_DIR").map(Path::new))
-                .find_map(|dir| {
-                    let path: PathBuf = dir.join(PIN);
-                    path.is_file().then_some(path)
-                })
-                .ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::NotFound,
-                        "pinned CPPGM library is missing, run python3 scripts/setup_backend.py",
-                    )
-                })?;
+            let path = locate_pin()?;
             let path = CString::new(path.as_os_str().as_bytes()).map_err(io::Error::other)?;
             // RTLD_NOW checks relocations before any of the entry points can be called.
             // SAFETY: The CString holds a terminated path through dlopen and 2 is RTLD_NOW on Linux.

@@ -2,6 +2,7 @@ use crate::fasthash::HashMap;
 use std::io;
 
 use super::super::model::{Procedure, Program, Symbol, Ty};
+use super::sink::{BodySpec, Context};
 use super::{ObjectWriter, abi, scalar};
 
 const MARKER: &str = "__rust_no_alloc_shim_is_unstable_v2";
@@ -159,12 +160,12 @@ impl RuntimeFunction {
     }
 }
 
-impl dyn abi::Backend {
+impl Context {
     fn define_runtime(
-        &self,
+        &mut self,
         hook: &RuntimeFunction,
         binding: u32,
-        body: abi::Body,
+        body: BodySpec,
     ) -> io::Result<()> {
         self.function(hook.symbol, hook.signature, binding, true)?;
         if binding == 3 {
@@ -178,8 +179,8 @@ fn wrapper(
     hook: &RuntimeFunction,
     fallback: Option<u32>,
     alignment: Option<u32>,
-) -> io::Result<abi::Body> {
-    let mut body = abi::Body::default();
+) -> io::Result<BodySpec> {
+    let mut body = BodySpec::default();
     body.layout.push(0);
     body.temps = abi::count(hook.parameters.len())?;
     let result_type = scalar(hook.result);

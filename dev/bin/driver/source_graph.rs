@@ -725,7 +725,7 @@ impl Invocation {
                     let output = Publication {
                         header,
                         metadata,
-                        object: Vec::new(),
+                        objects: Vec::new(),
                     };
                     if let Export::Sysroot(root) = &libraries.export {
                         output
