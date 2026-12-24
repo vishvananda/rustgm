@@ -579,6 +579,12 @@ impl Lower<'_> {
             let ty = self.ty(ty).0;
             let native = match (class, ty) {
                 (Xmm | Ymm | Zmm, Ty::Ptr) => Ty::I64,
+                // In hosted builds, cppgm's -O2/-O3 inliner can substitute a
+                // global symbol address directly into a `ptr` register operand,
+                // where register lowering rejects a bare symbol. Carrying
+                // pointer register operands as `i64` keeps symbol materialization
+                // explicit and optimizes to the same register move.
+                (_, Ty::Ptr) if self.program.hosted() => Ty::I64,
                 (Xmm | Ymm | Zmm, Ty::F16) => Ty::U32,
                 (Xmm | Ymm | Zmm, Ty::I128 | Ty::F128) => {
                     return Carrier {

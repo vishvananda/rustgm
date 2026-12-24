@@ -48,6 +48,13 @@ impl Lower<'_> {
                     let slot = build.object(layout.size, layout.align());
                     self.abi_store_slot(build, ty, tag, value, slot);
                     Ok(build.memory_address(Memory::Slot(slot)))
+                } else if self.object_layout(ty).is_none()
+                    && self.program.hosted()
+                    && self.ty(ty).0 == Ty::Ptr
+                {
+                    let slot = build.object(8, 8);
+                    build.store(Ty::Ptr, value, slot);
+                    Ok(build.load(Ty::I64, slot))
                 } else {
                     Ok(value)
                 }
