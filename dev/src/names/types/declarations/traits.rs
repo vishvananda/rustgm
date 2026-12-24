@@ -2230,6 +2230,7 @@ impl<'a, 'c, 'g> TypeEnvironment<'a, 'c, 'g> {
 struct HeaderChecks {
     work: usize,
     terms: Terms,
+    substitution_scratch: super::generics::substitute::Scratch,
     overlap_proof: Option<Box<overlap::OverlapProof>>,
     specialization: Option<Box<specialization::HeaderProof>>,
 }
@@ -2286,12 +2287,15 @@ impl CoherenceCandidates {
             groups.iter().map(|group| group.len()).sum()
         });
         // A mixed argument list can still exclude peers at a rigid position.
-        // The blanket Self bucket is the same in the open and full registry.
         if count > 4
-            && matches!(bucket.1, None | Some(selection::Head::Parameter))
-            && let Some(narrowed) =
-                self.rigid_arguments
-                    .narrow(typed, bucket, trait_arguments, candidates, count)
+            && let Some(narrowed) = self.rigid_arguments.narrow(
+                typed,
+                bucket,
+                closed,
+                trait_arguments,
+                candidates,
+                count,
+            )
         {
             return Some(narrowed);
         }
@@ -2439,12 +2443,31 @@ impl HeaderChecks {
         source: Site,
     ) -> Result<bool> {
         use super::super::terms::Failure;
+        if !selection::static_headers_compatible(
+            &checker.typed.types,
+            left.application,
+            right.application,
+        ) {
+            return Ok(false);
+        }
         self.terms.reset();
         let mut projections = Vec::new();
-        let (left_goal, left_args) =
-            overlap::instantiate_header(checker, source, &mut self.terms, left, &mut projections)?;
-        let (right_goal, right_args) =
-            overlap::instantiate_header(checker, source, &mut self.terms, right, &mut projections)?;
+        let (left_goal, left_args) = overlap::instantiate_header_reusing(
+            checker,
+            source,
+            &mut self.terms,
+            left,
+            &mut projections,
+            Some(&mut self.substitution_scratch),
+        )?;
+        let (right_goal, right_args) = overlap::instantiate_header_reusing(
+            checker,
+            source,
+            &mut self.terms,
+            right,
+            &mut projections,
+            Some(&mut self.substitution_scratch),
+        )?;
         match overlap::relate_inputs(
             &checker.typed.types,
             &mut self.terms,

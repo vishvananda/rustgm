@@ -311,16 +311,29 @@ impl Annotation<'_, '_> {
         while let Some(goal) = pending.pop() {
             self.checker.spend_trait_work(site)?;
             self.checker.require_trait_environment(goal.definition)?;
-            let Some(supers) = self
+            let mut parents: Vec<Application> = self
                 .checker
                 .typed
                 .traits
                 .supertraits
                 .get(&goal.definition)
-                .cloned()
-            else {
+                .into_iter()
+                .flatten()
+                .map(|&(_, parent)| parent)
+                .collect();
+            if let Some(&identity) = self.checker.typed.traits.identities.get(&goal.definition) {
+                for &(clause_site, predicate) in self.checker.owner_predicates(goal.definition) {
+                    if let Predicate::Trait(parent) = predicate
+                        && parent.subject == identity.subject
+                        && !self.checker.indirect_self_bound(clause_site)
+                    {
+                        parents.push(parent);
+                    }
+                }
+            }
+            if parents.is_empty() {
                 continue;
-            };
+            }
             let schema = self.checker.typed.traits.schemas[&goal.definition];
             let types = &self.checker.typed.types;
             let lifetimes = types.region_lists.get(goal.lifetimes).to_vec();
@@ -333,7 +346,7 @@ impl Annotation<'_, '_> {
                 &lifetimes,
                 &arguments,
             );
-            for (_, parent) in supers {
+            for parent in parents {
                 let parent = env.application(parent)?;
                 if seen.insert(parent) {
                     if let Some(member) = lookup(env.checker, parent.definition)

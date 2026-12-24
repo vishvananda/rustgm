@@ -1435,16 +1435,27 @@ impl LocalProjections {
         let positive = |implementation: Implementation| {
             !graph.policy_flag(implementation.owner, crate::names::api_policy::NEGATIVE)
         };
+        let types = &checker.typed.types;
         let traits = &checker.typed.traits;
         let mut sole = None;
         let mut multiple = false;
-        // Inspect just the first two positive headers. Keep this fixed-depth
-        // probe independent of the ordered candidate path below.
+        // Inspect just the first two compatible positive headers. Keep this
+        // fixed-depth probe independent of the ordered candidate path below.
         'scan: for bucket in buckets.clone() {
             for group in traits.proof_candidates(bucket, false, indexed.into()) {
                 for &index in group {
                     let implementation = traits.implementations[index as usize];
-                    if positive(implementation) && sole.replace(implementation).is_some() {
+                    if positive(implementation)
+                        && super::super::proof::compatible_header(
+                            types,
+                            terms,
+                            implementation.application,
+                            root,
+                            None,
+                            &goal.arguments,
+                        )
+                        && sole.replace(implementation).is_some()
+                    {
                         multiple = true;
                         break 'scan;
                     }
@@ -1472,7 +1483,16 @@ impl LocalProjections {
                     &mut positions,
                 ) {
                     let implementation = checker.typed.traits.implementations[index as usize];
-                    if !positive(implementation) {
+                    if !positive(implementation)
+                        || !super::super::proof::compatible_header(
+                            &checker.typed.types,
+                            terms,
+                            implementation.application,
+                            root,
+                            None,
+                            &goal.arguments,
+                        )
+                    {
                         continue;
                     }
                     match proof.projection_header(

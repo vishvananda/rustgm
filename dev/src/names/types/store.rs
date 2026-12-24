@@ -617,6 +617,7 @@ pub(super) struct Types {
     pub(super) opaque_storage: Option<Box<HashMap<TypeId, TypeId>>>,
     pub(super) borrowed_blocks: Option<Box<HashMap<(OpaqueId, List), TypeId>>>,
     pub(super) frame_storage: Option<Box<HashMap<TypeId, TypeId>>>,
+    pub(super) async_marker_storage: Option<Box<HashMap<super::DefId, Option<TypeId>>>>,
     pub(super) async_drop_bodies: Option<Box<HashMap<TypeId, super::instances::AsyncDropBody>>>,
     pub(super) async_drop_components:
         Option<Box<HashMap<TypeId, super::instances::AsyncDropComponents>>>,
@@ -710,6 +711,7 @@ impl Default for Types {
             present: TypeFamilies::default(),
             opaque_storage: None,
             frame_storage: None,
+            async_marker_storage: None,
             borrowed_blocks: None,
             async_drop_bodies: None,
             async_drop_components: None,

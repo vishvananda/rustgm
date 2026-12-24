@@ -261,8 +261,12 @@ impl DropImpls {
             let Shape::Aggregate(nominal, ..) = checker.typed.types.get(target) else {
                 unreachable!();
             };
-            let has_trait =
-                |(_, predicate): &(Site, Predicate)| matches!(predicate, Predicate::Trait(_));
+            let has_trait = |(_, predicate): &(Site, Predicate)| {
+                matches!(
+                    predicate,
+                    Predicate::Trait(_) | Predicate::ProjectionEq(..) | Predicate::ForAll(_)
+                )
+            };
             if !checker.owner_predicates(method).iter().any(has_trait)
                 && !checker.owner_predicates(nominal).iter().any(has_trait)
             {
@@ -372,13 +376,16 @@ impl DropTraitCoverage {
                 self.regions
                     .predicate(&checker.typed, predicate, false, site);
             }
-            if let Predicate::Trait(goal) = predicate {
-                if !self.traits.prove_application(
+            if matches!(
+                predicate,
+                Predicate::Trait(_) | Predicate::ProjectionEq(..) | Predicate::ForAll(_)
+            ) {
+                if !self.traits.prove_type_requirement(
                     checker,
                     site,
                     &mut self.terms,
                     &self.assumptions,
-                    goal,
+                    predicate,
                     &mut self.regions,
                 )? {
                     let message = if formation {
@@ -1136,11 +1143,17 @@ impl DropBounds {
                     }
                 }
                 Predicate::Capability(..) | Predicate::Trait(_) | Predicate::ProjectionEq(..) => {}
-                Predicate::ForAll(_) => {
-                    return Err(
-                        checker.error(site, "cannot establish quantified destruction requirements")
-                    );
-                }
+                Predicate::ForAll(id) => match typed.quantified(id).predicate {
+                    Predicate::Trait(_) | Predicate::ProjectionEq(..) => {}
+                    Predicate::Capability(..)
+                    | Predicate::Region(..)
+                    | Predicate::Type(..)
+                    | Predicate::ForAll(_) => {
+                        return Err(checker
+                            .error(site, "cannot establish quantified destruction requirements"));
+                    }
+                    Predicate::WellFormed(_) => unreachable!(),
+                },
                 Predicate::WellFormed(_) => unreachable!(),
             }
         }

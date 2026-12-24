@@ -1,3 +1,4 @@
+use super::super::super::generics::substitute::Scratch;
 use super::{
     Application, Argument, Checker, ConstArgument, DefId, DeferredProjection, Goal, Region, Result,
     Site, Substitute, Term, Terms, TypeId, regions,
@@ -12,14 +13,14 @@ pub(in crate::names::types::declarations::traits) fn instantiate(
     (regions, arguments): (&[Region], &[Argument]),
     scratch: Option<&mut regions::substitute::Substituter>,
 ) -> Result<Goal> {
-    instantiate_with_projections(
+    instantiate_with_scratch(
         checker,
         source,
         terms,
         header,
         owner,
         (regions, arguments),
-        (scratch, None),
+        (scratch, None, None),
     )
 }
 
@@ -30,9 +31,33 @@ pub(in crate::names::types::declarations::traits) fn instantiate_with_projection
     header: Application,
     owner: Option<DefId>,
     (regions, arguments): (&[Region], &[Argument]),
-    (scratch, mut projections): (
+    (scratch, projections): (
         Option<&mut regions::substitute::Substituter>,
         Option<&mut Vec<DeferredProjection>>,
+    ),
+) -> Result<Goal> {
+    instantiate_with_scratch(
+        checker,
+        source,
+        terms,
+        header,
+        owner,
+        (regions, arguments),
+        (scratch, projections, None),
+    )
+}
+
+pub(in crate::names::types::declarations::traits) fn instantiate_with_scratch(
+    checker: &mut Checker<'_>,
+    source: Site,
+    terms: &mut Terms,
+    header: Application,
+    owner: Option<DefId>,
+    (regions, arguments): (&[Region], &[Argument]),
+    (scratch, projections, sub_scratch): (
+        Option<&mut regions::substitute::Substituter>,
+        Option<&mut Vec<DeferredProjection>>,
+        Option<&mut Scratch>,
     ),
 ) -> Result<Goal> {
     let types = &checker.typed.types;
@@ -46,45 +71,82 @@ pub(in crate::names::types::declarations::traits) fn instantiate_with_projection
         .map(|&region| replace_region(region, regions))
         .collect();
     let mut actuals = types.arguments.get(header.arguments).to_vec();
-    let mut local = regions::substitute::Substituter::default();
-    let mut scratch = (!regions.is_empty()).then(|| {
+    let mut subject_ty = header.subject;
+    if !regions.is_empty() {
+        let mut local = regions::substitute::Substituter::default();
         let scratch = scratch.unwrap_or(&mut local);
         scratch.reset();
-        scratch
-    });
-    let environment = regions::substitute::Substitution {
-        arguments: regions,
-        captures: &[],
-        remove_binder: false,
-    };
-    let mut substitute = |checker: &mut Checker<'_>, ty| {
-        let ty = match &mut scratch {
-            Some(scratch) => scratch.apply(&mut checker.typed.types, ty, 0, &environment),
-            None => ty,
+        let environment = regions::substitute::Substitution {
+            arguments: regions,
+            captures: &[],
+            remove_binder: false,
         };
-        substitute_condition_type(
-            checker,
-            source,
-            terms,
-            ty,
-            (owner, &[], arguments),
-            projections.as_deref_mut(),
-        )
-    };
-    for actual in &mut actuals {
-        *actual = match *actual {
-            Argument::Type(term) => Argument::Type(substitute(checker, term.resolved_type()?)?),
-            Argument::Const(ConstArgument::Parameter(def)) => owner
-                .and_then(|owner| checker.generics.argument(owner, arguments, def))
-                .unwrap_or(*actual),
-            Argument::Const(_) => *actual,
-        };
+        for actual in &mut actuals {
+            if let Argument::Type(term) = *actual {
+                let ty = scratch.apply(
+                    &mut checker.typed.types,
+                    term.resolved_type()?,
+                    0,
+                    &environment,
+                );
+                *actual = Argument::Type(ty.into());
+            }
+        }
+        subject_ty = scratch.apply(&mut checker.typed.types, subject_ty, 0, &environment);
     }
+    let range = owner.map(|owner| checker.generics.range(owner));
+    let mut needs_substitution = checker.typed.types.has_parameters(subject_ty);
+    for actual in &mut actuals {
+        match *actual {
+            Argument::Type(term) => {
+                needs_substitution |= checker.typed.types.has_parameters(term.resolved_type()?);
+            }
+            Argument::Const(ConstArgument::Parameter(def)) => {
+                if let Some(value) = range
+                    .clone()
+                    .and_then(|range| checker.generics.argument_in_range(range, arguments, def))
+                {
+                    *actual = value;
+                }
+            }
+            Argument::Const(_) => {}
+        }
+    }
+    let subject = if needs_substitution {
+        let mut local_scratch = Scratch::default();
+        let sub_scratch = sub_scratch.unwrap_or(&mut local_scratch);
+        let generics = &checker.generics;
+        let mut substitute = Substitute::new(
+            &mut checker.typed.types,
+            terms,
+            checker.graph,
+            source,
+            |def| {
+                range
+                    .clone()
+                    .and_then(|range| generics.argument_in_range(range, arguments, def))
+            },
+        );
+        if let Some(projections) = projections {
+            substitute = substitute.collect_projections(projections);
+        }
+        substitute.reuse(sub_scratch, |substitute| {
+            for actual in &mut actuals {
+                if let Argument::Type(term) = *actual {
+                    let ty = term.resolved_type()?;
+                    *actual = Argument::Type(substitute.apply(ty)?);
+                }
+            }
+            substitute.apply(subject_ty)
+        })?
+    } else {
+        subject_ty.into()
+    };
     Ok(Goal {
         definition: header.definition,
         assumption_only: false,
         origin: None,
-        subject: substitute(checker, header.subject)?,
+        subject,
         lifetimes: checker.typed.types.region_lists.intern(&lifetimes),
         arguments: actuals,
     })
@@ -142,8 +204,11 @@ pub(in crate::names::types::declarations::traits) fn substitute_condition_type(
         return Ok(ty.into());
     }
     let generics = &checker.generics;
+    let range = owner.map(|owner| generics.range(owner));
     let mut substitute = Substitute::new(types, terms, checker.graph, source, |def| {
-        owner.and_then(|owner| generics.argument(owner, arguments, def))
+        range
+            .clone()
+            .and_then(|range| generics.argument_in_range(range, arguments, def))
     });
     if let Some(projections) = projections {
         substitute = substitute.collect_projections(projections);

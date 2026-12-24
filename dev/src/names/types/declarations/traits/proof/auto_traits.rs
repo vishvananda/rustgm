@@ -1,7 +1,7 @@
 use super::{
     Application, Argument, Assumptions, Checker, DefId, Evidence, Goal, HashMap, HashSet, Head,
-    List, Missing, Outcome, Region, Result, Shape, Site, Terms, TraitProof, TypeId, TypedCrate,
-    Types, regions,
+    List, Missing, Outcome, Predicate, Region, Result, Shape, Site, Terms, TraitProof, TypeId,
+    TypedCrate, Types, regions,
 };
 use crate::names::external::AutoMarker;
 use crate::names::types::{declarations::opaque::HiddenSubstitution, store::OpaqueId};
@@ -92,7 +92,11 @@ impl AutoTraitHead {
 
 impl Checker<'_> {
     pub(in crate::names::types) fn check_future_markers(&mut self) -> Result<()> {
-        for (source, definition, subject) in std::mem::take(&mut self.future_markers) {
+        for (source, definition, subject, owner) in std::mem::take(&mut self.future_markers) {
+            let mut assumptions = Assumptions::default();
+            if let Some(owner) = owner {
+                assumptions.extend(self, owner, source)?;
+            }
             let goal = Goal::from_application(
                 &self.typed.types,
                 Application {
@@ -107,12 +111,42 @@ impl Checker<'_> {
                 self,
                 source,
                 &mut Terms::default(),
-                &Assumptions::default(),
+                &assumptions,
                 &goal,
                 None,
             )?;
+            let requirements_hold =
+                proof
+                    .requirements
+                    .iter()
+                    .all(|&requirement| match requirement {
+                        // Every value stored in a checked future frame has
+                        // already passed well-formedness in its body.
+                        Predicate::WellFormed(_) => true,
+                        Predicate::Region(left, right) => {
+                            left == right
+                                || left == Region::Static
+                                || assumptions
+                                    .implied
+                                    .iter()
+                                    .any(|&(_, premise)| premise == requirement)
+                        }
+                        Predicate::Type(ty, _) => {
+                            assumptions
+                                .implied
+                                .iter()
+                                .any(|&(_, premise)| premise == requirement)
+                                || !self.typed.types.has_parameters(ty) && {
+                                    let mut walk = regions::types::Walk::default();
+                                    !walk.any_free_region(&self.typed, ty, |region| {
+                                        region != Region::Static
+                                    }) && !walk.exhausted
+                                }
+                        }
+                        _ => false,
+                    });
             if !matches!(result, Outcome::Proven(_))
-                || !proof.requirements.is_empty()
+                || !requirements_hold
                 || !proof.equalities.is_empty()
             {
                 return Err(self.error(source, super::UNSATISFIED));
@@ -520,11 +554,39 @@ impl TraitProof {
                 }
             }
             match shape {
-                Shape::Future(..)
-                    if matches!(trait_.marker(), Some(AutoMarker::Send | AutoMarker::Sync))
-                        && let Some(storage) = checker.typed.types.frame_storage(subject) =>
+                Shape::Future(id, regions, arguments)
+                    if matches!(trait_.marker(), Some(AutoMarker::Send | AutoMarker::Sync)) =>
                 {
-                    pending.push(Obligation::Prove(trait_, storage));
+                    if let Some(storage) = checker.typed.types.frame_storage(subject) {
+                        pending.push(Obligation::Prove(trait_, storage));
+                    } else if checker.typed.frames_prepared {
+                        let Some(template) = checker
+                            .typed
+                            .async_marker_storage(checker.graph, id.owner)?
+                        else {
+                            return Ok(Outcome::Missing);
+                        };
+                        structural = false;
+                        let types = &checker.typed.types;
+                        let storage =
+                            if types.has_regions(template) || types.has_parameters(template) {
+                                let scratch = hidden_substitution.get_or_insert_with(Box::default);
+                                checker.instantiate_hidden_type(
+                                    source,
+                                    id,
+                                    (regions, arguments),
+                                    template,
+                                    (terms, scratch),
+                                    false,
+                                )?
+                            } else {
+                                template
+                            };
+                        pending.push(Obligation::Prove(trait_, storage));
+                    } else {
+                        self.evidence.deferred_future_marker = true;
+                        return Ok(Outcome::Missing);
+                    }
                 }
                 Shape::Foreign(_)
                 | Shape::Future(..)

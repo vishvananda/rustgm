@@ -402,13 +402,13 @@ impl Conformance {
             checker,
             source,
             implementation.owner,
-            method.declaration,
+            (goal.definition, method.declaration),
             (expected, scoped_promises),
         )?;
         let promised_arguments = self.select_promise_arguments(
             checker,
             source,
-            (implementation.owner, method.declaration),
+            (implementation.owner, goal.definition, method.declaration),
             (rigid, scoped_promises, schema.self_def),
         )?;
         let arguments = checker.typed.types.arguments.get(goal.arguments).to_vec();
@@ -428,7 +428,7 @@ impl Conformance {
         // Apply their Self and generic inputs before normalizing in that scope.
         Self::instantiate_promises(
             &mut environment,
-            method.declaration,
+            (goal.definition, method.declaration),
             (
                 &self.declared_arguments[..promised_arguments],
                 &self.promise_arguments,
@@ -786,12 +786,19 @@ impl Conformance {
         Ok(written)
     }
 
+    fn method_promise_count(checker: &Checker<'_>, trait_def: DefId, method: DefId) -> usize {
+        checker
+            .owner_predicates(method)
+            .len()
+            .saturating_sub(checker.owner_predicates(trait_def).len())
+    }
+
     fn select_result_arguments(
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,
         implementation: DefId,
-        method: DefId,
+        (trait_def, method): (DefId, DefId),
         (expected, scoped_promises): (TypeId, bool),
     ) -> Result<()> {
         let source_promises = !scoped_promises
@@ -831,7 +838,8 @@ impl Conformance {
                 .map(|ty| (ty, 0)),
         );
         if source_promises {
-            for &(_, premise) in checker.owner_predicates(method) {
+            let method_promises = Self::method_promise_count(checker, trait_def, method);
+            for &(_, premise) in &checker.owner_predicates(method)[..method_promises] {
                 let (premise, depth) = match premise {
                     Predicate::ForAll(id) => {
                         let clause = checker.typed.quantified(id);
@@ -866,7 +874,7 @@ impl Conformance {
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,
-        (implementation, method): (DefId, DefId),
+        (implementation, trait_def, method): (DefId, DefId, DefId),
         (rigid, scoped, trait_self): (usize, bool, DefId),
     ) -> Result<usize> {
         // Omitting a bound in the impl does not remove it from the trait's
@@ -879,7 +887,8 @@ impl Conformance {
         self.promise_arguments.clear();
         self.selected_promises.members.clear();
         self.result_roots.clear();
-        for &(_, premise) in checker.owner_predicates(method) {
+        let method_promises = Self::method_promise_count(checker, trait_def, method);
+        for &(_, premise) in &checker.owner_predicates(method)[..method_promises] {
             let (premise, depth) = match premise {
                 Predicate::ForAll(id) => (checker.typed.quantified(id).predicate, 1),
                 _ => (premise, 0),
@@ -924,13 +933,13 @@ impl Conformance {
     // they name the implementation's own members, with the selected types.
     fn instantiate_promises<'a>(
         environment: &mut TypeEnvironment<'a, '_, '_>,
-        method: DefId,
+        (trait_def, method): (DefId, DefId),
         (declared, selected): (&'a Bindings, &'a Bindings),
         (promises, selected_promises): (&mut Clauses, &mut SelectedPromises),
     ) -> Result<()> {
         environment.extra = declared;
         promises.clear();
-        let count = environment.checker.owner_predicates(method).len();
+        let count = Self::method_promise_count(environment.checker, trait_def, method);
         for index in 0..count {
             let (site, predicate) = environment.checker.owner_predicates(method)[index];
             promises.push((site, environment.predicate(predicate)?));
@@ -1182,6 +1191,24 @@ impl Conformance {
         for &(site, predicate) in &self.assumptions.implied {
             proof.predicate(&checker.typed, predicate, true, site);
         }
+        proof.well_formed(
+            &checker.typed,
+            implementation.application.subject,
+            true,
+            source,
+        );
+        for &argument in checker
+            .typed
+            .types
+            .arguments
+            .get(implementation.application.arguments)
+        {
+            if let Argument::Type(ty) = argument
+                && let Some(ty) = ty.concrete()
+            {
+                proof.well_formed(&checker.typed, ty, true, source);
+            }
+        }
         for &ty in checker
             .typed
             .types
@@ -1202,10 +1229,7 @@ impl Conformance {
         (solver, proof): (&mut TraitProof, &mut regions::Proof),
     ) -> Result<()> {
         let restricted = (checker.for_lowir || checker.inspect_generics)
-            && self.promises.len()
-                > checker
-                    .owner_predicates(implementation.application.definition)
-                    .len()
+            && !self.promises.is_empty()
             && checker
                 .owner_predicates(implementation.owner)
                 .iter()
