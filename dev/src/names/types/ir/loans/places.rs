@@ -428,6 +428,35 @@ impl Places {
         self[path].root == root && self[path].dereference
     }
 
+    pub(super) fn exclusive_slot(&self, mut path: PathId) -> bool {
+        while let Some((parent, step)) = self[path].projection {
+            if !matches!(step, Step::Field(_) | Step::Tuple(_) | Step::Deref(true)) {
+                return false;
+            }
+            path = parent;
+        }
+        matches!(self[path].root, Root::Local(_))
+    }
+
+    pub(super) fn through_place(&self, mut path: PathId, prefix: PathId) -> bool {
+        let target = &self[prefix];
+        if target.depth == 0 {
+            return self.through_root(path, target.root);
+        }
+        if self[path].root != target.root || self[path].depth <= target.depth {
+            return false;
+        }
+        let mut dereferenced = false;
+        while self[path].depth > target.depth {
+            let Some((parent, step)) = self[path].projection else {
+                return false;
+            };
+            dereferenced |= step.dereference();
+            path = parent;
+        }
+        dereferenced && path == prefix
+    }
+
     pub(super) fn opaque_result(&mut self, value: ValueId) -> PathId {
         self.through.insert(Root::Value(value));
         self.intern(Place::Temporary(value))

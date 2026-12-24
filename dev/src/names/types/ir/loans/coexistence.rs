@@ -17,6 +17,20 @@ pub(super) enum Renewal {
     Local(LocalId),
 }
 
+// A local or re-evaluated temporary whose overwrite invalidates origins
+// reached through the reference it previously held.
+#[derive(Clone, Copy)]
+pub(super) enum Redefinition {
+    Local(LocalId),
+    Value(Location),
+}
+
+#[derive(Clone, Copy)]
+enum Stop<'a> {
+    Local(&'a Provenance, LocalId),
+    Value(Location),
+}
+
 #[derive(Default)]
 pub(super) struct Coexistence {
     pairs: HashMap<(u32, u32), bool>,
@@ -130,7 +144,7 @@ impl Coexistence {
                     points,
                     generation,
                     condition.read,
-                    Some((provenance, condition.local)),
+                    Some(Stop::Local(provenance, condition.local)),
                     budget,
                 )?
             {
@@ -198,26 +212,30 @@ impl Coexistence {
     }
 
     // Whether every path from the loan issued at `generation` to `read`
-    // passes a definition of `local`, so that `read` sees a later value.
+    // passes a definition of `target`, so that `read` sees a later value.
     pub(super) fn redefined_since(
         &mut self,
         points: &Points,
         provenance: &Provenance,
-        (local, read): (LocalId, Location),
+        (target, read): (Redefinition, Location),
         generation: Location,
         budget: &mut Budget,
     ) -> Check<bool> {
-        Ok(!self.can_reach(points, generation, read, Some((provenance, local)), budget)?)
+        let stop = match target {
+            Redefinition::Local(local) => Stop::Local(provenance, local),
+            Redefinition::Value(definition) => Stop::Value(definition),
+        };
+        Ok(!self.can_reach(points, generation, read, Some(stop), budget)?)
     }
 
-    // Follow the proof graph backwards. When tracing a local's value,
-    // stop at each definition that would replace it.
+    // Follow the proof graph backwards. When tracing a local or temporary's
+    // value, stop at each definition that would replace it.
     fn can_reach(
         &mut self,
         points: &Points,
         from: Location,
         to: Location,
-        stop: Option<(&Provenance, LocalId)>,
+        stop: Option<Stop<'_>>,
         budget: &mut Budget,
     ) -> Check<bool> {
         self.seen.resize(points.reached.len(), 0);
@@ -227,11 +245,16 @@ impl Coexistence {
         while let Some(at) = self.pending.pop() {
             budget.charge(1)?;
             let start = points.block(at.block).start;
-            let definition =
-                stop.and_then(|(provenance, local)| provenance.last_definition(local, at));
+            let definition = match stop {
+                Some(Stop::Local(provenance, local)) => provenance.last_definition(local, at),
+                Some(Stop::Value(def)) => {
+                    (def.block == at.block && def.point < at.point).then_some(def)
+                }
+                None => None,
+            };
             if at.block == from.block
                 && from.point < at.point
-                && definition.is_none_or(|def| def.point < from.point)
+                && definition.is_none_or(|def| def.point <= from.point)
             {
                 return Ok(true);
             }
