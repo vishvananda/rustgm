@@ -230,7 +230,7 @@ impl<'a> MetadataWriter<'a> {
                     } else {
                         graph.def(def).kind
                     };
-                    Exports::write_generated_block_header(kind, row)?;
+                    exports.write_generated_block_header(kind, row)?;
                     row.word(
                         exports
                             .ordinal(block.owner)

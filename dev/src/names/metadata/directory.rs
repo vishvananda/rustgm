@@ -146,7 +146,7 @@ pub(super) fn read_bodies(
             .get_mut(index)
             .filter(|r| r.start != 0)
             .ok_or("invalid metadata body slot")?;
-        bodies.push(BodyRow::new(owner, flags, std::mem::take(range), false)?);
+        bodies.push(BodyRow::new(owner, flags, std::mem::take(range), true)?);
     }
     Ok(bodies)
 }

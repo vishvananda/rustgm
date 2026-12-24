@@ -376,7 +376,7 @@ impl TypeEncoder {
                 write_arguments(out, graph, types, exports, arguments)?;
             }
             Shape::Future(id, regions, arguments)
-                if graph.source_options.bodies.generated
+                if (graph.source_options.bodies.generated || graph.compact_layout())
                     && crate_data.async_closure_owner(ty).is_some() =>
             {
                 out.byte(24);
@@ -387,17 +387,23 @@ impl TypeEncoder {
                 write_regions(out, types, regions)?;
                 write_arguments(out, graph, types, exports, arguments)?;
             }
-            Shape::Future(id, List::EMPTY, arguments)
-                if graph.source_options.bodies.generated
+            Shape::Future(id, regions, arguments)
+                if (graph.source_options.bodies.generated || graph.compact_layout())
                     && id.index == 0
                     && graph.def(id.owner).kind == Kind::AsyncBlock =>
             {
-                out.byte(21);
-                exports.reference(graph, id.owner).write(out);
+                if regions == List::EMPTY {
+                    out.byte(21);
+                    exports.reference(graph, id.owner).write(out);
+                } else {
+                    out.byte(25);
+                    exports.reference(graph, id.owner).write(out);
+                    write_regions(out, types, regions)?;
+                }
                 write_arguments(out, graph, types, exports, arguments)?;
             }
             Shape::Generator(def, _, arguments) | Shape::Coroutine(def, arguments)
-                if graph.source_options.bodies.generated =>
+                if graph.source_options.bodies.generated || graph.compact_layout() =>
             {
                 out.byte(if matches!(shape, Shape::Generator(..)) {
                     22
@@ -619,9 +625,14 @@ pub(super) fn read_shape(
             let arguments = read_arguments(input, types, children, &mut resolve)?;
             Shape::Future(OpaqueId { owner, index }, regions, arguments)
         }
-        21 => {
+        tag @ (21 | 25) => {
             let item = ItemRef::read(input)?;
             let (owner, _) = resolve(item, TypeReference::AsyncBlock)?;
+            let regions = if tag == 25 {
+                read_regions(input, types)?
+            } else {
+                List::EMPTY
+            };
             let arguments = read_arguments(input, types, children, &mut resolve)?;
             if !matches!(
                 types.arguments.get(arguments).first(),
@@ -629,7 +640,7 @@ pub(super) fn read_shape(
             ) {
                 return Err("metadata async block has no output type");
             }
-            Shape::Future(OpaqueId { owner, index: 0 }, List::EMPTY, arguments)
+            Shape::Future(OpaqueId { owner, index: 0 }, regions, arguments)
         }
         24 => {
             let (owner, _) = resolve(ItemRef::read(input)?, TypeReference::Closure)?;

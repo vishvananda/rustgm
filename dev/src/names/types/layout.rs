@@ -1358,7 +1358,8 @@ impl LayoutWork {
         let layouts = &mut self.layouts;
         let mut incomplete = crate::fasthash::HashSet::default();
         let source_projections = graph.has_source_sysroot() && types.has_projection_members();
-        let deferred_frames = graph.source_options.bodies.generated && graph.source_provider();
+        let deferred_frames = (graph.source_options.bodies.generated || graph.compact_layout())
+            && graph.has_source_sysroot();
         for (index, &shape) in types.shapes[..count].iter().enumerate() {
             let Some(ty) = demand(TypeId::new(index), shape) else {
                 continue;
@@ -1406,9 +1407,16 @@ impl LayoutWork {
         // every field yet. Follow the physical edges rather than assuming
         // the owner's concrete arguments make those fields concrete.
         let unresolved = matches!(types.get(ty), Shape::Projection(..)) && types.revealed(ty).is_none()
-            // A portable resume body may mention a generic child frame
-            // whose layout is first demanded by an executable consumer.
-            || deferred_frames && matches!(types.get(ty), Shape::Future(..)) && types.frame_storage(ty).is_none()
+            // A portable resume body may mention a generic child frame or opaque
+            // return type whose layout is first demanded by an executable consumer.
+            || deferred_frames
+                && match types.get(ty) {
+                    Shape::Future(..) | Shape::Generator(..) | Shape::Coroutine(..) => {
+                        types.revealed(ty).is_none() && types.frame_storage(ty).is_none()
+                    }
+                    Shape::Opaque(..) => types.revealed(ty).is_none(),
+                    _ => false,
+                }
             || (0..)
                 .map_while(|index| dependency(types, aggregates, ty, index))
                 .any(|child| {

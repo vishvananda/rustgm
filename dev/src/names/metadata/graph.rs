@@ -702,11 +702,16 @@ impl Exports {
     }
 
     pub(in crate::names) fn write_generated_block_header(
+        &self,
         kind: Kind,
         out: &mut Writer,
     ) -> WireResult<()> {
         out.byte(item_tag(kind, Namespace::Value)?);
-        out.string("_")?;
+        if self.spellings.is_some() {
+            out.compact_word(0);
+        } else {
+            out.string("_")?;
+        }
         Ok(())
     }
 
