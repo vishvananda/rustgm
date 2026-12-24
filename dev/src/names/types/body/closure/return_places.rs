@@ -22,6 +22,13 @@ struct OutputBorrowFlow {
     shared_inputs: Vec<(NonZeroU32, Region, Site)>,
 }
 
+#[derive(Default)]
+struct ExportedOutputRegions {
+    replacements: HashMap<Region, Region>,
+    input_bounds: HashMap<Region, Region>,
+    param_replacements: HashMap<Region, Region>,
+}
+
 type ResultBound<'a> = (&'a [(u32, Region)], Option<(Region, Region)>);
 
 pub(super) fn visit_component_regions(
@@ -319,12 +326,24 @@ fn result_bound(
 }
 
 impl Body<'_, '_> {
+    fn pending_input_regions(&self, inputs: &[Term]) -> Result<HashSet<Region>> {
+        let mut regions = HashSet::default();
+        for &input in inputs {
+            regions.extend(
+                self.output_signature_regions(input, |region| {
+                    matches!(region, Region::Pending(_))
+                })?,
+            );
+        }
+        Ok(regions)
+    }
+
     pub(super) fn anchor_borrowed_outputs(
         &mut self,
         output: Term,
         (scope, captures): (&Scope, &CapturedRegions),
         start: &FactStart,
-        inputs: &[Term],
+        inputs: &mut [Term],
         (contextual, expected, requested): (bool, Option<Term>, &[(u32, Region)]),
     ) -> Result<Term> {
         let source_profile = self.checker.for_lowir && self.checker.graph.has_source_sysroot();
@@ -377,9 +396,15 @@ impl Body<'_, '_> {
         let contextual_reference = expected
             .filter(|_| contextual && self.checker.for_lowir && scope.has_contextual_regions())
             .and_then(|expected| self.contextual_reference_result(scope, expected, output));
+        let mut inferred_inputs = if !contextual && self.checker.for_lowir {
+            self.pending_input_regions(inputs)?
+        } else {
+            HashSet::default()
+        };
         let targets = self.output_signature_regions(output, |region| {
             matches!(region, Region::Pending(_))
-                || source_context && scope.is_captured_storage(region, captures)
+                || (source_context || !inferred_inputs.is_empty())
+                    && scope.is_captured_storage(region, captures)
         })?;
         let shared_inputs = self
             .scratch
@@ -542,16 +567,12 @@ impl Body<'_, '_> {
             }
             self.anchor_capture_writes(flow, (scope, captures), &borrows, storage_writes)?;
         }
-        let mut inferred_inputs = HashSet::default();
-        if !contextual && self.checker.for_lowir && !targets.is_empty() {
-            for &input in inputs {
-                inferred_inputs.extend(self.output_signature_regions(input, |region| {
-                    matches!(region, Region::Pending(_))
-                })?);
-            }
+        if targets.is_empty() {
+            inferred_inputs.clear();
         }
         self.export_borrowed_output(
             output,
+            inputs,
             (scope, captures, start),
             (contextual, source_context, consuming),
             BorrowedOutputBounds {
@@ -671,9 +692,151 @@ impl Body<'_, '_> {
             && matches!(self.checker.syntax(witness), Syntax::Closure { .. })
     }
 
+    fn collect_captured_borrow_source(
+        &mut self,
+        region: Region,
+        (scope, captures): (&Scope, &CapturedRegions),
+        (exclusive, storage, consuming, shared_none, can_transfer): (bool, bool, bool, bool, bool),
+        incoming: &mut Vec<Region>,
+    ) {
+        let Some(uses) = self.scratch.capture_uses.as_mut() else {
+            return;
+        };
+        let Some(origins) = uses.borrows.as_mut() else {
+            return;
+        };
+        let Some(&path) = origins.origins.get(&region) else {
+            return;
+        };
+        if uses.moving {
+            let types = &self.checker.typed.types;
+            if let Some((origin, mutable)) =
+                uses.moved_reference_origin(path, types, &self.scratch.terms)
+                && scope.has_capture_origin(origin, captures)
+                && (!mutable || can_transfer)
+            {
+                incoming.push(origin);
+                if mutable {
+                    uses.transfer_loan(path);
+                }
+            }
+        } else if !exclusive || storage || consuming && shared_none {
+            // A consuming callback can transfer its captured loan to the
+            // result instead of lending through a reference to the closure.
+            let anchor = *origins
+                .anchors
+                .entry(path)
+                .or_insert_with(|| captures.reserve_borrow());
+            incoming.push(anchor);
+            if storage && exclusive {
+                uses.transfer_loan(path);
+            } else if consuming && shared_none {
+                uses.transfer_scoped_loan(path);
+            }
+        }
+    }
+
+    fn bind_inferred_output_target(
+        &mut self,
+        captures: &CapturedRegions,
+        (target, witness, is_input): (Region, Site, bool),
+        incoming: &mut Vec<Region>,
+        input_sources: &mut Vec<Region>,
+        exported: &mut ExportedOutputRegions,
+    ) {
+        let bound = captures.join(std::mem::take(incoming));
+        if is_input {
+            self.checker.typed.regions.push(RegionFact::equality(
+                self.regions.root,
+                witness,
+                target,
+                bound,
+            ));
+            exported.input_bounds.insert(target, bound);
+            exported.param_replacements.insert(target, bound);
+        } else {
+            self.require_predicate(witness, Predicate::Region(target, bound));
+        }
+        self.bind_input_sources_to_target(captures, exported, input_sources, bound, witness);
+        exported.replacements.insert(target, bound);
+    }
+
+    fn bind_shared_output_input(
+        &mut self,
+        captures: &CapturedRegions,
+        flow: Option<&mut OutputSources>,
+        (target, input, witness, storage): (Region, NonZeroU32, Site, bool),
+        incoming: &mut Vec<Region>,
+        exported: &mut ExportedOutputRegions,
+    ) -> Result<()> {
+        if incoming.is_empty() {
+            self.require_predicate(witness, Predicate::Region(target, Region::Static));
+        }
+        // An inferred region in the callee's result is shared by its
+        // invocations. Export the capture's outlives requirement to the
+        // same region in the enclosing body.
+        let bound = captures.join_input(Some(input), std::mem::take(incoming));
+        if storage && let Some(flow) = flow {
+            self.forward_static_storage(flow, (target, bound), captures, witness)?;
+        }
+        self.require_predicate(witness, Predicate::Region(target, bound));
+        exported.input_bounds.insert(target, bound);
+        exported.replacements.insert(target, bound);
+        exported.replacements.insert(Region::Pending(input), bound);
+        Ok(())
+    }
+
+    fn bind_input_sources_to_target(
+        &mut self,
+        captures: &CapturedRegions,
+        exported: &mut ExportedOutputRegions,
+        input_sources: &mut Vec<Region>,
+        target: Region,
+        source: Site,
+    ) {
+        for input_region in input_sources.drain(..) {
+            let bound = *exported
+                .input_bounds
+                .entry(input_region)
+                .or_insert_with(|| {
+                    let slot = captures.join(Vec::new());
+                    self.checker.typed.regions.push(RegionFact::equality(
+                        self.regions.root,
+                        source,
+                        input_region,
+                        slot,
+                    ));
+                    exported.param_replacements.insert(input_region, slot);
+                    slot
+                });
+            captures.storage_write(bound, target, source);
+        }
+    }
+
+    fn object_borrow_fallback(
+        scope: &Scope,
+        captures: &CapturedRegions,
+        replacements: &HashMap<Region, Region>,
+        object_borrow: Option<(Region, Region)>,
+        target: Region,
+    ) -> Option<Region> {
+        let (object, borrow) = object_borrow?;
+        (target == object).then_some(())?;
+        replacements
+            .get(&borrow)
+            .copied()
+            .or_else(|| {
+                scope
+                    .is_captured_storage(borrow, captures)
+                    .then_some(borrow)
+            })
+            .filter(|region| matches!(region, Region::Bound { .. }))
+    }
+
     fn export_borrowed_output(
         &mut self,
         output: Term,
+        inputs: &mut [Term],
         (scope, captures, start): (&Scope, &CapturedRegions, &FactStart),
         (contextual, source_context, consuming): (bool, bool, bool),
         BorrowedOutputBounds {
@@ -699,11 +862,11 @@ impl Body<'_, '_> {
                 .capture_uses
                 .as_ref()
                 .is_some_and(|uses| uses.moving && uses.consumes_capture());
-        let mut replacements = HashMap::default();
-        let mut input_bounds = HashMap::default();
+        let mut exported = ExportedOutputRegions::default();
         let mut has_storage = false;
         let mut contextual_coercion = false;
         let mut incoming = Vec::new();
+        let mut input_sources = Vec::new();
         let mut seen_shared = HashSet::default();
         let mut dependent = Vec::new();
         shared_inputs.retain(|&(input, region, site)| {
@@ -732,10 +895,11 @@ impl Body<'_, '_> {
             );
         for (target, shared) in targets {
             if shared.is_some() && !seen_shared.insert(target)
-                || shared.is_none() && replacements.contains_key(&target)
+                || shared.is_none() && exported.replacements.contains_key(&target)
             {
                 continue;
             }
+            input_sources.clear();
             let storage = shared.and_then(|(input, _)| input).is_some_and(|input| {
                 self.checker
                     .body_regions
@@ -755,49 +919,36 @@ impl Body<'_, '_> {
                 }
                 if fixed && region == target {
                 } else if shared.is_none()
-                    && let Some(&bound) = input_bounds.get(&region)
+                    && let Some(&bound) = exported.input_bounds.get(&region)
                 {
                     incoming.push(bound);
                 } else if scope.has_capture_origin(region, captures) {
                     incoming.push(region);
                 } else {
+                    if shared.is_none()
+                        && region != target
+                        && inferred_inputs.contains(&region)
+                        && !input_sources.contains(&region)
+                    {
+                        input_sources.push(region);
+                    }
                     let borrow = borrows.get(&region);
                     if let Some(borrow) = borrow {
                         witness.get_or_insert(borrow.site);
                     }
                     let exclusive = borrow.is_some_and(|borrow| borrow.mutable);
-                    if let Some(uses) = self.scratch.capture_uses.as_mut()
-                        && let Some(origins) = uses.borrows.as_mut()
-                        && let Some(&path) = origins.origins.get(&region)
-                    {
-                        if uses.moving {
-                            let types = &self.checker.typed.types;
-                            if let Some((origin, mutable)) =
-                                uses.moved_reference_origin(path, types, &self.scratch.terms)
-                                && scope.has_capture_origin(origin, captures)
-                                && (!mutable || can_transfer)
-                            {
-                                incoming.push(origin);
-                                if mutable {
-                                    uses.transfer_loan(path);
-                                }
-                            }
-                        } else if !exclusive || storage || consuming && shared.is_none() {
-                            // A consuming callback can transfer its captured
-                            // loan to the result instead of lending through
-                            // a shared or mutable reference to the closure.
-                            let anchor = *origins
-                                .anchors
-                                .entry(path)
-                                .or_insert_with(|| captures.reserve_borrow());
-                            incoming.push(anchor);
-                            if storage && exclusive {
-                                uses.transfer_loan(path);
-                            } else if consuming && shared.is_none() {
-                                uses.transfer_scoped_loan(path);
-                            }
-                        }
-                    }
+                    self.collect_captured_borrow_source(
+                        region,
+                        (scope, captures),
+                        (
+                            exclusive,
+                            storage,
+                            consuming,
+                            shared.is_none(),
+                            can_transfer,
+                        ),
+                        &mut incoming,
+                    );
                 }
             };
             if let Some(flow) = &mut flow {
@@ -814,32 +965,33 @@ impl Body<'_, '_> {
                 // The output names an enclosing lifetime. A captured place
                 // can supply it if the forming body proves the outlives edge.
                 let source = witness.unwrap_or(self.regions.root);
-                for origin in incoming.drain(..) {
-                    captures.storage_write(origin, target, source);
+                if source_context {
+                    for origin in incoming.drain(..) {
+                        captures.storage_write(origin, target, source);
+                    }
+                } else {
+                    incoming.clear();
                 }
+                self.bind_input_sources_to_target(
+                    captures,
+                    &mut exported,
+                    &mut input_sources,
+                    target,
+                    source,
+                );
                 continue;
             }
             if incoming.is_empty() && shared.is_none() && intermediate.contains(&target) {
                 continue;
             }
-            if incoming.is_empty()
-                && let Some((object, borrow)) = object_borrow
-                && target == object
-            {
-                // Erasure requires the object to outlive its reference.
-                // Use the reference's exported lifetime when the object
-                // itself has no independent source bound.
-                incoming.extend(
-                    replacements
-                        .get(&borrow)
-                        .copied()
-                        .or_else(|| {
-                            scope
-                                .is_captured_storage(borrow, captures)
-                                .then_some(borrow)
-                        })
-                        .filter(|region| matches!(region, Region::Bound { .. })),
-                );
+            if incoming.is_empty() {
+                incoming.extend(Self::object_borrow_fallback(
+                    scope,
+                    captures,
+                    &exported.replacements,
+                    object_borrow,
+                    target,
+                ));
             }
             if shared.is_none()
                 && witness.is_none()
@@ -852,7 +1004,7 @@ impl Body<'_, '_> {
                 // the call's outlives requirements.
                 let bound = captures.join(Vec::new());
                 self.require_predicate(source, Predicate::Region(target, bound));
-                replacements.insert(target, bound);
+                exported.replacements.insert(target, bound);
                 continue;
             }
             // A call can produce a borrowed value through one of the
@@ -874,37 +1026,29 @@ impl Body<'_, '_> {
             });
             incoming.dedup();
             if let Some((Some(input), _)) = shared {
-                if incoming.is_empty() {
-                    self.require_predicate(witness, Predicate::Region(target, Region::Static));
-                }
-                // An inferred region in the callee's result is shared by
-                // its invocations. Export the capture's outlives requirement
-                // to the same region in the enclosing body.
-                let bound = captures.join_input(Some(input), std::mem::take(&mut incoming));
-                if storage && let Some(flow) = &mut flow {
-                    self.forward_static_storage(flow, (target, bound), captures, witness)?;
-                }
-                self.require_predicate(witness, Predicate::Region(target, bound));
+                self.bind_shared_output_input(
+                    captures,
+                    flow.as_mut(),
+                    (target, input, witness, storage),
+                    &mut incoming,
+                    &mut exported,
+                )?;
                 has_storage |= storage;
-                input_bounds.insert(target, bound);
-                replacements.insert(target, bound);
-                replacements.insert(Region::Pending(input), bound);
                 continue;
             }
             // An inferred parameter can fill a field of the returned
             // aggregate alongside a captured reference. Let the caller
             // choose their shared lifetime and prove the capture outlives
             // it. The input cannot introduce an independent universal.
-            if shared.is_none() && !incoming.is_empty() && inferred_inputs.contains(&target) {
-                let bound = captures.join(std::mem::take(&mut incoming));
-                self.checker.typed.regions.push(RegionFact::equality(
-                    self.regions.root,
-                    witness,
-                    target,
-                    bound,
-                ));
-                input_bounds.insert(target, bound);
-                replacements.insert(target, bound);
+            let is_input = inferred_inputs.contains(&target);
+            if shared.is_none() && !incoming.is_empty() && (is_input || !input_sources.is_empty()) {
+                self.bind_inferred_output_target(
+                    captures,
+                    (target, witness, is_input),
+                    &mut incoming,
+                    &mut input_sources,
+                    &mut exported,
+                );
                 continue;
             }
             let request = if source_context && shared.is_none() {
@@ -927,12 +1071,18 @@ impl Body<'_, '_> {
                 self.require_predicate(witness, Predicate::Region(target, bound));
             }
             if shared.is_none() {
-                replacements.insert(target, bound);
+                exported.replacements.insert(target, bound);
+            }
+        }
+        if !exported.param_replacements.is_empty() {
+            for input in inputs {
+                self.scratch.substitutions.reset();
+                *input = self.rewrite_output_signature(*input, &exported.param_replacements)?;
             }
         }
         self.rewrite_borrowed_output(
             output,
-            &replacements,
+            &exported.replacements,
             has_storage.then_some(start.regions),
             contextual_coercion,
         )
@@ -1144,6 +1294,7 @@ impl Body<'_, '_> {
         flow: &mut OutputSources,
         scope: &Scope,
         captures: &CapturedRegions,
+        targets: std::ops::Range<u32>,
     ) -> Result<()> {
         let source = self.regions.root;
         let uses = self
@@ -1151,24 +1302,31 @@ impl Body<'_, '_> {
             .capture_uses
             .as_mut()
             .ok_or(Missing("closure capture uses"))?;
+        let mut transfers = Vec::new();
         flow.visit_enclosing_targets(|flow, target| {
-            if !matches!(target, Region::Bound { depth: 0, index } if index < scope.lexical()) {
+            if !matches!(target, Region::Bound { depth: 0, index } if targets.contains(&index)) {
                 return Ok(());
             }
+            let consuming_context = scope.consuming && scope.is_contextual_region(target);
             if !flow.visit_while(target, |region| {
                 if region == target {
                     return true;
                 }
-                if let Some(&path) = uses.borrows.as_ref().and_then(|b| b.origins.get(&region))
-                    && uses.shared_capture(path)
-                    && let Some(borrows) = &mut uses.borrows
-                {
-                    let anchor = *borrows
-                        .anchors
-                        .entry(path)
-                        .or_insert_with(|| captures.reserve_borrow());
-                    captures.storage_write(anchor, target, source);
-                    return false;
+                if let Some(&path) = uses.borrows.as_ref().and_then(|b| b.origins.get(&region)) {
+                    let shared = uses.shared_capture(path);
+                    if (shared || consuming_context)
+                        && let Some(borrows) = &mut uses.borrows
+                    {
+                        if !shared {
+                            transfers.push(path);
+                        }
+                        let anchor = *borrows
+                            .anchors
+                            .entry(path)
+                            .or_insert_with(|| captures.reserve_borrow());
+                        captures.storage_write(anchor, target, source);
+                        return false;
+                    }
                 }
                 matches!(region, Region::Pending(_))
             }) {
@@ -1177,7 +1335,11 @@ impl Body<'_, '_> {
                     .error(source, "closure input region work budget exhausted"));
             }
             Ok(())
-        })
+        })?;
+        for path in transfers {
+            uses.transfer_scoped_loan(path);
+        }
+        Ok(())
     }
 
     fn anchor_input_borrows(
@@ -1268,8 +1430,14 @@ impl Body<'_, '_> {
         let source = self.regions.root;
         let typed = &self.checker.typed;
         let uses = self.scratch.capture_uses.as_deref();
-        let shared = nested
-            && scope.lexical() != 0
+        let shared_targets = if nested && scope.lexical() != 0 {
+            Some(0..scope.imported())
+        } else if !unfinished && scope.has_contextual_regions() {
+            Some(scope.lexical()..scope.imported())
+        } else {
+            None
+        };
+        let shared = shared_targets.is_some()
             && uses.is_some_and(|uses| {
                 !uses.moving
                     && uses
@@ -1335,8 +1503,8 @@ impl Body<'_, '_> {
             self.add_pending_region_coercions(&mut flow)?;
         }
         flow.index();
-        if shared {
-            self.anchor_shared_captures(&mut flow, scope, captures)?;
+        if shared && let Some(targets) = shared_targets {
+            self.anchor_shared_captures(&mut flow, scope, captures, targets)?;
         }
         if quantified {
             self.anchor_input_borrows(&mut flow, scope, captures, borrows)?;
@@ -1698,10 +1866,12 @@ impl Body<'_, '_> {
         let facts = &typed.regions[start.regions..];
         let predicates = &typed.contracts.uses[start.uses..];
         let pattern_origins = self.scratch.selection.borrow_origins();
+        let pattern_places = self.scratch.selection.borrow_places();
         if self.scratch.region_coercions.is_empty()
             && self.scratch.method_calls.is_empty()
             && predicates.is_empty()
             && pattern_origins.is_empty()
+            && pattern_places.is_empty()
             && borrows.is_empty()
             && facts
                 .iter()
@@ -1720,6 +1890,7 @@ impl Body<'_, '_> {
             flow.provenance(site, origin, borrow);
         }
         if !borrows.is_empty()
+            || !pattern_places.is_empty()
             || self
                 .scratch
                 .method_calls
@@ -1802,7 +1973,7 @@ impl Body<'_, '_> {
             }
             match self.checker.syntax(site) {
                 Syntax::Unary(UnaryOp::Borrow | UnaryOp::BorrowMut, operand) => {
-                    Some((site, region, operand, 0, None))
+                    Some((site, region, site.child(operand), 0, None))
                 }
                 _ => None,
             }
@@ -1822,11 +1993,17 @@ impl Body<'_, '_> {
             };
             match self.checker.syntax(site) {
                 Syntax::MethodCall(operand, ..) | Syntax::GenericMethodCall(operand, ..) => {
-                    Some((site, region, operand, count, chain))
+                    Some((site, region, site.child(operand), count, chain))
                 }
                 _ => None,
             }
         });
+        let pattern_places = self
+            .scratch
+            .selection
+            .borrow_places()
+            .iter()
+            .map(|&(site, region, subject)| (site, region, subject, 0, None));
         let mut nodes = None::<HashMap<Site, Term>>;
         let mut sources = PlaceSources {
             types,
@@ -1834,8 +2011,10 @@ impl Body<'_, '_> {
             steps: &self.scratch.deref_steps,
             references: Vec::new(),
         };
-        for (site, mut region, operand, count, chain) in explicit.chain(implicit) {
-            let mut place = self.transparent(site.child(operand));
+        for (site, mut region, operand, count, chain) in
+            explicit.chain(implicit).chain(pattern_places)
+        {
+            let mut place = self.transparent(operand);
             let mut ty_at = |site| {
                 nodes
                     .get_or_insert_with(|| self.scratch.nodes.iter().copied().collect())

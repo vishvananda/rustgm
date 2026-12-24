@@ -1,8 +1,8 @@
 use super::{
     Application, Argument, Assumptions, CLONE, COPY, Checker, ConditionSite, Conditions,
     ConstArgument, DefId, Goal, GoalOrigin, Head, Predicate, Region, Result, Shape, Site, Terms,
-    TraitProof, Types, cap_holds, complete_projection_arguments, parameter_capabilities, regions,
-    replace_region, resolve_condition_type, retain_condition_shape, retain_outlives_shape,
+    TraitProof, TypeId, Types, cap_holds, complete_projection_arguments, parameter_capabilities,
+    regions, replace_region, resolve_condition_type, retain_condition_shape, retain_outlives_shape,
 };
 
 use crate::names::types::declarations::traits::ProofContext;
@@ -232,22 +232,13 @@ impl TraitProof {
                     }
                 }
                 Predicate::Type(ty, region) => {
-                    if let Some(ty) =
-                        resolve_condition_type(checker, source, terms, ty, environment)?
-                    {
-                        let region = replace_region(region, lifetimes);
-                        if inspect_conditions {
-                            retain_outlives_shape(
-                                &mut checker.typed.types,
-                                &mut condition_types,
-                                ty,
-                                region,
-                            );
-                        }
-                        self.requirements.push(Predicate::Type(ty, region));
-                    } else {
-                        complete = false;
-                    }
+                    complete &= self.record_condition_outlives(
+                        (checker, source, terms),
+                        assumptions,
+                        (ty, region),
+                        environment,
+                        inspect_conditions.then_some(&mut condition_types),
+                    )?;
                 }
                 Predicate::Region(left, right) => {
                     self.requirements.push(Predicate::Region(
@@ -592,6 +583,28 @@ impl TraitProof {
                 }
             }
         }
+        Ok(true)
+    }
+
+    fn record_condition_outlives(
+        &mut self,
+        (checker, source, terms): ProofContext<'_, '_>,
+        assumptions: &Assumptions,
+        (ty, region): (TypeId, Region),
+        environment: (DefId, &[Region], &[Argument]),
+        condition_types: Option<&mut regions::substitute::Substituter>,
+    ) -> Result<bool> {
+        let Some(mut ty) = resolve_condition_type(checker, source, terms, ty, environment)? else {
+            return Ok(false);
+        };
+        let region = replace_region(region, environment.1);
+        if checker.typed.types.contains_projection(ty) {
+            ty = self.normalize_constraint_type(checker, source, assumptions, ty)?;
+        }
+        if let Some(condition_types) = condition_types {
+            retain_outlives_shape(&mut checker.typed.types, condition_types, ty, region);
+        }
+        self.requirements.push(Predicate::Type(ty, region));
         Ok(true)
     }
 

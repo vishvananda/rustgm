@@ -1,7 +1,9 @@
 use crate::names::source_bindings::Role;
 
 use super::declarations::traits::Goal;
-use super::{Body, Checker, DefId, Result, Shape, Site, Term, TypeId, store};
+use super::{
+    Body, Checker, Class, DefId, RegionCoercion, Result, Shape, Site, Term, TypeId, regions, store,
+};
 
 impl Checker<'_> {
     pub(super) fn source_method_signature(
@@ -94,9 +96,38 @@ impl Body<'_, '_> {
                     .extend_projection_contracts(self.checker, site, ty)?;
             }
         }
+        let mut goal_subject = subject;
+        if self.checker.flow.regions
+            && matches!(self.method_receiver_shape(method), Some((_, 0)))
+            && let Some(Shape::Reference(false, _, referent)) = self.shape(subject).1
+            && matches!(self.shape(referent).1, Some(Shape::Aggregate(..)))
+            && self
+                .scratch
+                .terms
+                .finish_known(&mut self.checker.typed.types, referent)
+                .map_err(|failure| self.checker.error(site, failure.message()))?
+                .is_some_and(|ty| self.checker.typed.types.has_regions(ty))
+        {
+            // A by-value trait call such as `IntoIterator::into_iter(self)` on
+            // `&'b Borrowed<'a>` can shorten covariant lifetimes before impl
+            // selection, matching dot-method receivers.
+            let inferred = self.scratch.terms.variable(Class::Any);
+            self.scratch.terms.mark_generic_argument(inferred);
+            self.prepare_region_holes(subject, inferred, site, regions::InputRegions::Receiver)?;
+            let inferred = self.scratch.terms.root(inferred);
+            if inferred.concrete().is_some() && inferred != subject {
+                self.scratch.region_coercions.push((
+                    site,
+                    subject,
+                    inferred,
+                    RegionCoercion::SameShape,
+                ));
+                goal_subject = inferred;
+            }
+        }
         let goal = Goal {
             definition,
-            subject,
+            subject: goal_subject,
             lifetimes: store::List::EMPTY,
             arguments: Vec::new(),
             assumption_only: false,

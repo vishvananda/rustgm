@@ -499,7 +499,8 @@ impl Body<'_, '_> {
                     RegionFact::Variable {
                         origin: RegionOrigin::CallArgument
                             | RegionOrigin::ResultArgument
-                            | RegionOrigin::Annotation,
+                            | RegionOrigin::Annotation
+                            | RegionOrigin::Inference,
                         ..
                     }
                 )
@@ -551,6 +552,7 @@ impl Body<'_, '_> {
                 RegionOrigin::CallArgument
                     | RegionOrigin::ResultArgument
                     | RegionOrigin::Annotation
+                    | RegionOrigin::Inference
             ) && call_regions
                 .as_ref()
                 .is_some_and(|(inputs, _, _)| inputs.contains(&region));
@@ -1749,27 +1751,31 @@ impl Body<'_, '_> {
         hint: Option<Term>,
         scope: &Scope,
     ) -> bool {
-        if scope.lexical() == 0 {
+        if scope.lexical() == 0 && self.universal_slots == 0 && self.closure_lexical.is_none() {
             return false;
         }
         let [component] = open else {
             return false;
         };
         let Some(Shape::Function {
-            binders: 0, result, ..
+            binders: 0,
+            parameters,
+            result,
+            ..
         }) = self.shape(signature).1
         else {
             return false;
         };
         let terms = &self.scratch.terms;
-        let Some(hint) = hint else { return false };
         if terms.variable_class(*component) != Some(Class::Any) {
             return false;
         }
         let result = terms.find_root(result);
-        let hint = terms.find_root(hint);
         if result == *component {
-            return terms.variable_class(hint) == Some(Class::Any);
+            return match hint {
+                None => parameters == List::EMPTY,
+                Some(hint) => terms.variable_class(terms.find_root(hint)) == Some(Class::Any),
+            };
         }
 
         // A callback may leave one argument of a nominal result open. In
@@ -1781,12 +1787,16 @@ impl Body<'_, '_> {
         else {
             return false;
         };
-        let contextual = match terms.shape(types, hint) {
-            None if terms.variable_class(hint) == Some(Class::Any) => None,
-            Some(Shape::Aggregate(expected, _, List::EMPTY, args)) if def == expected => {
-                Some(terms.item_arguments(types, hint, args))
-            }
-            _ => return false,
+        let contextual = match hint.map(|hint| terms.find_root(hint)) {
+            None if parameters == List::EMPTY => None,
+            None => return false,
+            Some(hint) => match terms.shape(types, hint) {
+                None if terms.variable_class(hint) == Some(Class::Any) => None,
+                Some(Shape::Aggregate(expected, _, List::EMPTY, args)) if def == expected => {
+                    Some(terms.item_arguments(types, hint, args))
+                }
+                _ => return false,
+            },
         };
         let mut found = false;
         for (index, argument) in terms

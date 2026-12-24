@@ -144,16 +144,17 @@ impl Body<'_, '_> {
         {
             self.prepare_object_contract(subject);
         }
-        if self.checker.listing.semantics {
-            if self.direct_callee == Some(site)
-                && source.is_some_and(|(written, _)| written.is_some())
-                && self.scratch.trait_work.universal_count != 0
-                && self
-                    .method_receiver_shape(declaration)
-                    .is_some_and(|(_, depth)| depth == 0)
-            {
-                goal.subject = self.open_written_reference_self(site, goal.subject);
-            }
+        if self.checker.listing.semantics
+            && self.direct_callee == Some(site)
+            && source.is_some_and(|(written, _)| written.is_some())
+            && self.scratch.trait_work.universal_count != 0
+            && self
+                .method_receiver_shape(declaration)
+                .is_some_and(|(_, depth)| depth == 0)
+        {
+            goal.subject = self.open_written_reference_self(site, goal.subject);
+        }
+        if self.checker.listing.semantics || self.checker.for_lowir {
             // Retain the region selected for inferred Self separately from
             // the operand's region and the implementation's witness.
             self.scratch.terms.mark_generic_argument(goal.subject);
