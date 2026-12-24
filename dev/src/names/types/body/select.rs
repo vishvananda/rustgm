@@ -1166,7 +1166,18 @@ impl<'g> Body<'_, 'g> {
                             (true, true),
                         )?
                     } else {
-                        self.relate(input, ty.into(), Relation::Coerce, site)?;
+                        let expected = if self.checker.flow.regions
+                            && self.shape(input).1.is_none()
+                            && self.checker.typed.types.has_regions(ty)
+                        {
+                            // A constant pattern with `'static` borrows (such
+                            // as `const KEY: &str`) fixes the scrutinee's
+                            // shape, not its lifetime.
+                            self.fresh_operand_regions(site, ty)?
+                        } else {
+                            ty
+                        };
+                        self.relate(input, expected.into(), Relation::Coerce, site)?;
                         self.checker.typed.patterns.pending_products.push((id, def));
                         Kind::Wildcard
                     }

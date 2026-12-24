@@ -2484,6 +2484,7 @@ impl Body<'_, '_> {
         let subtype_input = receiver_input || input == InputRegions::CallArgument;
         let mut root = true;
         let mut shared_input = false;
+        let mut covariant_pointer = false;
         while let Some((a, b, context)) = first.take().or_else(|| pending.pop()) {
             let (left, ls) = self.shape(a);
             let (right, rs) = self.shape(b);
@@ -2496,6 +2497,13 @@ impl Body<'_, '_> {
                     && matches!(ls, Some(Shape::Reference(false, ..)))
                     && matches!(rs, Some(Shape::Reference(false, ..)))
                     && self.checker.graph.has_source_sysroot();
+                // `*const T` is covariant in `T`, so coercing a reference or
+                // raw pointer into `*const ?T` can shorten covariant regions
+                // inside `T`; `RegionCoercion::RawPointer` still checks exact
+                // variance on the pointee.
+                covariant_pointer = input == InputRegions::Ordinary
+                    && matches!(ls, Some(Shape::Reference(..) | Shape::Pointer(..)))
+                    && matches!(rs, Some(Shape::Pointer(false, _)));
             }
             if left == right || right.concrete().is_some() {
                 continue;
@@ -2512,6 +2520,7 @@ impl Body<'_, '_> {
                 && context == 0
                 && (subtype_input
                     || shared_input
+                    || covariant_pointer
                     || input == InputRegions::TraitArgument
                         && matches!(ls, Some(Shape::Reference(..)))
                     || self.fresh_generic_input(source, ls));
@@ -2522,7 +2531,10 @@ impl Body<'_, '_> {
             if let (Some(ty), None) = (ty, rs)
                 && self.checker.typed.types.has_regions(ty)
             {
-                if subtype_input && fresh_input {
+                if (subtype_input
+                    || covariant_pointer && !self.scratch.terms.is_captured_input(right))
+                    && fresh_input
+                {
                     // Separate slots can shorten independently even when
                     // the operand supplies the same lifetime for both.
                     let fresh = self.fresh_regions_at(source, ty, 0, RegionOrigin::Annotation)?;
@@ -2613,7 +2625,10 @@ impl Body<'_, '_> {
                     // its regions available to later contextual arguments.
                     None
                 }
-                (Some(Shape::Reference(_, _, a)), Some(Shape::Reference(_, _, b)))
+                (
+                    Some(Shape::Reference(_, _, a)),
+                    Some(Shape::Reference(_, _, b) | Shape::Pointer(false, b)),
+                )
                 | (Some(Shape::Pointer(_, a)), Some(Shape::Pointer(_, b)))
                 | (Some(Shape::Array(a, _)), Some(Shape::Array(b, _)))
                 | (Some(Shape::Slice(a)), Some(Shape::Slice(b))) => {

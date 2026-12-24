@@ -2277,24 +2277,39 @@ impl Body<'_, '_> {
             && self.checker.flow.regions
             && self.shape(expected).1.is_none()
             && match self.shape(result).1 {
-                Some(Shape::Reference(false, Region::Static, _)) => true,
+                Some(Shape::Reference(false, region, _)) if region != Region::Erased => true,
                 Some(shape @ Shape::Aggregate(_, _, _, List::EMPTY)) => {
                     self.nominal_arm_can_shorten(result, shape)
                 }
-                Some(Shape::Reference(..) | Shape::Tuple(_)) => {
-                    self.shared_callback_output(expected)
+                Some(shape @ Shape::Tuple(fields)) => {
+                    self.joins_tuple_storage(result, Some(shape))
+                        && (self.shared_callback_output(expected)
+                            || self.tuple_has_shared_reference(result, fields))
                 }
+                Some(Shape::Reference(true, ..)) => self.shared_callback_output(expected),
                 _ => false,
             }
         {
-            // An inferred static reference can shorten to a borrow used by
-            // another item. Two callbacks can also produce the same type
-            // from different borrows. Give the caller a result lifetime it
-            // can shorten. Keep the actual borrow as an upper bound and
-            // expose the same shortened type to the call-trait proof.
+            // A closure's return expression is a coercion site: covariant
+            // regions in an inferred shared reference, tuple, or shortenable
+            // nominal can shorten to the caller's target type while `SameShape`
+            // keeps invariant and contravariant positions exact.
             let (actual, shape) = self.shape(result);
-            let view = if let Some(reference) = super::super::Reference::from_shape(shape) {
-                Some(self.fresh_reference_join(source, reference))
+            let view = if let Some(mut reference) = super::super::Reference::from_shape(shape) {
+                if let Some(ty) = actual.concrete()
+                    && self.checker.typed.types.has_regions(ty)
+                {
+                    let fresh = self.fresh_operand_regions(source, ty)?;
+                    (fresh != ty).then_some(fresh.into())
+                } else {
+                    if let Some(referent) =
+                        self.scratch.terms.find_root(reference.referent).concrete()
+                        && self.checker.typed.types.has_regions(referent)
+                    {
+                        reference.referent = self.fresh_operand_regions(source, referent)?.into();
+                    }
+                    Some(self.fresh_reference_join(source, reference))
+                }
             } else if matches!(shape, Some(Shape::Aggregate(..))) {
                 self.fresh_nominal_local(source, actual)?
             } else if self.joins_tuple_storage(actual, shape) {
@@ -2315,6 +2330,18 @@ impl Body<'_, '_> {
         }
         self.unify(result, expected, source)?;
         Ok(signature)
+    }
+
+    fn tuple_has_shared_reference(&self, term: Term, fields: List) -> bool {
+        let types = &self.checker.typed.types;
+        let terms = &self.scratch.terms;
+        (0..terms.list_len(types, term, fields)).any(|index| {
+            let child = terms.find_root(terms.list_child(types, term, fields, index));
+            matches!(
+                terms.shape(types, child),
+                Some(Shape::Reference(false, region, _)) if region != Region::Erased
+            )
+        })
     }
 
     pub(in crate::names::types::body) fn map_deferred_closure_signature(

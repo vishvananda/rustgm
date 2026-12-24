@@ -365,7 +365,7 @@ impl Walk {
                     }
                     Shape::Object(region, bounds) => {
                         let object_region = outside(region, depth);
-                        if let Some(region) = outside(region, depth) {
+                        if let Some(region) = object_region {
                             if free_seen.insert(region) {
                                 summary.free.push(region);
                             }
@@ -375,7 +375,14 @@ impl Walk {
                                 summary.well_formed.push((region, parent));
                             }
                         }
-                        for &bound in crate_data.types.object_bound_list(bounds) {
+                        if self.prove_outlives {
+                            continue;
+                        }
+                        let bounds = crate_data.types.object_bound_list(bounds);
+                        if !bounds.is_empty() {
+                            needs_outlives_view = true;
+                        }
+                        for &bound in bounds {
                             if let crate::names::types::store::ObjectBound::SelfOutlives(promise) =
                                 bound
                                 && let Some((from, to)) = object_region.zip(outside(promise, depth))

@@ -129,6 +129,7 @@ impl Body<'_, '_> {
             // The body can prove an inherited associated result using the
             // selected implementation and its local premises.
             let normalized = self.normalize_required_type(f.body, ty)?;
+            self.retain_normalized_signature_formation(f.def, ty, normalized);
             let expected = normalized.into();
             self.return_type = Some(expected);
             let native = (!self.scratch.retain_template
@@ -144,6 +145,7 @@ impl Body<'_, '_> {
             // normal form in its own environment.
             let normalized = self.normalize_required_type(f.body, ty)?;
             if normalized != ty {
+                self.retain_normalized_signature_formation(f.def, ty, normalized);
                 self.return_type = Some(normalized.into());
                 return Ok((normalized.into(), None));
             }
@@ -165,7 +167,31 @@ impl Body<'_, '_> {
         if !self.may_take_impl_member(site, ty)? {
             return Ok(ty);
         }
-        self.normalize_required_type(site, ty)
+        let normalized = self.normalize_required_type(site, ty)?;
+        if let Some(owner) = self.trait_owner.or(self.scratch.closure_contract_owner) {
+            self.retain_normalized_signature_formation(owner, ty, normalized);
+        }
+        Ok(normalized)
+    }
+
+    fn retain_normalized_signature_formation(
+        &mut self,
+        owner: DefId,
+        original: TypeId,
+        normalized: TypeId,
+    ) {
+        if normalized != original && self.checker.typed.types.has_regions(normalized) {
+            // A generic signature keeps its written projections while the body
+            // uses their normalized form. Carry the normalized type's implied
+            // well-formedness into the body's region proof.
+            self.checker
+                .typed
+                .contracts
+                .nominal_implied_types
+                .entry(owner)
+                .or_default()
+                .push(Predicate::WellFormed(normalized));
+        }
     }
 
     /// Whether `ty` holds a projection that an impl may normalize. On a rigid
