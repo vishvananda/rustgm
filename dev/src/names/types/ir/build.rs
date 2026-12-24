@@ -2062,6 +2062,7 @@ impl<'a> Builder<'a> {
                 && !self.wildcard_reborrows(value)
                 && let Some(place) = self.place_expression(value)
             {
+                self.value = None;
                 if self.typed.loan_profile {
                     self.push(Task::Mention(value));
                 }

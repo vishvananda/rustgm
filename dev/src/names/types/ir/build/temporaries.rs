@@ -197,7 +197,7 @@ impl Builder<'_> {
         Ok(())
     }
     pub(super) fn materialize_temporary(&mut self, source: NodeId, promoted: bool) {
-        self.place = if let Some(value) = self.value {
+        self.place = if let Some(value) = self.value.take() {
             let ty = self.model.value(&self.body, value).ty;
             if promoted {
                 // The constant evaluator owns this backing storage. It
