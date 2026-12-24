@@ -26,6 +26,7 @@ pub(super) struct Provenance {
     selected: HashMap<EntryKey, MacroId>,
     pub(super) capture_sites: HashMap<(FileId, Offset), (FileId, Span)>,
     pub(super) def_site: HashMap<(FileId, Offset), Context>,
+    pub(super) derive_generated: HashSet<(FileId, Offset)>,
     joint_output: HashSet<(FileId, Offset)>,
 }
 
@@ -116,7 +117,7 @@ impl Session<'_> {
         let Input {
             spans, captures, ..
         } = input;
-        self.run_procedural(task, context, entry, (spans, captures), trees, None)
+        self.run_procedural(task, context, false, entry, (spans, captures), trees, None)
     }
 
     fn invoke_procedural_item(
@@ -178,15 +179,28 @@ impl Session<'_> {
         let Input {
             spans, captures, ..
         } = input;
-        let (root, events) =
-            self.run_procedural(task, context, entry, (spans, captures), trees, attribute)?;
+        let derive = attribute.is_none();
+        let (root, events) = self.run_procedural(
+            task,
+            context,
+            derive,
+            entry,
+            (spans, captures),
+            trees,
+            attribute,
+        )?;
         Ok((context, root, events))
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "procedural expansion threads the invocation metadata, span/capture tables and optional attribute tokens"
+    )]
     fn run_procedural(
         &mut self,
         task: Task,
         context: Context,
+        derive: bool,
         entry: EntryKey,
         (mut spans, captures): (SpanTable, Vec<(FileId, Lexed)>),
         trees: Vec<Tree>,
@@ -218,7 +232,7 @@ impl Session<'_> {
             })?;
         drop(trees);
         drop(attribute);
-        self.publish_procedural(task, context, &spans, &captures, &output)
+        self.publish_procedural(task, context, derive, &spans, &captures, &output)
     }
 }
 
@@ -274,55 +288,68 @@ impl Input<'_> {
                 next.map(|next| adjacency(expansion, file, source, token, next))
                     .unwrap_or_default()
             };
-            let kind = token.token.kind;
-            let marker = matches!(
-                kind,
-                TokenKind::OpaqueFragment | TokenKind::Lifetime | TokenKind::RawLifetime
-            )
-            .then(|| {
-                expansion
-                    .proc_macros
-                    .as_ref()?
-                    .capture_sites
-                    .get(&(file, token.token.span.start))
-                    .copied()
-            })
-            .flatten();
-            if kind == TokenKind::OpaqueFragment || marker.is_some() {
-                let (index, stream) = self.capture(file, token, depth + 1)?;
-                let (marker_file, marker_span) = marker.unwrap_or((file, token.token.span));
-                let span = self
-                    .spans
-                    .push(Place::in_source(expansion, marker_file, marker_span));
-                reader.stream.push(Tree {
-                    span,
-                    spacing: wire::spacing::CAPTURE,
-                    kind: Node::Group(
-                        Delimiter::None,
-                        Box::new(wire::Group {
-                            open: span,
-                            close: span,
-                            stream,
-                            capture: Some(index),
-                        }),
-                    ),
-                });
-            } else {
-                reader.token(token, (adjacent, joint), &mut |span| {
-                    let handle = self.spans.push(Place::in_source(expansion, file, span));
-                    if matches!(kind, TokenKind::Identifier | TokenKind::RawIdentifier)
-                        && let Some((items, helpers)) = self.item_helpers
-                        && let Some(&name) = helpers
-                            .get(&span.start)
-                            .or_else(|| items.forwarded_helper(file, span.start))
-                    {
-                        self.spans.helpers.insert(handle, name);
-                    }
-                    handle
-                })?;
-            }
+            self.push_source_token(&mut reader, file, token, (adjacent, joint), depth)?;
         }
         reader.finish()
+    }
+
+    fn push_source_token(
+        &mut self,
+        reader: &mut TokenReader<'_>,
+        file: FileId,
+        token: Lexed,
+        spacing: (bool, bool),
+        depth: usize,
+    ) -> std::result::Result<(), Diagnostic> {
+        let expansion = self.expansion;
+        let kind = token.token.kind;
+        let marker = matches!(
+            kind,
+            TokenKind::OpaqueFragment | TokenKind::Lifetime | TokenKind::RawLifetime
+        )
+        .then(|| {
+            expansion
+                .proc_macros
+                .as_ref()?
+                .capture_sites
+                .get(&(file, token.token.span.start))
+                .copied()
+        })
+        .flatten();
+        if kind == TokenKind::OpaqueFragment || marker.is_some() {
+            let (index, stream) = self.capture(file, token, depth + 1)?;
+            let (marker_file, marker_span) = marker.unwrap_or((file, token.token.span));
+            let span = self
+                .spans
+                .push(Place::in_source(expansion, marker_file, marker_span));
+            reader.stream.push(Tree {
+                span,
+                spacing: wire::spacing::CAPTURE,
+                kind: Node::Group(
+                    Delimiter::None,
+                    Box::new(wire::Group {
+                        open: span,
+                        close: span,
+                        stream,
+                        capture: Some(index),
+                    }),
+                ),
+            });
+        } else {
+            reader.token(token, spacing, &mut |span| {
+                let handle = self.spans.push(Place::in_source(expansion, file, span));
+                if matches!(kind, TokenKind::Identifier | TokenKind::RawIdentifier)
+                    && let Some((items, helpers)) = self.item_helpers
+                    && let Some(&name) = helpers
+                        .get(&span.start)
+                        .or_else(|| items.forwarded_helper(file, span.start))
+                {
+                    self.spans.helpers.insert(handle, name);
+                }
+                handle
+            })?;
+        }
+        Ok(())
     }
 
     fn capture(
@@ -352,8 +379,24 @@ impl Input<'_> {
         }
         let (file, input, capture) = self.opaque.input(token.suffix_start);
         let source = &self.graph.modules.file(file).source;
-        let tokens = (capture.start.index..capture.end.index + u32::from(capture.end.byte != 0))
-            .map(|index| {
+        let end_index = capture.end.index + u32::from(capture.end.byte != 0);
+        let has_generated = (capture.start.index..end_index).any(|index| {
+            let first = if index == capture.start.index {
+                capture.start.byte
+            } else {
+                0
+            };
+            matches!(
+                input.token(macros::Position { index, byte: first }),
+                Some(entry) if entry.is_generated()
+            )
+        });
+        let following = input
+            .token(capture.end)
+            .filter(|next| !next.is_generated())
+            .map(|token| token.lexed(capture.end.byte));
+        if !has_generated {
+            let tokens = (capture.start.index..end_index).map(|index| {
                 let first = if index == capture.start.index {
                     capture.start.byte
                 } else {
@@ -370,11 +413,93 @@ impl Input<'_> {
                 }
                 Ok(lexed)
             });
-        let following = input
-            .token(capture.end)
-            .map(|token| token.lexed(capture.end.byte));
-        let inner = self.tokens(file, source, tokens, depth, following)?;
+            let inner = self.tokens(file, source, tokens, depth, following)?;
+            return Ok((index, inner));
+        }
+        let inner = self.capture_with_generated(
+            file,
+            source,
+            input,
+            capture,
+            token.token.span.start,
+            depth,
+            following,
+        )?;
         Ok((index, inner))
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "captured stream assembly needs the source unit, macro input, bounds and nesting depth"
+    )]
+    fn capture_with_generated(
+        &mut self,
+        file: FileId,
+        source: &crate::source::Source,
+        input: &macros::Input,
+        capture: &macros::Capture,
+        error_offset: Offset,
+        depth: usize,
+        following: Option<Lexed>,
+    ) -> std::result::Result<Vec<Tree>, Diagnostic> {
+        let expansion = self.expansion;
+        let mut reader = TokenReader::new(source);
+        let mut spelling = String::new();
+        let end_index = capture.end.index + u32::from(capture.end.byte != 0);
+        for index in capture.start.index..end_index {
+            let first = if index == capture.start.index {
+                capture.start.byte
+            } else {
+                0
+            };
+            let position = macros::Position { index, byte: first };
+            let entry = input.token(position).ok_or(Diagnostic {
+                offset: error_offset,
+                message: "missing token in procedural macro capture",
+            })?;
+            if entry.is_generated() {
+                spelling.clear();
+                let text = input
+                    .token_spelling(source, position, &mut spelling)
+                    .map_err(|_| Diagnostic {
+                        offset: error_offset,
+                        message: "missing generated token spelling",
+                    })?;
+                let synthetic = Token {
+                    kind: entry.kind,
+                    span: entry.origin,
+                };
+                reader.token_with_text(
+                    synthetic,
+                    text,
+                    text.len(),
+                    true,
+                    (false, false),
+                    &mut |span| self.spans.push(Place::in_source(expansion, file, span)),
+                )?;
+                continue;
+            }
+            let mut lexed = entry.lexed(first);
+            if index == capture.end.index {
+                lexed.token.span.end = entry.origin.start + u32::from(capture.end.byte);
+            }
+            let next = if index + 1 < end_index {
+                input
+                    .token(macros::Position {
+                        index: index + 1,
+                        byte: 0,
+                    })
+                    .filter(|next| !next.is_generated())
+                    .map(|next| next.lexed(0))
+            } else {
+                following
+            };
+            let (adjacent, joint) = next
+                .map(|next| adjacency(expansion, file, source, lexed, next))
+                .unwrap_or_default();
+            self.push_source_token(&mut reader, file, lexed, (adjacent, joint), depth)?;
+        }
+        reader.finish()
     }
 }
 

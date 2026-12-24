@@ -186,6 +186,13 @@ impl super::Expanded {
         file: super::FileId,
         offset: Offset,
     ) -> bool {
+        if self
+            .proc_macros
+            .as_ref()
+            .is_some_and(|proc_macros| proc_macros.derive_generated.contains(&(file, offset)))
+        {
+            return true;
+        }
         self.origin(Location { file, offset })
             .and_then(|origin| origin.context)
             .and_then(|context| {

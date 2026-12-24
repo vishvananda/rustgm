@@ -286,6 +286,7 @@ impl Planner<'_> {
         let inside = inside.trim_end();
         let end = start + inside.len();
         let (position, options) = inside.split_once(':').unwrap_or((inside, ""));
+        let position = position.trim_end();
         let (rest, mut flags) = alignment(options);
         let rest = if let Some(rest) = rest.strip_prefix('+') {
             flags |= 1 << 21;

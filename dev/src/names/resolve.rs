@@ -1453,11 +1453,17 @@ impl Resolver {
                 } else {
                     member(contextual).or_else(|| member(key))
                 };
-                if scope == ROOT_SCOPE && local.is_none() {
+                let found = if scope == ROOT_SCOPE && local.is_none() {
                     self.legacy_injected(ns, name)
                 } else {
                     local
-                }
+                };
+                found.filter(|_| {
+                    !associated.is_some_and(|owner| {
+                        self.graph.def(owner).kind == Kind::SelfType
+                            && self.impl_target_has_variant(owner, name, ns)
+                    })
+                })
             } else {
                 None
             };
@@ -1486,6 +1492,95 @@ impl Resolver {
             }
         }
         Ok(base)
+    }
+
+    fn impl_target_has_variant(&mut self, self_def: DefId, name: NameId, ns: Namespace) -> bool {
+        let def = self.graph.def(self_def);
+        let Some(site) = def.site else {
+            return false;
+        };
+        let Some(crate::syntax::items::ItemKind::Impl { target, .. }) =
+            self.graph.item_kind_at(site)
+        else {
+            return false;
+        };
+        let mut current = Site {
+            file: site.file,
+            node: *target,
+        };
+        let mut scope = def.scope;
+        for _ in 0..8 {
+            let Some(unwrapped) = self.graph.unwrapped(current) else {
+                return false;
+            };
+            let file = self.graph.modules.file(unwrapped.file);
+            if !matches!(
+                file.arena.node(unwrapped.node).kind,
+                Syntax::Name | Syntax::CrateRoot | Syntax::Applied(..) | Syntax::Path(..)
+            ) {
+                return false;
+            }
+            let mut names = Vec::new();
+            let absolute = append_path(file, unwrapped.node, &mut names);
+            if names.is_empty() {
+                return false;
+            }
+            let context = if self.graph.names.get(names[0]) == "Self" {
+                0
+            } else {
+                self.graph.item_context_at(
+                    unwrapped.file,
+                    path_part_offset(file, unwrapped.node, false),
+                )
+            };
+            let query = Query {
+                scope,
+                namespace: Namespace::Type,
+                context,
+                absolute,
+                importing: false,
+                library_prefixes: false,
+            };
+            let Ok(Found::Binding(found)) = self.lookup_path(query, &names, |_| {}) else {
+                return false;
+            };
+            let target_def = self.graph.def(found.def);
+            match target_def.kind {
+                Kind::Enum => {
+                    let Some(members) = target_def.members else {
+                        return false;
+                    };
+                    let key = Key {
+                        context: 0,
+                        scope: members,
+                        name,
+                        namespace: ns,
+                    };
+                    self.external_member(key);
+                    return self
+                        .graph
+                        .binding(key)
+                        .is_some_and(|variant| self.graph.def(variant.def).kind == Kind::Variant);
+                }
+                Kind::Alias => {
+                    let Some(alias_site) = target_def.site else {
+                        return false;
+                    };
+                    let Some(crate::syntax::items::ItemKind::TypeAlias(_, Some(rhs))) =
+                        self.graph.item_kind_at(alias_site)
+                    else {
+                        return false;
+                    };
+                    current = Site {
+                        file: alias_site.file,
+                        node: *rhs,
+                    };
+                    scope = target_def.scope;
+                }
+                _ => return false,
+            }
+        }
+        false
     }
 
     pub(super) fn fallback(def: DefId) -> Binding {

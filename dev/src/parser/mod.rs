@@ -90,6 +90,7 @@ pub(crate) enum MacroSite {
     PatternType,
     Items(ItemOwner),
     EagerArguments,
+    FormatArguments,
     AssemblyArguments,
 }
 

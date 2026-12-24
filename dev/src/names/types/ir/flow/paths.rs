@@ -95,6 +95,7 @@ impl Member {
 
 struct Path {
     parent: Option<NonZeroU32>,
+    owner: Option<TypeId>,
     bits: Bits,
     edges: Range<u32>,
 }
@@ -315,14 +316,16 @@ impl Paths {
                 {
                     Selection::Union(parent, UnionAccess::Field)
                 }
-                (Selection::Path(parent), ProjectionKind::Field { selection, .. }) => {
+                (Selection::Path(parent), ProjectionKind::Field { owner, selection }) => {
+                    self.nodes[parent as usize].owner.get_or_insert(owner);
                     let field = match selection {
                         AggregateOp::Field(field) | AggregateOp::TupleField(field) => field,
                         AggregateOp::Constructor(_) => unreachable!(),
                     };
                     Selection::Path(self.child(parent, Member::Field(field))?)
                 }
-                (Selection::Path(parent), ProjectionKind::OwnedDeref { .. }) => {
+                (Selection::Path(parent), ProjectionKind::OwnedDeref { owner }) => {
+                    self.nodes[parent as usize].owner.get_or_insert(owner);
                     Selection::Path(self.child(parent, Member::Field(BOX_PAYLOAD))?)
                 }
                 (
@@ -333,6 +336,9 @@ impl Paths {
                     },
                 ) => {
                     let (array, start) = Self::array_base(base);
+                    if matches!(base, Selection::Path(_)) {
+                        self.nodes[array as usize].owner.get_or_insert(owner);
+                    }
                     let index = start + array_length(first);
                     self.array_edges(array, owner, start, types)?;
                     let child = self.child(array, Member::Boundary(index))?;
@@ -346,6 +352,9 @@ impl Paths {
                     },
                 ) => {
                     let (array, offset) = Self::array_base(base);
+                    if matches!(base, Selection::Path(_)) {
+                        self.nodes[array as usize].owner.get_or_insert(owner);
+                    }
                     let Shape::Array(_, length) = types.get(projection.ty) else {
                         unreachable!()
                     };
@@ -536,6 +545,7 @@ impl Paths {
         let path = crate::arena_index::offset(self.nodes.len());
         self.nodes.push(Path {
             parent: parent.and_then(|id| NonZeroU32::new(id + 1)),
+            owner: None,
             bits: Bits::default(),
             edges: 0..0,
         });
@@ -729,6 +739,10 @@ impl Paths {
 
     pub(in crate::names::types::ir) fn path_bits(&self, path: u32) -> Bits {
         self.nodes[path as usize].bits
+    }
+
+    pub(in crate::names::types::ir) fn path_owner(&self, path: u32) -> Option<TypeId> {
+        self.nodes[path as usize].owner
     }
 
     pub(in crate::names::types::ir) fn path_edges(

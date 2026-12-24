@@ -66,6 +66,7 @@ pub(in crate::names::types) struct ClosureTarget {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(in crate::names::types) enum CallableReceiver {
     Borrowed(u32),
+    ByValueFunction,
     DirectOwned(TypeId),
     Owned {
         environment: TypeId,
@@ -555,6 +556,10 @@ impl Selection {
                 (&mut self.trait_proof, &mut self.terms),
             )? {
                 methods.push(None);
+                continue;
+            }
+            if let Some(symbol) = self.resumable_object_entry(checker, source, method, concrete)? {
+                methods.push(Some(symbol));
                 continue;
             }
             let mut arguments = vec![Argument::Type(concrete.into())];

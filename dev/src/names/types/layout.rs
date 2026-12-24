@@ -27,6 +27,13 @@ const REFERENCES: u8 = 2;
 const SIMD: u8 = 8;
 const ZERO_FIELDS: u8 = 16;
 
+#[derive(Default)]
+struct FieldArgumentProof {
+    assumptions: super::declarations::traits::Assumptions,
+    solver: super::declarations::traits::TraitProof,
+    proof: super::regions::Proof,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct OffsetStep {
     pub(super) variant: u32,
@@ -649,53 +656,137 @@ impl Checker<'_> {
         Ok(())
     }
 
-    fn validate_field_arguments_sized(&self) -> Result<()> {
+    fn validate_field_arguments_sized(&mut self) -> Result<()> {
         use super::declarations::generics::{Argument, NominalApplications};
         use super::regions::{Capability, Predicate};
-        let types = &self.typed.types;
-        let aggregates = &self.typed.aggregates;
         let mut applications = NominalApplications::default();
-        for nominal in &aggregates.nominals {
-            let Shape::Aggregate(owner, ..) = types.get(nominal.ty) else {
-                unreachable!()
-            };
-            let assumptions = self.owner_predicates(owner);
-            let assumed = |needed| {
-                assumptions.iter().any(|(_, premise)| {
-                matches!(premise, Predicate::Capability(ty, cap, _) if *ty == needed && cap.implies(Capability::Sized))
-            })
-            };
-            for variant in nominal.variants.clone() {
-                let variant = &aggregates.variants[variant as usize];
-                for field in variant.fields.clone() {
-                    let ty = aggregates.fields[field as usize].ty;
-                    applications.start([ty]);
-                    while let Some((application, scope)) = applications.next(types) {
-                        let Shape::Aggregate(def, _, _, arguments) = types.get(application) else {
-                            unreachable!()
-                        };
-                        if scope != 0 {
-                            continue;
-                        }
-                        for (slot, argument) in
-                            self.generics.range(def).zip(types.arguments.get(arguments))
-                        {
-                            // An argument such as `[T::Out; N]` is sized but
-                            // is well-formed only under the owner's bounds.
-                            let sized = self.generics.parameters[slot].sized;
-                            if let Argument::Type(argument) = *argument
-                                && let Some(ty) = argument.concrete()
-                                && (!types.well_formed(ty) || sized && !types.sized(ty))
-                                && !self.typed.storage_formation([(ty, sized)], assumed)
+        let mut unverified = Vec::new();
+        let mut proof_state = None;
+        for index in 0..self.typed.aggregates.nominals.len() {
+            unverified.clear();
+            {
+                let types = &self.typed.types;
+                let aggregates = &self.typed.aggregates;
+                let nominal = &aggregates.nominals[index];
+                let Shape::Aggregate(owner, ..) = types.get(nominal.ty) else {
+                    unreachable!()
+                };
+                let assumptions = self.owner_predicates(owner);
+                let assumed = |needed| {
+                    assumptions.iter().any(|(_, premise)| {
+                        matches!(premise, Predicate::Capability(ty, cap, _) if *ty == needed && cap.implies(Capability::Sized))
+                    })
+                };
+                for variant_index in nominal.variants.clone() {
+                    let variant = &aggregates.variants[variant_index as usize];
+                    for field in variant.fields.clone() {
+                        let ty = aggregates.fields[field as usize].ty;
+                        applications.start([ty]);
+                        while let Some((application, scope)) = applications.next(types) {
+                            let Shape::Aggregate(def, _, _, arguments) = types.get(application)
+                            else {
+                                unreachable!()
+                            };
+                            if scope != 0 {
+                                continue;
+                            }
+                            for (slot, argument) in
+                                self.generics.range(def).zip(types.arguments.get(arguments))
                             {
-                                let field = field_site(self.graph, field, variant);
-                                return Err(
-                                    self.error(field, "nominal type argument must be sized")
-                                );
+                                // An argument such as `[T::Out; N]` is sized but
+                                // is well-formed only under the owner's bounds.
+                                let sized = self.generics.parameters[slot].sized;
+                                if let Argument::Type(argument) = *argument
+                                    && let Some(ty) = argument.concrete()
+                                    && (!types.well_formed(ty) || sized && !types.sized(ty))
+                                    && !self.typed.storage_formation([(ty, sized)], assumed)
+                                {
+                                    unverified.push((variant_index, field, ty, sized));
+                                }
                             }
                         }
                     }
                 }
+            }
+            if !unverified.is_empty() {
+                self.verify_projected_field_arguments(index, &unverified, &mut proof_state)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn verify_projected_field_arguments(
+        &mut self,
+        nominal_index: usize,
+        unverified: &[(u32, u32, TypeId, bool)],
+        proof_state: &mut Option<Box<FieldArgumentProof>>,
+    ) -> Result<()> {
+        use super::regions::{Capability, Predicate};
+        let (nominal_ty, source) = {
+            let nominal = &self.typed.aggregates.nominals[nominal_index];
+            (nominal.ty, nominal.source)
+        };
+        let Shape::Aggregate(owner, _, lifetimes, _) = self.typed.types.get(nominal_ty) else {
+            unreachable!()
+        };
+        if self.typed.traits.results.is_none() {
+            let (variant_index, field, ..) = unverified[0];
+            let variant = &self.typed.aggregates.variants[variant_index as usize];
+            let field = field_site(self.graph, field, variant);
+            return Err(self.error(field, "nominal type argument must be sized"));
+        }
+        let binders = u32::try_from(self.typed.types.region_lists.get(lifetimes).len())?;
+        let state = proof_state.get_or_insert_with(Box::default);
+        state.assumptions.clear();
+        state.assumptions.extend(self, owner, source)?;
+        for &(variant_index, field, ty, sized) in unverified {
+            let site = field_site(
+                self.graph,
+                field,
+                &self.typed.aggregates.variants[variant_index as usize],
+            );
+            let normalized = if self.typed.types.contains_projection(ty) {
+                let candidate = state.solver.normalize_required_type(
+                    self,
+                    site,
+                    &state.assumptions,
+                    ty,
+                    (NonZeroU32::MIN, None, 0),
+                )?;
+                if state.solver.requirements.is_empty() {
+                    candidate
+                } else {
+                    state.proof.start(binders, 0, &[]);
+                    state
+                        .proof
+                        .well_formed(&self.typed, nominal_ty, true, source);
+                    for &(premise_site, premise) in &state.assumptions.implied {
+                        state
+                            .proof
+                            .predicate(&self.typed, premise, true, premise_site);
+                    }
+                    for &requirement in &state.solver.requirements {
+                        state.proof.predicate(&self.typed, requirement, false, site);
+                    }
+                    if state.proof.check(self.graph, site).is_ok() {
+                        candidate
+                    } else {
+                        ty
+                    }
+                }
+            } else {
+                ty
+            };
+            let types = &self.typed.types;
+            let assumed = |needed| {
+                state.assumptions.implied.iter().any(|(_, premise)| {
+                    matches!(premise, Predicate::Capability(p, cap, _) if *p == needed && cap.implies(Capability::Sized))
+                })
+            };
+            if (!types.well_formed(normalized) || sized && !types.sized(normalized))
+                && !self.typed.storage_formation([(normalized, sized)], assumed)
+            {
+                return Err(self.error(site, "nominal type argument must be sized"));
             }
         }
         Ok(())
@@ -1026,17 +1117,41 @@ fn field_site(graph: &Graph, field: u32, variant: &super::aggregates::Variant) -
         .unwrap_or(source)
 }
 
-fn packed_tail_can_drop(types: &Types, aggregates: &Aggregates, field: TypeId) -> bool {
-    if types.needs_drop(field) {
-        return true;
-    }
-    match aggregates.storage_tail(types, field) {
-        Some(Shape::Slice(element)) => {
-            types.needs_drop(element) || types.has_parameters(element) && !types.is_copy(element)
+fn packed_tail_can_drop(types: &Types, aggregates: &Aggregates, mut field: TypeId) -> bool {
+    for _ in 0..128 {
+        if types.needs_drop(field) {
+            return true;
         }
-        Some(Shape::Primitive(Primitive::Str)) => false,
-        _ => true,
+        match types.get(field) {
+            Shape::Aggregate(_, id, ..) => {
+                let nominal = &aggregates.nominals[id as usize];
+                if nominal.is_union
+                    || aggregates
+                        .manually_drop_nominal
+                        .is_some_and(|owner| owner.get() == id + 1)
+                {
+                    return false;
+                }
+                let Some(tail) = aggregates.struct_tail(id) else {
+                    return false;
+                };
+                field = aggregates.field_type(field, tail);
+            }
+            Shape::Tuple(fields) => {
+                let Some(&tail) = types.lists.get(fields).last() else {
+                    return false;
+                };
+                field = tail;
+            }
+            Shape::Slice(element) => {
+                return types.needs_drop(element)
+                    || types.has_parameters(element) && !types.is_copy(element);
+            }
+            Shape::Primitive(Primitive::Str) => return false,
+            _ => return true,
+        }
     }
+    true
 }
 
 /// Exact layout for types selected by packed guard bindings. The executable

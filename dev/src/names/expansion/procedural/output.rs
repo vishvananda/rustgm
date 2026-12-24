@@ -10,6 +10,7 @@ struct Output<'a, 'b> {
     session: &'a mut Session<'b>,
     task: Task,
     context: Context,
+    derive: bool,
     spans: &'a SpanTable,
     captures: &'a [(FileId, Lexed)],
     text: String,
@@ -20,6 +21,7 @@ impl Session<'_> {
         &mut self,
         task: Task,
         context: Context,
+        derive: bool,
         spans: &SpanTable,
         captures: &[(FileId, Lexed)],
         trees: &[Tree],
@@ -31,6 +33,7 @@ impl Session<'_> {
             session: self,
             task,
             context,
+            derive,
             spans,
             captures,
             text: String::new(),
@@ -298,7 +301,7 @@ impl Output<'_, '_> {
         }
         let expansion = &mut *self.session.expansion;
         let context = match place.hygiene {
-            Hygiene::Inherited(context) => context,
+            Hygiene::Inherited(context) | Hygiene::CallSite(context) => context,
             Hygiene::Mixed => self.context,
             Hygiene::Definition => {
                 expansion
@@ -310,6 +313,14 @@ impl Output<'_, '_> {
                 self.context
             }
         };
+        if self.derive && !matches!(place.hygiene, Hygiene::Inherited(_)) {
+            expansion
+                .proc_macros
+                .as_mut()
+                .ok_or(Missing("procedural macro provenance"))?
+                .derive_generated
+                .insert((file, span.start));
+        }
         expansion.origins[file.index()].push(Origin {
             span,
             file: source_file,

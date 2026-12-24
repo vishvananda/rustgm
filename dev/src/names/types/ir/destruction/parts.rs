@@ -500,6 +500,17 @@ impl Parts {
         };
         self.pending
             .push(Expand::EndMember(path, table_index(self.nodes.len())?));
+        let ty = typed.types.revealed(ty).unwrap_or(ty);
+        let ty = match typed.types.get(ty) {
+            Shape::Array(..)
+            | Shape::DependentArray(..)
+            | Shape::Tuple(_)
+            | Shape::Aggregate(..)
+            | Shape::Closure(..) => ty,
+            _ => paths
+                .path_owner(path)
+                .map_or(ty, |owner| typed.types.revealed(owner).unwrap_or(owner)),
+        };
         if let Shape::Array(element, _) | Shape::DependentArray(element, _) = typed.types.get(ty) {
             let stride = if typed.types.has_parameters(element) {
                 0
