@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-drop-and-derive-lints/main.rs",
+  "source_sha256": "50c334391df8dfa78be1819554121f79c28e9d87fa3eaa47bb030cf2f5f22a7c",
+  "stdout": "42\n"
+}

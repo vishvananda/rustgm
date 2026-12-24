@@ -4,11 +4,13 @@ For a [macro invoked through `self::super`](spec/resolution/self-parents.rs),
 start in the module selected by hygiene and climb one level per `super`
 before resolving the macro name.
 
-The manifest declares 191 complete-program cases and every auxiliary source or
+The manifest declares 192 complete-program cases and every auxiliary source or
 resource. `expansion/` covers generated syntax and worklist completion;
 `hygiene/` covers definition/call-site identity; `resolution/` covers macro scopes,
 exports and imports; `builtins/` covers typed and eager builtin values;
-`include/` covers cached source insertion, directory ownership and byte resources.
+`include/` covers cached source insertion, directory ownership and byte resources
+(including [nested-macro-bytes](spec/include/nested-macro-bytes/main.rs), where a
+two-level macro resolves `include_bytes!` relative to the physical caller file).
 Every case owns a committed `.ref`, `.ref.stderr` and `.ref.exit_status`.
 
 In [nested-captured](spec/hygiene/nested-captured.rs), the generated

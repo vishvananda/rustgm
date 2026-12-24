@@ -905,6 +905,8 @@
     "pa44/tests/hosted-future-send-value.json",
     "pa44/tests/hosted-future-sync-held.json",
     "pa44/tests/hosted-lending-async.json",
-    "pa44/tests/hosted-lending-capture-input.json"
+    "pa44/tests/hosted-lending-capture-input.json",
+    "pa27/tests/hosted-shifted-subslice.json",
+    "pa41/tests/hosted-drop-and-derive-lints.json"
   ]
 }

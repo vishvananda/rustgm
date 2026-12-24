@@ -369,7 +369,13 @@ pub(super) fn compile(
             "building tests with panic=abort is not supported without `-Zpanic_abort_tests`",
         ));
     }
-    if command.codegen.prefer_dynamic && kind != Kind::ProcMacro {
+    let proc_macro_unit = kind == Kind::ProcMacro
+        || command.test
+            && command
+                .externs
+                .iter()
+                .any(|(name, path)| name == "proc_macro" && path.is_none());
+    if command.codegen.prefer_dynamic && !proc_macro_unit {
         return Err(Error::stage_b("-C prefer-dynamic"));
     }
     let outputs = outputs(command, kind, emitter)?;

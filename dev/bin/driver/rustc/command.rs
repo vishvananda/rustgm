@@ -93,6 +93,7 @@ pub(super) enum PrintKind {
     HostTuple,
     SplitDebuginfo,
     Sysroot,
+    TargetFeatures,
     TargetLibdir,
 }
 
@@ -105,10 +106,10 @@ impl PrintKind {
             "host-tuple" => Self::HostTuple,
             "split-debuginfo" => Self::SplitDebuginfo,
             "sysroot" => Self::Sysroot,
+            "target-features" => Self::TargetFeatures,
             "target-libdir" => Self::TargetLibdir,
             "target-list"
             | "target-cpus"
-            | "target-features"
             | "code-models"
             | "relocation-models"
             | "tls-models"

@@ -325,7 +325,7 @@ impl Checker<'_> {
                     .first()
                     .is_some_and(|&(site, _)| evaluation.operations.contains_key(&site))
             {
-                evaluation.clear_body(index);
+                evaluation.clear_body(index, owner);
             }
         }
         data.products = evaluation.products;
@@ -382,7 +382,7 @@ impl Checker<'_> {
                     data.instance_promotions
                         .insert((instance.symbol, source), value);
                 }
-                evaluation.clear_body(facts);
+                evaluation.clear_body(facts, Some(instance.def));
             }
             data.products = evaluation.products;
         }
@@ -833,7 +833,13 @@ impl Evaluation<'_, '_> {
         self.checked_roots.clear();
     }
 
-    fn clear_body(&mut self, index: u32) {
+    fn clear_body(&mut self, index: u32, owner: Option<DefId>) {
+        if let Some(def) = owner {
+            self.indexed_functions.remove(&def);
+        }
+        if let Some(inline) = &mut self.inline {
+            inline.indexed_bodies.remove(&index);
+        }
         let range = self.body_range(index);
         for scalar in
             &self.checker.typed.scalars[range.scalars.start as usize..range.scalars.end as usize]

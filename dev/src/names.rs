@@ -43,7 +43,7 @@ pub(crate) use metadata::{
 pub use types::WarningCode;
 pub(crate) use types::{
     LibraryIdentity, NativeLinks, ObjectWriter, Program, SemanticView, TargetIntrinsicCensus,
-    UnitWriter, Warning,
+    UnitWriter, Warning, x86_target_features,
 };
 
 macro_rules! ids {

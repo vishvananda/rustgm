@@ -318,15 +318,11 @@ impl Session<'_> {
                 file: call.site.file,
                 offset: call.original.start,
             };
-            if call.parent == 0
-                || self
-                    .expansion
-                    .origin(at)
-                    .is_none_or(|origin| origin.context.is_none())
-            {
-                return self.expansion.physical(at).0;
+            let (physical, origin_context) = self.expansion.physical(at);
+            if call.parent == 0 || origin_context == 0 {
+                return physical;
             }
-            context = call.parent;
+            context = origin_context;
         }
     }
 

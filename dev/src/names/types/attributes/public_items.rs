@@ -11,6 +11,8 @@ use super::{
     Shape, Site, TypeId, TypedCrate,
 };
 use crate::names::types::declarations::generics::Argument;
+use crate::names::types::declarations::receivers::OwnerKind;
+use crate::names::types::regions::Predicate;
 use crate::names::types::store::{List, ObjectBound};
 
 impl Checker<'_> {
@@ -18,13 +20,14 @@ impl Checker<'_> {
         if !self.graph.requests_feature("staged_api") {
             return Ok(());
         }
+        let hidden = HashSet::default();
         let mut reach: Option<Reach<'_>> = None;
         let mut is_public = |index: usize| -> Result<bool> {
             if let Some(work) = &reach {
                 return Ok(work.public[index]);
             }
             Ok(reach
-                .insert(Reach::collect(self.graph, &self.typed)?)
+                .insert(Reach::collect(self.graph, &self.typed, &hidden)?)
                 .public[index])
         };
         for (index, definition) in self.graph.definitions.locals() {
@@ -164,7 +167,6 @@ impl Attributes {
         &mut self,
         graph: &Graph,
         typed: &TypedCrate,
-        library: Option<&super::super::linkage::Library>,
     ) -> Result<()> {
         let lints = [
             LintKind::UnreachablePub,
@@ -185,9 +187,6 @@ impl Attributes {
                 .flatten()
                 .filter_map(|(_, levels)| levels.as_ref()),
         );
-        let dead_code = levels
-            .clone()
-            .any(|levels| levels[LintKind::DeadCode as usize] != Level::Allow);
         let type_names = levels
             .clone()
             .any(|levels| levels[LintKind::NonCamelCaseTypes as usize] != Level::Allow);
@@ -195,37 +194,11 @@ impl Attributes {
         if type_names {
             self.type_names(graph, typed)?;
         }
-        if !dead_code && !public_lints {
-            return Ok(());
-        }
-        let reach = Reach::collect(graph, typed)?;
-        if dead_code {
-            self.dead_values(graph, typed, library, &reach.public)?;
-        }
         if !public_lints {
             return Ok(());
         }
-        let documented: HashSet<_> = graph
-            .modules
-            .files
-            .iter()
-            .enumerate()
-            .flat_map(|(index, file)| {
-                file.configuration
-                    .name_attributes
-                    .iter()
-                    .filter_map(move |&(owner, attr)| {
-                        (matches!(attr, NameAttribute::Documented)
-                            && file.configuration.is_active(owner))
-                        .then(|| file.unwrap(owner))
-                        .flatten()
-                        .map(|node| Site {
-                            file: FileId::new(index),
-                            node,
-                        })
-                    })
-            })
-            .collect();
+        let (documented, doc_hidden) = collect_doc_sites(graph);
+        let reach = Reach::collect(graph, typed, &doc_hidden)?;
         let mut emitted = HashSet::default();
         let debug_lint = LintKind::MissingDebugImplementations;
         let mut debug_implementations = None;
@@ -255,7 +228,7 @@ impl Attributes {
                 continue;
             }
             if reach.public[index] {
-                if !documented.contains(&site) && reach.named[index] {
+                if reach.doc_visible[index] && !documented.contains(&site) && reach.named[index] {
                     self.lint(
                         graph,
                         site.file,
@@ -293,6 +266,84 @@ impl Attributes {
         }
         Ok(())
     }
+
+    pub(in crate::names::types) fn dead_code(
+        &mut self,
+        graph: &Graph,
+        typed: &TypedCrate,
+        library: Option<&super::super::linkage::Library>,
+    ) -> Result<()> {
+        if graph.source_options.cap_lints {
+            return Ok(());
+        }
+        let active = self
+            .file_levels
+            .iter()
+            .chain(
+                self.levels
+                    .iter()
+                    .flatten()
+                    .filter_map(|(_, levels)| levels.as_ref()),
+            )
+            .any(|levels| levels[LintKind::DeadCode as usize] != Level::Allow);
+        if !active {
+            return Ok(());
+        }
+        let hidden = HashSet::default();
+        let reach = Reach::collect(graph, typed, &hidden)?;
+        self.dead_values(graph, typed, library, &reach.public)
+    }
+}
+
+fn collect_doc_sites(graph: &Graph) -> (HashSet<Site>, HashSet<Site>) {
+    let mut documented = HashSet::default();
+    let mut doc_hidden = HashSet::default();
+    let mut file_documented = vec![false; graph.modules.files.len()];
+    let mut file_hidden = vec![false; graph.modules.files.len()];
+    for (index, file) in graph.modules.files.iter().enumerate() {
+        for &(owner, attr) in &file.configuration.name_attributes {
+            if !file.configuration.is_active(owner) {
+                continue;
+            }
+            let Some(node) = file.unwrap(owner) else {
+                continue;
+            };
+            let site = Site {
+                file: FileId::new(index),
+                node,
+            };
+            let is_crate_root = matches!(file.arena.node(node).kind, Syntax::Crate(..));
+            match attr {
+                NameAttribute::Documented => {
+                    documented.insert(site);
+                    if is_crate_root {
+                        file_documented[index] = true;
+                    }
+                }
+                NameAttribute::DocHidden => {
+                    doc_hidden.insert(site);
+                    if is_crate_root {
+                        file_hidden[index] = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    for module in &graph.modules.records {
+        let Some(decl) = module.declaration else {
+            continue;
+        };
+        if decl.file != module.file {
+            if file_documented[module.file.index()] {
+                documented.insert(decl);
+            }
+            if file_hidden[module.file.index()] {
+                doc_hidden.insert(decl);
+            }
+        }
+    }
+    (documented, doc_hidden)
 }
 
 impl Checker<'_> {
@@ -362,12 +413,15 @@ fn debug_implementations_for(graph: &Graph, typed: &TypedCrate) -> HashSet<DefId
 struct Reach<'a> {
     graph: &'a Graph,
     typed: &'a TypedCrate,
+    doc_hidden: &'a HashSet<Site>,
     public: Vec<bool>,
     named: Vec<bool>,
+    doc_visible: Vec<bool>,
     defs: Vec<DefId>,
     seen_types: Vec<bool>,
     types: Vec<TypeId>,
     result_edges: HashMap<DefId, Vec<ResultEdge>>,
+    inherent_items: HashMap<DefId, Vec<(DefId, Option<Site>)>>,
     reached_impls: HashSet<DefId>,
 }
 
@@ -376,19 +430,57 @@ struct ResultEdge {
     trait_def: DefId,
     receiver: Option<DefId>,
     owner: DefId,
+    subject: TypeId,
+    arguments: List,
 }
 
 impl<'a> Reach<'a> {
-    fn collect(graph: &'a Graph, typed: &'a TypedCrate) -> Result<Self> {
+    fn collect(
+        graph: &'a Graph,
+        typed: &'a TypedCrate,
+        doc_hidden: &'a HashSet<Site>,
+    ) -> Result<Self> {
+        let mut inherent_items: HashMap<DefId, Vec<(DefId, Option<Site>)>> = HashMap::default();
+        let mut always_public_inherent = Vec::new();
+        for member in &typed.associated.members {
+            if member.def.index() >= graph.definitions.len()
+                || graph.def(member.def).access != Access::PUBLIC
+            {
+                continue;
+            }
+            let owner = typed.associated.owners[member.owner as usize];
+            if !matches!(owner.kind, OwnerKind::Inherent) {
+                continue;
+            }
+            let impl_site = graph.def(owner.self_def).site;
+            let head = typed
+                .definitions
+                .get(owner.self_def.index())
+                .copied()
+                .flatten()
+                .and_then(|ty| inherent_head(typed, ty));
+            if let Some(def) = head.filter(|def| def.index() < graph.definitions.len()) {
+                inherent_items
+                    .entry(def)
+                    .or_default()
+                    .push((member.def, impl_site));
+            } else {
+                always_public_inherent.push((member.def, impl_site));
+            }
+        }
+        let (result_edges, initial_impls) = Self::result_edges(graph, typed);
         let mut work = Self {
             graph,
             typed,
+            doc_hidden,
             public: vec![false; graph.definitions.len()],
             named: vec![false; graph.definitions.len()],
+            doc_visible: vec![false; graph.definitions.len()],
             defs: Vec::new(),
             seen_types: vec![false; typed.types.shapes.len()],
             types: Vec::new(),
-            result_edges: Self::result_edges(typed),
+            result_edges,
+            inherent_items,
             reached_impls: HashSet::default(),
         };
         work.declaration(
@@ -398,9 +490,17 @@ impl<'a> Reach<'a> {
                 .definition
                 .ok_or(Missing("root module"))?,
             true,
+            true,
         );
+        for (member_def, impl_site) in always_public_inherent {
+            let visible = !impl_site.is_some_and(|site| doc_hidden.contains(&site));
+            work.declaration(member_def, true, visible);
+        }
+        for edge in initial_impls {
+            work.activate_impl(edge);
+        }
         while let Some(def) = work.defs.pop() {
-            work.visit_declaration(def)?;
+            work.visit_declaration(def);
             while let Some(ty) = work.types.pop() {
                 if !std::mem::replace(&mut work.seen_types[ty.index()], true) {
                     work.visit_type(ty);
@@ -410,15 +510,37 @@ impl<'a> Reach<'a> {
         Ok(work)
     }
 
-    fn result_edges(typed: &TypedCrate) -> HashMap<DefId, Vec<ResultEdge>> {
-        let mut edges = HashMap::<_, Vec<_>>::default();
-        let Some(results) = &typed.traits.results else {
-            return edges;
-        };
-        for checked in &typed.traits.implementations {
-            if results.members(checked.owner).is_empty() {
-                continue;
+    fn is_hidden(&self, def: DefId) -> bool {
+        self.graph
+            .def(def)
+            .site
+            .is_some_and(|site| self.doc_hidden.contains(&site))
+    }
+
+    fn is_reachable_def(&self, def: DefId) -> bool {
+        self.public[def.index()] || self.graph.def(def).site.is_none()
+    }
+
+    fn activate_impl(&mut self, edge: ResultEdge) {
+        if !self.reached_impls.insert(edge.owner) {
+            return;
+        }
+        self.types.push(edge.subject);
+        self.type_arguments(edge.arguments);
+        if let Some(results) = &self.typed.traits.results {
+            for &(_, result) in results.members(edge.owner) {
+                self.declaration(result, false, false);
             }
+        }
+    }
+
+    fn result_edges(
+        graph: &Graph,
+        typed: &TypedCrate,
+    ) -> (HashMap<DefId, Vec<ResultEdge>>, Vec<ResultEdge>) {
+        let mut edges = HashMap::<_, Vec<_>>::default();
+        let mut initial = Vec::new();
+        for checked in &typed.traits.implementations {
             let mut ty = checked.application.subject;
             let receiver = loop {
                 match typed.types.get(ty) {
@@ -431,41 +553,54 @@ impl<'a> Reach<'a> {
                 trait_def: checked.application.definition,
                 receiver,
                 owner: checked.owner,
+                subject: checked.application.subject,
+                arguments: checked.application.arguments,
             };
-            edges.entry(edge.trait_def).or_default().push(edge);
-            if let Some(receiver) = receiver.filter(|&receiver| receiver != edge.trait_def) {
+            let trait_external = graph.def(edge.trait_def).site.is_none();
+            let receiver_external = receiver.is_none_or(|r| graph.def(r).site.is_none());
+            if trait_external && receiver_external {
+                initial.push(edge);
+                continue;
+            }
+            if !trait_external {
+                edges.entry(edge.trait_def).or_default().push(edge);
+            }
+            if let Some(receiver) =
+                receiver.filter(|&receiver| !receiver_external && receiver != edge.trait_def)
+            {
                 edges.entry(receiver).or_default().push(edge);
             }
         }
-        edges
+        (edges, initial)
     }
 
-    fn declaration(&mut self, def: DefId, named: bool) {
-        self.named[def.index()] |= named;
-        if !std::mem::replace(&mut self.public[def.index()], true) {
+    fn declaration(&mut self, def: DefId, named: bool, doc_visible: bool) {
+        let doc_vis = doc_visible && !self.is_hidden(def);
+        let newly_public = !std::mem::replace(&mut self.public[def.index()], true);
+        let newly_named = named && !std::mem::replace(&mut self.named[def.index()], true);
+        let newly_doc_vis = doc_vis && !std::mem::replace(&mut self.doc_visible[def.index()], true);
+        if newly_public || newly_named || newly_doc_vis {
             self.defs.push(def);
         }
     }
 
-    fn visit_declaration(&mut self, def: DefId) -> Result<()> {
+    fn visit_declaration(&mut self, def: DefId) {
         if let Some(edges) = self.result_edges.remove(&def) {
-            let results = self
-                .typed
-                .traits
-                .results
-                .as_ref()
-                .ok_or(Missing("trait results"))?;
             for edge in edges {
-                if self.public[edge.trait_def.index()]
-                    && edge
-                        .receiver
-                        .is_none_or(|receiver| self.public[receiver.index()])
-                    && self.reached_impls.insert(edge.owner)
+                if self.is_reachable_def(edge.trait_def)
+                    && edge.receiver.is_none_or(|r| self.is_reachable_def(r))
                 {
-                    for &(_, result) in results.members(edge.owner) {
-                        self.declaration(result, false);
-                    }
+                    self.activate_impl(edge);
                 }
+            }
+        }
+        let parent_doc_visible = self.doc_visible[def.index()];
+        let parent_named = self.named[def.index()];
+        if let Some(members) = self.inherent_items.get(&def).cloned() {
+            for (member_def, impl_site) in members {
+                let visible =
+                    parent_doc_visible && !impl_site.is_some_and(|s| self.doc_hidden.contains(&s));
+                self.declaration(member_def, parent_named, visible);
             }
         }
         if let Some(scope) = self.graph.def(def).members {
@@ -477,7 +612,7 @@ impl<'a> Reach<'a> {
                     .binding
                     .filter(|binding| !binding.ambiguous && binding.access == Access::PUBLIC)
                 {
-                    self.declaration(binding.def, true);
+                    self.declaration(binding.def, true, parent_doc_visible);
                 }
             }
         }
@@ -503,11 +638,47 @@ impl<'a> Reach<'a> {
         }
         if let Some(parents) = self.typed.traits.supertraits.get(&def) {
             for (_, parent) in parents {
-                self.declaration(parent.definition, false);
+                self.declaration(parent.definition, false, false);
                 self.type_arguments(parent.arguments);
             }
         }
-        Ok(())
+        let predicates = self
+            .typed
+            .associated
+            .predicates
+            .get(&def)
+            .map(Vec::as_slice)
+            .into_iter()
+            .chain(
+                self.typed
+                    .contracts
+                    .signatures
+                    .get(&def)
+                    .map(|contract| contract.predicates.as_slice()),
+            )
+            .chain(
+                self.typed
+                    .contracts
+                    .nominals
+                    .get(&def)
+                    .map(|nominal| nominal.declared.as_slice()),
+            )
+            .chain(self.typed.traits.elaborated.get(&def).map(Vec::as_slice))
+            .flatten();
+        for &(_, predicate) in predicates {
+            match predicate {
+                Predicate::Trait(goal) => {
+                    self.declaration(goal.definition, false, false);
+                    self.types.push(goal.subject);
+                    self.type_arguments(goal.arguments);
+                }
+                Predicate::ProjectionEq(left, right) => {
+                    self.types.push(left);
+                    self.types.push(right);
+                }
+                _ => {}
+            }
+        }
     }
 
     fn type_arguments(&mut self, arguments: List) {
@@ -527,7 +698,7 @@ impl<'a> Reach<'a> {
     fn visit_type(&mut self, ty: TypeId) {
         match self.typed.types.get(ty) {
             Shape::Aggregate(def, _, _, args) => {
-                self.declaration(def, false);
+                self.declaration(def, false, false);
                 self.type_arguments(args);
             }
             Shape::Item(_, sig, args, _) => {
@@ -547,7 +718,12 @@ impl<'a> Reach<'a> {
             | Shape::Pointer(_, child)
             | Shape::Reference(_, _, child) => self.types.push(child),
             Shape::Projection(member, subject, _, args) => {
-                self.declaration(member, false);
+                self.declaration(member, false, false);
+                if let Some(results) = &self.typed.traits.results
+                    && let Some(trait_def) = results.trait_at(self.graph.def(member).scope)
+                {
+                    self.declaration(trait_def, false, false);
+                }
                 self.types.push(subject);
                 self.type_arguments(args);
             }
@@ -558,7 +734,7 @@ impl<'a> Reach<'a> {
                         | ObjectBound::Supertrait(def, _)
                         | ObjectBound::Equality(def, _, _)
                         | ObjectBound::InheritedMarker(def)
-                        | ObjectBound::Marker(def) => self.declaration(def, false),
+                        | ObjectBound::Marker(def) => self.declaration(def, false, false),
                         ObjectBound::SelfOutlives(_) => {}
                     }
                     self.types.extend(entry.result());
@@ -570,5 +746,22 @@ impl<'a> Reach<'a> {
             Shape::Opaque(_, _, _, args) => self.type_arguments(args),
             _ => {}
         }
+    }
+}
+
+fn inherent_head(typed: &TypedCrate, ty: TypeId) -> Option<DefId> {
+    match typed.types.get(ty) {
+        Shape::Aggregate(def, ..) => Some(def),
+        Shape::Object(_, bounds) => {
+            typed
+                .types
+                .object_bound_list(bounds)
+                .iter()
+                .find_map(|&entry| match entry {
+                    ObjectBound::Principal(def, _) => Some(def),
+                    _ => None,
+                })
+        }
+        _ => None,
     }
 }

@@ -2707,9 +2707,9 @@ impl<'a, 'g> Annotation<'a, 'g> {
             }
             return Ok(types.aggregate(owner, index, &arguments).into());
         }
-        Ok(self
-            .substitute_nominal_lifetimes(def, ty, &arguments)
-            .into())
+        let result = self.substitute_nominal_lifetimes(def, ty, &arguments);
+        self.check_deferred_object_alias(site, def, result)?;
+        Ok(result.into())
     }
 
     fn nominal_lifetime_arguments(

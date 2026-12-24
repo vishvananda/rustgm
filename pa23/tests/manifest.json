@@ -9314,6 +9314,55 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/annotations/dynamic-source/alias-unused.rs",
+      "source_sha256": "f64a44f0d9abdea80780aff59e0acc160ac05bc2b84a60338ff211f51c66a65a",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.annotations"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Acceptance and unused-body control; no runtime claim is made for the empty entrypoint."
+      }
+    },
+    {
+      "path": "tests/spec/annotations/dynamic-source/alias-used.rs",
+      "source_sha256": "e82f9f8015867fd7d732066dd351e4bdc4279d67a7102d1f6be37d1a10820aff",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.annotations"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/annotations/dynamic-source/alias-chained-used.rs",
+      "source_sha256": "b50b4467f385a9ef553e6c90de9548a0042a27d1df8ee8c3c8b0e0b18f27b96a",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.annotations"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }

@@ -17,6 +17,10 @@ macro_rules! x86_features {
     };
 }
 
+pub(crate) fn supported_feature_names() -> impl Iterator<Item = &'static str> {
+    FEATURES.iter().map(|&(name, _, _)| name)
+}
+
 x86_features! {
     Adx "adx" None => [],
     Aes "aes" None => [Sse2],

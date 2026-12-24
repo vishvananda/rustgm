@@ -34,6 +34,7 @@ pub(crate) use ir::lowir::{ObjectWriter, Program, UnitWriter};
 pub(crate) use linkage::LibraryIdentity;
 pub(crate) use linkage::NativeLinks;
 pub(crate) use linkage::TargetIntrinsicCensus;
+pub(crate) use x86_features::supported_feature_names as x86_target_features;
 
 use crate::fasthash::{HashMap, HashSet};
 use std::num::NonZeroU32;
@@ -2114,7 +2115,7 @@ impl Checker<'_> {
         self.record_private_nominals();
         self.check_public_type_stability()?;
         if let Some(attributes) = &mut self.attributes {
-            attributes.public_items(self.graph, &self.typed, self.library)?;
+            attributes.public_items(self.graph, &self.typed)?;
         }
         self.lint_multiple_supertrait_upcastable()?;
         self.check_self_constructor_captures()?;
@@ -2137,6 +2138,9 @@ impl Checker<'_> {
             ));
         }
         self.bodies()?;
+        if let Some(attributes) = &mut self.attributes {
+            attributes.dead_code(self.graph, &self.typed, self.library)?;
+        }
         if self.inspect_source_types() {
             self.typed
                 .inspected_receivers

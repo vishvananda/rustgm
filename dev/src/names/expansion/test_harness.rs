@@ -249,14 +249,14 @@ impl Session<'_> {
                 .root;
             (Site { file, node }, self.scope.snapshot())
         };
-        if self.graph.edition() == crate::edition::Edition::E2015 {
-            return Err(self.error(
-                FileId::new(0),
-                0,
-                "test harness for a 2015 edition crate is not supported yet",
-                None,
-            ));
-        }
+        // Edition 2015 resolves root `::name::` paths through `extern crate`
+        // declarations in the crate root, and does not accept `r#` raw identifiers.
+        let edition_2015 = self.graph.edition() == crate::edition::Edition::E2015;
+        let test_crate = if edition_2015 {
+            "::$test_crate"
+        } else {
+            "::test"
+        };
         let test_name = self.graph.names.intern("test");
         let selected = self
             .derive_macro(ROOT, anchor_lexical, &[test_name], false)
@@ -288,7 +288,10 @@ impl Session<'_> {
                 .get(&test.owner)
                 .cloned()
                 .unwrap_or_default();
-            described.push((self.describe_test(test, effects, test_type)?, position));
+            described.push((
+                self.describe_test(test, effects, test_type, test_crate, edition_2015)?,
+                position,
+            ));
         }
         described.sort_by(|(left, _), (right, _)| left.name.cmp(&right.name));
         let mut exports: HashMap<ModuleId, Vec<usize>> = HashMap::default();
@@ -318,11 +321,22 @@ impl Session<'_> {
         let mut exported: Vec<_> = exports.into_iter().collect();
         exported.sort_by_key(|(module, _)| self.graph.modules.get(*module).depth);
         for (module, indices) in exported {
-            self.export_tests(module, &indices, &harness.declarations, selected)?;
+            self.export_tests(
+                module,
+                &indices,
+                &harness.declarations,
+                selected,
+                edition_2015,
+            )?;
         }
+        let extern_test = if edition_2015 {
+            "#[doc(hidden)]\n#[allow(unused_extern_crates)]\nextern crate test as $test_crate;\n"
+        } else {
+            ""
+        };
         let text = format!(
-            "#[doc(hidden)]\n#[allow(dead_code)]\npub fn {HARNESS_MAIN}() {{\n    \
-             ::test::test_main_static(&[{entries}])\n}}\n"
+            "{extern_test}#[doc(hidden)]\n#[allow(dead_code)]\npub fn {HARNESS_MAIN}() {{\n    \
+             {test_crate}::test_main_static(&[{entries}])\n}}\n"
         );
         let original = self.graph.modules.file(anchor.file).span(anchor.node);
         if original.start == original.end {
@@ -363,6 +377,7 @@ impl Session<'_> {
         indices: &[usize],
         declarations: &HashMap<Site, Snapshot>,
         selected: MacroId,
+        edition_2015: bool,
     ) -> ExpandResult<()> {
         let record = self.graph.modules.get(module);
         let parent = record.parent.ok_or(Missing("enclosing test module"))?;
@@ -373,11 +388,12 @@ impl Session<'_> {
             .get(&site)
             .ok_or(Missing("test module declaration scope"))?;
         let name = self.graph.names.get(record.name);
+        let raw = if edition_2015 { "" } else { "r#" };
         let mut text = String::new();
         for index in indices {
             writeln!(
                 text,
-                "#[doc(hidden)]\n#[allow(unused_imports)]\npub(crate) use self::r#{name}::$test{index};"
+                "#[doc(hidden)]\n#[allow(unused_imports)]\npub(crate) use self::{raw}{name}::$test{index};"
             )
             .map_err(|_| Missing("harness re-export spelling"))?;
         }
@@ -411,6 +427,8 @@ impl Session<'_> {
         test: &Test,
         effects: std::ops::Range<u32>,
         test_type: &str,
+        test_crate: &str,
+        edition_2015: bool,
     ) -> ExpandResult<Descriptor> {
         let file = self.graph.modules.file(test.site.file);
         let Syntax::Item(id, _) = file.arena.node(test.site.node).kind else {
@@ -424,15 +442,16 @@ impl Session<'_> {
         let file = self.graph.modules.file(test.site.file);
         let function = file.source.spelling(span);
         let function = function.strip_prefix("r#").unwrap_or(function).to_owned();
+        let raw = if edition_2015 { "" } else { "r#" };
         let options = test_options(file, effects)?;
         let ignore_message = options
             .ignore_message
             .map_or_else(|| "None".to_owned(), |reason| format!("Some({reason})"));
         let should_panic = match options.should_panic {
-            ShouldPanic::No => "::test::ShouldPanic::No".to_owned(),
-            ShouldPanic::Yes => "::test::ShouldPanic::Yes".to_owned(),
+            ShouldPanic::No => format!("{test_crate}::ShouldPanic::No"),
+            ShouldPanic::Yes => format!("{test_crate}::ShouldPanic::Yes"),
             ShouldPanic::Expected(message) => {
-                format!("::test::ShouldPanic::YesWithMessage({message})")
+                format!("{test_crate}::ShouldPanic::YesWithMessage({message})")
             }
         };
         let module_path = self.module_path(test.module)?;
@@ -442,14 +461,14 @@ impl Session<'_> {
         };
         let item = format!(
             "#[doc(hidden)]\n#[allow(dead_code, non_upper_case_globals)]\n\
-             pub const $test : ::test::TestDescAndFn = ::test::TestDescAndFn {{\n    \
-             desc: ::test::TestDesc {{\n        name: ::test::StaticTestName({name:?}),\n        \
+             pub(crate) const $test : {test_crate}::TestDescAndFn = {test_crate}::TestDescAndFn {{\n    \
+             desc: {test_crate}::TestDesc {{\n        name: {test_crate}::StaticTestName({name:?}),\n        \
              ignore: {ignore},\n        ignore_message: {ignore_message},\n        \
              source_file: {file:?},\n        start_line: {start_line},\n        \
              start_col: {start_col},\n        end_line: {end_line},\n        \
              end_col: {end_col},\n        compile_fail: false,\n        no_run: false,\n        \
-             should_panic: {should_panic},\n        test_type: ::test::TestType::{test_type},\n    \
-             }},\n    testfn: ::test::StaticTestFn(|| ::test::assert_test_result(r#{function}())),\n}};\n",
+             should_panic: {should_panic},\n        test_type: {test_crate}::TestType::{test_type},\n    \
+             }},\n    testfn: {test_crate}::StaticTestFn(|| {test_crate}::assert_test_result({raw}{function}())),\n}};\n",
             ignore = options.ignore,
             file = start.0,
             start_line = start.1,

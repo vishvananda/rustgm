@@ -330,15 +330,15 @@ impl Evaluation<'_, '_> {
             if view.first == 0 {
                 0
             } else {
-                let element = match self
-                    .checker
-                    .typed
-                    .types
-                    .get(place.ty.ok_or(Missing("type of a constant place"))?)
-                {
+                let place_ty = place.ty.ok_or(Missing("type of a constant place"))?;
+                let element = match self.checker.typed.types.get(place_ty) {
                     Shape::Array(element, _) | Shape::Slice(element) => element,
                     Shape::Primitive(Primitive::Str) => Primitive::Integer(IntType::U8).ty(),
-                    _ => unreachable!("a shifted slice view has typed backing storage"),
+                    _ => self
+                        .checker
+                        .typed
+                        .tail_element(place_ty)
+                        .unwrap_or(place_ty),
                 };
                 view.first.wrapping_mul(self.transfer_layout(element)?.size)
             }

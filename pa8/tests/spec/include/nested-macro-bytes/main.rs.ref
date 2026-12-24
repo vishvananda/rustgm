@@ -1,0 +1,165 @@
+expanded-crate 1
+macro 0 name=16 module=1 context=0 introduction=0 source=1:0 rules=1 local-inner=false
+macro 1 name=2 module=0 context=0 introduction=0 source=0:1 rules=1 local-inner=false
+macro 2 name=14 module=0 context=0 introduction=0 source=builtin builtin=include_bytes
+invocation 0 context=1 parent=0 macro=1 source=0:7 original=127:147 generated=184:225 rule=0 parser-calls=1
+invocation 1 context=2 parent=1 macro=0 source=0:7 original=184:224 generated=226:260 rule=0 parser-calls=0
+invocation 2 context=3 parent=2 macro=2 source=0:7 original=226:259 generated=261:268 rule=builtin parser-calls=1
+file 0
+active [0,1,2,3,4,5,7,8,9,10,11,12,13,14]
+node 0 0 11 item 0
+item 0 "helper" private [] [] module external
+node 1 13 101 item 1
+item 1 "load" private [] [] macro-rules 0
+node 2 118 120 name "u8"
+node 3 122 123 literal 0
+value 0 integer 122 123 infer 4
+node 4 117 124 type Array [2,3]
+node 5 116 124 type Ref [4]
+node 6 127 131 name "load"
+node 7 261 268 literal 2
+value 2 byte-string 261 268 4 "RUST"
+node 8 103 148 item 2
+item 2 "BYTES" private [] [] const 5 7
+node 9 170 171 wildcard
+node 10 174 179 name "BYTES"
+node 11 166 180 let 9 - 10 -
+node 12 160 182 block Plain [11] -
+node 13 150 182 item 3
+item 3 "main" private [] [] function false false false false - [] - 12
+node 14 0 182 crate [0,1,8,13]
+node 15 184 190 name "helper"
+node 16 194 204 name "read_bytes"
+node 17 184 204 path false [15,16]
+node 18 184 224 macro 17 2
+node 19 226 239 name "include_bytes"
+node 20 226 259 macro 19 3
+node 21 244 257 literal 1
+value 1 string 244 257 11 "payload.bin"
+node 22 244 257 expansion [21] tail=-
+node 23 261 268 literal 2
+value 2 byte-string 261 268 4 "RUST"
+capture 0 31 101 16 "{\n    ($path:literal) => {\n        helper::read_bytes!($path)\n    };\n}"
+capture 1 132 147 2 "(\"payload.bin\")"
+capture 2 207 224 2 "( \"payload.bin\" )"
+capture 3 242 259 2 "( \"payload.bin\" )"
+root 14
+eof 268
+origin 184:190 source=0:66:72 context=1
+origin 191:193 source=0:72:74 context=1
+origin 194:204 source=0:74:84 context=1
+origin 205:206 source=0:84:85 context=1
+origin 207:208 source=0:85:86 context=1
+origin 209:222 source=0:133:146 context=inherit
+origin 223:224 source=0:91:92 context=1
+origin 226:239 source=1:56:69 context=2
+origin 240:241 source=1:69:70 context=2
+origin 242:243 source=1:70:71 context=2
+origin 244:257 source=0:209:222 context=inherit
+origin 258:259 source=1:76:77 context=2
+origin 261:268 source=0:226:259 context=3
+end-file 0
+file 1
+active [0,1,2,3,4,5]
+node 0 0 86 item 0
+item 0 "read_bytes" private [] [] macro-rules 0
+node 1 92 97 name "crate"
+node 2 103 113 name "read_bytes"
+node 3 103 113 use-tree 2 [] false -
+node 4 88 114 item 1
+item 1 - restricted:1 [] [] use 3
+node 5 0 114 crate [0,4]
+capture 0 24 86 14 "{\n    ($path:expr) => {\n        include_bytes!($path)\n    };\n}"
+root 5
+eof 115
+end-file 1
+name 0 "crate"
+name 1 "u8"
+name 2 "load"
+name 3 "BYTES"
+name 4 "cfg"
+name 5 "line"
+name 6 "column"
+name 7 "file"
+name 8 "module_path"
+name 9 "stringify"
+name 10 "concat"
+name 11 "compile_error"
+name 12 "env"
+name 13 "include_str"
+name 14 "include_bytes"
+name 15 "include"
+name 16 "read_bytes"
+name 17 "path"
+name 18 "helper"
+name 19 "main"
+name 20 "bool"
+name 21 "char"
+name 22 "str"
+name 23 "i8"
+name 24 "i16"
+name 25 "i32"
+name 26 "i64"
+name 27 "i128"
+name 28 "isize"
+name 29 "u16"
+name 30 "u32"
+name 31 "u64"
+name 32 "u128"
+name 33 "usize"
+name 34 "f32"
+name 35 "f64"
+name 36 "f16"
+name 37 "f128"
+module 0 name=0 file=0 scope=0 parent=root
+module 1 name=18 file=1 scope=1 parent=0
+scope 0 module=0 barrier=true parent=root
+scope 1 module=1 barrier=true parent=root
+scope 2 module=0 barrier=true parent=0
+scope 3 module=0 barrier=true parent=0
+scope 4 module=0 barrier=false parent=3
+def 0 type module name=0 scope=0 access=public members=0
+def 1 macro builtin-macro name=4 scope=0 access=public
+def 2 macro builtin-macro name=5 scope=0 access=public
+def 3 macro builtin-macro name=6 scope=0 access=public
+def 4 macro builtin-macro name=7 scope=0 access=public
+def 5 macro builtin-macro name=8 scope=0 access=public
+def 6 macro builtin-macro name=9 scope=0 access=public
+def 7 macro builtin-macro name=10 scope=0 access=public
+def 8 macro builtin-macro name=11 scope=0 access=public
+def 9 macro builtin-macro name=12 scope=0 access=public
+def 10 macro builtin-macro name=13 scope=0 access=public
+def 11 macro builtin-macro name=14 scope=0 access=public
+def 12 macro builtin-macro name=15 scope=0 access=public
+def 13 type module name=18 scope=0 access=module:0 source=0:0 members=1
+def 14 macro macro name=16 scope=1 access=module:1 source=1:0
+def 15 macro macro name=2 scope=0 access=module:0 source=0:1
+def 16 value const name=3 scope=0 access=module:0 source=0:8
+def 17 value function name=19 scope=0 access=module:0 source=0:13
+def 18 type primitive name=20 scope=0 access=public
+def 19 type primitive name=21 scope=0 access=public
+def 20 type primitive name=22 scope=0 access=public
+def 21 type primitive name=23 scope=0 access=public
+def 22 type primitive name=24 scope=0 access=public
+def 23 type primitive name=25 scope=0 access=public
+def 24 type primitive name=26 scope=0 access=public
+def 25 type primitive name=27 scope=0 access=public
+def 26 type primitive name=28 scope=0 access=public
+def 27 type primitive name=1 scope=0 access=public
+def 28 type primitive name=29 scope=0 access=public
+def 29 type primitive name=30 scope=0 access=public
+def 30 type primitive name=31 scope=0 access=public
+def 31 type primitive name=32 scope=0 access=public
+def 32 type primitive name=33 scope=0 access=public
+def 33 type primitive name=34 scope=0 access=public
+def 34 type primitive name=35 scope=0 access=public
+def 35 type primitive name=36 scope=0 access=public
+def 36 type primitive name=37 scope=0 access=public
+binding scope=0 type name=18 def=13 Direct ambiguous=false access=module:0
+binding scope=0 value name=3 def=16 Direct ambiguous=false access=module:0
+binding scope=0 value name=19 def=17 Direct ambiguous=false access=module:0
+binding scope=1 macro name=16 def=14 Import(0) ambiguous=false access=module:0
+ref 0:2 scope=2 type def=27
+ref 0:10 scope=4 value def=16
+eof files=2 modules=2 definitions=37 references=2
+end-expanded-crate files 2 modules 2 macros 3 invocations 3 captures 1 definitions 37 references 2

@@ -32,6 +32,7 @@ impl Uses {
             live: HashSet::default(),
         };
         let main = graph.main_binding();
+        let destructors: HashSet<DefId> = typed.aggregates.destructors.values().copied().collect();
         for (index, definition) in graph.definitions.locals() {
             if !matches!(
                 definition.kind,
@@ -45,6 +46,7 @@ impl Uses {
                 || flags.has(ScopeFlags::ASSOCIATED)
                     && (definition.kind != Kind::Function
                         || flags.has(ScopeFlags::TRAIT_BODY)
+                        || destructors.contains(&def)
                         || typed.associated.trait_impl_method_owner(def).is_some())
             {
                 continue;
@@ -90,10 +92,10 @@ impl Uses {
             };
             uses.reference(graph, reference.site, def);
         }
-        // Method syntax does not have a path reference to its callee.
+        // Method syntax and associated paths do not always have a path reference to their callee.
         for &(site, link) in &typed.links {
             let def = match link {
-                NodeLink::Direct(def) => def,
+                NodeLink::Direct(def) | NodeLink::Binding(def) | NodeLink::Data(def) => def,
                 NodeLink::Callable(ty) | NodeLink::BoundCallable(ty) => {
                     let Shape::Item(def, ..) = typed.types.get(ty) else {
                         continue;
@@ -101,6 +103,14 @@ impl Uses {
                     def
                 }
                 _ => continue,
+            };
+            if def.index() < graph.definitions.len() {
+                uses.reference(graph, site, def);
+            }
+        }
+        for (&site, call) in &typed.associated.calls {
+            let Shape::Item(def, ..) = typed.types.get(call.callable) else {
+                continue;
             };
             if def.index() < graph.definitions.len() {
                 uses.reference(graph, site, def);

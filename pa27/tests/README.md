@@ -39,6 +39,11 @@ slice binding after saving the previous view. Its two-argument call
 checks the first length, first element and second length together.
 Redirecting the pointer must give 233 (2, 3, 3).
 
+[Shifted constant subslices](hosted-shifted-subslice.json) check that a
+shifted subslice of string/byte storage keeps its element offset in both
+constant evaluation and lowered static data, and that promoted `const fn`
+evaluations across distinct functions keep their indexed operation facts.
+
 [The copy chain example](hosted-copy-chain.json) checks adjacent transfers through a
 binding and through both arms of a match. Running the example also checks
 a write through a raw pointer between snapshots and overlapping windows

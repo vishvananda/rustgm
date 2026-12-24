@@ -316,8 +316,8 @@ rustc's errors for unstable and removed options stay errors.
 | `cfg` | same | required | Exactly the cfgs your compiler evaluates as true, after `--cfg`, `-C panic`, `-C debug-assertions`, `-C overflow-checks` and target features |
 | `sysroot`, `target-libdir` | same | required | Your RustGM sysroot |
 | `file-names` | same | required | Every crate type |
-| `crate-name`, `split-debuginfo`, `host-tuple` | same | required | |
-| `target-list`, `target-cpus`, `target-features`, `code-models`, `relocation-models`, `tls-models`, `stack-protector-strategies`, `calling-conventions` | same | later | What your compiler supports: one target, and the CPUs, features and models it can honour |
+| `crate-name`, `split-debuginfo`, `host-tuple`, `target-features` | same | required | `target-features` lists the x86 features RustGM honours |
+| `target-list`, `target-cpus`, `code-models`, `relocation-models`, `tls-models`, `stack-protector-strategies`, `calling-conventions` | same | later | What your compiler supports: one target, and the CPUs and models it can honour |
 | `link-args` | same | later | The host link command you run |
 | `deployment-target` | same | later | An Apple-only error, as in rustc |
 | `native-static-libs` | same | stage B | |
@@ -333,7 +333,7 @@ rustc's errors for unstable and removed options stay errors.
 | `metadata`, `extra-filename` | same | required | Unit identity, symbols and output names |
 | `codegen-units`, `incremental` | same | required | No observable effect |
 | `rpath`, `strip`, `linker`, `link-arg`, `link-args` | same | required | The host link |
-| `prefer-dynamic` | same | required | Required for procedural-macro units; elsewhere stage B |
+| `prefer-dynamic` | same | required | Required for procedural-macro units (including `--test` builds linking `proc_macro`); elsewhere stage B |
 | `debuginfo`, `split-debuginfo` | difference | required | The backend emits no debug information |
 | `embed-bitcode`, `linker-plugin-lto` | difference | required | There is no bitcode; Cargo sends these for every unit and for an LTO build's dependencies |
 | `lto` | difference | required | Accept the setting. Cross-object optimization is outside this assignment |

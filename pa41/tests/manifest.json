@@ -9481,6 +9481,79 @@
         "status": 0,
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/public-lints/doc-hidden-and-module.rs",
+      "source_sha256": "90f8dba0e3456bab0c922388651ee650de976a43397648080bac684512954c26",
+      "exit_status": 0,
+      "input": "file",
+      "auxiliary": [
+        "tests/spec/public-lints/sub.rs"
+      ],
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/public-lints/dead-code-methods.rs",
+      "source_sha256": "7c71a16688610051e24856e2f6893b1d9de000ae889bccb458e439f0cfd1392f",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/public-lints/unsafe-op-warnings-2021.rs",
+      "source_sha256": "fe7accd8e6dd540ae4edd50e4d13589d247d7c52c0a243ab47877c59049b5371",
+      "edition": "2021",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/public-lints/unsafe-op-warnings-2024.rs",
+      "source_sha256": "fe7accd8e6dd540ae4edd50e4d13589d247d7c52c0a243ab47877c59049b5371",
+      "edition": "2024",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true
+      }
     }
   ],
   "additional_modes": [

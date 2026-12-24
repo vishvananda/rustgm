@@ -112,12 +112,32 @@ struct ObjectContract {
     required: Vec<(DefId, Parent)>,
     equalities: HashMap<(DefId, ObjectInputs), Term>,
     deferred: bool,
+    deferred_incompatible: bool,
     markers: Vec<DefId>,
     parents: Vec<Parent>,
     lifetimes: Vec<Region>,
 }
 
 impl Annotation<'_, '_> {
+    pub(in crate::names::types::declarations) fn check_deferred_object_alias(
+        &mut self,
+        site: Site,
+        def: DefId,
+        expanded: TypeId,
+    ) -> Result<()> {
+        if self.checker.generics.has_deferred_object_alias(def) {
+            if let Some(enclosing) = self.projection_alias {
+                self.checker
+                    .generics
+                    .record_deferred_object_alias(enclosing);
+            } else {
+                self.checker
+                    .check_object_type_compatibility(site, expanded)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::names::types::declarations) fn lower_single_trait_object(
         &mut self,
         site: Site,
@@ -330,11 +350,18 @@ impl Annotation<'_, '_> {
             return Err(self.checker.error(site, PRINCIPAL));
         }
 
+        let defer_incompatible = self.projection_alias.is_some();
         let mut contract = if let Some(principal) = principal {
-            self.checker.object_contract(site, principal)?
+            self.checker
+                .object_contract(site, principal, defer_incompatible)?
         } else {
             ObjectContract::default()
         };
+        if contract.deferred_incompatible
+            && let Some(alias) = self.projection_alias
+        {
+            self.checker.generics.record_deferred_object_alias(alias);
+        }
         if alias_static {
             contract.lifetimes.push(Region::Static);
         }
@@ -795,7 +822,7 @@ impl Checker<'_> {
                 },
                 binders: inputs.binders,
             };
-            let contract = self.object_contract(source, root)?;
+            let contract = self.object_contract(source, root, false)?;
             rows.clear();
             rows.push(ObjectBound::Principal(definition, inputs));
             rows.extend(contract.parents.iter().map(|parent| {
@@ -808,7 +835,12 @@ impl Checker<'_> {
         Ok(views)
     }
 
-    fn object_contract(&mut self, source: Site, root: Parent) -> Result<ObjectContract> {
+    fn object_contract(
+        &mut self,
+        source: Site,
+        root: Parent,
+        defer_incompatible: bool,
+    ) -> Result<ObjectContract> {
         let mut contract = ObjectContract::default();
         let mut seen = HashSet::default();
         let mut pending = vec![root];
@@ -825,7 +857,22 @@ impl Checker<'_> {
             if parent != root {
                 contract.parents.push(parent);
             }
-            self.check_object_interface(source, goal.definition)?;
+            if defer_incompatible {
+                self.prepare_object_interface(goal.definition)?;
+                if self
+                    .typed
+                    .traits
+                    .object_interfaces
+                    .as_ref()
+                    .ok_or(Missing("object interfaces"))?[&goal.definition]
+                    .incompatible
+                    .is_some()
+                {
+                    contract.deferred_incompatible = true;
+                }
+            } else {
+                self.check_object_interface(source, goal.definition)?;
+            }
             let interfaces = self
                 .typed
                 .traits
@@ -965,6 +1012,90 @@ impl Checker<'_> {
                 site,
                 "object associated result lifetime is unconstrained by its parent inputs",
             ));
+        }
+        Ok(())
+    }
+
+    pub(in crate::names::types::declarations) fn check_object_type_compatibility(
+        &mut self,
+        source: Site,
+        root: TypeId,
+    ) -> Result<()> {
+        let mut work = vec![root];
+        let mut seen = HashSet::default();
+        while let Some(ty) = work.pop() {
+            if !seen.insert(ty) {
+                continue;
+            }
+            match self.typed.types.get(ty) {
+                Shape::Object(_, bounds) => {
+                    let entries = self.typed.types.object_bound_list(bounds).to_vec();
+                    for entry in entries {
+                        match entry {
+                            ObjectBound::Principal(def, inputs)
+                            | ObjectBound::Supertrait(def, inputs) => {
+                                self.check_object_interface(source, def)?;
+                                for &arg in self.typed.types.arguments.get(inputs.arguments) {
+                                    if let Argument::Type(arg_ty) = arg
+                                        && let Some(arg_ty) = arg_ty.concrete()
+                                    {
+                                        work.push(arg_ty);
+                                    }
+                                }
+                            }
+                            ObjectBound::Equality(_, inputs, result) => {
+                                work.push(result);
+                                for &arg in self.typed.types.arguments.get(inputs.arguments) {
+                                    if let Argument::Type(arg_ty) = arg
+                                        && let Some(arg_ty) = arg_ty.concrete()
+                                    {
+                                        work.push(arg_ty);
+                                    }
+                                }
+                            }
+                            ObjectBound::Marker(_)
+                            | ObjectBound::InheritedMarker(_)
+                            | ObjectBound::SelfOutlives(_) => {}
+                        }
+                    }
+                }
+                Shape::Aggregate(_, _, _, args)
+                | Shape::Opaque(_, _, _, args)
+                | Shape::Item(_, _, args, _) => {
+                    for &arg in self.typed.types.arguments.get(args) {
+                        if let Argument::Type(arg_ty) = arg
+                            && let Some(arg_ty) = arg_ty.concrete()
+                        {
+                            work.push(arg_ty);
+                        }
+                    }
+                }
+                Shape::Projection(_, subject, _, args) => {
+                    work.push(subject);
+                    for &arg in self.typed.types.arguments.get(args) {
+                        if let Argument::Type(arg_ty) = arg
+                            && let Some(arg_ty) = arg_ty.concrete()
+                        {
+                            work.push(arg_ty);
+                        }
+                    }
+                }
+                Shape::Reference(_, _, child)
+                | Shape::Pointer(_, child)
+                | Shape::Slice(child)
+                | Shape::Array(child, _)
+                | Shape::DependentArray(child, _) => work.push(child),
+                Shape::Tuple(children) => {
+                    work.extend(self.typed.types.lists.get(children));
+                }
+                Shape::Function {
+                    parameters, result, ..
+                } => {
+                    work.extend(self.typed.types.lists.get(parameters));
+                    work.push(result);
+                }
+                _ => {}
+            }
         }
         Ok(())
     }

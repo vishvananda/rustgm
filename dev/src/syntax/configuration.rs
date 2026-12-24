@@ -81,6 +81,7 @@ pub(crate) enum NameAttribute {
     },
     FeatureNames(crate::token_tree::TreeId),
     Documented,
+    DocHidden,
     MacroMismatch(crate::source::Offset, crate::token_tree::TreeId),
     UnstableFeatureBound(crate::token_tree::TreeId),
     Deprecated {
@@ -1077,7 +1078,13 @@ fn name_attribute(
                 end,
             })
         }
-        "doc" if matches!(input, Input::Value(_)) => Some(NameAttribute::Documented),
+        "doc" => match input {
+            Input::Value(_) => Some(NameAttribute::Documented),
+            Input::Group(group) if doc_hidden_group(source, arena, *group) => {
+                Some(NameAttribute::DocHidden)
+            }
+            _ => None,
+        },
         "rustc_diagnostic_item" => match input {
             Input::Value(tokens) => Some(NameAttribute::DiagnosticValue {
                 start: tokens.start,
@@ -1225,6 +1232,25 @@ fn name_attribute(
         }
         _ => None,
     }
+}
+
+fn doc_hidden_group(source: &Source, arena: &Arena, group: TreeId) -> bool {
+    let mut item_len = 0usize;
+    let mut is_hidden = false;
+    for (_, tree) in arena.forest.group_contents(group) {
+        let text = source.spelling(tree.span);
+        if text == "," {
+            if item_len == 1 && is_hidden {
+                return true;
+            }
+            item_len = 0;
+            is_hidden = false;
+        } else {
+            item_len += 1;
+            is_hidden = item_len == 1 && text == "hidden";
+        }
+    }
+    item_len == 1 && is_hidden
 }
 
 fn push_roots(pending: &mut Vec<u32>, attachments: &[Attachment], range: Range<u32>) {

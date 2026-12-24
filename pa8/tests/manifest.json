@@ -2393,6 +2393,22 @@
         "kind": "program",
         "status": 0
       }
+    },
+    {
+      "path": "tests/spec/include/nested-macro-bytes/main.rs",
+      "exit_status": 0,
+      "features": [
+        "pa8.include"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "input": "file",
+      "auxiliary": [
+        "tests/spec/include/nested-macro-bytes/helper.rs",
+        "tests/spec/include/nested-macro-bytes/payload.bin"
+      ]
     }
   ]
 }

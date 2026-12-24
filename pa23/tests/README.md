@@ -4,15 +4,15 @@
 dispatch and an incompatible argument. [Marker proofs](spec/markers/proof-scope/)
 pair independent sibling obligations with a cycle through ordinary bounds.
 
-The manifest owns 581 course-authored LowIR fixtures. Of these, 364 accept and 217 reject.
+The manifest owns 584 course-authored LowIR fixtures. Of these, 365 accept and 219 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 175 native execution controls and 189 explicit
+oracles. Accepted inputs include 175 native execution controls and 190 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
 | Family | Cases | Responsibility |
 | --- | ---: | --- |
-| annotations | 59 | Dyn compatibility, associated bindings, quantified principals and default binding time |
+| annotations | 62 | Dyn compatibility (including deferred alias checking), associated bindings, quantified principals and default binding time |
 | conversions | 76 | Concrete implementations, equalities and object coercion proof |
 | members | 84 | Intrinsic object evidence, method selection and scoped requirements |
 | markers | 177 | Structural and explicit builtin markers, object marker sets and proof cycles |

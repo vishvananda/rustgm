@@ -15,7 +15,7 @@ impl TypedCrate {
         self.tail_element(target)
     }
 
-    fn tail_element(&self, target: TypeId) -> Option<TypeId> {
+    pub(super) fn tail_element(&self, target: TypeId) -> Option<TypeId> {
         let types = &self.types;
         match types.get(self.aggregates.terminal_storage(types, target)?) {
             Shape::Slice(element) => Some(element),

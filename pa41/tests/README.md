@@ -30,6 +30,11 @@ the `repr(C)` exemption. They request the naming lint explicitly.
 The four `hosted-edition-safety-*.json` cases run the same source with the
 original standard library. Compare the 2021 and 2024 calls, an explicit
 unsafe block, and a call through an unsafe function pointer in 2021.
+`spec/public-lints/` additionally checks `#[doc(hidden)]`, out-of-line
+module inner docs, sealed traits reached through public projections or
+bounds, `dead_code` on inherent methods, and pre-2024 `unsafe_op_in_unsafe_fn`
+under `#![deny(warnings)]`. `hosted-drop-and-derive-lints.json` checks
+`dead_code` on `Drop` impls and `deprecated` inside built-in derives.
 [PA45](../../pa45/README.md) includes these checks in
 `make -C pa45 test-regressions`.
 

@@ -133,6 +133,7 @@ pub(in crate::names::types) struct Generics {
     active_aliases: crate::fasthash::HashSet<DefId>,
     aliases_with_bounds: Vec<DefId>,
     pub(in crate::names::types) projection_aliases: HashSet<DefId>,
+    deferred_object_aliases: Option<Box<HashSet<DefId>>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -184,6 +185,18 @@ impl Generics {
         self.lifetime_types
             .get_or_insert_with(Box::default)
             .insert(site);
+    }
+
+    pub(super) fn record_deferred_object_alias(&mut self, alias: DefId) {
+        self.deferred_object_aliases
+            .get_or_insert_with(Box::default)
+            .insert(alias);
+    }
+
+    pub(super) fn has_deferred_object_alias(&self, alias: DefId) -> bool {
+        self.deferred_object_aliases
+            .as_ref()
+            .is_some_and(|aliases| aliases.contains(&alias))
     }
 
     pub(super) fn has_lifetime_type(&self, site: Site) -> bool {
@@ -1483,6 +1496,7 @@ impl Annotation<'_, '_> {
             return self.apply_closed_callable_alias(site, def, ty, &lifetimes, &arguments);
         }
         let result = self.apply_alias(site, def, ty, &lifetimes, &arguments)?;
+        self.check_deferred_object_alias(site, def, result.concrete().unwrap_or(ty))?;
         // An alias can hide a projection of Self inside another projection.
         // Substitute its original arguments without selecting any members.
         if self.projection_parent.is_some()

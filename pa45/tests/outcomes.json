@@ -1067,6 +1067,15 @@
         "names": "Z",
         "class": "rejected: no unstable options"
       }
+    },
+    {
+      "name": "print-target-features",
+      "args": [
+        "--print",
+        "target-features"
+      ],
+      "status": 0,
+      "compare": "status"
     }
   ],
   "direct": [
@@ -1352,11 +1361,20 @@
       ],
       "steps": [
         {
-          "args": ["--crate-type=lib", "--edition=2021", "greet.rs"],
+          "args": [
+            "--crate-type=lib",
+            "--edition=2021",
+            "greet.rs"
+          ],
           "status": 0
         },
         {
-          "args": ["--crate-type=lib", "--crate-name=other", "--edition=2021", "greet.rs"],
+          "args": [
+            "--crate-type=lib",
+            "--crate-name=other",
+            "--edition=2021",
+            "greet.rs"
+          ],
           "status": 0
         },
         {
@@ -2844,6 +2862,35 @@
             "--cfg=permitted"
           ],
           "status": 0
+        }
+      ]
+    },
+    {
+      "name": "compiled-edition2015-test",
+      "files": [
+        "compiled/edition2015_test.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2015",
+            "--test",
+            "compiled/edition2015_test.rs",
+            "-o",
+            "runner"
+          ],
+          "status": 0
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "runner",
+          "args": [
+            "--test-threads=1"
+          ],
+          "status": 0,
+          "stdout": "running 1 test\ntest tests::sums ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
         }
       ]
     }

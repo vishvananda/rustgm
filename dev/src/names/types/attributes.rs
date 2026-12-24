@@ -149,6 +149,7 @@ impl LintKind {
                         || !matches!(
                             self,
                             Self::StaticMutRefs
+                                | Self::UnsafeOpInUnsafeFn
                                 | Self::InvalidAtomicOrdering
                                 | Self::InvalidNullArguments
                                 | Self::MissingDocs
@@ -312,6 +313,7 @@ impl Attributes {
         }
         if graph.edition() < crate::edition::Edition::E2024 {
             defaults.set(LintKind::StaticMutRefs, Level::Warn);
+            defaults.set(LintKind::UnsafeOpInUnsafeFn, Level::Allow);
         }
         for (name, level) in &graph.source_options.lint_levels {
             for lint in LintKind::ALL {
@@ -564,6 +566,13 @@ impl Attributes {
         (note, scheduled): (&str, bool),
         macro_call: bool,
     ) -> Result<()> {
+        if graph
+            .expansion
+            .as_ref()
+            .is_some_and(|expansion| expansion.generated_by_derive(file, at))
+        {
+            return Ok(());
+        }
         let levels = self.levels_at(graph, file, at);
         let (lint, message) = match (scheduled, macro_call) {
             (true, true) => (

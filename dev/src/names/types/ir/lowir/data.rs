@@ -770,22 +770,49 @@ impl Lower<'_> {
                                 .data
                                 .as_ref()
                                 .ok_or(Missing("constant storage"))?;
-                            let backing = match data.reference(referent)? {
-                                Reference::Located(_, ty)
-                                | Reference::Owned { ty: Some(ty), .. } => ty,
-                                Reference::Owned { .. } => {
-                                    return Err(Missing("subslice array storage").into());
+                            let pointer_element = self
+                                .source
+                                .pointer_target(ty)
+                                .and_then(|target| {
+                                    self.source
+                                        .aggregates
+                                        .terminal_storage(&self.source.types, target)
+                                })
+                                .and_then(|tail| match self.source.types.get(tail) {
+                                    Shape::Slice(element) => Some(element),
+                                    Shape::Primitive(Primitive::Str) => {
+                                        Some(Primitive::Integer(IntType::U8).ty())
+                                    }
+                                    _ => None,
+                                });
+                            let element = match data.reference(referent)? {
+                                Reference::Owned {
+                                    value: Value::Text(_),
+                                    ..
+                                } => Primitive::Integer(IntType::U8).ty(),
+                                Reference::Located(_, backing)
+                                | Reference::Owned {
+                                    ty: Some(backing), ..
+                                } => match self.source.types.get(backing) {
+                                    Shape::Array(element, _) | Shape::Slice(element) => element,
+                                    Shape::Primitive(Primitive::Str) => {
+                                        Primitive::Integer(IntType::U8).ty()
+                                    }
+                                    _ => pointer_element.unwrap_or(backing),
+                                },
+                                Reference::Owned { ty: None, .. } => {
+                                    pointer_element.ok_or(Missing("subslice array storage"))?
                                 }
                             };
-                            let Shape::Array(element, _) = self.source.types.get(backing) else {
-                                return Err(Missing("subslice array storage").into());
-                            };
-                            first
-                                * self
-                                    .layouts
+                            let stride = if element == Primitive::Integer(IntType::U8).ty() {
+                                1
+                            } else {
+                                self.layouts
                                     .get(element)
                                     .ok_or(Missing("constant layout"))?
                                     .size
+                            };
+                            first * stride
                         };
                         plan.address(offset, align, target.offset(displacement));
                     }

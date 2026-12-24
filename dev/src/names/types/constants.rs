@@ -1057,7 +1057,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         }
         if matches!(key, Key::Function(_)) {
             self.index_facts(key)?;
-        } else if !repeated {
+        } else {
             self.index_operations(key)?;
         }
         Ok(!repeated)

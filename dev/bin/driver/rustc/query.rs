@@ -135,6 +135,16 @@ fn answer(kind: PrintKind, command: &Command) -> Result<String, Error> {
             let sysroot = Sysroot::find(command.sysroot.as_deref())?;
             lines.push(sysroot.root().display().to_string());
         }
+        PrintKind::TargetFeatures => {
+            lines.push("Features supported by rustc for this target:".into());
+            let mut features: Vec<&str> = crate::names::x86_target_features()
+                .chain(std::iter::once("crt-static"))
+                .collect();
+            features.sort_unstable();
+            for name in features {
+                lines.push(format!("    {name:<31} - Target feature `{name}`."));
+            }
+        }
         PrintKind::TargetLibdir => {
             let sysroot = Sysroot::find(command.sysroot.as_deref())?;
             lines.push(sysroot.target_libdir().display().to_string());
