@@ -806,6 +806,14 @@ pub(super) struct Function {
 }
 
 impl Function {
+    /// CPPGM's -O3 sibling tail-call pass does not track addresses derived
+    /// from dynamically realigned (>16-byte) stack slots. Keep the caller's
+    /// frame live across any call in functions that allocate such a slot.
+    pub(super) fn needs_frame_fence(&self) -> bool {
+        self.objects.iter().any(|&(_, align)| align > 16)
+            && self.insts.iter().any(|inst| matches!(inst, Inst::Call(..)))
+    }
+
     // CPPGM metadata keys and their text spellings. Both writers publish
     // the same hints for a locally lowered or imported function body.
     pub(super) fn hints(&self) -> impl Iterator<Item = (u32, &'static str)> {

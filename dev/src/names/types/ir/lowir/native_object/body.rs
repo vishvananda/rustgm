@@ -110,6 +110,7 @@ impl Unit<'_> {
             .params(&self.program.signatures[signature.index()]);
         let mut body = Body::new(function, abi::count(params.len())?, self.program.hosted())?;
         let result = result_type(self.program, signature);
+        let keep_frame = function.needs_frame_fence();
         let mut start = 0;
         for (index, block) in function.blocks.iter().enumerate() {
             let index = crate::source::output_index(index)?;
@@ -121,6 +122,11 @@ impl Unit<'_> {
                 let mut lowered = body.instruction(self, inst)?;
                 lowered.location = index;
                 body.packed.instructions.push(lowered);
+            }
+            if keep_frame && matches!(block.terminator, End::Return(_)) {
+                let mut fence = body.assembly(self.frame_fence()?, [])?;
+                fence.location = index;
+                body.packed.instructions.push(fence);
             }
             let mut end_inst = body.terminator(&block.terminator, result)?;
             end_inst.location = index;

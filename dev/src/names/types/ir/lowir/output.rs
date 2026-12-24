@@ -823,6 +823,7 @@ impl Program {
         let show = |operand| Show(body, operand);
         let memory = |memory| ShowMemory(body, self, memory);
         let mut variadic_classes = body.variadic_classes.as_slice();
+        let keep_frame = self.linkage.joined && body.needs_frame_fence();
         let mut start = 0;
         for block in &body.blocks {
             writeln!(out, "  block ^{}:", block.id)?;
@@ -1042,6 +1043,9 @@ impl Program {
                 }
             }
             start = end;
+            if keep_frame && matches!(block.terminator, End::Return(_)) {
+                writeln!(out, "    asm @rg.asm.frame_fence()")?;
+            }
             match block.terminator {
                 End::Jump(next) => writeln!(out, "    jump ^{next}")?,
                 End::Branch(cond, yes, no) => {

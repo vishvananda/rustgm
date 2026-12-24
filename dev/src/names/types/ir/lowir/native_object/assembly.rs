@@ -50,6 +50,28 @@ impl Unit<'_> {
         Ok(id)
     }
 
+    /// Zero-byte assembly barrier that keeps the caller's stack frame live
+    /// across tail-position calls when the frame has over-aligned (>16-byte)
+    /// object slots, preventing CPPGM's -O3 sibling tail-call pass from
+    /// freeing a dynamically realigned slot before the callee reads it.
+    pub(super) fn frame_fence(&mut self) -> io::Result<u32> {
+        if let Some(id) = self.frame_fence {
+            return Ok(id);
+        }
+        let packet = abi::Assembly {
+            dialect: 1,
+            memory: 0,
+            properties: 1,
+            state_read: 24,
+            state_write: 0,
+            arguments: 0,
+            ..abi::Assembly::default()
+        };
+        let id = self.context.assembly(&packet)?;
+        self.frame_fence = Some(id);
+        Ok(id)
+    }
+
     pub(super) fn memory_assembly(&mut self, operation: MemoryAssembly) -> io::Result<u32> {
         use super::super::memory_assembly::{
             argument_count, instruction_text, memory_effects, operands,

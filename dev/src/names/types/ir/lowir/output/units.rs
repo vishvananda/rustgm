@@ -314,6 +314,7 @@ impl Symbols {
 #[derive(Default)]
 pub(super) struct Templates {
     black_box: bool,
+    frame_fence: bool,
     streaming: u32,
     scalar: u16,
     memory: u32,
@@ -325,6 +326,12 @@ impl From<&Program> for Templates {
     fn from(program: &Program) -> Self {
         Self {
             black_box: program.black_box_assembly,
+            frame_fence: program.linkage.joined
+                && program
+                    .procedures
+                    .iter()
+                    .filter_map(|procedure| program.procedure_body(procedure))
+                    .any(Function::needs_frame_fence),
             streaming: program.streaming_assembly,
             scalar: program.scalar_assembly,
             memory: program.memory_assembly,
@@ -343,7 +350,15 @@ impl Templates {
                 new.$field = additional;
             )+};
         }
-        retain_new!(black_box, streaming, scalar, memory, float, masked);
+        retain_new!(
+            black_box,
+            frame_fence,
+            streaming,
+            scalar,
+            memory,
+            float,
+            masked
+        );
         new
     }
 
@@ -363,6 +378,12 @@ impl Templates {
                 "    }}
   }}
 }}"
+            )?;
+        }
+        if self.frame_fence {
+            writeln!(
+                out,
+                "assembly @rg.asm.frame_fence intel none 1 24 0 0 {{\n}}"
             )?;
         }
         super::super::assembly::write_templates(&mut out, self.streaming)?;
