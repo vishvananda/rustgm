@@ -188,6 +188,7 @@ pub(super) struct SelectedReceiver {
     pub(super) dereferences: u8,
     pub(super) borrow: Option<bool>,
     unsize: bool,
+    pub(super) const_pointer: bool,
     pub(super) borrow_term: Option<Term>,
     pub(super) argument_borrows: Option<NonZeroU32>,
     lifetimes: ReceiverLifetimes,
@@ -2388,6 +2389,7 @@ impl Body<'_, '_> {
                     dereferences: 0,
                     borrow,
                     unsize: false,
+                    const_pointer: false,
                     borrow_term: None,
                     argument_borrows: None,
                     lifetimes: ReceiverLifetimes::Ordinary,
@@ -2474,7 +2476,7 @@ impl Body<'_, '_> {
                 if regions != List::EMPTY && arguments != List::EMPTY);
         for dereferences in 0..=count {
             let mut base = referents[dereferences];
-            for mut borrow in [None, Some(false), Some(true)] {
+            for borrow in [None, Some(false), Some(true)] {
                 let start = if let Some(mutable) = borrow {
                     if retain_lookup_types && !mutable {
                         base = self
@@ -2487,7 +2489,7 @@ impl Body<'_, '_> {
                     dereferences + 1
                 };
                 let candidate_layers = &layers[start..=count];
-                let mut selected = if let Some(method) = pointer_method
+                let selected = if let Some(method) = pointer_method
                     && candidate_layers.is_empty()
                 {
                     MethodSelection::BuiltinInherent(target, method)
@@ -2612,48 +2614,23 @@ impl Body<'_, '_> {
                     dereferenced,
                     (retain_lookup_types, defer_lookups, constructor.is_some()),
                 )?;
-                let mut place_depth = dereferences;
-                // Keep a place reborrow when receiver lookup selected an
-                // inferred reference-valued Self. Other shared thin
-                // receivers can pass their existing pointer.
-                if borrow.is_none()
-                    && dereferences < count
-                    && (layers[dereferences + 1] == ReceiverLayer::Mutable
-                        || matches!(target_shape, Some(Shape::Object(..)))
-                        || self.reborrow_method_receiver(
-                            &selected,
-                            referents[dereferences],
-                            referents[dereferences + 1],
-                        ))
-                {
-                    place_depth += 1;
-                    borrow = Some(layers[place_depth] == ReceiverLayer::Mutable);
-                    if let MethodSelection::Trait(LexicalSelection::Inferred {
-                        subject,
-                        autoref,
-                        ..
-                    }) = &mut selected
-                        && *subject == referents[dereferences]
-                    {
-                        // A reference-valued Self uses the region of the
-                        // place reborrow.
-                        *subject = referents[place_depth];
-                        *autoref = borrow;
-                    }
-                }
-                return Ok(Some((
-                    selected,
-                    SelectedReceiver {
-                        base: referents[place_depth],
-                        dereferences: u8::try_from(place_depth)?,
-                        borrow,
-                        unsize: false,
-                        borrow_term: None,
-                        argument_borrows: None,
-                        lifetimes,
-                        inspection,
-                    },
-                )));
+                return self
+                    .finish_dot_receiver(
+                        selected,
+                        (&layers[..=count], &referents[..=count]),
+                        (dereferences, borrow, target_shape),
+                        (lifetimes, inspection),
+                    )
+                    .map(Some);
+            }
+            if let Some(const_ptr) = self.select_const_pointer_receiver(
+                site,
+                name,
+                referents[dereferences],
+                u8::try_from(dereferences)?,
+                (&mut lexical, &mut unavailable),
+            )? {
+                return Ok(Some(const_ptr));
             }
         }
         let slice = self.select_slice_receiver(

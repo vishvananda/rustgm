@@ -2961,7 +2961,18 @@ impl Body<'_, '_> {
                 Literal::String(..) => unreachable!(),
             })
         })?;
-        if let Some(message) = overflow {
+        if let Some(message) = overflow
+            && !self
+                .checker
+                .graph
+                .expansion
+                .as_ref()
+                .is_some_and(|expansion| {
+                    expansion
+                        .imported_root(site.file, self.checker.span(site))
+                        .is_some()
+                })
+        {
             self.checker.overflowing_literal(site, message)?;
         }
         Ok(Scalar {

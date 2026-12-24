@@ -1863,6 +1863,7 @@ impl Body<'_, '_> {
         let projected_result_premise =
             self.projected_result_ready(def, actuals, result, predicates(), &refers_to_result);
         let callable_output = self.checker.graph.callable_output_member();
+        let written_lifetimes = specialized.is_none();
         let mut equations: Vec<_> = predicates()
             .filter_map(|predicate| {
                 let Predicate::ProjectionEq(left, right) = predicate else {
@@ -1950,6 +1951,14 @@ impl Body<'_, '_> {
                     }
                     && match types.get(subject) {
                         Shape::Parameter(parent, _) => settled_parameter(parent),
+                        Shape::Reference(_, region, inner)
+                            if !written_lifetimes || region == Region::Static =>
+                        {
+                            matches!(
+                                types.get(inner),
+                                Shape::Parameter(parent, _) if settled_parameter(parent)
+                            )
+                        }
                         Shape::Projection(..)
                             if !types.has_regions(left) && arguments == store::List::EMPTY =>
                         {
@@ -1979,39 +1988,13 @@ impl Body<'_, '_> {
                 {
                     return None;
                 }
-                let Shape::Parameter(formal, _) = types.get(subject) else {
-                    return None;
-                };
-                let Argument::Type(ty) = self.function_argument(def, actuals, formal)? else {
-                    return None;
-                };
-                let terms = &self.scratch.terms;
-                let root = terms.find_root(ty);
-                let structured = match terms.shape(types, root) {
-                    Some(Shape::Aggregate(..)) => true,
-                    // A borrowed collection can supply a producer whose
-                    // element is still open. Its callback can then infer
-                    // the element by writing through a projected reference.
-                    Some(Shape::Reference(..)) => {
-                        infer_destination && terms.is_aggregate_reference(types, root)
-                    }
-                    // The callback inputs can determine a generic function
-                    // item's substitutions before its result is known.
-                    Some(Shape::Item(..)) => callable_output == Some(member) && infer_destination,
-                    // A tuple impl can expose an open element directly,
-                    // as in `(O, A, S): Invariants<Align = A>`.
-                    Some(
-                        Shape::Tuple(..)
-                        | Shape::Array(..)
-                        | Shape::DependentArray(..)
-                        | Shape::Slice(_),
-                    ) => infer_arguments,
-                    // A return-position impl Trait still exposes its
-                    // associated equalities when some captures are open.
-                    Some(Shape::Opaque(..)) => infer_destination,
-                    _ => false,
-                };
-                (root.concrete().is_none() && structured).then_some((
+                let root = self.structured_projection_operand(
+                    (def, actuals),
+                    (subject, member),
+                    callable_output,
+                    (written_lifetimes, infer_arguments, infer_destination),
+                )?;
+                Some((
                     left,
                     right,
                     Some((root, infer_destination)),
@@ -2019,7 +2002,6 @@ impl Body<'_, '_> {
                 ))
             })
             .collect();
-        let written_lifetimes = specialized.is_none();
         if infer_arguments {
             let predicates: Vec<_> = predicates().collect();
             let call = (item, arguments);
@@ -2058,6 +2040,71 @@ impl Body<'_, '_> {
             self.advance_callable_traits()?;
         }
         Ok(())
+    }
+
+    fn structured_projection_operand(
+        &self,
+        (def, actuals): (DefId, &[Argument]),
+        (subject, member): (TypeId, DefId),
+        callable_output: Option<DefId>,
+        (written_lifetimes, infer_arguments, infer_destination): (bool, bool, bool),
+    ) -> Option<Term> {
+        let types = &self.checker.typed.types;
+        let (formal, subject_ref) = match types.get(subject) {
+            Shape::Parameter(formal, _) => (formal, false),
+            Shape::Reference(_, region, referent)
+                if !written_lifetimes || region == Region::Static =>
+            {
+                let Shape::Parameter(formal, _) = types.get(referent) else {
+                    return None;
+                };
+                (formal, true)
+            }
+            _ => return None,
+        };
+        let Argument::Type(ty) = self.function_argument(def, actuals, formal)? else {
+            return None;
+        };
+        let terms = &self.scratch.terms;
+        let root = terms.find_root(ty);
+        let structured = match terms.shape(types, root) {
+            Some(Shape::Aggregate(..)) => true,
+            // A borrowed collection, array, slice, or tuple can supply
+            // a producer whose element is still open, such as
+            // `IntoIterator<Item = Elem>` for `&[1, 2, 3]`.
+            Some(Shape::Reference(_, _, referent)) => {
+                !subject_ref
+                    && infer_destination
+                    && (terms.is_aggregate_reference(types, root)
+                        || matches!(
+                            terms.shape(types, terms.find_root(referent)),
+                            Some(
+                                Shape::Array(..)
+                                    | Shape::DependentArray(..)
+                                    | Shape::Slice(_)
+                                    | Shape::Tuple(..)
+                            )
+                        ))
+            }
+            // The callback inputs can determine a generic function
+            // item or function pointer's output before its type
+            // arguments settle.
+            Some(Shape::Item(..) | Shape::Function { .. }) => {
+                !subject_ref && callable_output == Some(member) && infer_destination
+            }
+            // A tuple impl can expose an open element directly,
+            // as in `(O, A, S): Invariants<Align = A>`, and a borrowed
+            // array/slice/tuple subject (`&'a Iter: IntoIterator<Item = Elem>`)
+            // can expose its element before numeric fallback.
+            Some(
+                Shape::Tuple(..) | Shape::Array(..) | Shape::DependentArray(..) | Shape::Slice(_),
+            ) => infer_arguments,
+            // A return-position impl Trait still exposes its
+            // associated equalities when some captures are open.
+            Some(Shape::Opaque(..)) => !subject_ref && infer_destination,
+            _ => false,
+        };
+        (root.concrete().is_none() && structured).then_some(root)
     }
 
     /// An associated equality determines an open type argument once its
@@ -2367,6 +2414,22 @@ impl Body<'_, '_> {
                 self.prepare_opaque_contract(source, subject)?;
             }
         }
+        let mut deferred_object_results = Vec::new();
+        if self.scratch.terms.has_deferred_objects() {
+            for request in &pending {
+                if request.regions == store::List::EMPTY
+                    && request.arguments.is_empty()
+                    && request.family.is_none()
+                    && let Some(bound_result) = self.deferred_object_projection_target(
+                        source,
+                        request.member,
+                        request.subject,
+                    )?
+                {
+                    deferred_object_results.push((request.result, bound_result));
+                }
+            }
+        }
         // Match the parent against the call's actual operands, then let its
         // associated result constrain the same inference terms as the call.
         self.resolve_call_projections(source, left, pending, false, ProjectionInputs::Infer)?;
@@ -2407,7 +2470,145 @@ impl Body<'_, '_> {
         } else {
             Relation::Equal
         };
-        self.relate(left, right, relation, source).map(|_| ())
+        self.relate(left, right, relation, source)?;
+        if !deferred_object_results.is_empty() {
+            for (result, bound_result) in deferred_object_results {
+                self.relate(result, bound_result, Relation::Equal, source)?;
+            }
+            if self.checker.graph.has_source_sysroot() {
+                self.settle_call_equation(source)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Reads an associated type binding directly from a deferred trait object,
+    /// peeling forwarding wrapper impls such as `Box<dyn Iterator<Item = ?T>>`
+    /// or `&mut dyn Iterator<Item = ?T>` so call equations can infer `?T`.
+    fn deferred_object_projection_target(
+        &mut self,
+        source: Site,
+        mut member: DefId,
+        subject: Term,
+    ) -> Result<Option<Term>> {
+        let mut current = self.scratch.terms.find_root(subject);
+        for _ in 0..16 {
+            if self.scratch.terms.is_deferred_object(current) {
+                let types = &self.checker.typed.types;
+                let Some(bounds) = self.scratch.terms.object_bound_terms(types, current) else {
+                    return Ok(None);
+                };
+                let mut found = None;
+                for (bound, arguments) in bounds {
+                    let store::ObjectBound::Equality(bound_member, inputs, result) = bound else {
+                        continue;
+                    };
+                    if bound_member == member
+                        && inputs.binders == 0
+                        && inputs.lifetimes == store::List::EMPTY
+                        && arguments.is_empty()
+                        && found.replace(result).is_some_and(|prev| prev != result)
+                    {
+                        return Ok(None);
+                    }
+                }
+                return Ok(found);
+            }
+            let Some((trait_def, _)) = self.checker.typed.types.projection_header(member) else {
+                return Ok(None);
+            };
+            let shape = self.shape(current).1;
+            if self.checker.metadata_work.is_some() {
+                self.checker
+                    .demand_impls_for_shape(source, trait_def, shape)?;
+            }
+            let Some(results) = self.checker.typed.traits.results.as_ref() else {
+                return Ok(None);
+            };
+            let types = &self.checker.typed.types;
+            let terms = &self.scratch.terms;
+            let mut next = None;
+            for implementation in &self.checker.typed.traits.implementations {
+                if implementation.application.definition != trait_def
+                    || self
+                        .checker
+                        .graph
+                        .policy_flag(implementation.owner, crate::names::api_policy::NEGATIVE)
+                {
+                    continue;
+                }
+                let Some(assoc_def) = results
+                    .members(implementation.owner)
+                    .iter()
+                    .find(|&&(decl, _)| decl == member)
+                    .map(|&(_, def)| def)
+                else {
+                    continue;
+                };
+                let Some(assoc_ty) = self.checker.typed.definitions[assoc_def.index()] else {
+                    continue;
+                };
+                let Shape::Projection(
+                    next_member,
+                    proj_subject,
+                    store::List::EMPTY,
+                    store::List::EMPTY,
+                ) = types.get(assoc_ty)
+                else {
+                    continue;
+                };
+                let Shape::Parameter(param_def, _) = types.get(proj_subject) else {
+                    continue;
+                };
+                let candidate = match (types.get(implementation.application.subject), shape) {
+                    (Shape::Parameter(impl_param, _), _) if impl_param == param_def => {
+                        (next_member != member).then_some((next_member, current))
+                    }
+                    (
+                        Shape::Reference(impl_mut, _, impl_ref),
+                        Some(Shape::Reference(actual_mut, _, actual_ref)),
+                    ) if impl_mut == actual_mut
+                        && matches!(types.get(impl_ref), Shape::Parameter(p, _) if p == param_def) =>
+                    {
+                        Some((next_member, terms.find_root(actual_ref)))
+                    }
+                    (
+                        Shape::Aggregate(impl_def, _, _, impl_args),
+                        Some(Shape::Aggregate(actual_def, _, _, actual_args)),
+                    ) if impl_def == actual_def => {
+                        let impl_slice = types.arguments.get(impl_args);
+                        let actual_slice = terms.item_arguments(types, current, actual_args);
+                        impl_slice
+                            .iter()
+                            .zip(actual_slice)
+                            .find_map(|(&formal, &actual)| {
+                                let (Argument::Type(formal), Argument::Type(actual)) =
+                                    (formal, actual)
+                                else {
+                                    return None;
+                                };
+                                matches!(
+                                    formal.concrete().map(|ty| types.get(ty)),
+                                    Some(Shape::Parameter(p, _)) if p == param_def
+                                )
+                                .then_some((next_member, terms.find_root(actual)))
+                            })
+                    }
+                    _ => None,
+                };
+                if let Some(step) = candidate
+                    && next.replace(step).is_some_and(|prev| prev != step)
+                {
+                    return Ok(None);
+                }
+            }
+            let Some((next_member, next_subject)) = next else {
+                return Ok(None);
+            };
+            member = next_member;
+            current = next_subject;
+        }
+        Ok(None)
     }
 }
 

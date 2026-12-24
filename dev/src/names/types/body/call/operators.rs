@@ -160,6 +160,20 @@ impl Body<'_, '_> {
                         | BinaryOp::BitXor
                 )
             );
+        let same_width_assign = source.is_some()
+            && matches!(
+                operator,
+                Operator::Binary(
+                    BinaryOp::AddAssign
+                        | BinaryOp::SubAssign
+                        | BinaryOp::MulAssign
+                        | BinaryOp::DivAssign
+                        | BinaryOp::RemAssign
+                        | BinaryOp::AndAssign
+                        | BinaryOp::OrAssign
+                        | BinaryOp::XorAssign
+                )
+            );
         let assign = matches!(operator, Operator::Binary(op) if op.precedence() == crate::operator::ASSIGNMENT);
         if source.is_some()
             && (shift || same_width || assign)
@@ -178,8 +192,8 @@ impl Body<'_, '_> {
                 (!assign).then_some((result, shift, method)),
             ));
         }
-        if (shift || same_width)
-            && self.shape(result).1.is_none()
+        if (shift || same_width || same_width_assign)
+            && (same_width_assign || self.shape(result).1.is_none())
             && let Some(rhs) = input
             && let Some(left) = self.numeric_operator_operand(subject.term)
             && let Some(right) = self.numeric_operator_operand(rhs)
@@ -188,10 +202,12 @@ impl Body<'_, '_> {
             // primitive implementation. A shift returns the width of its
             // left operand, independently of the shift count's type.
             // The operator call still requires the selected implementation.
-            if same_width {
+            if same_width || same_width_assign {
                 self.unify(left, right, site)?;
             }
-            self.unify(result, left, site)?;
+            if !same_width_assign {
+                self.unify(result, left, site)?;
+            }
         }
         self.scratch.operations.push((
             site,
@@ -234,6 +250,23 @@ impl Body<'_, '_> {
             // another operation. Primitive arithmetic and shifts return
             // the left operand's type, including for unequal shift widths.
             let Some((output, shift, method)) = output else {
+                if let Syntax::Binary(op, ..) = self.checker.syntax(site)
+                    && matches!(
+                        op.kind,
+                        BinaryOp::AddAssign
+                            | BinaryOp::SubAssign
+                            | BinaryOp::MulAssign
+                            | BinaryOp::DivAssign
+                            | BinaryOp::RemAssign
+                            | BinaryOp::AndAssign
+                            | BinaryOp::OrAssign
+                            | BinaryOp::XorAssign
+                    )
+                    && let Some(left) = self.numeric_operator_operand(subject)
+                    && let Some(right) = self.numeric_operator_operand(other)
+                {
+                    self.unify(left, right, site)?;
+                }
                 continue;
             };
             if let Some(left) = self.numeric_operator_operand(subject)
