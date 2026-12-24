@@ -1682,6 +1682,23 @@ impl Checker<'_> {
         Ok(())
     }
 
+    fn trait_argument_formed(
+        types: &Types,
+        assumptions: &Assumptions,
+        ty: TypeId,
+        require_sized: bool,
+    ) -> bool {
+        let sized =
+            |element| proof::cap_holds(types, assumptions, element, regions::Capability::Sized);
+        let formed = if types.well_formed(ty) {
+            true
+        } else {
+            let mut elements = Vec::new();
+            types.formation_sized_requirements(ty, &mut elements) && elements.into_iter().all(sized)
+        };
+        formed && (!require_sized || sized(ty))
+    }
+
     fn prove_trait_application(
         &mut self,
         source: Site,
@@ -1745,8 +1762,12 @@ impl Checker<'_> {
         {
             if let Argument::Type(ty) = *argument {
                 let ty = ty.resolved_type()?;
-                let types = &work.checker.typed.types;
-                if !types.well_formed(ty) || parameter.sized && !types.sized(ty) {
+                if !Self::trait_argument_formed(
+                    &work.checker.typed.types,
+                    assumptions,
+                    ty,
+                    parameter.sized,
+                ) {
                     return Err(work.checker.error(source, failure));
                 }
                 proof.well_formed(&work.checker.typed, ty, false, source);
@@ -2681,7 +2702,7 @@ impl Annotation<'_, '_> {
             subject,
             definition,
             arguments,
-            (&[], RegionOrigin::Annotation, false),
+            (&[], RegionOrigin::Annotation, self.local),
             Some(source),
         )
     }

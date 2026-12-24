@@ -8,6 +8,19 @@ use crate::on_demand::OnDemand;
 type ArgumentEquations = HashMap<(DefId, TypeId), Option<TypeId>>;
 
 #[derive(Default)]
+pub(super) struct OrdinaryEquations {
+    pub(super) map: HashMap<TypeId, Option<TypeId>>,
+    pub(super) ambiguous: Vec<(TypeId, TypeId)>,
+}
+
+impl OrdinaryEquations {
+    fn clear(&mut self) {
+        self.map.clear();
+        self.ambiguous.clear();
+    }
+}
+
+#[derive(Default)]
 pub(in crate::names::types) struct Assumptions {
     pub(in crate::names::types) source_body: bool,
     pub(in crate::names::types) feature_owner: Option<DefId>,
@@ -19,7 +32,7 @@ pub(in crate::names::types) struct Assumptions {
     pub(super) seen: HashSet<Application>,
     pub(in crate::names::types::declarations::traits) result_contracts:
         Option<Box<ResultContracts>>,
-    pub(super) equations: Option<Box<HashMap<TypeId, Option<TypeId>>>>,
+    pub(super) equations: Option<Box<OrdinaryEquations>>,
     pub(super) conflicting_equations: OnDemand<Vec<(TypeId, TypeId, bool)>>,
     pub(in crate::names::types::declarations::traits) quantified: Option<Box<quantified::Premises>>,
     pub(super) quantified_outlives: std::cell::OnceCell<Box<HashSet<regions::quantified::Id>>>,
@@ -720,12 +733,13 @@ impl Assumptions {
             if let Some(equations) = &mut self.equations {
                 // Substitution can intern types reported by inspection.
                 // Replay equations in canonical ID order and preserve conflicts.
-                let mut originals: Vec<_> = equations.iter().map(|(&l, &r)| (l, r)).collect();
+                let mut originals: Vec<_> = equations.map.iter().map(|(&l, &r)| (l, r)).collect();
                 originals.sort_unstable_by_key(|&(left, _)| left.index());
                 for (left, right) in originals {
                     let left = substitute.apply(types, left, 0, &env);
                     let right = right.map(|ty| substitute.apply(types, ty, 0, &env));
                     equations
+                        .map
                         .entry(left)
                         .and_modify(|known| {
                             if *known != right {
@@ -734,6 +748,12 @@ impl Assumptions {
                         })
                         .or_insert(right);
                 }
+                let mut ambiguous = std::mem::take(&mut equations.ambiguous);
+                for (left, right) in &mut ambiguous {
+                    *left = substitute.apply(types, *left, 0, &env);
+                    *right = substitute.apply(types, *right, 0, &env);
+                }
+                equations.ambiguous = ambiguous;
             }
             if let Some(quantified) = &mut self.quantified {
                 quantified.aliases(&mut checker.typed, substitute, arguments);
@@ -1201,6 +1221,7 @@ impl Assumptions {
         if let Some(quantified) = &mut self.quantified {
             quantified.index_receivers(&mut checker.typed.types);
         }
+        self.reconcile_equations(checker, context)?;
         self.normalize_premises(checker, context)
     }
 
@@ -1360,7 +1381,9 @@ impl Assumptions {
                 if let Some(&Some(result)) = equations.get(&(member, receiver)) {
                     let shape = Shape::Projection(member, receiver, List::EMPTY, List::EMPTY);
                     let existing = self.equations.as_ref().and_then(|equations| {
-                        equations.get(&env.checker.typed.types.find_shape(shape)?)
+                        equations
+                            .map
+                            .get(&env.checker.typed.types.find_shape(shape)?)
                     });
                     if existing.is_none_or(|&known| known == Some(result)) {
                         return Ok(result.into());
@@ -1476,7 +1499,9 @@ impl Assumptions {
     }
 
     fn equation_count(&self) -> usize {
-        self.equations.as_deref().map_or(0, HashMap::len)
+        self.equations
+            .as_deref()
+            .map_or(0, |equations| equations.map.len())
             + self
                 .result_contracts
                 .as_deref()
@@ -1659,7 +1684,7 @@ impl Assumptions {
         };
         let types = &checker.typed.types;
         let mut copies = Vec::new();
-        for (&left, &right) in equations {
+        for (&left, &right) in &equations.map {
             let Some(right) = right else { continue };
             let Shape::Projection(member, subject, lifetimes, arguments) = types.get(left) else {
                 continue;
@@ -1691,6 +1716,135 @@ impl Assumptions {
             .subjects
             .as_ref()
             .is_none_or(|subjects| !subjects.contains(&goal))
+    }
+
+    pub(in crate::names::types) fn record_equation(&mut self, left: TypeId, right: TypeId) {
+        self.record_ordinary_equation(left, right, false);
+    }
+
+    // A method's `F: Feed<Item = Self::Part>` contributes one equation.
+    // Selecting the impl's `Part` changes its right side. Update that
+    // promise before adding the selected clauses so the two spellings do
+    // not conflict. Leave other results and actual conflicts untouched.
+    pub(in crate::names::types::declarations::traits) fn select_equation_result(
+        &mut self,
+        left: TypeId,
+        original: TypeId,
+        result: TypeId,
+    ) {
+        if let Some(Some(known)) = self
+            .equations
+            .as_mut()
+            .and_then(|equations| equations.map.get_mut(&left))
+            && *known == original
+        {
+            *known = result;
+        }
+    }
+
+    pub(super) fn record_inherited_equation(&mut self, left: TypeId, right: TypeId) {
+        self.record_ordinary_equation(left, right, true);
+    }
+
+    fn resolve_equation_chain(
+        map: &HashMap<TypeId, Option<TypeId>>,
+        mut ty: TypeId,
+    ) -> Option<TypeId> {
+        for _ in 0..16 {
+            match map.get(&ty).copied() {
+                Some(Some(next)) if next != ty => ty = next,
+                Some(None) => return None,
+                _ => return Some(ty),
+            }
+        }
+        None
+    }
+
+    fn record_ordinary_equation(&mut self, left: TypeId, right: TypeId, inherited: bool) {
+        let equations = self.equations.get_or_insert_with(Box::default);
+        let existing = equations.map.get(&left).copied();
+        match existing {
+            None => {
+                equations.map.insert(left, Some(right));
+            }
+            Some(Some(previous)) if previous == right => {}
+            Some(Some(previous)) => {
+                if let (Some(a), Some(b)) = (
+                    Self::resolve_equation_chain(&equations.map, previous),
+                    Self::resolve_equation_chain(&equations.map, right),
+                ) && a == b
+                    && a != left
+                {
+                    equations.map.insert(left, Some(a));
+                    return;
+                }
+                if let Some(conflicts) = self.conflicting_equations.get_mut() {
+                    conflicts.push((left, previous, false));
+                    conflicts.push((left, right, inherited));
+                }
+                equations.ambiguous.push((left, previous));
+                equations.ambiguous.push((left, right));
+                equations.map.insert(left, None);
+            }
+            Some(None) => {
+                if let Some(conflicts) = self.conflicting_equations.get_mut() {
+                    conflicts.push((left, right, inherited));
+                }
+                equations.ambiguous.push((left, right));
+            }
+        }
+    }
+
+    pub(super) fn reconcile_equations(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+    ) -> Result<()> {
+        if self
+            .equations
+            .as_deref()
+            .is_none_or(|equations| equations.ambiguous.is_empty())
+        {
+            return Ok(());
+        }
+        loop {
+            let candidates = self
+                .equations
+                .as_deref()
+                .map_or(&[][..], |equations| equations.ambiguous.as_slice())
+                .to_vec();
+            if candidates.is_empty() {
+                break;
+            }
+            let mut normalized: Vec<_> = candidates.iter().map(|&(_, right)| right).collect();
+            self.normalize_equations(checker, source, &mut normalized, 0)?;
+            let mut agreed: HashMap<TypeId, Option<TypeId>> = HashMap::default();
+            for (&(left, _), right) in candidates.iter().zip(normalized) {
+                agreed
+                    .entry(left)
+                    .and_modify(|known| {
+                        if *known != Some(right) {
+                            *known = None;
+                        }
+                    })
+                    .or_insert(Some(right));
+            }
+            let mut progress = false;
+            let equations = self.equations.as_deref_mut().ok_or(Missing("equations"))?;
+            for (left, unified) in agreed {
+                if let Some(unified) = unified
+                    && unified != left
+                {
+                    equations.map.insert(left, Some(unified));
+                    equations.ambiguous.retain(|&(entry, _)| entry != left);
+                    progress = true;
+                }
+            }
+            if !progress {
+                break;
+            }
+        }
+        Ok(())
     }
 }
 

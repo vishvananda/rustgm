@@ -164,48 +164,6 @@ impl Assumptions {
             .map(|result| result.unwrap_or(projection))
     }
 
-    pub(in crate::names::types) fn record_equation(&mut self, left: TypeId, right: TypeId) {
-        self.record_ordinary_equation(left, right, false);
-    }
-
-    // A method's `F: Feed<Item = Self::Part>` contributes one equation.
-    // Selecting the impl's `Part` changes its right side. Update that
-    // promise before adding the selected clauses so the two spellings do
-    // not conflict. Leave other results and actual conflicts untouched.
-    pub(in crate::names::types::declarations::traits) fn select_equation_result(
-        &mut self,
-        left: TypeId,
-        original: TypeId,
-        result: TypeId,
-    ) {
-        if let Some(Some(known)) = self.equations.as_mut().and_then(|map| map.get_mut(&left))
-            && *known == original
-        {
-            *known = result;
-        }
-    }
-
-    pub(super) fn record_inherited_equation(&mut self, left: TypeId, right: TypeId) {
-        self.record_ordinary_equation(left, right, true);
-    }
-
-    fn record_ordinary_equation(&mut self, left: TypeId, right: TypeId, inherited: bool) {
-        let known = self
-            .equations
-            .get_or_insert_with(Box::default)
-            .entry(left)
-            .or_insert(Some(right));
-        if *known != Some(right) {
-            if let Some(conflicts) = self.conflicting_equations.get_mut() {
-                if let Some(previous) = *known {
-                    conflicts.push((left, previous, false));
-                }
-                conflicts.push((left, right, inherited));
-            }
-            *known = None;
-        }
-    }
-
     pub(in crate::names::types::declarations) fn track_equation_conflicts(&mut self) {
         self.conflicting_equations.ensure();
     }
@@ -255,7 +213,7 @@ impl Assumptions {
         let ordinary = self
             .equations
             .as_ref()
-            .and_then(|equations| equations.get(&projection));
+            .and_then(|equations| equations.map.get(&projection));
         let result = self
             .result_contracts
             .as_ref()
@@ -281,7 +239,7 @@ impl Assumptions {
     fn has_ordinary_equations(&self) -> bool {
         self.equations
             .as_ref()
-            .is_some_and(|equations| !equations.is_empty())
+            .is_some_and(|equations| !equations.map.is_empty())
             || self
                 .result_contracts
                 .as_ref()
@@ -1906,7 +1864,25 @@ impl TraitProof {
         } else {
             WitnessMode::Matched
         };
-        if checker.is_builtin_call_output(ty) {
+        let has_projected_call_inputs = matches!(
+            checker.typed.types.get(ty),
+            Shape::Projection(_, subject, _, arguments)
+                if checker.typed.types.contains_projection(subject)
+                    || checker
+                        .typed
+                        .types
+                        .arguments
+                        .get(arguments)
+                        .iter()
+                        .any(|&arg| {
+                            matches!(
+                                arg,
+                                Argument::Type(ty)
+                                    if ty.may_contain_projection(&checker.typed.types)
+                            )
+                        })
+        );
+        if checker.is_builtin_call_output(ty) && !has_projected_call_inputs {
             return self
                 .select_call_output(checker, source, assumptions, ty)
                 .map(|result| result.unwrap_or(ty));

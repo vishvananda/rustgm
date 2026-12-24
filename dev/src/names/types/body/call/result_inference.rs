@@ -2448,10 +2448,13 @@ impl Body<'_, '_> {
                 }
             }
         }
+        let nested_projections = pending.len() > 1;
         // Match the parent against the call's actual operands, then let its
         // associated result constrain the same inference terms as the call.
         self.resolve_call_projections(source, left, pending, false, ProjectionInputs::Infer)?;
-        if projected_premise && self.checker.graph.has_source_sysroot() {
+        if projected_premise && self.checker.graph.has_source_sysroot()
+            || nested_projections && self.checker.for_lowir
+        {
             // This equality introduces new projection requests after the
             // signature's results were settled. Complete ready requests so
             // a known operand can constrain the other operand's open types.
