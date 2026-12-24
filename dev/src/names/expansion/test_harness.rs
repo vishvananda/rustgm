@@ -112,56 +112,173 @@ fn string_literal<'a>(
         .then(|| file.source.spelling(token.span))
 }
 
+fn next_cfg_attr_item(
+    source: &crate::source::Source,
+    args: &mut crate::token_tree::Siblings<'_>,
+) -> Option<std::ops::Range<crate::token_tree::TreeId>> {
+    let start = args.next_id();
+    args.peek()?;
+    let mut in_value = false;
+    let mut after_colon_colon = false;
+    let mut angles = 0usize;
+    while let Some((_, tree)) = args.peek() {
+        if tree.is(source, Kind::Punctuation, ",") && (!in_value || angles == 0) {
+            break;
+        }
+        if matches!(tree.kind, TreeKind::Leaf(Kind::Punctuation)) {
+            match source.spelling(tree.span) {
+                "=" if !in_value => {
+                    in_value = true;
+                    after_colon_colon = false;
+                }
+                "::" if in_value => after_colon_colon = true,
+                "<" if in_value && (after_colon_colon || angles != 0) => {
+                    angles += 1;
+                    after_colon_colon = false;
+                }
+                "<<" if in_value && (after_colon_colon || angles != 0) => {
+                    angles += 2;
+                    after_colon_colon = false;
+                }
+                ">" | ">=" if in_value && angles != 0 => {
+                    angles -= 1;
+                    after_colon_colon = false;
+                }
+                ">>" | ">>=" if in_value && angles != 0 => {
+                    angles = angles.saturating_sub(2);
+                    after_colon_colon = false;
+                }
+                _ => after_colon_colon = false,
+            }
+        } else {
+            after_colon_colon = false;
+        }
+        args.next();
+    }
+    let end = args.next_id();
+    args.eat(source, Kind::Punctuation, ",");
+    Some(start..end)
+}
+
+fn apply_test_option<'a>(
+    file: &'a load::File,
+    path: std::ops::Range<crate::token_tree::TreeId>,
+    input: AttributeInput,
+    options: &mut Options<'a>,
+) {
+    if path.end - path.start != 1 {
+        return;
+    }
+    let forest = &file.arena.forest;
+    match (word(file, path.start), input) {
+        ("ignore", AttributeInput::Word) => options.ignore = true,
+        ("ignore", AttributeInput::Value(range)) => {
+            options.ignore = true;
+            options.ignore_message = string_literal(file, &range);
+        }
+        ("should_panic", AttributeInput::Word) => options.should_panic = ShouldPanic::Yes,
+        ("should_panic", AttributeInput::Value(range)) => {
+            options.should_panic = ShouldPanic::new(string_literal(file, &range));
+        }
+        ("should_panic", AttributeInput::Group(group)) => {
+            let contents: Vec<_> = forest.group_contents(group).map(|(id, _)| id).collect();
+            let trimmed = match contents.as_slice() {
+                [rest @ .., last]
+                    if forest.nodes[*last as usize].is(&file.source, Kind::Punctuation, ",") =>
+                {
+                    rest
+                }
+                other => other,
+            };
+            let expected = match trimmed {
+                [name, equals, value]
+                    if word(file, *name) == "expected"
+                        && file.source.spelling(forest.nodes[*equals as usize].span) == "=" =>
+                {
+                    string_literal(file, &(*value..*value + 1))
+                }
+                _ => None,
+            };
+            options.should_panic = ShouldPanic::new(expected);
+        }
+        _ => {}
+    }
+}
+
+fn collect_cfg_attr_options<'a>(
+    file: &'a load::File,
+    (span, style): (crate::source::Span, crate::token_tree::Style),
+    tokens: crate::token_tree::Siblings<'_>,
+    effects_end: u32,
+    cursor: &mut u32,
+    options: &mut Options<'a>,
+) -> ExpandResult<()> {
+    if *cursor >= effects_end {
+        return Ok(());
+    }
+    let effect = *cursor;
+    *cursor += 1;
+    let row = &file.configuration.effects[effect as usize];
+    let (path, input) = attribute::meta_syntax(&file.source, tokens, span, style)
+        .map_err(|_| Missing("configured test attribute syntax"))?;
+    match row.effect {
+        Effect::Keep => apply_test_option(file, path, input, options),
+        Effect::CfgAttr(true) => {
+            let AttributeInput::Group(group) = input else {
+                return Ok(());
+            };
+            let forest = &file.arena.forest;
+            let mut args = forest.group_contents(group);
+            for (_, tree) in args.by_ref() {
+                if tree.is(&file.source, Kind::Punctuation, ",") {
+                    break;
+                }
+            }
+            while let Some(range) = next_cfg_attr_item(&file.source, &mut args) {
+                if *cursor >= effects_end {
+                    break;
+                }
+                collect_cfg_attr_options(
+                    file,
+                    (span, style),
+                    forest.siblings(range),
+                    effects_end,
+                    cursor,
+                    options,
+                )?;
+            }
+        }
+        Effect::Cfg(_) | Effect::CfgAttr(false) => {}
+    }
+    Ok(())
+}
+
 /// `#[ignore]`, `#[ignore = "why"]`, `#[should_panic]`,
 /// `#[should_panic = "text"]` and `#[should_panic(expected = "text")]` on
-/// the test's attribute owner.
+/// the test's attribute owner, including attributes selected by `#[cfg_attr]`.
 fn test_options(file: &load::File, effects: std::ops::Range<u32>) -> ExpandResult<Options<'_>> {
     let mut options = Options::default();
     let forest = &file.arena.forest;
-    for effect in effects {
-        let row = &file.configuration.effects[effect as usize];
-        if !matches!(row.effect, Effect::Keep) {
+    let mut cursor = effects.start;
+    while cursor < effects.end {
+        let row = &file.configuration.effects[cursor as usize];
+        if row.parent.is_some() {
+            cursor += 1;
             continue;
         }
         let capture = &file.arena.attributes[row.capture as usize];
         let Some(bracket) = capture.bracket else {
+            cursor += 1;
             continue;
         };
-        let tokens = match file.configuration.selected_attribute(effect) {
-            Some(range) => forest.siblings(range),
-            None => forest.group_contents(bracket),
-        };
-        let (path, input) =
-            attribute::meta_syntax(&file.source, tokens, capture.span, capture.style)
-                .map_err(|_| Missing("configured test attribute syntax"))?;
-        if path.end - path.start != 1 {
-            continue;
-        }
-        match (word(file, path.start), input) {
-            ("ignore", AttributeInput::Word) => options.ignore = true,
-            ("ignore", AttributeInput::Value(range)) => {
-                options.ignore = true;
-                options.ignore_message = string_literal(file, &range);
-            }
-            ("should_panic", AttributeInput::Word) => options.should_panic = ShouldPanic::Yes,
-            ("should_panic", AttributeInput::Value(range)) => {
-                options.should_panic = ShouldPanic::new(string_literal(file, &range));
-            }
-            ("should_panic", AttributeInput::Group(group)) => {
-                let contents: Vec<_> = forest.group_contents(group).map(|(id, _)| id).collect();
-                let expected = match contents.as_slice() {
-                    [name, equals, value]
-                        if word(file, *name) == "expected"
-                            && file.source.spelling(forest.nodes[*equals as usize].span) == "=" =>
-                    {
-                        string_literal(file, &(*value..*value + 1))
-                    }
-                    _ => None,
-                };
-                options.should_panic = ShouldPanic::new(expected);
-            }
-            _ => {}
-        }
+        collect_cfg_attr_options(
+            file,
+            (capture.span, capture.style),
+            forest.group_contents(bracket),
+            effects.end,
+            &mut cursor,
+            &mut options,
+        )?;
     }
     Ok(options)
 }
