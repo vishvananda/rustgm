@@ -2365,7 +2365,34 @@ impl Body<'_, '_> {
                     super::RegionCoercion::SameShape,
                 ));
                 self.unify(view, expected, source)?;
-                return Ok(self.replace_call_result(signature, view));
+                let bound =
+                    self.signature_regions(view, |region| matches!(region, Region::Bound { .. }));
+                let signature_view = if matches!(self.shape(view).1, Some(Shape::Closure(..)))
+                    || !bound.is_empty()
+                {
+                    // Lift caller-frame lifetimes back under the callable's binder.
+                    self.scratch.substitutions.reset();
+                    self.map_closure_component(
+                        source,
+                        view,
+                        0,
+                        &|region, nesting| {
+                            Some(match region {
+                                Region::Bound { depth, index } if depth >= nesting => {
+                                    Region::Bound {
+                                        depth: depth + 1,
+                                        index,
+                                    }
+                                }
+                                _ => region,
+                            })
+                        },
+                        &mut ComponentMap::default(),
+                    )?
+                } else {
+                    view
+                };
+                return Ok(self.replace_call_result(signature, signature_view));
             }
         }
         self.unify(result, expected, source)?;

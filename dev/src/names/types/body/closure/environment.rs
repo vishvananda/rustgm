@@ -377,7 +377,13 @@ impl Uses {
                 if let Some(Shape::Reference(mutable, region, _)) =
                     terms.shape(types, terms.find_root(reference))
                 {
-                    origin = Some((region, mutable));
+                    if !mutable {
+                        // A reborrow stops at the innermost shared dereference:
+                        // copying that shared reference out of an outer borrow
+                        // or moved binding preserves its lifetime.
+                        return Some((region, false));
+                    }
+                    origin = Some((region, true));
                 }
             }
             child = parent;
@@ -1725,9 +1731,13 @@ impl Body<'_, '_> {
                 // Only capture storage participates in Copy.
                 return self.capture_copy_status(site, storage);
             }
+            Some(Shape::Array(element, _) | Shape::DependentArray(element, _)) => {
+                return self.capture_copy_status(site, element);
+            }
             Some(Shape::Tuple(fields)) => {
                 let terms = &self.scratch.terms;
                 let types = &self.checker.typed.types;
+                let mut unknown = false;
                 for index in 0..terms.list_len(types, ty, fields) {
                     let field =
                         self.scratch
@@ -1735,10 +1745,11 @@ impl Body<'_, '_> {
                             .list_child(&self.checker.typed.types, ty, fields, index);
                     match self.capture_copy_status(site, field)? {
                         Some(true) => {}
-                        other => return Ok(other),
+                        Some(false) => return Ok(Some(false)),
+                        None => unknown = true,
                     }
                 }
-                return Ok(Some(true));
+                return Ok((!unknown).then_some(true));
             }
             None if matches!(
                 self.scratch.terms.variable_class(ty),
@@ -1755,20 +1766,99 @@ impl Body<'_, '_> {
             .terms
             .finish_known(types, ty)
             .map_err(|failure| self.checker.error(site, failure.message()))?;
+        if let Some(ty) = known {
+            return self.captured_value_is_copy(site, ty).map(Some);
+        }
         // Waiting for unrelated element inference can leave an owned
-        // capture's borrows in the creator's frame. If no implementation
-        // or caller premise can make this nominal type Copy, its access
-        // mode is already known and we can import those borrows now.
-        if known.is_none()
-            && self.checker.for_lowir
-            && let Some(Shape::Aggregate(owner, nominal, ..)) = shape
-            && !self.nominal_capture_may_copy(site, owner, nominal)?
+        // capture's borrows in the creator's frame. Decide Copy now when
+        // no implementation or caller premise can satisfy it, or when an
+        // implementation holds without constraining any open variable.
+        if self.checker.for_lowir
+            && let Some(Shape::Aggregate(owner, nominal, _, arguments)) = shape
         {
+            return self.open_nominal_capture_copy(site, ty, (owner, nominal, arguments));
+        }
+        Ok(None)
+    }
+
+    fn open_nominal_capture_copy(
+        &mut self,
+        site: Site,
+        ty: Term,
+        (owner, nominal, arguments): (DefId, u32, List),
+    ) -> Result<Option<bool>> {
+        if !self.nominal_capture_may_copy(site, owner, nominal)? {
             return Ok(Some(false));
         }
-        known
-            .map(|ty| self.captured_value_is_copy(site, ty))
-            .transpose()
+        let Some(copy) = self
+            .checker
+            .graph
+            .role(crate::names::source_bindings::Role::Copy)
+        else {
+            if self
+                .checker
+                .typed
+                .aggregates
+                .slice_iter_nominal
+                .is_none_or(|slice_iter| slice_iter.get() != nominal + 1)
+            {
+                let args: Vec<_> = self
+                    .scratch
+                    .terms
+                    .item_arguments(&self.checker.typed.types, ty, arguments)
+                    .to_vec();
+                for arg in args {
+                    if let declarations::generics::Argument::Type(arg) = arg
+                        && self.capture_copy_status(site, arg)? == Some(false)
+                    {
+                        return Ok(Some(false));
+                    }
+                }
+            }
+            return Ok(None);
+        };
+        let complete_assumptions = self.trait_owner.is_some()
+            || self
+                .scratch
+                .closure_contract_owner
+                .is_none_or(|contract| self.checker.owner_predicates(contract).is_empty());
+        if !complete_assumptions {
+            return Ok(None);
+        }
+        self.prepare_trait_assumptions()?;
+        let checkpoint = self.scratch.terms.checkpoint();
+        let goal = declarations::traits::Goal {
+            definition: copy,
+            subject: ty,
+            arguments: Vec::new(),
+            lifetimes: List::EMPTY,
+            assumption_only: false,
+            origin: None,
+        };
+        let work = &mut self.scratch.trait_work;
+        let outcome = work.proof.prove(
+            self.checker,
+            site,
+            &mut self.scratch.terms,
+            &work.assumptions,
+            &goal,
+            None,
+        );
+        let preserved = self.scratch.terms.preserves_bindings(&checkpoint);
+        let unconditional = !work
+            .proof
+            .requirements
+            .iter()
+            .any(|predicate| matches!(predicate, Predicate::Type(..) | Predicate::Region(..)))
+            && work.proof.equalities.is_empty();
+        self.scratch.terms.resolve_checkpoint(checkpoint, false);
+        match outcome? {
+            declarations::traits::Outcome::Missing => Ok(Some(false)),
+            declarations::traits::Outcome::Proven(_) if preserved && unconditional => {
+                Ok(Some(true))
+            }
+            _ => Ok(None),
+        }
     }
 
     fn capture_is_copy(&mut self, site: Site, ty: Term) -> Result<bool> {
@@ -1923,10 +2013,14 @@ impl Body<'_, '_> {
                 }
             }
         }
-        self.finish_capture_formations()
+        self.finish_capture_formations_with(false)
     }
 
     pub(in crate::names::types::body) fn finish_capture_formations(&mut self) -> Result<()> {
+        self.finish_capture_formations_with(true)
+    }
+
+    fn finish_capture_formations_with(&mut self, defaulting: bool) -> Result<()> {
         if self
             .scratch
             .pending_environments
@@ -1947,7 +2041,12 @@ impl Body<'_, '_> {
             };
             for LateField { slot, operand } in fields {
                 let field = &mut pending.environment.fields[slot];
-                if self.finish_capture_field(pending.source, operand, field, moving)? {
+                if self.finish_capture_field(
+                    pending.source,
+                    operand,
+                    field,
+                    (moving, defaulting),
+                )? {
                     pending.environment.kind = CallTrait::Once;
                 }
             }
@@ -1967,9 +2066,29 @@ impl Body<'_, '_> {
         source: Site,
         operand: Site,
         field: &mut Field<Term>,
-        moving: bool,
+        (moving, defaulting): (bool, bool),
     ) -> Result<bool> {
-        let copy = self.capture_is_copy(operand, field.proof_ty)?;
+        let copy = match self.capture_copy_status(operand, field.proof_ty)? {
+            Some(copy) => copy,
+            None if defaulting => {
+                let ty = self
+                    .scratch
+                    .terms
+                    .finish(&mut self.checker.typed.types, field.proof_ty)
+                    .map_err(|failure| match failure {
+                        super::terms::Failure::Unresolved => self
+                            .checker
+                            .error(operand, "captured place requires a known type"),
+                        other => self.checker.error(operand, other.message()),
+                    })?;
+                self.captured_value_is_copy(operand, ty)?
+            }
+            None => {
+                return Err(self
+                    .checker
+                    .error(operand, "captured place requires a known type"));
+            }
+        };
         let place = self.capture_term(operand, field.proof_ty)?;
         // The place's type was shared before its shape could be imported
         // into the child. No unimported caller region may cross that frame.
@@ -2317,16 +2436,16 @@ impl Body<'_, '_> {
             };
             let slot = field.ok_or(Missing("selected borrowed capture"))?;
             let field = &mut fields[slot as usize];
-            let origin = if field.owned {
+            let origin = if let Some(region) = uses.shared_dereference_below(slots, index) {
+                // A reborrow stops at the first shared dereference. The
+                // field's own loan, or moving an enclosing binding, does
+                // not bound the result.
+                scope.capture_origin(region, 0, regions)
+            } else if field.owned {
                 // The child's place proof rejects a result borrowed from an
                 // owned field through its receiver. This origin supplies no
                 // premise to that proof.
                 self.region_var(source, RegionOrigin::Inference)
-            } else if let Some(region) = uses.shared_dereference_below(slots, index) {
-                // A reborrow stops at the first shared dereference. The
-                // field's own loan, for example a whole binding captured
-                // before 2021, does not bound the result.
-                scope.capture_origin(region, 0, regions)
             } else {
                 let Some(Shape::Reference(_, origin, _)) = self.shape(field.storage).1 else {
                     unreachable!();

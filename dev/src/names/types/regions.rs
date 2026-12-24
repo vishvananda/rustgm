@@ -1267,12 +1267,40 @@ impl Proof {
             self.require_projection_inputs(typed, source, ty, shorter)?;
             demands.push((edge, start..self.requirement_count() - first));
         }
+        if demands.is_empty() {
+            return Ok(false);
+        }
+        let queries: Vec<_> = self.requirements[first..].to_vec();
         let mut implied = Vec::new();
         self.implied_outlives(graph, source, first, &mut implied)?;
         let mut added = false;
         for (edge, range) in demands {
-            if implied[range].iter().all(|&holds| holds) {
+            let mut has_variables = false;
+            let holds = range.clone().all(|index| {
+                if implied[index] {
+                    return true;
+                }
+                if matches!(
+                    self.nodes[queries[index].longer as usize],
+                    Node::Variable(_)
+                ) {
+                    has_variables = true;
+                    return true;
+                }
+                false
+            });
+            if holds {
                 self.append(edge, true, source);
+                if has_variables {
+                    // An inferred lifetime input is constrained by the body's
+                    // requirements rather than its assumptions; prove it there.
+                    for index in range {
+                        if !implied[index] {
+                            let query = queries[index];
+                            self.require(query.longer, query.shorter, source);
+                        }
+                    }
+                }
                 added = true;
             }
         }
