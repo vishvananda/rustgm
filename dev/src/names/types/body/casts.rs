@@ -122,10 +122,16 @@ impl Body<'_, '_> {
                                 Shape::Reference(..)
                                     | Shape::Aggregate(..)
                                     | Shape::Function { .. }
+                                    | Shape::Pointer(..)
                             )
                         )
                     || matches!(to, Some(Shape::Pointer(_, pointee))
-                            if self.scratch.terms.find_root(pointee).concrete().is_none()))
+                    if self.scratch.terms.find_root(pointee).concrete().is_none()
+                        || matches!(
+                            from,
+                            Some(Shape::Reference(_, _, src) | Shape::Pointer(_, src))
+                                if self.scratch.terms.find_root(src).concrete().is_none()
+                        )))
             {
                 let index = u32::try_from(self.scratch.operations.len())?;
                 self.scratch.inferred_casts.ensure().push(index);
@@ -152,12 +158,78 @@ impl Body<'_, '_> {
             self.coerce_reference_target((operand, site), actual, (target, to), (root, depth))?;
         let from = Reference::from_shape(from).ok_or(Missing("reference shape"))?;
         let to = Reference::from_shape(to).ok_or(Missing("reference shape"))?;
-        self.reference_cast(site, operand, (root, from), (target, to))?;
+        self.checked_reference_cast(site, operand, (root, from), (target, to))?;
         Ok(PendingOp::Known(Operation::Cast(
             Cast::ReferenceUnsize,
             root,
             target,
         )))
+    }
+
+    fn checked_reference_cast(
+        &mut self,
+        site: Site,
+        operand: Site,
+        (actual, from): (Term, Reference),
+        (expected, to): (Term, Reference),
+    ) -> Result<()> {
+        self.complete_object_referents(from.referent, to.referent, site)?;
+        let (left, from_shape) = self.shape(from.referent);
+        let (right, to_shape) = self.shape(to.referent);
+        let handled_by_unsize = left == right
+            || self.scratch.terms.is_deferred_object(right)
+            || matches!(to_shape, Some(Shape::Object(..)))
+            || matches!(
+                (from_shape, to_shape),
+                (
+                    Some(Shape::Slice(_) | Shape::Array(..) | Shape::DependentArray(..)),
+                    Some(Shape::Slice(_)),
+                ) | (Some(Shape::Aggregate(..)), Some(Shape::Aggregate(..)))
+            )
+            || [from_shape, to_shape]
+                .into_iter()
+                .any(|shape| matches!(shape, Some(Shape::Parameter(..) | Shape::Projection(..))));
+        let numeric_to_concrete =
+            right.concrete().is_some() && self.term_has_numeric_variable(left);
+        if !handled_by_unsize
+            && from_shape.is_some()
+            && !numeric_to_concrete
+            && !self.coercion_shapes_conflict(left, right, site)?
+        {
+            if to.mutable && !from.mutable {
+                return Err(self.checker.error(
+                    site,
+                    "cannot coerce a shared reference to a mutable reference",
+                ));
+            }
+            let relation = self.relate_referents(from, to, site)?;
+            self.record_reborrow(
+                operand,
+                (actual, from),
+                (expected, to),
+                relation,
+                super::ReborrowTarget::ExplicitCast,
+            )?;
+            if to.mutable
+                && self.reborrow_source(self.regions.root) == site
+                && self
+                    .return_type
+                    .is_some_and(|result| self.shape(result).0 == self.shape(expected).0)
+            {
+                self.record_reborrow(
+                    site,
+                    (expected, to),
+                    (expected, to),
+                    super::ReferenceRelation {
+                        nested_regions: false,
+                        unsize: false,
+                    },
+                    super::ReborrowTarget::ReturnedCast,
+                )?;
+            }
+            return Ok(());
+        }
+        self.reference_cast(site, operand, (actual, from), (expected, to))
     }
 
     fn cast_item_pointer(
@@ -263,35 +335,182 @@ impl Body<'_, '_> {
                 self.scratch.operations[index as usize].1 = operation;
                 continue;
             }
-            let Some(Shape::Pointer(_, to)) = target_shape else {
+            let Some(Shape::Pointer(want_mutable, to)) = target_shape else {
                 continue;
             };
-            if let Some(Shape::Reference(_, _, from) | Shape::Pointer(_, from)) =
-                self.shape(source).1
-            {
-                let (to, target_shape) = self.shape(to);
-                // Complete an open pointee only after contextual inference.
-                // An array-to-slice cast relates just the element types.
-                if self.scratch.terms.variable_class(to).is_some() {
-                    self.unify(to, from, site)?;
-                } else if self.scratch.terms.is_deferred_object(to) {
-                    self.complete_object_referents(from, to, site)?;
-                } else if to.concrete().is_none() {
-                    let (left, right) = match (self.shape(from).1, target_shape) {
-                        (
-                            Some(Shape::Array(element, _) | Shape::DependentArray(element, _)),
-                            Some(Shape::Slice(target)),
-                        ) => (element, target),
-                        _ => (from, to),
-                    };
-                    if !self.coercion_shapes_conflict(left, right, site)? {
-                        self.unify(right, left, site)?;
-                    }
-                }
-            }
+            self.infer_raw_pointer_cast(site, source, (want_mutable, to))?;
         }
         self.scratch.inferred_casts.restore(casts);
         Ok(())
+    }
+
+    fn infer_raw_pointer_cast(
+        &mut self,
+        site: Site,
+        source: Term,
+        (want_mutable, to): (bool, Term),
+    ) -> Result<()> {
+        let Some((source_is_ref, mutable, from)) = (match self.shape(source).1 {
+            Some(Shape::Reference(mutable, _, from)) => Some((true, mutable, from)),
+            Some(Shape::Pointer(mutable, from)) => Some((false, mutable, from)),
+            _ => None,
+        }) else {
+            return Ok(());
+        };
+        let (from, source_shape) = self.shape(from);
+        let (to, target_shape) = self.shape(to);
+        // Complete an open pointee only after contextual inference.
+        // An array-to-slice cast relates just the element types.
+        if self.scratch.terms.variable_class(to).is_some() {
+            self.unify(to, from, site)?;
+        } else if self.scratch.terms.is_deferred_object(to) {
+            self.complete_object_referents(from, to, site)?;
+        } else if to.concrete().is_none() {
+            let (left, right) = match (source_shape, target_shape) {
+                (
+                    Some(Shape::Array(element, _) | Shape::DependentArray(element, _)),
+                    Some(Shape::Slice(target)),
+                ) => (element, target),
+                _ => (from, to),
+            };
+            if (!self.term_has_numeric_variable(left)
+                || self.scratch.terms.find_root(right).concrete().is_none())
+                && !self.coercion_shapes_conflict(left, right, site)?
+            {
+                self.unify(right, left, site)?;
+            }
+        } else if from.concrete().is_none() && (!want_mutable || mutable) {
+            self.infer_open_raw_source(
+                site,
+                source_is_ref,
+                (from, source_shape),
+                (to, target_shape),
+            )?;
+        }
+        Ok(())
+    }
+
+    fn infer_open_raw_source(
+        &mut self,
+        site: Site,
+        source_is_ref: bool,
+        (from, source_shape): (Term, Option<Shape<Term>>),
+        (to, target_shape): (Term, Option<Shape<Term>>),
+    ) -> Result<()> {
+        match (source_shape, target_shape) {
+            (
+                Some(Shape::Array(element, _) | Shape::DependentArray(element, _)),
+                Some(Shape::Slice(target)),
+            ) => {
+                if !self.term_has_numeric_variable(element)
+                    && !self.coercion_shapes_conflict(element, target, site)?
+                {
+                    self.relate(element, target, Relation::Coerce, site)?;
+                }
+            }
+            (Some(Shape::Array(element, _) | Shape::DependentArray(element, _)), _)
+                if source_is_ref
+                    && !matches!(
+                        target_shape,
+                        Some(Shape::Array(..) | Shape::DependentArray(..) | Shape::Slice(_))
+                    )
+                    && self.pointer_metadata(to, site)? == super::raw_pointer::Metadata::Thin =>
+            {
+                if !self.term_has_numeric_variable(element)
+                    && !self.coercion_shapes_conflict(element, to, site)?
+                {
+                    self.relate(element, to, Relation::Coerce, site)?;
+                }
+            }
+            (Some(Shape::Aggregate(_, a, ..)), Some(Shape::Aggregate(_, b, ..)))
+                if a == b
+                    && !self.term_has_numeric_variable(from)
+                    && self.coercion_shapes_conflict(from, to, site)? =>
+            {
+                let _ = self.relate_storage_unsizing(from, to, site)?;
+            }
+            _ => {
+                if !self.term_has_numeric_variable(from)
+                    && !self.coercion_shapes_conflict(from, to, site)?
+                {
+                    self.relate(from, to, Relation::Coerce, site)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn term_has_numeric_variable(&self, term: Term) -> bool {
+        use super::declarations::generics::Argument;
+        let types = &self.checker.typed.types;
+        let terms = &self.scratch.terms;
+        let mut stack = vec![term];
+        let mut remaining = 256u32;
+        while let Some(current) = stack.pop() {
+            if remaining == 0 {
+                return false;
+            }
+            remaining -= 1;
+            let root = terms.find_root(current);
+            if root.concrete().is_some() {
+                continue;
+            }
+            if matches!(
+                terms.variable_class(root),
+                Some(super::Class::Integer | super::Class::Float)
+            ) {
+                return true;
+            }
+            match terms.shape(types, root) {
+                Some(
+                    Shape::Array(child, _)
+                    | Shape::DependentArray(child, _)
+                    | Shape::Slice(child)
+                    | Shape::Pointer(_, child)
+                    | Shape::Reference(_, _, child)
+                    | Shape::Pattern(child, _),
+                ) => stack.push(child),
+                Some(Shape::Tuple(fields)) => {
+                    for index in 0..terms.list_len(types, root, fields) {
+                        stack.push(terms.list_child(types, root, fields, index));
+                    }
+                }
+                Some(
+                    Shape::Aggregate(_, _, _, args)
+                    | Shape::Opaque(_, _, _, args)
+                    | Shape::Future(_, _, args)
+                    | Shape::Item(_, _, args, _),
+                ) => {
+                    for &arg in terms.item_arguments(types, root, args) {
+                        if let Argument::Type(ty) = arg {
+                            stack.push(ty);
+                        }
+                    }
+                }
+                Some(Shape::Projection(_, subject, _, args)) => {
+                    stack.push(subject);
+                    for &arg in terms.item_arguments(types, root, args) {
+                        if let Argument::Type(ty) = arg {
+                            stack.push(ty);
+                        }
+                    }
+                }
+                Some(Shape::Function {
+                    parameters, result, ..
+                }) => {
+                    stack.push(result);
+                    for index in 0..terms.list_len(types, root, parameters) {
+                        stack.push(terms.list_child(types, root, parameters, index));
+                    }
+                }
+                Some(Shape::Closure(_, sig, _, env)) => {
+                    stack.push(sig);
+                    stack.push(env);
+                }
+                _ => {}
+            }
+        }
+        false
     }
 
     fn pointer_cast(&mut self, site: Site, signature: Term, target: Term) -> Result<()> {
@@ -386,7 +605,7 @@ impl Body<'_, '_> {
                     .ok_or(Missing("reference shape"))?;
                 let to = Reference::from_shape(self.shape(target.into()).1)
                     .ok_or(Missing("reference shape"))?;
-                self.reference_cast(
+                self.checked_reference_cast(
                     site,
                     site.child(operand),
                     (source.into(), from),

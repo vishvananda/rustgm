@@ -1,7 +1,7 @@
 use crate::fasthash::{HashMap, HashSet};
 use std::collections::VecDeque;
 
-use super::coexistence::{Coexistence, Renewal};
+use super::coexistence::{Coexistence, Redefinition, Renewal};
 use super::drop_origins::DropFacts;
 use super::places::{Kind, Places, Root, Step};
 use super::points::Points;
@@ -566,16 +566,18 @@ impl Transfer<'_, '_> {
     }
 
     fn update(&mut self, row: &mut Vec<Word>, point: u32, instruction: Instruction) -> Check<()> {
-        if let Instruction::Store(Place::Local(local), value) = instruction
+        if let Instruction::Store(place, value) = instruction
             && !row.is_empty()
-            && self.places.has_indirection_from(Root::Local(local))
+            && let Some(slot) = self.places.existing(place)
+            && self.places.exclusive_slot(slot)
+            && self.places.has_indirection_from(self.places[slot].root)
         {
-            self.forward_slot_loans(local, value)?;
+            self.forward_slot_loans(slot, value)?;
             let places = &self.places;
             let forwarded = &self.forwarded;
             retain(row, self.budget, |loan| {
                 forwarded.binary_search(&loan).is_err()
-                    && !places.through_root(places.loans[loan as usize].path, Root::Local(local))
+                    && !places.through_place(places.loans[loan as usize].path, slot)
             })?;
         }
         if let Instruction::Eval(value) = instruction {
@@ -650,9 +652,8 @@ impl Transfer<'_, '_> {
         Ok(())
     }
 
-    fn forward_slot_loans(&mut self, local: LocalId, mut value: ValueId) -> Check<()> {
+    fn forward_slot_loans(&mut self, slot: PathId, mut value: ValueId) -> Check<()> {
         self.forwarded.clear();
-        let root = Root::Local(local);
         loop {
             self.budget.charge(1)?;
             match self.cx.value(value).kind {
@@ -675,7 +676,7 @@ impl Transfer<'_, '_> {
                 self.budget.charge(1)?;
                 if self
                     .places
-                    .through_root(self.places.loans[ancestor as usize].path, root)
+                    .through_place(self.places.loans[ancestor as usize].path, slot)
                 {
                     derived = true;
                     break;
@@ -1220,13 +1221,13 @@ impl Transfer<'_, '_> {
                             .provenance
                             .generation(other_loan)
                             .ok_or("missing loan generation")?;
-                        // The access reads a local, or a place through it,
-                        // after a definition that every path from the loan's
-                        // generation passes. An origin through a reference
-                        // the local held before is that older value's
-                        // referent, and rustc kills such loans when the
-                        // local is overwritten, so reading the local itself
-                        // does not conflict with them either.
+                        // The access reads a local or re-evaluated temporary,
+                        // or a place through it, after a definition that every
+                        // path from the loan's generation passes. An origin
+                        // through a reference the slot held before is that
+                        // older value's referent, and rustc kills such loans
+                        // when the slot is overwritten, so reading the slot
+                        // itself does not conflict with them either.
                         let local_origin = match root {
                             Root::Local(local)
                                 if origin.is_some() && self.places.through_root(other, root) =>
@@ -1235,13 +1236,29 @@ impl Transfer<'_, '_> {
                             }
                             _ => None,
                         };
-                        if let Some(local) = local_origin
+                        let redefinition = local_origin.map(Redefinition::Local).or_else(|| {
+                            let Root::Value(value) = root else {
+                                return None;
+                            };
+                            if origin.is_none()
+                                || !self.places.through_root(other, root)
+                                || !self.replaces_temporary(value)
+                            {
+                                return None;
+                            }
+                            self.provenance
+                                .value_location(value)
+                                .map(Redefinition::Value)
+                        });
+                        if let Some(redef) = redefinition
                             && let Some(at) = (if read == Some(candidate.path) {
                                 Some(location)
                             } else {
-                                self.provenance.reborrow_read(
-                                    self.points,
-                                    self.places,
+                                reborrow_read(
+                                    row,
+                                    (self.points, self.regions, self.drop_facts),
+                                    (self.places, self.provenance),
+                                    self.coexistence,
                                     (candidate, activating),
                                     (location, other_at),
                                     self.budget,
@@ -1250,7 +1267,7 @@ impl Transfer<'_, '_> {
                             && self.coexistence.redefined_since(
                                 self.points,
                                 self.provenance,
-                                (local, at),
+                                (redef, at),
                                 other_at,
                                 self.budget,
                             )?
@@ -1350,6 +1367,20 @@ impl Transfer<'_, '_> {
         Ok(())
     }
 
+    fn replaces_temporary(&self, value: ValueId) -> bool {
+        match self.cx.value(value).kind {
+            Rvalue::Call { .. } => true,
+            Rvalue::Borrow(place, _) => {
+                self.cx.promoted(place)
+                    || self
+                        .places
+                        .existing(place)
+                        .is_some_and(|id| self.places[id].raw)
+            }
+            _ => false,
+        }
+    }
+
     fn check_reference_slots(
         &mut self,
         row: &[Word],
@@ -1397,6 +1428,55 @@ impl Transfer<'_, '_> {
         }
         Ok(())
     }
+}
+
+fn reborrow_read(
+    row: &[Word],
+    (points, regions, drop_facts): (&Points, &Regions, &DropFacts),
+    (places, provenance): (&Places, &Provenance),
+    coexistence: &mut Coexistence,
+    (candidate, activating): (Candidate, Option<u32>),
+    (access, generation): (Location, Location),
+    budget: &mut Budget,
+) -> Check<Option<Location>> {
+    if let Some(read) = provenance.reborrow_read(
+        points,
+        places,
+        (candidate, activating),
+        (access, generation),
+        budget,
+    )? {
+        return Ok(Some(read));
+    }
+    let root = places[candidate.path].root;
+    for parent in activating
+        .into_iter()
+        .chain(provenance.ancestors(candidate))
+    {
+        budget.charge(1)?;
+        let loan = places.loans[parent as usize];
+        if places[loan.path].root != root
+            || !row
+                .binary_search_by_key(&(parent / 64), |word| word.index)
+                .is_ok_and(|index| row[index].live & (1 << (parent % 64)) != 0)
+        {
+            continue;
+        }
+        let read = provenance
+            .generation(&loan)
+            .ok_or("missing loan generation")?;
+        if !coexistence.survives_to(
+            points,
+            regions,
+            drop_facts,
+            (read, generation),
+            (parent, loan.region),
+            budget,
+        )? {
+            return Ok(Some(read));
+        }
+    }
+    Ok(None)
 }
 
 fn ids(word: u32, mut bits: u64) -> impl Iterator<Item = u32> {

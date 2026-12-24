@@ -333,6 +333,10 @@ impl Provenance {
         self.values[loan.value.index()]
     }
 
+    pub(super) fn value_location(&self, value: ValueId) -> Option<Location> {
+        self.values[value.index()]
+    }
+
     // A field borrowed through a call's mutable result can have an
     // opaque address. Each visit to the call produces a new value.
     pub(super) fn opaque_call(
@@ -447,7 +451,7 @@ impl Provenance {
         for parent in activating.into_iter().chain(self.ancestors(candidate)) {
             budget.charge(1)?;
             let loan = &places.loans[parent as usize];
-            if !places.through_root(loan.path, root) {
+            if places[loan.path].root != root {
                 continue;
             }
             let read = self.generation(loan).ok_or("missing loan generation")?;
