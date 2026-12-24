@@ -669,6 +669,50 @@ impl Selection {
         }
     }
 
+    pub(super) fn ensure_storage_drop_properties(
+        checker: &mut Checker<'_>,
+        source: Site,
+        ty: TypeId,
+    ) -> Result<()> {
+        if checker.typed.types.storage_needs_drop(ty)
+            || checker.typed.types.storage_has_parameters(ty)
+        {
+            return Ok(());
+        }
+        // A concrete record interned during field substitution (for example,
+        // the element of a Vec inside a Box payload) can precede the normal
+        // application cursor with a provisional no-drop bit.
+        let target = checker.typed.types.revealed(ty).unwrap_or(ty);
+        let mut current = target;
+        let mut wrappers = Vec::new();
+        loop {
+            match checker.typed.types.get(current) {
+                Shape::Slice(element) => {
+                    wrappers.push(current);
+                    current = element;
+                }
+                Shape::Pattern(base, _) => {
+                    wrappers.push(current);
+                    current = base;
+                }
+                Shape::Closure(_, _, _, env) => {
+                    wrappers.push(current);
+                    current = env;
+                }
+                _ => break,
+            }
+        }
+        checker
+            .with_demanded_storage(|checker| checker.require_storage_properties(source, current))?;
+        for wrapper in wrappers.into_iter().rev() {
+            checker.typed.types.refresh_properties(wrapper);
+        }
+        if target != ty {
+            checker.typed.types.refresh_properties(ty);
+        }
+        Ok(())
+    }
+
     pub(super) fn callable_storage_recipe(
         &mut self,
         checker: &mut Checker<'_>,
@@ -679,6 +723,7 @@ impl Selection {
         // Specializing drop glue can introduce a record whose fields
         // (including an unsized tail) have not acquired drop properties yet.
         checker.prepare_applications()?;
+        Self::ensure_storage_drop_properties(checker, source, concrete)?;
         if !checker.typed.types.storage_needs_drop(concrete) {
             return Ok(None);
         }

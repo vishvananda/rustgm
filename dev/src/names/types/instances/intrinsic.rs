@@ -551,6 +551,7 @@ impl Selection {
             };
             IntrinsicOp::TypeAssertion(intrinsic, text)
         } else if intrinsic == SourceIntrinsic::NeedsDrop {
+            Self::ensure_storage_drop_properties(checker, site, ty)?;
             IntrinsicOp::NeedsDrop(checker.typed.types.storage_needs_drop(ty))
         } else {
             IntrinsicOp::LayoutQuery(intrinsic, ty)
