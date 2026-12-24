@@ -420,6 +420,7 @@ pub(super) fn compile(
         output,
         shared: kind == Kind::Cdylib,
         level: command.codegen.object_level(),
+        codegen_units: command.codegen.codegen_units(),
         natives: natives(command, &closure),
         settings: &command.codegen.link,
     };
@@ -495,15 +496,18 @@ fn check(
         .any(|(emit, _)| *emit == EmitKind::LlvmIr);
     if let Some(path) = archive {
         let object = link::with_suffix(path, ".rustgm.o");
-        let built = link::object(
+        let (built, object_paths) = link::object(
             &invocation,
             files,
             sysroot,
             command.codegen.object_level(),
+            command.codegen.codegen_units(),
             &object,
             None,
         )?;
-        let _ = std::fs::remove_file(object);
+        for path in object_paths {
+            let _ = std::fs::remove_file(path);
+        }
         return Ok(built);
     }
     invocation.source_options.inspection.metadata_only = !invocation.source_graph.libraries.lowir;

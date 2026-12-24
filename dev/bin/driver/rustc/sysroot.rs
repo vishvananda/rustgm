@@ -198,7 +198,7 @@ impl Sysroot {
         // Like rustc, build an optimized sysroot independently of the
         // consuming crate's optimization and overflow-check settings.
         let object = root.join("library.o");
-        link::object(&invocation, files, self, 3, &object, None)?;
+        link::object(&invocation, files, self, 3, None, &object, None)?;
         std::fs::write(root.join("crates"), manifest)
             .map_err(|error| Error::io("publishing sysroot libraries", &error))
     }

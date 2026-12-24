@@ -2,6 +2,7 @@
 //! the pinned CPPGM driver. Bind its unwind tables to Rust's personality.
 //! A program links that object, the compiled dependencies, the installed
 //! sysroot and the native libraries with the host linker.
+mod cgu;
 mod personality;
 
 use std::ffi::{OsStr, OsString};
@@ -104,6 +105,8 @@ pub(super) struct Image<'a> {
     pub(super) shared: bool,
     // CPPGM's optimization level, from `-C opt-level`.
     pub(super) level: u32,
+    // Explicit `-C codegen-units=N`, if given.
+    pub(super) codegen_units: Option<usize>,
     pub(super) natives: Natives,
     // `-C linker`, `-C link-arg(s)` and `-C strip`, in order.
     pub(super) settings: &'a [String],
@@ -140,15 +143,23 @@ fn check_status(
     )))
 }
 
-/// Compile the session to an object at `object`.
+/// Worker subprocess entry point for compiling one serialized CGU packet.
+pub(super) fn compile_cgu_worker(spec: &OsStr, files: &dyn SourceFiles) -> Result<(), Error> {
+    cgu::worker(spec, files)
+}
+
+/// Compile the session to one or more relocatable objects at/beside `object`.
+/// For libraries, objects are stored directly in `built.library.objects` and
+/// written to disk only when also linking a `cdylib` (`exports.is_some()`).
 pub(super) fn object(
     invocation: &Invocation,
     files: &dyn SourceFiles,
     sysroot: &Sysroot,
     level: u32,
+    codegen_units: Option<usize>,
     object: &Path,
     exports: Option<&mut Vec<String>>,
-) -> Result<Built, Error> {
+) -> Result<(Built, Vec<PathBuf>), Error> {
     let shared = exports.is_some();
     let mut target = exports.and_then(|names| invocation.final_identity().map(|id| (id, names)));
     let mut record = move |unit: &names::Program, identity: &names::LibraryIdentity| {
@@ -163,7 +174,58 @@ pub(super) fn object(
         invocation.source_graph.libraries.export,
         crate::driver::library::Export::Sysroot(_)
     );
+    let (requested_cgus, explicit_cgu) = if installing {
+        (1, false)
+    } else {
+        cgu::resolve_count(codegen_units, level)
+    };
     let mut built = match files.open_backend() {
+        Ok(backend) if requested_cgus > 1 => {
+            let mut writer = names::ObjectWriter::recording();
+            let mut built = invocation
+                .compile_source_graph(files, |program, identity| {
+                    record(&program, identity);
+                    writer
+                        .write_unit(program, identity)
+                        .map_err(|error| Failure::Write("object", error))
+                })
+                .map_err(Error::Compile)?;
+            let bind_personality = built.links.rust_personality();
+            let mut bound_in_parallel = false;
+            let raw_objects = writer
+                .finish_split(
+                    backend,
+                    requested_cgus,
+                    level,
+                    crate::backend::SectionLayout::PerSymbol,
+                    explicit_cgu,
+                    |remote, local| {
+                        bound_in_parallel = true;
+                        cgu::compile_parallel(&remote, local, level, bind_personality)
+                    },
+                )
+                .map_err(write_error)?;
+            let objects = if bound_in_parallel {
+                raw_objects
+            } else {
+                raw_objects
+                    .into_iter()
+                    .map(|raw| cgu::bind_object(raw, bind_personality))
+                    .collect::<Result<Vec<_>, Error>>()?
+            };
+            let writing = |error| Error::io(format_args!("writing {}", object.display()), &error);
+            if let Some(library) = &mut built.library {
+                library.objects = objects;
+                let mut paths = Vec::new();
+                if shared {
+                    write_object_files(object, &library.objects, &mut paths).map_err(writing)?;
+                }
+                return Ok((built, paths));
+            }
+            let mut paths = Vec::with_capacity(objects.len());
+            write_object_files(object, &objects, &mut paths).map_err(writing)?;
+            return Ok((built, paths));
+        }
         Ok(backend) => {
             let mut writer = names::ObjectWriter::new(Ok(backend)).map_err(write_error)?;
             let mut built = invocation
@@ -189,16 +251,19 @@ pub(super) fn object(
             if let Some(native) = native {
                 if let Some(library) = &mut built.library {
                     // The archive writer consumes these bytes directly.
-                    library.object = Vec::with_capacity(bytes.len());
-                    native.write(&mut library.object).map_err(writing)?;
+                    let mut buf = Vec::with_capacity(bytes.len());
+                    native.write(&mut buf).map_err(writing)?;
+                    let mut paths = Vec::new();
                     if shared {
-                        std::fs::write(object, &library.object).map_err(writing)?;
+                        std::fs::write(object, &buf).map_err(writing)?;
+                        paths.push(object.to_owned());
                     }
-                } else {
-                    let out = File::create(object).map_err(writing)?;
-                    native.write(out).map_err(writing)?;
+                    library.objects = vec![buf];
+                    return Ok((built, paths));
                 }
-                return Ok(built);
+                let out = File::create(object).map_err(writing)?;
+                native.write(out).map_err(writing)?;
+                return Ok((built, vec![object.to_owned()]));
             }
             std::fs::write(object, bytes).map_err(writing)?;
             built
@@ -258,10 +323,29 @@ pub(super) fn object(
         run(command, "binding the unwind personality")?;
     }
     if let Some(library) = &mut built.library {
-        library.object =
+        let bytes =
             std::fs::read(object).map_err(|error| Error::io("reading library object", &error))?;
+        library.objects = vec![bytes];
     }
-    Ok(built)
+    Ok((built, vec![object.to_owned()]))
+}
+
+fn write_object_files(
+    base: &Path,
+    objects: &[Vec<u8>],
+    paths: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
+    if let [single] = objects {
+        std::fs::write(base, single)?;
+        paths.push(base.to_owned());
+        return Ok(());
+    }
+    for (index, bytes) in objects.iter().enumerate() {
+        let path = with_suffix(base, &format!(".cgu{index}.o"));
+        std::fs::write(&path, bytes)?;
+        paths.push(path);
+    }
+    Ok(())
 }
 
 /// Keep an explicit linker or its arguments completely under the caller's control.
@@ -347,11 +431,12 @@ pub(super) fn program(
 ) -> Result<Built, Error> {
     let object_path = with_suffix(image.output, ".rustgm.o");
     let mut names = image.shared.then(Vec::new);
-    let mut built = object(
+    let (mut built, object_paths) = object(
         invocation,
         files,
         sysroot,
         image.level,
+        image.codegen_units,
         &object_path,
         names.as_mut(),
     )?;
@@ -378,17 +463,16 @@ pub(super) fn program(
     } else {
         None
     };
-    let members: Vec<_> = (0..built.objects.len())
-        .map(|index| with_suffix(&object_path, &format!(".{index}.o")))
-        .collect();
+    let mut members = Vec::new();
     let linked = (|| {
-        for (path, object) in members.iter().zip(&mut built.objects) {
-            object
-                .copy_to(path)
+        let mut next_member = 0;
+        for dep_object in &mut built.objects {
+            dep_object
+                .copy_all_to(&object_path, &mut next_member, &mut members)
                 .map_err(|error| Error::io("reading dependency object", &error))?;
         }
         command
-            .arg(&object_path)
+            .args(&object_paths)
             .args(&members)
             .args(&invocation.source_graph.libraries.installed_objects)
             .args(image.natives.arguments())
@@ -404,7 +488,9 @@ pub(super) fn program(
     if let Some(path) = script {
         let _ = std::fs::remove_file(path);
     }
-    let _ = std::fs::remove_file(&object_path);
+    for path in object_paths {
+        let _ = std::fs::remove_file(path);
+    }
     linked?;
     std::fs::rename(&partial, image.output)
         .map_err(|error| Error::io(format_args!("writing {}", image.output.display()), &error))?;

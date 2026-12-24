@@ -4,6 +4,7 @@ use std::io;
 
 use super::{
     Unit, abi, classes, object_type, result_type, scalar, scalar_assembly::ScalarTemplate,
+    sink::BodySpec,
 };
 use crate::names::types::ir::BlockId;
 
@@ -64,7 +65,7 @@ impl Opcode {
 
 struct Body<'a> {
     function: &'a Function,
-    packed: abi::Body,
+    packed: BodySpec,
     blocks: Vec<u32>,
     temps: Vec<abi::Value>,
     objects: Vec<abi::Value>,
@@ -285,7 +286,7 @@ impl Body<'_> {
         } else {
             Vec::new()
         };
-        let mut slots = Vec::with_capacity(function.slots.len());
+        let mut slot_types = Vec::with_capacity(function.slots.len());
         for (index, &ty) in function.slots.iter().enumerate() {
             // Object layouts are dense in the original slot order, even
             // when the corresponding slot has been forwarded.
@@ -301,9 +302,9 @@ impl Body<'_> {
                 if local.kind == EMPTY {
                     continue;
                 }
-                *local = abi::value(SLOT, abi::count(slots.len())?);
+                *local = abi::value(SLOT, abi::count(slot_types.len())?);
             }
-            slots.push(abi::local(ty));
+            slot_types.push(ty);
         }
         let literals = function
             .literals
@@ -312,13 +313,13 @@ impl Body<'_> {
             .collect();
         Ok(Body {
             function,
-            packed: abi::Body {
+            packed: BodySpec {
                 temps: params,
-                slots,
+                slot_types,
                 literals,
                 layout: (0..block_count).collect(),
                 instructions: Vec::with_capacity(function.insts.len() + function.blocks.len()),
-                ..abi::Body::default()
+                ..BodySpec::default()
             },
             blocks,
             temps: Vec::with_capacity(function.insts.len()),
@@ -882,7 +883,7 @@ fn forwarded_load_preserves_preassigned_results() -> io::Result<()> {
         }
         let returned = body.value(result)?;
         let input = body.value(parameter)?;
-        assert!(body.packed.slots.is_empty());
+        assert!(body.packed.slot_types.is_empty());
         if let Some(prior) = prior {
             let [copy] = body.packed.instructions.as_slice() else {
                 return Err(io::Error::other("expected one defining copy"));

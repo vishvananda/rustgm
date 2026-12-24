@@ -2,9 +2,12 @@ use crate::backend as abi;
 mod assembly;
 mod body;
 mod data;
+mod partition;
 mod runtime;
 mod scalar_assembly;
+mod sink;
 mod vector_assembly;
+mod wire;
 
 use crate::fasthash::{HashMap, HashSet};
 use std::collections::BTreeMap;
@@ -15,9 +18,10 @@ use super::model::{
 };
 use super::output::{GlobalName, SymbolName, symbols::VtableName};
 use crate::names::LibraryIdentity;
+use sink::{BoundarySpec, Context, ParamKind, ParamSpec, replay_module};
 
 pub(crate) struct ObjectWriter {
-    context: Box<dyn abi::Backend>,
+    context: Context,
     declarations: BTreeMap<u32, Declaration>,
     definitions: HashSet<u32>,
     object_names: BTreeMap<u32, Box<str>>,
@@ -91,7 +95,7 @@ impl LocalNames {
 }
 
 struct Unit<'a> {
-    context: &'a dyn abi::Backend,
+    context: &'a mut Context,
     program: &'a Program,
     object_names: &'a mut BTreeMap<u32, Box<str>>,
     symbols: HashMap<GeneratedSymbol, u32>,
@@ -108,13 +112,24 @@ struct Unit<'a> {
 impl ObjectWriter {
     pub(crate) fn new(context: io::Result<Box<dyn abi::Backend>>) -> io::Result<Self> {
         Ok(Self {
-            context: context?,
+            context: Context::Live(context?),
             declarations: BTreeMap::new(),
             definitions: HashSet::default(),
             object_names: BTreeMap::new(),
             runtime: runtime::Runtime::default(),
             next_unit: 0,
         })
+    }
+
+    pub(crate) fn recording() -> Self {
+        Self {
+            context: Context::Record(Box::default()),
+            declarations: BTreeMap::new(),
+            definitions: HashSet::default(),
+            object_names: BTreeMap::new(),
+            runtime: runtime::Runtime::default(),
+            next_unit: 0,
+        }
     }
 
     pub(crate) fn write_unit(
@@ -127,7 +142,10 @@ impl ObjectWriter {
         if program.library_prefix.is_none() {
             program.library_prefix = Some(identity.prefix().into());
         }
-        let locals = (portable && program.hosted())
+        // Keep full crate-unique names while recording so cross-CGU promotions
+        // never collide with another crate's symbols; CGU-local symbols are
+        // shortened when each CGU is built.
+        let locals = (!self.context.is_recording() && portable && program.hosted())
             .then(|| LocalNames::new(&program, self.next_unit, identity));
         self.next_unit += 1;
         self.write_program(&program, locals)
@@ -140,7 +158,7 @@ impl ObjectWriter {
     fn write_program(&mut self, program: &Program, locals: Option<LocalNames>) -> io::Result<()> {
         self.runtime.select(program);
         let mut unit = Unit {
-            context: &*self.context,
+            context: &mut self.context,
             program,
             object_names: &mut self.object_names,
             symbols: HashMap::default(),
@@ -181,19 +199,19 @@ impl ObjectWriter {
             };
             if body.is_some() || naked.is_some() {
                 self.definitions.insert(symbol);
-                self.context.function(symbol, signature, binding, true)?;
+                unit.context.function(symbol, signature, binding, true)?;
                 if matches!(procedure.symbol, Symbol::Entry) {
-                    self.context.fact(symbol, 10, 1)?;
+                    unit.context.fact(symbol, 10, 1)?;
                 }
                 if binding == 3 {
-                    self.context.fact(symbol, 21, 1)?;
+                    unit.context.fact(symbol, 21, 1)?;
                 }
                 if let Some(index) = naked {
                     let params = program.params(&program.signatures[procedure.signature.index()]);
                     Unit::module_assembly(index, Some((symbol, abi::count(params.len())?)))?;
                 } else if let Some(body) = body {
                     for (key, _) in body.hints() {
-                        self.context.fact(symbol, key, 1)?;
+                        unit.context.fact(symbol, key, 1)?;
                     }
                     unit.write_body(symbol, procedure.signature, body)
                         .map_err(|error| {
@@ -231,7 +249,64 @@ impl ObjectWriter {
 
     pub(crate) fn finish(&mut self, level: u32, layout: abi::SectionLayout) -> io::Result<&[u8]> {
         self.finalize()?;
-        self.context.compile(level, layout)
+        match &mut self.context {
+            Context::Live(backend) => backend.compile(level, layout),
+            Context::Record(_) => Err(io::Error::other(
+                "recorded object writer requires finish_split",
+            )),
+        }
+    }
+
+    /// Finalize a recorded module, partition it into balanced CGUs when
+    /// beneficial, encode remote CGUs (`1..N`) for parallel worker processes,
+    /// and compile CGU 0 in-process through `backend`.
+    pub(crate) fn finish_split(
+        mut self,
+        mut backend: Box<dyn abi::Backend>,
+        requested_cgus: usize,
+        level: u32,
+        layout: abi::SectionLayout,
+        explicit_cgu: bool,
+        compile_remote: impl FnOnce(
+            Vec<Vec<u8>>,
+            &mut dyn FnMut() -> io::Result<Vec<u8>>,
+        ) -> io::Result<Vec<Vec<u8>>>,
+    ) -> io::Result<Vec<Vec<u8>>> {
+        self.finalize()?;
+        let Context::Record(module) = self.context else {
+            return Err(io::Error::other(
+                "finish_split requires a recording object writer",
+            ));
+        };
+        let Some(cgus) = partition::partition(&module, requested_cgus, level, explicit_cgu)? else {
+            let bytes = replay_module(&module, &mut *backend, level, layout)?;
+            return Ok(vec![bytes.to_vec()]);
+        };
+        let mut iter = cgus.into_iter();
+        let first = iter
+            .next()
+            .ok_or_else(|| io::Error::other("empty CGU partition"))?;
+        let remote_packets: Vec<Vec<u8>> = iter
+            .map(|cgu| wire::encode(&cgu))
+            .collect::<io::Result<_>>()?;
+        let mut compile_first = || {
+            let bytes = replay_module(&first, &mut *backend, level, layout)?;
+            Ok(bytes.to_vec())
+        };
+        compile_remote(remote_packets, &mut compile_first)
+    }
+
+    /// Decode one serialized CGU packet inside a worker process and compile it
+    /// to relocatable ELF object bytes using `backend`.
+    pub(crate) fn compile_cgu_packet(
+        packet: &[u8],
+        mut backend: Box<dyn abi::Backend>,
+        level: u32,
+        layout: abi::SectionLayout,
+    ) -> io::Result<Vec<u8>> {
+        let module = wire::decode(packet)?;
+        let bytes = replay_module(&module, &mut *backend, level, layout)?;
+        Ok(bytes.to_vec())
     }
 
     fn finalize(&mut self) -> io::Result<()> {
@@ -315,41 +390,52 @@ impl Unit<'_> {
             .iter()
             .zip(signature.params.clone())
             .map(|(&ty, index)| {
-                let mut param = abi::Parameter::default();
                 if ty == Ty::Object {
                     let object = program.object_params[&index];
-                    param.ty = object_type(object.bytes, object.align);
-                    param.classes = classes(object.classes);
+                    ParamSpec {
+                        ty: object_type(object.bytes, object.align),
+                        classes: classes(object.classes),
+                        kind: ParamKind::Ordinary,
+                    }
                 } else {
-                    param.ty = scalar(ty);
-                    if index == signature.params.start
+                    let kind = if index == signature.params.start
                         && let ResultStorage::Indirect(bytes) = signature.result_storage
                     {
-                        param.indirect_result(bytes);
+                        ParamKind::IndirectResult(bytes)
                     } else if let Some(&bytes) = program.param_object_bytes.get(&index) {
-                        param.pointer_extent(bytes, program.param_noalias.contains(&index));
+                        ParamKind::PointerExtent {
+                            bytes,
+                            noalias: program.param_noalias.contains(&index),
+                        }
+                    } else {
+                        ParamKind::Ordinary
+                    };
+                    ParamSpec {
+                        ty: scalar(ty),
+                        classes: 0,
+                        kind,
                     }
                 }
-                param
             })
             .collect();
-        let mut boundary = abi::Boundary::default();
-        boundary.arity = signature.variadic.into();
-        boundary.unwind = u8::from(memory); // CPPGM_UNWIND_NO
-        boundary.returns = if signature.result_storage == ResultStorage::NonNull {
-            2
-        } else {
-            u8::from(signature.never)
+        let boundary = BoundarySpec {
+            arity: signature.variadic.into(),
+            unwind: u8::from(memory), // CPPGM_UNWIND_NO
+            returns: if signature.result_storage == ResultStorage::NonNull {
+                2
+            } else {
+                u8::from(signature.never)
+            },
+            result_classes: classes(
+                program
+                    .object_results
+                    .get(&id)
+                    .and_then(|object| object.classes),
+            ),
         };
-        boundary.result_classes = classes(
-            program
-                .object_results
-                .get(&id)
-                .and_then(|object| object.classes),
-        );
         let backend = self
             .context
-            .boundary(result_type(program, id), &parameters, &boundary)?;
+            .boundary(result_type(program, id), &parameters, boundary)?;
         self.signatures.insert(id, backend);
         Ok(backend)
     }

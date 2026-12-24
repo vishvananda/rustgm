@@ -13,6 +13,7 @@ pub(super) enum Panic {
 #[derive(Default)]
 pub(super) struct Codegen {
     opt_level: Option<String>,
+    units: Option<usize>,
     debug_assertions: Option<bool>,
     overflow_checks: Option<bool>,
     pub(super) panic: Panic,
@@ -105,11 +106,17 @@ impl Codegen {
             "prefer-dynamic" => self.prefer_dynamic = boolean(name, value)?,
             "codegen-units" => {
                 let count = string(name, value, "a number")?;
-                count.parse::<usize>().map_err(|_| {
+                let parsed = count.parse::<usize>().map_err(|_| {
                     Error::usage(format!(
                         "incorrect value `{count}` for codegen option `codegen-units` - a number was expected"
                     ))
                 })?;
+                if parsed == 0 {
+                    return Err(Error::usage(
+                        "value for codegen units must be a positive non-zero integer",
+                    ));
+                }
+                self.units = Some(parsed);
             }
             // Cargo's incremental directory: RustGM keeps no incremental state.
             "incremental" => {
@@ -226,6 +233,11 @@ impl Codegen {
             Some("3") => 3,
             _ => 0,
         }
+    }
+
+    /// Explicit `-C codegen-units=N`, if specified on the command line.
+    pub(super) fn codegen_units(&self) -> Option<usize> {
+        self.units
     }
 
     /// `-C overflow-checks`, by default as debug assertions.
