@@ -74,15 +74,29 @@ impl Body<'_, '_> {
         {
             return false;
         }
-        let Some(subject) = self.scratch.terms.root(goal.subject).concrete() else {
+        let Ok(Some(subject)) = self
+            .scratch
+            .terms
+            .finish_known(&mut self.checker.typed.types, goal.subject)
+        else {
             return false;
         };
-        if !matches!(self.checker.typed.types.get(subject), Shape::Future(..)) {
+        if !self
+            .scratch
+            .trait_work
+            .proof
+            .evidence
+            .deferred_future_marker
+            && !matches!(self.checker.typed.types.get(subject), Shape::Future(..))
+        {
             return false;
         }
-        self.checker
-            .future_markers
-            .push((site, goal.definition, subject));
+        self.checker.future_markers.push((
+            site,
+            goal.definition,
+            subject,
+            self.trait_owner.or(self.scratch.closure_contract_owner),
+        ));
         true
     }
 

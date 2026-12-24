@@ -143,6 +143,7 @@ impl TypedCrate {
             && self.await_variants.is_none()
             && self.coroutine_variants.is_none()
         {
+            self.frames_prepared = true;
             return Ok(());
         }
         let unit_signature = self.types.intern(Shape::Function {
@@ -238,7 +239,55 @@ impl TypedCrate {
                 }
             }
         }
+        self.frames_prepared = true;
         Ok(())
+    }
+
+    pub(in crate::names::types) fn async_marker_storage(
+        &mut self,
+        graph: &Graph,
+        def: DefId,
+    ) -> Result<Option<TypeId>> {
+        if let Some(cached) = self
+            .types
+            .async_marker_storage
+            .as_ref()
+            .and_then(|map| map.get(&def))
+        {
+            return Ok(*cached);
+        }
+        let Some((template, _)) = self.async_function(def) else {
+            return Ok(None);
+        };
+        if let Some(storage) = self.types.frame_storage(template) {
+            self.types
+                .async_marker_storage
+                .get_or_insert_with(Box::default)
+                .insert(def, Some(storage));
+            return Ok(Some(storage));
+        }
+        if self.await_variants.is_none() {
+            return Ok(None);
+        }
+        let Some(function) = self.function_body(def).copied() else {
+            return Ok(None);
+        };
+        let mut planner = FramePlanner::new(self, true);
+        planner.scratch.facts.load_reused(self, function.facts);
+        self.build_future_cfg(
+            graph,
+            (&mut planner.model, &mut planner.scratch),
+            &function,
+            (function.signature, None),
+            template,
+        )?;
+        let captures = (function.parameters.1 - function.parameters.0) as usize;
+        let storage = planner.marker_storage(self, captures);
+        self.types
+            .async_marker_storage
+            .get_or_insert_with(Box::default)
+            .insert(def, Some(storage));
+        Ok(Some(storage))
     }
 
     pub(in crate::names::types) fn generator_body(&self, ty: TypeId) -> Option<&GeneratorBody> {
@@ -965,6 +1014,50 @@ impl FramePlanner {
             );
         model.clear();
         Ok(())
+    }
+
+    fn marker_storage(&mut self, typed: &mut TypedCrate, captures: usize) -> TypeId {
+        let Self {
+            model,
+            scratch,
+            liveness,
+            fields,
+            saved,
+            ..
+        } = self;
+        let body = &model.bodies[0];
+        fields.clear();
+        liveness.frame_fields(typed, model, body, Some(scratch.await_children.as_slice()));
+        saved.clear();
+        saved.extend((0..captures).map(|index| Storage::Local(LocalId::new(index))));
+        saved.extend(
+            liveness
+                .saved()
+                .iter()
+                .copied()
+                .filter(|storage| !matches!(storage, Storage::Local(id) if id.index() < captures)),
+        );
+        let materialized = |&storage: &Storage| {
+            let ty = storage.ty(model, body);
+            ty != UNIT
+                && ty != NEVER
+                && !matches!(typed.types.get(ty), Shape::Item(..))
+                && !matches!(storage, Storage::Local(local) if matches!(
+                    model.locals(body)[local.index()].role,
+                    LocalRole::Parameter(future::RESUME_PARAMETER)
+                ))
+        };
+        saved.retain(materialized);
+        saved.extend(liveness.pinned().iter().copied().filter(|storage| {
+            !matches!(storage, Storage::Local(id) if id.index() < captures) && materialized(storage)
+        }));
+        fields.extend(saved.iter().map(|&storage| storage.ty(model, body)));
+        fields.sort_unstable_by_key(|ty| ty.index());
+        fields.dedup();
+        let list = typed.types.lists.intern(fields);
+        let storage = typed.types.intern(Shape::Tuple(list));
+        model.clear();
+        storage
     }
 }
 

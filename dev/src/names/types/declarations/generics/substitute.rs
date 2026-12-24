@@ -106,13 +106,13 @@ impl DeferredFamily {
 type SubstitutionKey = (TypeId, u32);
 
 enum Substituted {
-    Inline([Option<(SubstitutionKey, Term)>; 3]),
+    Inline([Option<(SubstitutionKey, Term)>; 6]),
     Table(HashMap<SubstitutionKey, Term>),
 }
 
 impl Default for Substituted {
     fn default() -> Self {
-        Self::Inline([None; 3])
+        Self::Inline([None; 6])
     }
 }
 
@@ -762,6 +762,13 @@ impl Walk<'_> {
             return Ok(());
         }
         let original = self.types.get(ty);
+        if let Shape::Parameter(parameter, _) = original {
+            let result = self
+                .replace_parameter(lookup, parameter, depth)?
+                .unwrap_or(ty.into());
+            self.scratch.substituted.insert((ty, depth), result);
+            return Ok(());
+        }
         if matches!(original, Shape::Projection(..))
             && matches!(self.projections, ProjectionMode::InherentOverlap)
         {

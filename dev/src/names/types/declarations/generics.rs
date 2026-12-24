@@ -302,9 +302,24 @@ impl Generics {
         arguments: &[Argument],
         parameter: DefId,
     ) -> Option<Argument> {
+        self.argument_in_range(self.range(owner), arguments, parameter)
+    }
+
+    pub(in crate::names::types) fn argument_in_range(
+        &self,
+        range: std::ops::Range<usize>,
+        arguments: &[Argument],
+        parameter: DefId,
+    ) -> Option<Argument> {
+        let parameters = &self.parameters[range.clone()];
+        if parameters.len() <= 8 {
+            return parameters
+                .iter()
+                .position(|decl| decl.def == parameter)
+                .and_then(|offset| arguments.get(offset).copied());
+        }
         let &index = self.indices.get(&parameter)?;
         let index = index as usize;
-        let range = self.range(owner);
         if !range.contains(&index) {
             return None;
         }

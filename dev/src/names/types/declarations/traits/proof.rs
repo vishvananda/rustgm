@@ -1,5 +1,8 @@
 use super::super::generics::{CLONE, COPY, ParameterDecl, substitute::DeferredProjection};
 use super::selection::{ArgumentKey, Head, nominal_arguments};
+pub(in crate::names::types::declarations) use super::selection::{
+    compatible_arguments, compatible_header,
+};
 mod associated;
 mod assumptions;
 pub(super) mod auto_traits;
@@ -33,8 +36,8 @@ pub(super) use constraints::PredicateTypeGraph;
 pub(in crate::names::types) use constraints::ProjectionEqualityScope;
 pub(in crate::names::types::declarations) use constraints::SignatureEquations;
 pub(super) use instantiation::{
-    complete_projection_arguments, instantiate, instantiate_with_projections, replace_region,
-    substitute_condition_type, substitute_type,
+    complete_projection_arguments, instantiate, instantiate_with_projections,
+    instantiate_with_scratch, replace_region, substitute_condition_type, substitute_type,
 };
 pub(in crate::names::types) use quantified::AnnotationPremise;
 pub(in crate::names::types) use quantified::{DispatchEquation, EquationMatchWork};
@@ -312,6 +315,7 @@ impl Conditions {
 pub(in crate::names::types) struct ProofEvidence {
     pub(in crate::names::types) rejected_negative: bool,
     pub(in crate::names::types) opaque_assumption: bool,
+    pub(in crate::names::types) deferred_future_marker: bool,
 }
 
 #[derive(Default)]
@@ -357,6 +361,7 @@ pub(in crate::names::types) struct TraitProof {
     instance_selections: Option<Box<subgoals::InstanceSelections>>,
     instance_scope: Option<(usize, super::super::store::TypeCheckpoint)>,
     projection_regions: Option<Box<regions::substitute::Substituter>>,
+    substitution_scratch: Option<Box<super::super::generics::substitute::Scratch>>,
     caller_equation: Option<Box<constraints::CallableEquationWork>>,
     closed_subgoals: Option<Box<subgoals::ClosedSubgoals>>,
     call_output_work: Option<Box<callable::CallOutputWork>>,
@@ -799,6 +804,7 @@ impl TraitProof {
         self.equalities.clear();
         self.evidence.rejected_negative = false;
         self.evidence.opaque_assumption = false;
+        self.evidence.deferred_future_marker = false;
         self.callable_lifetime_mismatch = false;
         self.alias_equalities = 0;
         self.constant_request = constant_request;
@@ -1730,10 +1736,11 @@ impl TraitProof {
                 &mut positions,
             ) {
                 let implementation = checker.typed.traits.implementations[index as usize];
-                if !compatible_arguments(
+                if !compatible_header(
                     &checker.typed.types,
                     terms,
-                    implementation.application.arguments,
+                    implementation.application,
+                    root,
                     arguments,
                     &goal.arguments,
                 ) {
@@ -2420,14 +2427,22 @@ impl TraitProof {
                 .get_or_insert_with(Box::default)
                 .as_mut()
         });
-        let expected = instantiate_with_projections(
+        let sub_scratch = self
+            .substitution_scratch
+            .get_or_insert_with(Box::default)
+            .as_mut();
+        let expected = instantiate_with_scratch(
             checker,
             source,
             terms,
             header,
             owner,
             (&lifetimes, &arguments),
-            (scratch, projected.then_some(&mut projections)),
+            (
+                scratch,
+                projected.then_some(&mut projections),
+                Some(sub_scratch),
+            ),
         )?;
         let first_equality = self.equalities.len();
         // A caller's open argument cannot take a header type that names one
@@ -2486,7 +2501,7 @@ impl TraitProof {
             // this one derives all of the header's region equations again.
             self.equalities.truncate(first_equality);
             projections.clear();
-            let expected = instantiate_with_projections(
+            let expected = instantiate_with_scratch(
                 checker,
                 source,
                 terms,
@@ -2496,6 +2511,7 @@ impl TraitProof {
                 (
                     self.projection_regions.as_deref_mut(),
                     projected.then_some(&mut projections),
+                    self.substitution_scratch.as_deref_mut(),
                 ),
             )?;
             // Every slot is settled, but the header relation still rejects
@@ -2516,7 +2532,7 @@ impl TraitProof {
             // arguments. Apply them to the written projections before
             // substituting types that already use the caller's regions.
             projections.clear();
-            let expected = instantiate_with_projections(
+            let expected = instantiate_with_scratch(
                 checker,
                 source,
                 terms,
@@ -2526,6 +2542,7 @@ impl TraitProof {
                 (
                     self.projection_regions.as_deref_mut(),
                     Some(&mut projections),
+                    self.substitution_scratch.as_deref_mut(),
                 ),
             )?;
             let equalities = self.equalities.len();
@@ -3029,48 +3046,6 @@ fn exact_call_trait(checker: &Checker<'_>, terms: &mut Terms, goal: &Goal) -> bo
                 ..
             })
         )
-}
-
-// Known arguments can eliminate a header even while the complete goal is
-// unresolved. Keep every uncertain match for full unification and proof.
-pub(in crate::names::types::declarations) fn compatible_arguments(
-    types: &Types,
-    terms: &mut Terms,
-    expected: List,
-    resolved: Option<List>,
-    actual: &[Argument],
-) -> bool {
-    if Some(expected) == resolved || actual.is_empty() {
-        return true;
-    }
-    let actual = resolved.map_or(actual, |list| types.arguments.get(list));
-    types
-        .arguments
-        .get(expected)
-        .iter()
-        .zip(actual)
-        .all(|(&expected, &actual)| match (expected, actual) {
-            (Argument::Type(left), Argument::Type(right)) => {
-                // An unresolved input cannot eliminate a candidate by head.
-                let Some(ty) = left.concrete() else {
-                    return true;
-                };
-                let head = Head::of(types, ty);
-                if matches!(head, Head::Parameter | Head::Projection(_)) {
-                    return true;
-                }
-                let right = terms.root(right);
-                terms.shape(types, right).is_none_or(|shape| {
-                    matches!(shape, Shape::Projection(..))
-                        || head == Head::of_shape(types, right, shape)
-                })
-            }
-            (Argument::Const(left), Argument::Const(right)) if left.is_closed() => {
-                let right = terms.const_root(right);
-                matches!(right, ConstArgument::Infer(_)) || left == right
-            }
-            _ => true,
-        })
 }
 
 fn resolve_condition_type(

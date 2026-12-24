@@ -1,6 +1,6 @@
 use super::{
     Body, BodyScratch, Checker, DefId, Function, IntType, Kind, ModuleId, Primitive, Result, Shape,
-    Site, TypeId, UnsafeContext, resumable, site_key,
+    Site, Term, TypeId, UnsafeContext, resumable, site_key,
 };
 
 impl Body<'_, '_> {
@@ -369,8 +369,20 @@ impl Checker<'_> {
         let generated = body.async_function_output(f.def, result);
         let (expected, native_result) = if let Some(output) = generated {
             body.suspension = resumable::Suspension::AsyncFunction;
-            body.return_type = Some(output.into());
-            (output.into(), body.checker.listing.types.then_some(output))
+            let expected = if let Shape::Opaque(outer, ..) = body.checker.typed.types.get(result)
+                && body
+                    .checker
+                    .typed
+                    .opaque_returns
+                    .as_ref()
+                    .is_some_and(|returns| returns.indices(f.def).any(|index| index != outer.index))
+            {
+                body.async_return_expectation(f.def, outer, output)?
+            } else {
+                output.into()
+            };
+            body.return_type = Some(expected);
+            (expected, body.checker.listing.types.then_some(output))
         } else {
             body.check_body_result(f, result)?
         };
@@ -381,12 +393,17 @@ impl Checker<'_> {
         body.retain_mutable_family_return(f.def, value.term, expected);
         body.finish()?;
         body.retain_source_resume_body_regions(f);
-        let native_result = self
-            .typed
-            .opaque_returns
-            .as_ref()
-            .and_then(|returns| returns.body_result(f.def))
-            .or(native_result);
+        let async_output =
+            generated.map(|output| body.return_type.and_then(Term::concrete).unwrap_or(output));
+        let native_result = if generated.is_some() {
+            native_result
+        } else {
+            self.typed
+                .opaque_returns
+                .as_ref()
+                .and_then(|returns| returns.body_result(f.def))
+                .or(native_result)
+        };
         if !self.inspect_generics && (normalized_inputs || native_result.is_some()) {
             let Shape::Function {
                 mut parameters,
@@ -416,7 +433,7 @@ impl Checker<'_> {
                 variadic,
             });
         }
-        if let Some(output) = generated {
+        if let Some(output) = async_output {
             self.finish_async_function(f, result, output)?;
             if self.typed.templates.contains_key(&f.def) && self.typed.types.has_parameters(output)
             {

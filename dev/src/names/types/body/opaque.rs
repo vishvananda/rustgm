@@ -1152,12 +1152,32 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn return_expectation(&mut self, owner: DefId, declared: TypeId) -> Result<Term> {
+        self.return_expectation_excluding(owner, declared, None)
+    }
+
+    pub(super) fn async_return_expectation(
+        &mut self,
+        owner: DefId,
+        outer: OpaqueId,
+        output: TypeId,
+    ) -> Result<Term> {
+        self.return_expectation_excluding(owner, output, Some(outer.index))
+    }
+
+    fn return_expectation_excluding(
+        &mut self,
+        owner: DefId,
+        declared: TypeId,
+        exclude: Option<u32>,
+    ) -> Result<Term> {
         let Some(returns) = &self.checker.typed.opaque_returns else {
             return Ok(self
                 .open_named_opaque_result(owner, declared)?
                 .unwrap_or(declared.into()));
         };
-        let indices = returns.indices(owner);
+        let indices = returns
+            .indices(owner)
+            .filter(|&index| Some(index) != exclude);
         self.scratch
             .opaque_results
             .extend(indices.map(|index| (index, self.scratch.terms.variable(Class::Any))));
@@ -1782,7 +1802,17 @@ impl Body<'_, '_> {
             shortened |= checked != hidden;
             self.scratch.opaque_results[position].1 = checked.into();
         }
-        if !matches!(self.checker.typed.types.get(declared), Shape::Opaque(..)) {
+        let async_fn = matches!(self.suspension, super::resumable::Suspension::AsyncFunction);
+        if async_fn {
+            let hidden = if shortened
+                || matches!(self.checker.typed.types.get(declared), Shape::Opaque(..))
+            {
+                self.substitute_opaque_result(declared)?.resolved_type()?
+            } else {
+                self.finish_term(self.return_type.ok_or(Missing("return type"))?)?
+            };
+            self.return_type = Some(hidden.into());
+        } else if !matches!(self.checker.typed.types.get(declared), Shape::Opaque(..)) {
             let hidden = if shortened {
                 self.substitute_opaque_result(declared)?.resolved_type()?
             } else {
@@ -1988,7 +2018,9 @@ impl Body<'_, '_> {
             .opaque_returns
             .as_mut()
             .ok_or(Missing("opaque return table"))?;
-        if inferred.is_some() {
+        if inferred.is_some()
+            && !matches!(self.suspension, super::resumable::Suspension::AsyncFunction)
+        {
             // The body has an inferred result. Its storage template still
             // depends on the completed lifetime proof.
             returns.record_body_result(id.owner, hidden)?;

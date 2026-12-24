@@ -177,7 +177,7 @@ impl ByReferent {
 
 #[derive(Default)]
 pub(super) struct RigidArguments {
-    positions: HashMap<(CandidateBucket, usize), RigidPosition>,
+    positions: HashMap<(CandidateBucket, bool, usize), RigidPosition>,
 }
 
 #[derive(Default)]
@@ -190,6 +190,7 @@ struct RigidPosition {
 enum RigidArgument {
     Exact(Argument),
     Nominal(DefId),
+    Tuple(usize),
 }
 
 impl RigidArgument {
@@ -197,7 +198,228 @@ impl RigidArgument {
         if let Some(definition) = nominal_head(types, argument) {
             return Some(Self::Nominal(definition));
         }
+        if let Argument::Type(ty) = argument
+            && let Some(ty) = ty.concrete()
+            && let Shape::Tuple(fields) = types.get(ty)
+        {
+            return Some(Self::Tuple(types.lists.get(fields).len()));
+        }
         exact_argument(types, argument).then_some(Self::Exact(argument))
+    }
+}
+
+pub(in crate::names::types::declarations) fn compatible_header(
+    types: &Types,
+    terms: &mut Terms,
+    candidate: Application,
+    subject: Term,
+    resolved: Option<List>,
+    actual: &[Argument],
+) -> bool {
+    compatible_arguments(types, terms, candidate.arguments, resolved, actual)
+        && compatible_shape(types, terms, candidate.subject, subject, 3)
+}
+
+// Known arguments can eliminate a header even while the complete goal is
+// unresolved. Keep every uncertain match for full unification and proof.
+pub(in crate::names::types::declarations) fn compatible_arguments(
+    types: &Types,
+    terms: &mut Terms,
+    expected: List,
+    resolved: Option<List>,
+    actual: &[Argument],
+) -> bool {
+    if Some(expected) == resolved || actual.is_empty() {
+        return true;
+    }
+    let actual = resolved.map_or(actual, |list| types.arguments.get(list));
+    types
+        .arguments
+        .get(expected)
+        .iter()
+        .zip(actual)
+        .all(|(&expected, &actual)| compatible_argument(types, terms, expected, actual, 3))
+}
+
+fn compatible_argument(
+    types: &Types,
+    terms: &mut Terms,
+    expected: Argument,
+    actual: Argument,
+    depth: u8,
+) -> bool {
+    match (expected, actual) {
+        (Argument::Type(left), Argument::Type(right)) => left
+            .concrete()
+            .is_none_or(|ty| compatible_shape(types, terms, ty, right, depth)),
+        (Argument::Const(left), Argument::Const(right)) if left.is_closed() => {
+            let right = terms.const_root(right);
+            matches!(right, ConstArgument::Infer(_)) || left == right
+        }
+        _ => true,
+    }
+}
+
+fn compatible_shape(
+    types: &Types,
+    terms: &mut Terms,
+    left: TypeId,
+    right: Term,
+    depth: u8,
+) -> bool {
+    let head = Head::of(types, left);
+    if matches!(head, Head::Parameter | Head::Projection(_)) {
+        return true;
+    }
+    let right = terms.root(right);
+    let Some(right_shape) = terms.shape(types, right) else {
+        return true;
+    };
+    if matches!(right_shape, Shape::Projection(..)) {
+        return true;
+    }
+    if head != Head::of_shape(types, right, right_shape) {
+        return false;
+    }
+    if depth == 0 {
+        return true;
+    }
+    match (types.get(left), right_shape) {
+        (Shape::Tuple(left_list), Shape::Tuple(right_list)) => {
+            let left_items = types.lists.get(left_list);
+            if left_items.len() != terms.list_len(types, right, right_list) {
+                return false;
+            }
+            for (index, &left_item) in left_items.iter().enumerate() {
+                let right_item = terms.list_child(types, right, right_list, index);
+                if !compatible_shape(types, terms, left_item, right_item, depth - 1) {
+                    return false;
+                }
+            }
+            true
+        }
+        (Shape::Aggregate(_, _, _, left_args), Shape::Aggregate(_, _, _, right_args)) => {
+            let left_items = types.arguments.get(left_args);
+            for (index, &left_arg) in left_items.iter().enumerate() {
+                let right_arg = terms.item_arguments(types, right, right_args)[index];
+                if !compatible_argument(types, terms, left_arg, right_arg, depth - 1) {
+                    return false;
+                }
+            }
+            true
+        }
+        (Shape::Reference(_, _, left_inner), Shape::Reference(_, _, right_inner))
+        | (Shape::Pointer(_, left_inner), Shape::Pointer(_, right_inner))
+        | (Shape::Slice(left_inner), Shape::Slice(right_inner)) => {
+            compatible_shape(types, terms, left_inner, right_inner, depth - 1)
+        }
+        (Shape::Array(left_elem, left_len), Shape::Array(right_elem, right_len)) => {
+            left_len == right_len
+                && compatible_shape(types, terms, left_elem, right_elem, depth - 1)
+        }
+        (
+            Shape::Array(left_elem, _) | Shape::DependentArray(left_elem, _),
+            Shape::DependentArray(right_elem, _),
+        )
+        | (Shape::DependentArray(left_elem, _), Shape::Array(right_elem, _)) => {
+            compatible_shape(types, terms, left_elem, right_elem, depth - 1)
+        }
+        _ => true,
+    }
+}
+
+pub(super) fn static_headers_compatible(
+    types: &Types,
+    left: Application,
+    right: Application,
+) -> bool {
+    if !static_types_compatible(types, left.subject, right.subject, 4) {
+        return false;
+    }
+    types
+        .arguments
+        .get(left.arguments)
+        .iter()
+        .zip(types.arguments.get(right.arguments))
+        .all(|(&a, &b)| static_arguments_compatible(types, a, b, 4))
+}
+
+fn static_arguments_compatible(types: &Types, left: Argument, right: Argument, depth: u8) -> bool {
+    match (left, right) {
+        (Argument::Type(a), Argument::Type(b)) => match (a.concrete(), b.concrete()) {
+            (Some(a), Some(b)) => static_types_compatible(types, a, b, depth),
+            _ => true,
+        },
+        (Argument::Const(a), Argument::Const(b)) if a.is_closed() && b.is_closed() => a == b,
+        _ => true,
+    }
+}
+
+fn static_types_compatible(types: &Types, left: TypeId, right: TypeId, depth: u8) -> bool {
+    if left == right {
+        return true;
+    }
+    let (left_shape, right_shape) = (types.get(left), types.get(right));
+    if matches!(
+        left_shape,
+        Shape::Parameter(..)
+            | Shape::Projection(..)
+            | Shape::Opaque(..)
+            | Shape::Future(..)
+            | Shape::Object(..)
+            | Shape::Function { .. }
+            | Shape::Item(..)
+            | Shape::Closure(..)
+            | Shape::Pattern(..)
+    ) || matches!(
+        right_shape,
+        Shape::Parameter(..)
+            | Shape::Projection(..)
+            | Shape::Opaque(..)
+            | Shape::Future(..)
+            | Shape::Object(..)
+            | Shape::Function { .. }
+            | Shape::Item(..)
+            | Shape::Closure(..)
+            | Shape::Pattern(..)
+    ) {
+        return true;
+    }
+    match (left_shape, right_shape) {
+        (Shape::Aggregate(d1, _, _, a1), Shape::Aggregate(d2, _, _, a2)) => {
+            d1 == d2
+                && (depth == 0
+                    || types
+                        .arguments
+                        .get(a1)
+                        .iter()
+                        .zip(types.arguments.get(a2))
+                        .all(|(&x, &y)| static_arguments_compatible(types, x, y, depth - 1)))
+        }
+        (Shape::Tuple(l1), Shape::Tuple(l2)) => {
+            let (s1, s2) = (types.lists.get(l1), types.lists.get(l2));
+            s1.len() == s2.len()
+                && (depth == 0
+                    || s1
+                        .iter()
+                        .zip(s2)
+                        .all(|(&x, &y)| static_types_compatible(types, x, y, depth - 1)))
+        }
+        (Shape::Reference(m1, _, i1), Shape::Reference(m2, _, i2))
+        | (Shape::Pointer(m1, i1), Shape::Pointer(m2, i2)) => {
+            m1 == m2 && (depth == 0 || static_types_compatible(types, i1, i2, depth - 1))
+        }
+        (Shape::Array(e1, n1), Shape::Array(e2, n2)) => {
+            n1 == n2 && (depth == 0 || static_types_compatible(types, e1, e2, depth - 1))
+        }
+        (Shape::Array(e1, _) | Shape::DependentArray(e1, _), Shape::DependentArray(e2, _))
+        | (Shape::DependentArray(e1, _), Shape::Array(e2, _))
+        | (Shape::Slice(e1), Shape::Slice(e2)) => {
+            depth == 0 || static_types_compatible(types, e1, e2, depth - 1)
+        }
+        (Shape::Primitive(p1), Shape::Primitive(p2)) => p1 == p2,
+        (Shape::Never, Shape::Never) => true,
+        _ => false,
     }
 }
 
@@ -250,8 +472,7 @@ impl HeaderScan {
         let types = &program.types;
         let headers = &program.traits.implementations;
         let candidate = headers[index as usize].application;
-        if !super::proof::compatible_arguments(types, terms, candidate.arguments, arguments, actual)
-        {
+        if !compatible_header(types, terms, candidate, receiver, arguments, actual) {
             self.rejected += 1;
             return false;
         }
@@ -485,6 +706,7 @@ impl RigidArguments {
         &mut self,
         crate_data: &TypedCrate,
         bucket: CandidateBucket,
+        closed: bool,
         trait_arguments: List,
         candidates: &[u32],
         mut best_count: usize,
@@ -495,21 +717,24 @@ impl RigidArguments {
             let Some(argument) = RigidArgument::of(types, argument) else {
                 continue;
             };
-            let indexed = self.positions.entry((bucket, position)).or_insert_with(|| {
-                let mut indexed = RigidPosition::default();
-                for &index in candidates {
-                    let arguments = crate_data.traits.implementations[index as usize]
-                        .application
-                        .arguments;
-                    let peer = types.arguments.get(arguments)[position];
-                    if let Some(peer) = RigidArgument::of(types, peer) {
-                        insert_index(&mut indexed.known, peer, index);
-                    } else {
-                        indexed.open.push(index);
+            let indexed = self
+                .positions
+                .entry((bucket, closed, position))
+                .or_insert_with(|| {
+                    let mut indexed = RigidPosition::default();
+                    for &index in candidates {
+                        let arguments = crate_data.traits.implementations[index as usize]
+                            .application
+                            .arguments;
+                        let peer = types.arguments.get(arguments)[position];
+                        if let Some(peer) = RigidArgument::of(types, peer) {
+                            insert_index(&mut indexed.known, peer, index);
+                        } else {
+                            indexed.open.push(index);
+                        }
                     }
-                }
-                indexed
-            });
+                    indexed
+                });
             let count = indexed
                 .matches(argument)
                 .iter()
@@ -524,7 +749,7 @@ impl RigidArguments {
             }
         }
         let (position, argument) = best?;
-        Some(self.positions[&(bucket, position)].matches(argument))
+        Some(self.positions[&(bucket, closed, position)].matches(argument))
     }
 }
 
