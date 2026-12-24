@@ -221,9 +221,10 @@ impl TraitProof {
             ));
         }
         // Infer through the selected members before validating the concrete
-        // unsize and publishing its layout and lifetime requirements.
+        // unsize and publishing its layout and lifetime requirements. Use a
+        // fresh solver so previewing headers preserves this proof's witnesses.
         projections::LocalProjections::preview_projection_shapes(
-            (self, false),
+            (&mut Self::default(), false),
             checker,
             (source, 0),
             terms,

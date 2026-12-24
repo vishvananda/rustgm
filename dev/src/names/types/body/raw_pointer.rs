@@ -46,7 +46,12 @@ impl Body<'_, '_> {
             return Ok(false);
         };
         self.check_raw_mutability(mutable, want_mutable, site)?;
-        let unsize = self.relate_storage_unsizing(from, to, site)?;
+        let open_any = self
+            .scratch
+            .terms
+            .variable_class(self.scratch.terms.find_root(from))
+            == Some(super::Class::Any);
+        let unsize = !open_any && self.relate_storage_unsizing(from, to, site)?;
         if !unsize {
             self.relate(from, to, Relation::Coerce, site)?;
         }

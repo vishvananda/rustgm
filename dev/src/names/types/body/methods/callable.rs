@@ -1,4 +1,6 @@
-use super::{Argument, Body, DefId, List, Region, Result, Shape, Site, Syntax, Term, TypeId};
+use super::{
+    Argument, Body, DefId, Kind, List, Namespace, Region, Result, Shape, Site, Syntax, Term, TypeId,
+};
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn specialize_associated_item(
@@ -186,5 +188,52 @@ impl Body<'_, '_> {
         self.scratch.template_signatures.insert(item, template);
         self.scratch.generic_items.push((site, item));
         item
+    }
+
+    pub(in crate::names::types::body) fn ensure_nominal_constructor(
+        &mut self,
+        site: Site,
+        def: DefId,
+        nominal: u32,
+    ) -> Result<Option<DefId>> {
+        if let Some(constructor) =
+            self.checker.typed.aggregates.nominals[nominal as usize].constructor
+        {
+            return Ok(Some(constructor));
+        }
+        let data = &self.checker.typed.aggregates.nominals[nominal as usize];
+        if data.is_enum || data.is_union || self.checker.graph.def(def).site.is_some() {
+            return Ok(None);
+        }
+        let variant = &self.checker.typed.aggregates.variants[data.variants.start as usize];
+        if matches!(variant.form, crate::syntax::items::Shape::Record) {
+            return Ok(None);
+        }
+        let Some(metadata) = self.checker.graph.metadata.as_deref() else {
+            return Ok(None);
+        };
+        let Some((krate, _)) = metadata.locate(def) else {
+            return Ok(None);
+        };
+        let artifact = &metadata.artifacts()[krate];
+        let name = self.checker.graph.def(def).name;
+        let candidates: Vec<_> = (0..artifact.definitions.len())
+            .map(|ordinal| artifact.def(ordinal))
+            .filter(|&candidate| {
+                let header = self.checker.graph.def(candidate);
+                header.kind == Kind::Constructor
+                    && header.namespace == Namespace::Value
+                    && header.name == name
+            })
+            .collect();
+        for candidate in candidates {
+            self.checker.demand_imported_declaration(candidate, site)?;
+            if let Some(constructor) =
+                self.checker.typed.aggregates.nominals[nominal as usize].constructor
+            {
+                return Ok(Some(constructor));
+            }
+        }
+        Ok(None)
     }
 }

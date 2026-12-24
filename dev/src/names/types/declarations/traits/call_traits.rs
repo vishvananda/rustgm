@@ -686,10 +686,10 @@ impl Annotation<'_, '_> {
                     .unwrap_or_else(|| self.checker.typed.intern_quantified(clause));
             }
         }
-        if source_output.is_some() {
-            let Syntax::Bound(_, _, _, qualifier) = self.checker.syntax(bound) else {
-                unreachable!()
-            };
+        if !object
+            && source_output.is_some()
+            && let Syntax::Bound(_, _, _, qualifier) = self.checker.syntax(bound)
+        {
             let application = if let Predicate::Trait(independent) = self.predicates[start].1 {
                 independent
             } else {

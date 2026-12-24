@@ -233,6 +233,12 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    pub(super) fn object_source_can_infer(&mut self, argument: ArgumentCoercion) -> bool {
+        self.checker.for_lowir
+            && matches!(self.shape(argument.actual).1, Some(Shape::Reference(_, _, referent))
+                if matches!(self.shape(referent).1, Some(Shape::Aggregate(..) | Shape::Reference(..))))
+    }
+
     pub(super) fn object_argument_source_pending(
         &mut self,
         argument: ArgumentCoercion,

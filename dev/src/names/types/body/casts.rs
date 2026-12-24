@@ -274,6 +274,8 @@ impl Body<'_, '_> {
                 // An array-to-slice cast relates just the element types.
                 if self.scratch.terms.variable_class(to).is_some() {
                     self.unify(to, from, site)?;
+                } else if self.scratch.terms.is_deferred_object(to) {
+                    self.complete_object_referents(from, to, site)?;
                 } else if to.concrete().is_none() {
                     let (left, right) = match (self.shape(from).1, target_shape) {
                         (

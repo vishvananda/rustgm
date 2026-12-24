@@ -1062,7 +1062,9 @@ impl Body<'_, '_> {
                 .map_err(|failure| self.checker.error(argument.site, failure.message()))?;
             if !arguments.scope.parent_borrows
                 && arguments.retained_borrows.is_none()
-                && (ready.is_none() || self.object_argument_source_pending(argument)?)
+                && (ready.is_none()
+                    || !self.object_source_can_infer(argument)
+                        && self.object_argument_source_pending(argument)?)
             {
                 self.scratch
                     .object_arguments
