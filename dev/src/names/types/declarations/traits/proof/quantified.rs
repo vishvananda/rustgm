@@ -2,8 +2,8 @@ use super::{
     Application, Argument, Assumptions, Checker, Conditions, DefId, Error, Evidence, Failure, Goal,
     GoalOrigin, HashMap, HashSet, Kind, List, Missing, NonZeroU32, Outcome, Predicate, Region,
     RegionFact, RegionOrigin, RegionUnit, Relation, Result, Shape, Site, Syntax, Terms, TraitProof,
-    TypeEnvironment, TypeId, TypedCrate, Types, UNIT, cap_holds, projection_arguments_on_result,
-    regions, selection,
+    TypeEnvironment, TypeId, TypedCrate, Types, UNIT, WitnessMode, cap_holds,
+    projection_arguments_on_result, regions, selection,
 };
 use crate::names::types::FactResult;
 use crate::names::types::regions::quantified::{Clause, Instantiation};
@@ -1767,6 +1767,37 @@ impl TraitProof {
         Ok(false)
     }
 
+    pub(in crate::names::types::declarations::traits) fn prove_quantified_assumption_under_binders(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        application: Application,
+        binders: u32,
+    ) -> Result<Option<Application>> {
+        self.requirements.clear();
+        self.equalities.clear();
+        self.next_witness = None;
+        self.start_quantified_witnesses(0);
+        self.witness_mode = WitnessMode::Matched;
+        let mut goal = Goal::from_application(&checker.typed.types, application);
+        goal.assumption_only = true;
+        self.depth += 1;
+        let result = self.under_binders(binders, |proof| {
+            proof.match_quantified_assumptions(
+                checker,
+                source,
+                terms,
+                assumptions,
+                &goal,
+                Some(application),
+            )
+        });
+        self.depth -= 1;
+        result
+    }
+
     pub(super) fn match_quantified_assumptions(
         &mut self,
         checker: &mut Checker<'_>,
@@ -2108,6 +2139,9 @@ impl TraitProof {
         slots: &mut Instantiation,
     ) -> Result<Option<Application>> {
         checker.spend_trait_work(source)?;
+        let ambient = self.premise_binders;
+        let within_binder =
+            |region| matches!(region, Region::Bound { depth, .. } if depth < ambient);
         let same_object = terms
             .root(actual.subject)
             .concrete()
@@ -2117,7 +2151,7 @@ impl TraitProof {
                     &mut regions::substitute::Substituter::default(),
                     pattern.subject,
                     subject,
-                    0,
+                    ambient,
                 )
             });
         let types = &checker.typed.types;
@@ -2140,13 +2174,19 @@ impl TraitProof {
             if let (Some(premise), Region::Bound { depth: 0, index }) = (&mut annotation, formal) {
                 premise.occurrences.push((index, actual));
             }
-            let formal = slots.bind(formal, actual);
+            let formal = slots.bind_at(formal, actual, ambient);
             if formal != actual {
+                if ambient != 0 && (within_binder(actual) || within_binder(formal)) {
+                    return false;
+                }
                 self.equalities.push((actual, formal));
             }
+            true
         };
         for (&formal, &actual) in lifetimes.iter().zip(applied) {
-            relate_region(formal, actual);
+            if !relate_region(formal, actual) {
+                return Ok(None);
+            }
         }
         let subjects = (
             Argument::Type(pattern.subject.into()),
@@ -2170,7 +2210,9 @@ impl TraitProof {
                     }
                     let result = terms.relate(types, formal, actual, Relation::TraitHeader, true);
                     for &(formal, actual) in &terms.region_pairs {
-                        relate_region(formal, actual);
+                        if !relate_region(formal, actual) {
+                            return Ok(None);
+                        }
                     }
                     result
                 }
@@ -2205,12 +2247,20 @@ impl TraitProof {
             let mut substitute = regions::substitute::Substituter::default();
             for (formal, actual) in inferred_types {
                 let formal = substitute.rewrite(types, formal, 0, &|region, depth| {
-                    slots.result_region(region, (depth, 0))
+                    slots.result_region(region, (depth, ambient))
                 });
                 match terms.relate(types, formal.into(), actual, Relation::TraitHeader, true) {
-                    Ok(()) => self.equalities.extend(terms.region_pairs.iter().filter_map(
-                        |&(formal, actual)| (formal != actual).then_some((actual, formal)),
-                    )),
+                    Ok(()) => {
+                        for &(formal, actual) in &terms.region_pairs {
+                            if formal == actual {
+                                continue;
+                            }
+                            if ambient != 0 && (within_binder(actual) || within_binder(formal)) {
+                                return Ok(None);
+                            }
+                            self.equalities.push((actual, formal));
+                        }
+                    }
                     Err(Failure::Budget) => {
                         return Err(checker.error(source, Failure::Budget.message()));
                     }

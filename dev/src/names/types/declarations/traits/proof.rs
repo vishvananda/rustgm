@@ -964,26 +964,34 @@ impl TraitProof {
         if let (Some(key), Some(language)) = (key, checker.constant_language.as_deref()) {
             let definition = Some(key.definition);
             let types = &checker.typed.types;
-            let builtin = if definition == language.sized {
-                types.sized(key.subject)
-                    || types.has_parameters(key.subject)
-                        && assumptions.implied.iter().any(|&(_, premise)| {
-                            matches!(premise, Predicate::Capability(_, capability, _)
-                                if capability.implies(regions::Capability::Sized))
-                        })
-                        && checker.typed.storage_formation([(key.subject, true)], |ty| {
+            let formed = |require_sized| {
+                (if require_sized {
+                    types.sized(key.subject)
+                } else {
+                    types.well_formed(key.subject)
+                }) || types.has_parameters(key.subject)
+                    && assumptions.implied.iter().any(|&(_, premise)| {
+                        matches!(premise, Predicate::Capability(_, capability, _)
+                            if capability.implies(regions::Capability::Sized))
+                    })
+                    && checker
+                        .typed
+                        .storage_formation([(key.subject, require_sized)], |ty| {
                             assumptions.implied.iter().any(|&(_, premise)| {
                                 matches!(premise, Predicate::Capability(subject, capability, _)
                                     if subject == ty && capability.implies(regions::Capability::Sized))
                             })
                         })
+            };
+            let builtin = if definition == language.sized {
+                formed(true)
             } else {
                 // The ordinary Destruct trait holds for every well-formed
                 // type. Const contexts check the qualification separately.
-                types.well_formed(key.subject)
-                    && (definition == language.pointee_sized
-                        || definition == language.destruct
-                        || definition == language.meta_sized && !types.foreign_tail(key.subject))
+                (definition == language.pointee_sized
+                    || definition == language.destruct
+                    || definition == language.meta_sized && !types.foreign_tail(key.subject))
+                    && formed(false)
             };
             if builtin && key.arguments == List::EMPTY && key.lifetimes == List::EMPTY {
                 return Ok(Outcome::Proven(Evidence::Builtin));
@@ -3146,7 +3154,7 @@ pub(super) fn parameter_capabilities(
     .filter_map(|(needed, capability)| needed.then_some(capability))
 }
 
-fn cap_holds(
+pub(super) fn cap_holds(
     types: &Types,
     assumptions: &Assumptions,
     ty: TypeId,
