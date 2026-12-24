@@ -753,11 +753,30 @@ impl Premises {
                     return None;
                 }
                 let inherits = match predicate {
-                    Predicate::Trait(goal) => goal.subject == identity.subject,
+                    Predicate::Trait(required) => {
+                        required.subject == identity.subject
+                            || !checker.has_erased_binder(site)
+                                && super::assumptions::is_implied_supertrait_constraint(
+                                    checker,
+                                    goal.definition,
+                                    schema.self_def,
+                                    identity.subject,
+                                    site,
+                                    required.subject,
+                                )
+                    }
                     Predicate::ProjectionEq(left, _) => {
                         !checker.has_erased_binder(site)
-                            && matches!(checker.typed.types.get(left),
+                            && (matches!(checker.typed.types.get(left),
                             Shape::Projection(_, subject, ..) if subject == identity.subject)
+                                || super::assumptions::is_implied_supertrait_constraint(
+                                    checker,
+                                    goal.definition,
+                                    schema.self_def,
+                                    identity.subject,
+                                    site,
+                                    left,
+                                ))
                     }
                     _ => false,
                 };

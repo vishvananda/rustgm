@@ -439,7 +439,7 @@ impl Body<'_, '_> {
                         unreachable!();
                     };
                     let operand = self.reborrow_source(site.child(operand));
-                    self.reborrow_raw_pointer(operand, source.into(), want_mutable, from.into());
+                    self.reborrow_raw_pointer(operand, source.into(), want_mutable, from.into())?;
                 }
                 Cast::RawPointer
             }

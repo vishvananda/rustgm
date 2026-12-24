@@ -1,6 +1,6 @@
 use super::{
-    ALIGNED, Aggregates, Carrier, Graph, Layout, Layouts, Nominal, Nullable, REFERENCES, Record,
-    Repr, TypeId, Types, align_up, compact,
+    Aggregates, Carrier, Graph, Layout, Layouts, Nominal, Nullable, REFERENCES, Record, Repr,
+    TypeId, Types, align_up, compact,
 };
 
 impl Layouts {
@@ -179,7 +179,7 @@ impl Layouts {
                 carrier,
                 result,
             )?;
-            result.flags |= alternative.flags & (REFERENCES | ALIGNED);
+            result.flags |= alternative.flags & REFERENCES;
         }
         let (specialized, start) = self.nominal_offsets(types, aggregates, ty, nominal, &all);
         let table = if specialized {

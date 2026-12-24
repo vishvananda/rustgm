@@ -1204,22 +1204,41 @@ impl Assumptions {
         let result_header = trace.as_ref().is_some_and(|trace| {
             trace.scope == ElaborationScope::Header && trace.sources.contains_key(&goal)
         });
+        let self_def = env.checker.typed.traits.schemas[&goal.definition].self_def;
+        let implied_projection = |checker: &Checker<'_>, site, ty| {
+            is_implied_supertrait_constraint(
+                checker,
+                goal.definition,
+                self_def,
+                self_type,
+                site,
+                ty,
+            )
+        };
         let mut formed_recursive_header = false;
         for (site, predicate) in predicates {
             if env.checker.indirect_self_bound(site) {
                 continue;
             }
             match predicate {
-                Predicate::Trait(required) if required.subject == self_type => {
+                Predicate::Trait(required)
+                    if required.subject == self_type
+                        || !env.checker.has_erased_binder(site)
+                            && implied_projection(env.checker, site, required.subject) =>
+                {
                     let required = env.application(required)?;
                     require(&env.checker.typed.types, &mut self.seen, required, trace);
                 }
                 Predicate::ForAll(id)
                     if match env.checker.typed.quantified(id).predicate {
-                        Predicate::Trait(required) => required.subject == self_type,
+                        Predicate::Trait(required) => {
+                            required.subject == self_type
+                                || implied_projection(env.checker, site, required.subject)
+                        }
                         Predicate::ProjectionEq(left, _) => {
                             matches!(env.checker.typed.types.get(left),
                                 Shape::Projection(_, base, ..) if base == self_type)
+                                || implied_projection(env.checker, site, left)
                         }
                         _ => false,
                     } =>
@@ -1257,7 +1276,11 @@ impl Assumptions {
                     projections::RecursiveResultHeaders::form(recursive_headers, env, required)?;
                     formed_recursive_header = true;
                 }
-                Predicate::Type(ty, _) | Predicate::Capability(ty, ..) if ty == self_type => {
+                Predicate::Type(ty, _) | Predicate::Capability(ty, ..)
+                    if ty == self_type
+                        || !env.checker.has_erased_binder(site)
+                            && implied_projection(env.checker, site, ty) =>
+                {
                     let instantiated = env.predicate(predicate)?;
                     self.implied.push((site, instantiated));
                     self.derived.push(instantiated);
@@ -1267,7 +1290,8 @@ impl Assumptions {
                 }
                 Predicate::ProjectionEq(left, _)
                     if !env.checker.has_erased_binder(site)
-                        && matches!(env.checker.typed.types.get(left), Shape::Projection(_, base, ..) if base == self_type) =>
+                        && (matches!(env.checker.typed.types.get(left), Shape::Projection(_, base, ..) if base == self_type)
+                            || implied_projection(env.checker, site, left)) =>
                 {
                     let Predicate::ProjectionEq(left, right) = env.predicate(predicate)? else {
                         unreachable!()
@@ -1651,4 +1675,51 @@ impl Assumptions {
             .as_ref()
             .is_none_or(|subjects| !subjects.contains(&goal))
     }
+}
+
+pub(super) fn is_implied_supertrait_constraint(
+    checker: &Checker<'_>,
+    trait_def: DefId,
+    self_def: DefId,
+    self_type: TypeId,
+    site: Site,
+    ty: TypeId,
+) -> bool {
+    let mut root = ty;
+    let mut projected = false;
+    while let Shape::Projection(_, base, ..) = checker.typed.types.get(root) {
+        projected = true;
+        root = base;
+    }
+    if !projected || root != self_type || checker.indirect_self_bound(site) {
+        return false;
+    }
+    let Some(trait_site) = checker.graph.def(trait_def).site else {
+        // Imported trait metadata does not retain AST spans.
+        return true;
+    };
+    if site.file != trait_site.file {
+        return false;
+    }
+    let item = checker.item(trait_site);
+    let crate::syntax::items::ItemKind::Trait { bounds, .. } = item.kind else {
+        return false;
+    };
+    let arena = &checker.graph.modules.file(site.file).arena;
+    let clause = arena.node(site.node).span;
+    let within =
+        |outer: crate::source::Span| outer.start <= clause.start && clause.end <= outer.end;
+    checker
+        .children(trait_site, bounds)
+        .any(|bound| within(arena.node(bound.node).span))
+        || checker
+            .children(trait_site, item.where_clause)
+            .any(|predicate| {
+                matches!(
+                    checker.syntax(predicate),
+                    crate::syntax::Syntax::Where(_, subject, _)
+                        if within(arena.node(predicate.node).span)
+                            && checker.resolved_type(trait_site.child(subject)) == Some(self_def)
+                )
+            })
 }

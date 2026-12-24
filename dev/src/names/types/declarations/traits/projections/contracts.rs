@@ -488,6 +488,11 @@ impl Assumptions {
                 goal,
                 nesting.saturating_sub(1),
             ) {
+                if matches!(checker.typed.types.get(goal.subject), Shape::Opaque(..))
+                    && !self.has_opaque_contract(goal.subject)
+                {
+                    self.extend_opaque_contract(checker, source, goal.subject)?;
+                }
                 let trace = trace.as_deref_mut().and_then(|trace| {
                     let premise = *trace.sources.get(&goal)?;
                     Some((premise, trace))
@@ -770,15 +775,27 @@ impl Assumptions {
         };
         let (member, goal) = checker.projection_goal(ty);
         if checker.family(member).is_some()
-            || !self.contains(goal)
-                && !checker.is_discriminant_application(goal)
-                && !checker.is_pointee_application(goal)
             || self
                 .result_contracts
                 .as_ref()
                 .is_some_and(|done| done.applied.contains(&(member, goal)))
         {
             return Ok(None);
+        }
+        if !self.contains(goal)
+            && !checker.is_discriminant_application(goal)
+            && !checker.is_pointee_application(goal)
+        {
+            if !matches!(checker.typed.types.get(goal.subject), Shape::Opaque(..)) {
+                return Ok(None);
+            }
+            let mut facts = Self::default();
+            facts.extend_opaque_contract(checker, source, goal.subject)?;
+            if !facts.contains(goal) {
+                return Ok(None);
+            }
+            facts.extend_result_contract(checker, source, member, goal)?;
+            return Ok(Some(facts));
         }
         Self::member_result_facts(checker, source, member, goal)
     }

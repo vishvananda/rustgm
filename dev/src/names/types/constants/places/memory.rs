@@ -118,6 +118,7 @@ impl Evaluation<'_, '_> {
         match &mut self.checker {
             super::super::query::Access::Query(checker) => {
                 checker.require_const_type_properties(storage)?;
+                checker.prepare_storage_use(storage)?;
             }
             super::super::query::Access::Complete(checker) => {
                 checker.prepare_storage_use(storage)?;

@@ -53,6 +53,9 @@ pub(super) struct DeferredConstant {
     site: Site,
     declaration: DefId,
     goal: Goal,
+    prefix: Option<Site>,
+    explicit: bool,
+    term: Term,
     reachable: bool,
 }
 
@@ -940,21 +943,14 @@ impl Body<'_, '_> {
         )?;
         let mut evidence = match outcome {
             Outcome::Proven(evidence) => evidence,
-            Outcome::Deferred
-                if self.can_defer_constant(declaration, &goal, (explicit, resumed), context) =>
-            {
-                return Ok(self.defer_constant(site, declaration, goal, context.reachable()));
-            }
-            Outcome::Deferred if self.const_query => {
-                let ty = self
-                    .checker
-                    .require_associated_constant_type(declaration, site)?;
-                let message = if self.checker.typed.types.contains_projection(ty) {
-                    "associated type projection requires normalization"
-                } else {
-                    UNSATISFIED
-                };
-                return Err(self.checker.error(site, message));
+            Outcome::Deferred => {
+                return self.defer_or_reject_constant(
+                    site,
+                    declaration,
+                    goal,
+                    (prefix, explicit, resumed),
+                    context,
+                );
             }
             _ => return Err(self.checker.error(site, UNSATISFIED)),
         };
@@ -1219,36 +1215,106 @@ impl Body<'_, '_> {
         })
     }
 
-    fn can_defer_constant(
-        &self,
+    fn defer_or_reject_constant(
+        &mut self,
+        site: Site,
+        declaration: DefId,
+        goal: Goal,
+        (prefix, explicit, resumed): (Option<Site>, bool, bool),
+        context: ConstantContext,
+    ) -> Result<Value> {
+        if let Some(term) =
+            self.deferred_constant_term(site, declaration, &goal, resumed, context)?
+        {
+            return Ok(self.defer_constant(
+                site,
+                declaration,
+                goal,
+                (prefix, explicit),
+                term,
+                context.reachable(),
+            ));
+        }
+        if self.const_query {
+            let ty = self
+                .checker
+                .require_associated_constant_type(declaration, site)?;
+            let message = if self.checker.typed.types.contains_projection(ty) {
+                "associated type projection requires normalization"
+            } else {
+                UNSATISFIED
+            };
+            return Err(self.checker.error(site, message));
+        }
+        Err(self.checker.error(site, UNSATISFIED))
+    }
+
+    fn deferred_constant_term(
+        &mut self,
+        site: Site,
         declaration: DefId,
         goal: &Goal,
-        (explicit, resumed): (bool, bool),
+        resumed: bool,
         context: ConstantContext,
-    ) -> bool {
-        // A constant declared as Self has the receiver's type even before
-        // dispatch. Its use can constrain a hole in the written receiver.
-        explicit
-            && !resumed
-            && !self.const_query
-            && goal.arguments.is_empty()
-            && goal.lifetimes == List::EMPTY
-            && matches!(context, ConstantContext::Expression { .. })
-            && self
-                .scratch
-                .terms
-                .find_root(goal.subject)
-                .concrete()
-                .is_none()
-            && self
-                .checker
-                .typed
-                .traits
-                .identities
-                .get(&goal.definition)
-                .is_some_and(|identity| {
-                    self.checker.typed.definitions[declaration.index()] == Some(identity.subject)
-                })
+    ) -> Result<Option<Term>> {
+        // Defer an associated constant whose trait inputs still contain
+        // inference holes when its declared type can be instantiated directly.
+        if resumed || self.const_query || !matches!(context, ConstantContext::Expression { .. }) {
+            return Ok(None);
+        }
+        let open = self
+            .scratch
+            .terms
+            .find_root(goal.subject)
+            .concrete()
+            .is_none()
+            || goal.arguments.iter().any(|&arg| match arg {
+                Argument::Type(ty) => self.scratch.terms.find_root(ty).concrete().is_none(),
+                Argument::Const(value) => {
+                    matches!(
+                        self.scratch.terms.const_root(value),
+                        ConstArgument::Infer(_)
+                    )
+                }
+            });
+        if !open {
+            return Ok(None);
+        }
+        let Some(&schema) = self.checker.typed.traits.schemas.get(&goal.definition) else {
+            return Ok(None);
+        };
+        let template = self
+            .checker
+            .require_associated_constant_type(declaration, site)?;
+        let types = &self.checker.typed.types;
+        if types.contains_projection(template) {
+            return Ok(None);
+        }
+        let lifetimes = types.region_lists.get(goal.lifetimes).to_vec();
+        if types.has_regions(template) && lifetimes.len() != schema.lifetimes as usize {
+            return Ok(None);
+        }
+        let mut substitute = Substitute::new(
+            &mut self.checker.typed.types,
+            &mut self.scratch.terms,
+            self.checker.graph,
+            site,
+            |def| {
+                if def == schema.self_def {
+                    Some(Argument::Type(goal.subject))
+                } else {
+                    self.checker
+                        .generics
+                        .argument(goal.definition, &goal.arguments, def)
+                }
+            },
+        );
+        if !lifetimes.is_empty() {
+            substitute = substitute.with_region_arguments(&lifetimes);
+        }
+        substitute
+            .apply_reusing(template, &mut self.scratch.call_substitution)
+            .map(Some)
     }
 
     fn defer_constant(
@@ -1256,9 +1322,10 @@ impl Body<'_, '_> {
         site: Site,
         declaration: DefId,
         goal: Goal,
+        (prefix, explicit): (Option<Site>, bool),
+        term: Term,
         reachable: bool,
     ) -> Value {
-        let term = goal.subject;
         self.scratch
             .deferred_constants
             .ensure()
@@ -1266,6 +1333,9 @@ impl Body<'_, '_> {
                 site,
                 declaration,
                 goal,
+                prefix,
+                explicit,
+                term,
                 reachable,
             });
         Value::new(term)
@@ -1275,8 +1345,7 @@ impl Body<'_, '_> {
         self.scratch
             .deferred_constants
             .get()
-            .and_then(|pending| pending.last())
-            .is_some_and(|constant| constant.site == site)
+            .is_some_and(|pending| pending.iter().any(|constant| constant.site == site))
     }
 
     pub(super) fn finish_deferred_constants(&mut self) -> Result<()> {
@@ -1285,16 +1354,20 @@ impl Body<'_, '_> {
                 site,
                 declaration,
                 goal,
+                prefix,
+                explicit,
+                term,
                 reachable,
             } in pending.drain(..)
             {
-                self.trait_constant_value(
+                let value = self.trait_constant_value(
                     site,
                     declaration,
                     goal,
-                    (None, true, true),
+                    (prefix, explicit, true),
                     ConstantContext::Expression { reachable },
                 )?;
+                self.unify(value.term, term, site)?;
             }
             self.scratch.deferred_constants.restore(pending);
         }

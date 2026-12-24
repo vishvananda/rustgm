@@ -637,17 +637,50 @@ impl Checker<'_> {
             )
         {
             self.prepare_applications()?;
-            let typed = &self.typed;
-            if let Shape::Aggregate(_, nominal, _, arguments) = typed.types.get(ty)
-                && !typed.types.has_parameters(ty)
-                && typed.aggregates.uses_applied_fields(nominal, arguments)
-                && !typed.aggregates.has_applied_fields(ty)
-                && self.pending_fields.is_none()
-            {
-                // Replayed constant arguments can name an application
-                // interned before the batch cursor, for use behind a pointer.
-                // Complete it when a consumer needs its exact storage.
-                self.complete_application_properties(ty)?;
+            if self.pending_fields.is_none() {
+                let mut pending = vec![ty];
+                let mut seen = HashSet::default();
+                seen.insert(ty);
+                while let Some(current) = pending.pop() {
+                    if let Shape::Aggregate(_, nominal, _, arguments) =
+                        self.typed.types.get(current)
+                        && !self.typed.types.has_parameters(current)
+                    {
+                        if self
+                            .typed
+                            .aggregates
+                            .uses_applied_fields(nominal, arguments)
+                            && !self.typed.aggregates.has_applied_fields(current)
+                        {
+                            // Replayed constant arguments can name an application
+                            // interned before the batch cursor, for use behind a pointer.
+                            // Complete it when a consumer needs its exact storage.
+                            self.complete_application_properties(current)?;
+                        }
+                        if self.typed.aggregates.nominals[nominal as usize].projected_fields {
+                            self.prepare_storage_fields(current)?;
+                        }
+                    }
+                    let mut cursor = 0;
+                    while let Some(child) = super::layout::dependency(
+                        &self.typed.types,
+                        &self.typed.aggregates,
+                        current,
+                        cursor,
+                    ) {
+                        cursor += 1;
+                        if matches!(
+                            self.typed.types.get(child),
+                            Shape::Aggregate(..)
+                                | Shape::Tuple(_)
+                                | Shape::Array(..)
+                                | Shape::DependentArray(..)
+                        ) && seen.insert(child)
+                        {
+                            pending.push(child);
+                        }
+                    }
+                }
             }
         }
         Ok(())

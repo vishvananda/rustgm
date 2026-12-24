@@ -691,7 +691,7 @@ impl TraitProof {
         use super::super::generics::substitute::Substitute;
 
         let typed = &mut checker.typed;
-        let Shape::Item(def, stored, arguments, List::EMPTY) = typed.types.get(item) else {
+        let Shape::Item(def, stored, arguments, lifetimes) = typed.types.get(item) else {
             return Ok(None);
         };
         if arguments == List::EMPTY {
@@ -705,18 +705,39 @@ impl TraitProof {
         let Shape::Item(_, signature, ..) = typed.types.get(declaration) else {
             return Ok(None);
         };
+        let (
+            Shape::Function {
+                binders: decl_binders,
+                ..
+            },
+            Shape::Function { binders, .. },
+        ) = (typed.types.get(signature), typed.types.get(stored))
+        else {
+            return Ok(None);
+        };
         // Arguments inferred after opening a signature belong to the caller's
         // frame. Reapply them under the declaration's signature binder before
         // projecting the result.
         let arguments = typed.types.arguments.get(arguments).to_vec();
-        let applied = Substitute::new(
+        let region_args = typed.types.region_lists.get(lifetimes).to_vec();
+        if !region_args.is_empty()
+            && decl_binders != 0
+            && (binders != 0 || region_args.len() != decl_binders as usize)
+        {
+            return Ok(None);
+        }
+        let mut substitute = Substitute::new(
             &mut typed.types,
             terms,
             checker.graph,
             source,
             |parameter| template.argument(&typed.templates, &arguments, parameter),
-        )
-        .apply(signature)?;
+        );
+        let applied = if region_args.is_empty() || decl_binders == 0 {
+            substitute.apply(signature)?
+        } else {
+            substitute.apply_signature(signature, 0, &region_args, false)?
+        };
         Ok((applied != stored.into()).then_some(applied))
     }
 
@@ -965,7 +986,7 @@ impl TraitProof {
         let signature = if (binders != 0
             || required.concrete().is_none_or(|ty| types.has_regions(ty)))
             && checker.for_lowir
-            && let Some(Shape::Item(_, _, args, List::EMPTY)) = subject_shape
+            && let Some(Shape::Item(_, _, args, _)) = subject_shape
             && let Some(item) = subject.concrete()
             && types.arguments.get(args).iter().any(|&arg| match arg {
                 Argument::Type(ty) => ty.concrete().is_some_and(|ty| types.has_regions(ty)),

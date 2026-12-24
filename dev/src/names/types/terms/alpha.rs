@@ -175,30 +175,223 @@ impl Alpha {
         }
     }
 
-    fn caller_result(&self, types: &mut Types, result: TypeId) -> Option<TypeId> {
-        use crate::names::types::regions::substitute::{Substituter, shift};
+    fn caller_region(&self, region: Region, nesting: u32) -> Option<Region> {
+        use crate::names::types::regions::substitute::shift;
+
+        match region {
+            Region::Bound { depth, index } if depth == nesting => {
+                // The outermost signature is the first frame. A local
+                // or unmapped slot has no spelling in the caller.
+                if let Some(&Slot::Input(input)) = self.names.get(&(1, false, index)) {
+                    Some(shift(input, nesting))
+                } else {
+                    None
+                }
+            }
+            Region::Bound { depth, index } if depth > nesting => Some(Region::Bound {
+                depth: depth - 1,
+                index,
+            }),
+            _ => Some(region),
+        }
+    }
+
+    fn caller_result(&self, types: &mut Types, result: TypeId, base: u32) -> Option<TypeId> {
+        use crate::names::types::regions::substitute::Substituter;
 
         let complete = std::cell::Cell::new(true);
-        let mapped = Substituter::default().rewrite(types, result, 0, &|region, nesting| {
-            match region {
-                Region::Bound { depth, index } if depth == nesting => {
-                    // The outermost signature is the first frame. A local
-                    // or unmapped slot has no spelling in the caller.
-                    if let Some(&Slot::Input(input)) = self.names.get(&(1, false, index)) {
-                        shift(input, nesting)
-                    } else {
-                        complete.set(false);
-                        region
-                    }
-                }
-                Region::Bound { depth, index } if depth > nesting => Region::Bound {
-                    depth: depth - 1,
-                    index,
-                },
-                _ => region,
+        let mapped = Substituter::default().rewrite(types, result, base, &|region, nesting| {
+            if let Some(mapped) = self.caller_region(region, nesting) {
+                mapped
+            } else {
+                complete.set(false);
+                region
             }
         });
         complete.get().then_some(mapped)
+    }
+
+    fn caller_region_list(&self, types: &mut Types, list: List, nesting: u32) -> Option<List> {
+        if list == List::EMPTY {
+            return Some(List::EMPTY);
+        }
+        let mapped = types
+            .region_lists
+            .get(list)
+            .iter()
+            .map(|&region| self.caller_region(region, nesting))
+            .collect::<Option<Vec<_>>>()?;
+        Some(types.region_lists.intern(&mapped))
+    }
+
+    fn caller_arguments(
+        &self,
+        terms: &mut Terms,
+        types: &mut Types,
+        owner: Term,
+        list: List,
+        nesting: u32,
+    ) -> Result<Option<Vec<Argument>>, Failure> {
+        let args = terms.item_arguments(types, owner, list).to_vec();
+        let mut mapped = Vec::with_capacity(args.len());
+        for arg in args {
+            match arg {
+                Argument::Type(child) => {
+                    let Some(child) = self.caller_term(terms, types, child, nesting)? else {
+                        return Ok(None);
+                    };
+                    mapped.push(Argument::Type(child));
+                }
+                Argument::Const(value) => mapped.push(Argument::Const(value)),
+            }
+        }
+        Ok(Some(mapped))
+    }
+
+    fn caller_term(
+        &self,
+        terms: &mut Terms,
+        types: &mut Types,
+        term: Term,
+        nesting: u32,
+    ) -> Result<Option<Term>, Failure> {
+        terms.spend()?;
+        let term = terms.find_root(term);
+        if let Some(ty) = term.concrete() {
+            return Ok(self.caller_result(types, ty, nesting).map(Into::into));
+        }
+        if terms.variable_class(term).is_some() {
+            return Ok(Some(term));
+        }
+        let Some(shape) = terms.shape(types, term) else {
+            return Ok(None);
+        };
+        match shape {
+            Shape::Reference(mutable, region, referent) => {
+                let Some(region) = self.caller_region(region, nesting) else {
+                    return Ok(None);
+                };
+                let Some(referent) = self.caller_term(terms, types, referent, nesting)? else {
+                    return Ok(None);
+                };
+                Ok(Some(terms.structure(
+                    types,
+                    Shape::Reference(mutable, region, referent),
+                    &[],
+                )))
+            }
+            Shape::Pointer(mutable, pointee) => {
+                let Some(pointee) = self.caller_term(terms, types, pointee, nesting)? else {
+                    return Ok(None);
+                };
+                Ok(Some(terms.structure(
+                    types,
+                    Shape::Pointer(mutable, pointee),
+                    &[],
+                )))
+            }
+            Shape::Slice(element) => {
+                let Some(element) = self.caller_term(terms, types, element, nesting)? else {
+                    return Ok(None);
+                };
+                Ok(Some(terms.structure(types, Shape::Slice(element), &[])))
+            }
+            Shape::Array(element, len) => {
+                let Some(element) = self.caller_term(terms, types, element, nesting)? else {
+                    return Ok(None);
+                };
+                Ok(Some(terms.structure(
+                    types,
+                    Shape::Array(element, len),
+                    &[],
+                )))
+            }
+            Shape::DependentArray(element, len) => {
+                let Some(element) = self.caller_term(terms, types, element, nesting)? else {
+                    return Ok(None);
+                };
+                Ok(Some(terms.structure(
+                    types,
+                    Shape::DependentArray(element, len),
+                    &[],
+                )))
+            }
+            Shape::Tuple(elements) => {
+                let count = terms.list_len(types, term, elements);
+                let mut mapped = Vec::with_capacity(count);
+                for index in 0..count {
+                    let child = terms.list_child(types, term, elements, index);
+                    let Some(child) = self.caller_term(terms, types, child, nesting)? else {
+                        return Ok(None);
+                    };
+                    mapped.push(child);
+                }
+                Ok(Some(terms.structure(
+                    types,
+                    Shape::Tuple(List::EMPTY),
+                    &mapped,
+                )))
+            }
+            Shape::Aggregate(..) | Shape::Opaque(..) | Shape::Future(..) => {
+                let (Shape::Aggregate(_, _, regions, arguments)
+                | Shape::Opaque(_, _, regions, arguments)
+                | Shape::Future(_, regions, arguments)) = shape
+                else {
+                    unreachable!()
+                };
+                let Some(regions) = self.caller_region_list(types, regions, nesting) else {
+                    return Ok(None);
+                };
+                let Some(args) = self.caller_arguments(terms, types, term, arguments, nesting)?
+                else {
+                    return Ok(None);
+                };
+                let mapped = match shape {
+                    Shape::Aggregate(def, index, ..) => {
+                        terms.nominal(types, def, index, regions, &args)
+                    }
+                    Shape::Opaque(id, flags, ..) => terms.opaque(types, id, flags, regions, &args),
+                    Shape::Future(id, ..) => terms.future(types, id, regions, &args),
+                    _ => unreachable!(),
+                };
+                Ok(Some(mapped))
+            }
+            Shape::Function {
+                binders,
+                parameters,
+                result,
+                unsafe_,
+                abi,
+                variadic,
+            } => {
+                let inner = nesting + 1;
+                let count = terms.list_len(types, term, parameters);
+                let mut mapped = Vec::with_capacity(count);
+                for index in 0..count {
+                    let child = terms.list_child(types, term, parameters, index);
+                    let Some(child) = self.caller_term(terms, types, child, inner)? else {
+                        return Ok(None);
+                    };
+                    mapped.push(child);
+                }
+                let Some(result) = self.caller_term(terms, types, result, inner)? else {
+                    return Ok(None);
+                };
+                Ok(Some(terms.structure(
+                    types,
+                    Shape::Function {
+                        binders,
+                        parameters: List::EMPTY,
+                        result,
+                        unsafe_,
+                        abi,
+                        variadic,
+                    },
+                    &mapped,
+                )))
+            }
+            _ => Ok(None),
+        }
     }
 }
 
@@ -217,16 +410,13 @@ impl Terms {
 
         let actual = self.find_root(actual);
         let expected = self.find_root(expected);
-        let Some(ty) = actual.concrete() else {
-            return Ok(());
-        };
-        let Shape::Function {
+        let Some(Shape::Function {
             binders, result, ..
-        } = types.get(ty)
+        }) = self.shape(types, actual)
         else {
             return Ok(());
         };
-        if binders == 0 || !types.has_regions(result) {
+        if binders == 0 || result.concrete().is_some_and(|ty| !types.has_regions(ty)) {
             return Ok(());
         }
         let Some(Shape::Function {
@@ -258,14 +448,11 @@ impl Terms {
             Err(_) => return Ok(()),
             Ok(()) => {}
         }
-        if let Some(output_type) = alignment.and_then(|a| a.caller_result(types, result)) {
-            self.relate(
-                types,
-                output_type.into(),
-                output,
-                Relation::TraitEqual,
-                true,
-            )?;
+        let Some(alignment) = alignment.filter(|a| !a.callable_lifetime_mismatch()) else {
+            return Ok(());
+        };
+        if let Some(output_type) = alignment.caller_term(self, types, result, 0)? {
+            self.relate(types, output_type, output, Relation::TraitEqual, true)?;
         }
         Ok(())
     }

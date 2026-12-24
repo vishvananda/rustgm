@@ -75,12 +75,24 @@ impl Body<'_, '_> {
         self.prepare_trait_assumptions()?;
         if self.checker.graph.has_source_sysroot()
             && let Some(ty) = self.scratch.terms.root(subject).concrete()
-            && self.checker.typed.types.contains_projection(ty)
         {
-            self.scratch
-                .trait_work
-                .assumptions
-                .extend_projection_contracts(self.checker, site, ty)?;
+            let unwrapped = match self.checker.typed.types.get(ty) {
+                Shape::Reference(_, _, inner) => inner,
+                _ => ty,
+            };
+            if matches!(self.checker.typed.types.get(unwrapped), Shape::Opaque(..)) {
+                self.scratch.trait_work.assumptions.extend_opaque_contract(
+                    self.checker,
+                    site,
+                    unwrapped,
+                )?;
+            }
+            if self.checker.typed.types.contains_projection(ty) {
+                self.scratch
+                    .trait_work
+                    .assumptions
+                    .extend_projection_contracts(self.checker, site, ty)?;
+            }
         }
         let goal = Goal {
             definition,

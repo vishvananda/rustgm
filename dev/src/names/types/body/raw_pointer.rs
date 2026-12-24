@@ -53,7 +53,7 @@ impl Body<'_, '_> {
         let source = self.reborrow_source(site);
         let adjustment = if matches!(self.shape(actual).1, Some(Shape::Reference(..))) {
             if mutable {
-                self.reborrow_raw_pointer(source, actual, want_mutable, from);
+                self.reborrow_raw_pointer(source, actual, want_mutable, from)?;
             }
             Adjustment::RawPointer
         } else if unsize {
@@ -263,7 +263,7 @@ impl Body<'_, '_> {
                     )?;
                 }
                 if mutable {
-                    self.reborrow_raw_pointer(operand, source.into(), want_mutable, from.into());
+                    self.reborrow_raw_pointer(operand, source.into(), want_mutable, from.into())?;
                 }
                 Ok(Cast::RawPointer)
             }

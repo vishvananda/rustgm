@@ -527,13 +527,19 @@ impl Checker<'_> {
         if !matches!(self.typed.types.get(subject), Shape::Opaque(..)) {
             return Ok(None);
         }
-        Ok(self
+        if let Some(result) = self
             .opaque_predicates(site, subject, subject)?
             .into_iter()
             .find_map(|(_, predicate)| match predicate {
                 Predicate::ProjectionEq(left, right) if left == projection => Some(right),
                 _ => None,
-            }))
+            })
+        {
+            return Ok(Some(result));
+        }
+        let mut assumptions = Assumptions::default();
+        assumptions.extend_opaque_contract(self, site, subject)?;
+        Ok(assumptions.equation_result(&self.typed.types, projection))
     }
 
     pub(in crate::names::types::declarations::traits) fn generated_resumable_output(
