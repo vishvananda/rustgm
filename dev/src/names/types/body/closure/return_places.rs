@@ -769,7 +769,7 @@ impl Body<'_, '_> {
         incoming: &mut Vec<Region>,
         exported: &mut ExportedOutputRegions,
     ) -> Result<()> {
-        if incoming.is_empty() {
+        if incoming.is_empty() && !storage {
             self.require_predicate(witness, Predicate::Region(target, Region::Static));
         }
         // An inferred region in the callee's result is shared by its
@@ -778,6 +778,14 @@ impl Body<'_, '_> {
         let bound = captures.join_input(Some(input), std::mem::take(incoming));
         if storage && let Some(flow) = flow {
             self.forward_static_storage(flow, (target, bound), captures, witness)?;
+            if !flow.visit_region_parameters(&self.checker.typed, target, |ty| {
+                captures.parameter_bound(ty, bound, witness);
+            }) {
+                return Err(self.checker.error(
+                    self.regions.root,
+                    "closure result region work budget exhausted",
+                ));
+            }
         }
         self.require_predicate(witness, Predicate::Region(target, bound));
         exported.input_bounds.insert(target, bound);

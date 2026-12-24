@@ -100,7 +100,57 @@ impl Body<'_, '_> {
         self.scratch.terms.dispatch_borrow = Some((input, mutable, region));
         let result = self.advance_dispatch_input(input);
         self.scratch.terms.dispatch_borrow = None;
-        result
+        result?;
+        if self.shape(input).1.is_none()
+            && self.scratch.terms.variable_class(input) == Some(Class::Any)
+        {
+            let terms = &self.scratch.terms;
+            let types = &self.checker.typed.types;
+            let mut siblings = Vec::new();
+            for (_, goal) in &self.scratch.trait_work.pending {
+                if !super::dispatch_takes(terms, goal, input) {
+                    continue;
+                }
+                let subject = terms.find_root(goal.subject);
+                let Some(Shape::Item(_, signature, ..)) = terms.shape(types, subject) else {
+                    continue;
+                };
+                if !matches!(
+                    terms.shape(types, terms.find_root(signature)),
+                    Some(Shape::Function { binders: 2.., .. })
+                ) {
+                    continue;
+                }
+                for &argument in &goal.arguments {
+                    let Argument::Type(other) = argument else {
+                        continue;
+                    };
+                    let other = terms.find_root(other);
+                    if other != input
+                        && terms.variable_class(other) == Some(Class::Any)
+                        && !siblings.contains(&other)
+                    {
+                        siblings.push(other);
+                    }
+                }
+            }
+            for other in siblings {
+                if self.shape(input).1.is_some() {
+                    break;
+                }
+                let origin = if self.scratch.closure_body && self.checker.for_lowir {
+                    RegionOrigin::ResultArgument
+                } else {
+                    RegionOrigin::Inference
+                };
+                let sibling_region = self.region_var(site, origin);
+                self.scratch.terms.dispatch_borrow = Some((other, mutable, sibling_region));
+                let step = self.advance_dispatch_input(other);
+                self.scratch.terms.dispatch_borrow = None;
+                step?;
+            }
+        }
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn trait_declaration_item(

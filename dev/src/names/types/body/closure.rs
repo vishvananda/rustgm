@@ -1017,7 +1017,12 @@ impl Body<'_, '_> {
                 )?;
             }
             let public = scope.export(self, ty, captures, &slots)?;
-            self.translate_context_holes(&signature.context_holes, (scope, captures, &slots), None);
+            self.translate_context_holes(
+                &signature.context_holes,
+                (scope, captures, &slots),
+                None,
+                None,
+            );
             (
                 public.into(),
                 scope.imported() != 0 || captures.has_imports() || !slots.is_empty(),
@@ -1296,8 +1301,8 @@ impl Body<'_, '_> {
         let State::Deferred(deferred) = state else {
             unreachable!()
         };
-        let (public, open) = if let Some(ty) = signature.concrete() {
-            (scope.export(self, ty, captures, &[])?.into(), None)
+        let (public, open, exported_inputs) = if let Some(ty) = signature.concrete() {
+            (scope.export(self, ty, captures, &[])?.into(), None, None)
         } else {
             let inputs = self.export_closure_inputs(
                 signature,
@@ -1341,14 +1346,19 @@ impl Body<'_, '_> {
                 {
                     work.include_projection_aliases(&self.scratch.terms, &mut open);
                 }
-                (ty, Some(open))
+                (ty, Some(open), Some(inputs))
             } else {
-                (signature, None)
+                (signature, None, Some(inputs))
             }
         };
         // A deferred body can already have bound a captured place, even
         // when the callable signature itself is concrete.
-        self.translate_context_holes(holes, (scope, captures, &[]), Some(deferred));
+        self.translate_context_holes(
+            holes,
+            (scope, captures, &[]),
+            exported_inputs.as_ref(),
+            Some(deferred),
+        );
         let shared = shared || open.is_some();
         if let Some(open) = open {
             let caller_result = self.closure_result_uses_caller_scope(public, &open, hint, scope);
@@ -2141,6 +2151,7 @@ impl Checker<'_> {
         let mut regions = Walk::default();
         let mut late_inputs = owner.late_closure_inputs.take();
         let mut spare = owner.closure_spare.take();
+        let mut inherited_holes = Vec::new();
         let contract_owner = owner.closure_contract_owner;
         for child in owner.pending_closures.drain(..) {
             let inputs = late_inputs
@@ -2153,12 +2164,17 @@ impl Checker<'_> {
                 inputs.as_ref(),
                 contract_owner,
                 &mut spare,
+                &mut inherited_holes,
             )?;
         }
         owner.closure_spare = spare;
         self.prepare_applications()
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "closure resumption passes shared scratch state alongside inherited settled holes"
+    )]
     fn finish_closure(
         &mut self,
         pending: Pending,
@@ -2167,6 +2183,7 @@ impl Checker<'_> {
         late_inputs: Option<&HashSet<Region>>,
         contract_owner: Option<DefId>,
         spare: &mut Option<Box<BodyScratch>>,
+        inherited_holes: &mut Vec<Term>,
     ) -> Result<()> {
         let Pending {
             id,
@@ -2189,158 +2206,197 @@ impl Checker<'_> {
             State::Checked(_) => None,
         };
         facts.publish(&mut self.typed, body_facts, deferred)?;
-        let Checked {
-            signature,
-            types: mut template_types,
-            children,
-            late_inputs: mut child_inputs,
-            transfer,
-        } = match state {
-            State::Checked(checked) => checked,
+        let (
+            Checked {
+                signature,
+                types: mut template_types,
+                children,
+                late_inputs: mut child_inputs,
+                transfer,
+            },
+            resumed,
+        ) = match state {
+            State::Checked(checked) => (checked, None),
             State::Deferred(deferred) => self.resume_closure(
                 (id, source),
                 deferred,
                 (terms, published),
                 late_inputs,
                 spare,
+                inherited_holes,
             )?,
         };
-        let types = &self.typed.types;
-        if foreign_signature_regions(&self.typed, signature_regions, signature, (0, false)) {
-            // Argument equations can supply rigid caller lifetimes after
-            // the child was suspended.
-            // Prove the child in its own frame with universals for those
-            // inputs. An output slot still needs an actual input witness.
-            if !imports_argument_lifetimes(
-                &self.typed,
-                signature_regions,
-                signature,
-                enclosing_lifetimes,
-            ) {
-                return Err(self.error(source, "closure signature has an unresolved lifetime"));
-            }
-            self.typed
-                .contracts
-                .body_universals
-                .insert(id.symbol(), enclosing_lifetimes);
-        }
-        if !types.function_io_sized(signature) {
-            // The method's predicates can make a closure input or output
-            // sized even when the impl parameter was declared `?Sized`.
-            let owner = contract_owner.or_else(|| {
-                self.typed
-                    .closure_contract_owners
-                    .as_deref()
-                    .and_then(|owners| owners.get(&id.symbol()).copied())
-            });
-            let sized = match owner {
-                Some(owner) if self.typed.signature_assumes_sized(owner, signature) => true,
-                Some(owner) => self.trait_signature_sized(owner, source, signature, true)?,
-                None => false,
-            };
-            if !sized {
-                return Err(self.error(source, "function parameters and result must be sized"));
-            }
-        }
-        let types = &self.typed.types;
-        let Shape::Function {
-            parameters: inputs,
-            result,
-            binders,
-            ..
-        } = types.get(signature)
-        else {
-            unreachable!()
-        };
-        // Without a contextual output binder, an inferred result cannot
-        // borrow under a lifetime introduced by one of the closure's inputs.
-        if infer_output_lifetimes
-            && binders != 0
-            && signature_regions.any_free_region(&self.typed, result, |region| {
-                matches!(region, Region::Bound { depth: 0, index }
-                    if index >= imported_lifetimes && index < private_capture_start)
-            })
+        let child_regions_start = self.typed.regions.len();
+        let saved_holes = inherited_holes.len();
+        if let Some(resumed) = &resumed
+            && let Some(settled) = &resumed.settled
         {
-            let cause = if types.has_parameters(result) {
-                self.private_closure_input_source(
-                    source,
-                    result,
+            inherited_holes.extend(settled.translated_holes());
+        }
+        let result = (|| {
+            let types = &self.typed.types;
+            if foreign_signature_regions(&self.typed, signature_regions, signature, (0, false)) {
+                // Argument equations can supply rigid caller lifetimes after
+                // the child was suspended.
+                // Prove the child in its own frame with universals for those
+                // inputs. An output slot still needs an actual input witness.
+                if !imports_argument_lifetimes(
+                    &self.typed,
                     signature_regions,
-                    imported_lifetimes..private_capture_start,
-                )
-            } else {
-                source
-            };
-            return Err(self.error(cause, OUTLIVES));
-        }
-        let first = u32::try_from(self.typed.parameters.len())?;
-        for (index, ((source, def), &ty)) in parameters
-            .into_iter()
-            .zip(self.typed.types.lists.get(inputs))
-            .enumerate()
-        {
-            self.typed.parameters.push(Parameter {
-                source: source.node,
-                def,
-                ty,
-                index: u32::try_from(index)?,
-            });
-        }
-        let signature = self.typed.closure_body_signature(id, signature);
-        self.typed.closures.push(Function {
-            hints: self
-                .attributes
-                .as_ref()
-                .map(|a| a.codegen_hints(source))
-                .unwrap_or_default(),
-            def: id.symbol(),
-            source,
-            body: root,
-            signature,
-            parameters: (first, u32::try_from(self.typed.parameters.len())?),
-            facts: body_facts,
-        });
-        if self.typed.is_const_closure(id.symbol()) {
-            self.const_facts
-                .functions
-                .insert(id.symbol(), self.typed.closures.len() - 1);
-            self.const_facts
-                .record_function(id.symbol(), offsets, self.typed.fact_offsets()?);
-        }
-        if let Some(owner) = parent {
-            template_types.sort_unstable_by_key(|ty| ty.index());
-            template_types.dedup();
-            self.typed
-                .templates
-                .get_mut(&id.symbol())
-                .ok_or(Missing("body template for a symbol"))?
-                .complete_closure(owner, template_types);
-        }
-        if transfer && (parent.is_some() || !self.typed.aggregates.destructors.is_empty()) {
-            self.typed.transfer_bodies.push(body_facts);
-        }
-        self.typed.body_facts.push(offsets);
-        for child in children {
-            if child.imported_lifetimes >= binders {
+                    signature,
+                    enclosing_lifetimes,
+                ) {
+                    return Err(self.error(source, "closure signature has an unresolved lifetime"));
+                }
                 self.typed
                     .contracts
-                    .enclosing_inputs
-                    .ensure()
-                    .insert(child.id.symbol(), (id.symbol(), inputs));
+                    .body_universals
+                    .insert(id.symbol(), enclosing_lifetimes);
             }
-            let inputs = child_inputs
-                .as_mut()
-                .and_then(|inputs| inputs.remove(&child.id));
-            self.finish_closure(
-                child,
-                terms,
-                signature_regions,
-                inputs.as_ref(),
-                contract_owner,
-                spare,
-            )?;
+            if !types.function_io_sized(signature) {
+                // The method's predicates can make a closure input or output
+                // sized even when the impl parameter was declared `?Sized`.
+                let owner = contract_owner.or_else(|| {
+                    self.typed
+                        .closure_contract_owners
+                        .as_deref()
+                        .and_then(|owners| owners.get(&id.symbol()).copied())
+                });
+                let sized = match owner {
+                    Some(owner) if self.typed.signature_assumes_sized(owner, signature) => true,
+                    Some(owner) => self.trait_signature_sized(owner, source, signature, true)?,
+                    None => false,
+                };
+                if !sized {
+                    return Err(self.error(source, "function parameters and result must be sized"));
+                }
+            }
+            let types = &self.typed.types;
+            let Shape::Function {
+                parameters: inputs,
+                result,
+                binders,
+                ..
+            } = types.get(signature)
+            else {
+                unreachable!()
+            };
+            // Without a contextual output binder, an inferred result cannot
+            // borrow under a lifetime introduced by one of the closure's inputs.
+            if infer_output_lifetimes
+                && binders != 0
+                && signature_regions.any_free_region(&self.typed, result, |region| {
+                    matches!(region, Region::Bound { depth: 0, index }
+                        if index >= imported_lifetimes && index < private_capture_start)
+                })
+            {
+                let cause = if types.has_parameters(result) {
+                    self.private_closure_input_source(
+                        source,
+                        result,
+                        signature_regions,
+                        imported_lifetimes..private_capture_start,
+                    )
+                } else {
+                    source
+                };
+                return Err(self.error(cause, OUTLIVES));
+            }
+            let first = u32::try_from(self.typed.parameters.len())?;
+            for (index, ((source, def), &ty)) in parameters
+                .into_iter()
+                .zip(self.typed.types.lists.get(inputs))
+                .enumerate()
+            {
+                self.typed.parameters.push(Parameter {
+                    source: source.node,
+                    def,
+                    ty,
+                    index: u32::try_from(index)?,
+                });
+            }
+            let signature = self.typed.closure_body_signature(id, signature);
+            self.typed.closures.push(Function {
+                hints: self
+                    .attributes
+                    .as_ref()
+                    .map(|a| a.codegen_hints(source))
+                    .unwrap_or_default(),
+                def: id.symbol(),
+                source,
+                body: root,
+                signature,
+                parameters: (first, u32::try_from(self.typed.parameters.len())?),
+                facts: body_facts,
+            });
+            if self.typed.is_const_closure(id.symbol()) {
+                self.const_facts
+                    .functions
+                    .insert(id.symbol(), self.typed.closures.len() - 1);
+                self.const_facts
+                    .record_function(id.symbol(), offsets, self.typed.fact_offsets()?);
+            }
+            if let Some(owner) = parent {
+                template_types.sort_unstable_by_key(|ty| ty.index());
+                template_types.dedup();
+                self.typed
+                    .templates
+                    .get_mut(&id.symbol())
+                    .ok_or(Missing("body template for a symbol"))?
+                    .complete_closure(owner, template_types);
+            }
+            if transfer && (parent.is_some() || !self.typed.aggregates.destructors.is_empty()) {
+                self.typed.transfer_bodies.push(body_facts);
+            }
+            self.typed.body_facts.push(offsets);
+            for child in children {
+                if child.imported_lifetimes >= binders {
+                    self.typed
+                        .contracts
+                        .enclosing_inputs
+                        .ensure()
+                        .insert(child.id.symbol(), (id.symbol(), inputs));
+                }
+                let inputs = child_inputs
+                    .as_mut()
+                    .and_then(|inputs| inputs.remove(&child.id));
+                self.finish_closure(
+                    child,
+                    terms,
+                    signature_regions,
+                    inputs.as_ref(),
+                    contract_owner,
+                    spare,
+                    inherited_holes,
+                )?;
+            }
+            Ok(())
+        })();
+        inherited_holes.truncate(saved_holes);
+        if let Some(resumed) = resumed {
+            let forward = if result.is_ok()
+                && let (Some(settled), Some(creator)) = (&resumed.settled, &resumed.creator)
+            {
+                self.forward_child_settled_requirements(
+                    (id, source, root),
+                    settled,
+                    creator,
+                    published,
+                    child_regions_start,
+                )
+            } else {
+                Ok(())
+            };
+            if let Some(settled) = resumed.settled {
+                settled.restore_terms(terms);
+            }
+            for hole in resumed.restore.into_iter().rev() {
+                terms.restore_hole(hole);
+            }
+            result?;
+            return forward;
         }
-        Ok(())
+        result
     }
 
     fn private_closure_input_source(
@@ -2391,7 +2447,8 @@ impl Checker<'_> {
         (terms, published): (&mut Terms, (usize, usize)),
         late_inputs: Option<&HashSet<Region>>,
         spare: &mut Option<Box<BodyScratch>>,
-    ) -> Result<Checked> {
+        inherited_holes: &[Term],
+    ) -> Result<(Checked, Option<ResumedSettled>)> {
         let Deferred {
             module,
             signature,
@@ -2416,8 +2473,7 @@ impl Checker<'_> {
                 (scratch, true)
             }
         };
-        let creator =
-            creator.filter(|creator| settled::can_forward(&self.typed, creator, &scratch));
+        let creator = creator.filter(|creator| settled::can_forward(&self.typed, creator));
         let mut body =
             Body::with_regions(self, &mut scratch, regions, module, Some(output), binder);
         body.execution.const_function = body.checker.typed.is_const_closure(id.symbol());
@@ -2436,6 +2492,7 @@ impl Checker<'_> {
                 &open_components,
                 creator,
                 (lexical_slots, universal_slots),
+                inherited_holes,
             )?,
             None => None,
         };
@@ -2484,18 +2541,40 @@ impl Checker<'_> {
                 return Err(body.checker.error(source, "closure signature has an unresolved lifetime"));
             }
         }
-        if let (Some(settled), Some(creator)) = (settled, &creator) {
-            body.forward_settled_requirements((id, source), &settled, creator, published)?;
-            settled.restore(&mut body);
+        if let (Some(settled), Some(creator)) = (&settled, &creator) {
+            body.forward_settled_requirements((id, source), settled, creator, published)?;
         }
-        for hole in restore {
-            body.scratch.terms.restore_hole(hole);
-        }
+        let has_deferred_children = body
+            .scratch
+            .pending_closures
+            .iter()
+            .any(|child| matches!(child.state, State::Deferred(_)));
+        let resumed = if has_deferred_children && (settled.is_some() || !restore.is_empty()) {
+            Some(ResumedSettled {
+                settled,
+                creator,
+                restore,
+            })
+        } else {
+            if let Some(settled) = settled {
+                settled.restore(&mut body);
+            }
+            for hole in restore.into_iter().rev() {
+                body.scratch.terms.restore_hole(hole);
+            }
+            None
+        };
         std::mem::swap(terms, &mut body.scratch.terms);
         let checked = Checked::take(signature, &mut scratch);
         if compact {
             *spare = Some(scratch);
         }
-        Ok(checked)
+        Ok((checked, resumed))
     }
+}
+
+struct ResumedSettled {
+    settled: Option<settled::Settled>,
+    creator: Option<Box<settled::Creator>>,
+    restore: Vec<terms::SettledHole>,
 }

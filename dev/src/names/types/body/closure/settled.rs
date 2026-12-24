@@ -15,8 +15,8 @@
 //! regions of its own frame.
 use super::signature::{CapturedRegions, Scope};
 use super::{
-    Body, BodyScratch, ClosureId, HashMap, Predicate, Region, RegionFact, Result, Shape, Site,
-    State, Term, TypeId, TypedCrate, is_shared_input, terms,
+    Body, Checker, ClosureId, HashMap, Predicate, Region, RegionFact, Result, Shape, Site, State,
+    Term, TypeId, TypedCrate, is_shared_input, terms,
 };
 use crate::names::types::regions::capture::OutputSources;
 use crate::names::types::regions::substitute::SignatureOrder;
@@ -317,20 +317,24 @@ impl Settled {
     }
 
     pub(super) fn restore(self, body: &mut Body<'_, '_>) {
+        self.restore_terms(&mut body.scratch.terms);
+    }
+
+    pub(super) fn restore_terms(self, terms: &mut terms::Terms) {
         for hole in self.holes {
-            body.scratch.terms.restore_hole(hole);
+            terms.restore_hole(hole);
         }
+    }
+
+    pub(super) fn translated_holes(&self) -> impl Iterator<Item = Term> + '_ {
+        self.types.keys().copied()
     }
 }
 
 /// A creator proves the forwarded edges in its own region proof. A defining
 /// body of an opaque type and an initializer are proved before their
 /// children resume, so their closures keep the hole unresolved.
-pub(super) fn can_forward(typed: &TypedCrate, creator: &Creator, scratch: &BodyScratch) -> bool {
-    let nested = scratch
-        .pending_closures
-        .iter()
-        .any(|child| matches!(child.state, State::Deferred(_)));
+pub(super) fn can_forward(typed: &TypedCrate, creator: &Creator) -> bool {
     let proved = typed
         .initializers
         .iter()
@@ -341,7 +345,7 @@ pub(super) fn can_forward(typed: &TypedCrate, creator: &Creator, scratch: &BodyS
                 .iter()
                 .any(|function| function.body == creator.body && cfgs.contains_key(&function.def))
         });
-    !nested && !proved
+    !proved
 }
 
 impl Body<'_, '_> {
@@ -353,6 +357,7 @@ impl Body<'_, '_> {
         components: &[Term],
         creator: &Creator,
         (lexical, binders): (u32, u32),
+        inherited_holes: &[Term],
     ) -> Result<Option<Settled>> {
         let mut pending: HashMap<Region, u32> = HashMap::default();
         let mut slots = Vec::new();
@@ -363,6 +368,11 @@ impl Body<'_, '_> {
                 .captured
                 .as_ref()
                 .is_some_and(|c| position >= c.signature);
+            let inherited = !captured
+                && inherited_holes.iter().any(|&hole| {
+                    self.scratch.terms.find_root(hole) == self.scratch.terms.find_root(component)
+                });
+            let caller_frame = captured || creator.caller_component || inherited;
             let Some(ty) = self
                 .scratch
                 .terms
@@ -392,12 +402,8 @@ impl Body<'_, '_> {
                     {
                         index
                     }
-                    Region::Bound { depth: 0, index }
-                        if creator.caller_component && index < lexical =>
-                    {
-                        index
-                    }
-                    Region::Bound { depth: 0, .. } if !captured && !creator.caller_component => {
+                    Region::Bound { depth: 0, index } if caller_frame && index < lexical => index,
+                    Region::Bound { depth: 0, .. } if !caller_frame => {
                         return Ok(None);
                     }
                     Region::Pending(_) | Region::Bound { depth: 0, .. } => {
@@ -427,7 +433,7 @@ impl Body<'_, '_> {
                 foreign = true;
             }
             if foreign {
-                found.push((component, ty, captured));
+                found.push((component, ty, captured, caller_frame));
             }
         }
         if found.is_empty() {
@@ -441,18 +447,14 @@ impl Body<'_, '_> {
             binders,
             added,
         };
-        let translate = |region, nesting, captured: bool| match region {
+        let translate = |region, nesting, captured: bool, caller_frame: bool| match region {
             Region::Bound { depth, index } if !captured && depth == nesting + 1 => Region::Bound {
                 depth: nesting,
                 index,
             },
-            Region::Bound { depth, index }
-                if (captured || creator.caller_component) && depth == nesting =>
-            {
-                pending
-                    .get(&Region::Bound { depth: 0, index })
-                    .map_or(region, |&index| Region::Bound { depth, index })
-            }
+            Region::Bound { depth, index } if caller_frame && depth == nesting => pending
+                .get(&Region::Bound { depth: 0, index })
+                .map_or(region, |&index| Region::Bound { depth, index }),
             Region::Pending(_) => pending.get(&region).map_or(region, |&index| Region::Bound {
                 depth: nesting,
                 index,
@@ -460,20 +462,20 @@ impl Body<'_, '_> {
             _ => region,
         };
         if let Some(capture) = &creator.captured {
-            self.import_capture_proofs(capture, &|r, n| translate(r, n, true))?;
+            self.import_capture_proofs(capture, &|r, n| translate(r, n, true, true))?;
         }
-        let mut storage = None;
-        for (component, ty, captured) in found {
-            if storage != Some(captured) {
+        let mut mode = None;
+        for (component, ty, captured, caller_frame) in found {
+            if mode != Some((captured, caller_frame)) {
                 // A type may occur under both binders.
                 self.scratch.substitutions.reset();
-                storage = Some(captured);
+                mode = Some((captured, caller_frame));
             }
             let translated = self.scratch.substitutions.rewrite(
                 &mut self.checker.typed.types,
                 ty,
                 0,
-                &|r, n| translate(r, n, captured),
+                &|r, n| translate(r, n, captured, caller_frame),
             );
             settled.types.insert(component, translated);
             settled
@@ -625,48 +627,7 @@ impl Body<'_, '_> {
         origin: impl Fn(u32) -> Option<Region>,
         deferred_creator: Option<Site>,
     ) -> Result<()> {
-        let names = |region| {
-            matches!(region, Region::Bound { depth: 0, index }
-            if slots.iter().any(|&(slot, _)| slot == index))
-        };
-        let mut edges = Vec::new();
-        // A callback can require a settled input to outlive 'static.
-        // Only the creator knows whether the actual input satisfies it.
-        flow.visit_enclosing_targets(|flow, target| {
-            let shorter = match target {
-                Region::Static => Region::Static,
-                Region::Bound { depth: 0, index } => {
-                    let Some(shorter) = origin(index) else {
-                        return Ok(());
-                    };
-                    shorter
-                }
-                _ => return Ok(()),
-            };
-            let target_settled = names(target);
-            // Stop at the first universal on each path. Its own edges are
-            // visited from that universal.
-            let complete = flow.visit_while(target, |region| match region {
-                Region::Bound { depth: 0, index } if region != target => {
-                    if let Some(longer) = origin(index)
-                        && (target_settled || names(region))
-                        && longer != shorter
-                        && !edges.contains(&(region, target, longer, shorter))
-                    {
-                        edges.push((region, target, longer, shorter));
-                    }
-                    false
-                }
-                Region::Static => region == target,
-                _ => true,
-            });
-            if !complete {
-                return Err(self
-                    .checker
-                    .error(root, "closure result region work budget exhausted"));
-            }
-            Ok(())
-        })?;
+        let edges = collect_forwarded_edges(flow, slots, origin, self.checker, root)?;
         for (from, to, longer, shorter) in edges {
             if let Some(enclosing) = deferred_creator {
                 self.checker
@@ -694,4 +655,136 @@ impl Body<'_, '_> {
         }
         Ok(())
     }
+}
+
+impl Checker<'_> {
+    /// Propagate any `ClosureRequirement`s emitted by resumed children onto
+    /// `root` up to `root`'s creator when they involve a settled slot.
+    pub(super) fn forward_child_settled_requirements(
+        &mut self,
+        (id, source, root): (ClosureId, Site, Site),
+        settled: &Settled,
+        creator: &Creator,
+        published: (usize, usize),
+        child_regions_start: usize,
+    ) -> Result<()> {
+        let has_child_requirement = self.typed.regions[child_regions_start..].iter().any(|fact| {
+            matches!(fact, RegionFact::ClosureRequirement { enclosing, .. } if *enclosing == root)
+        });
+        if !has_child_requirement {
+            return Ok(());
+        }
+        let binders = settled.binders + settled.added;
+        let mut flow = OutputSources::new(
+            &self.typed,
+            (root, binders),
+            &self.typed.regions[published.0..child_regions_start],
+            &self.typed.contracts.uses[published.1..],
+            false,
+        );
+        for &fact in &self.typed.regions[child_regions_start..] {
+            if let RegionFact::ClosureRequirement {
+                body,
+                enclosing,
+                regions,
+            } = fact
+                && enclosing == root
+            {
+                let [longer, shorter] = RegionFact::equality_regions(regions);
+                flow.require_region(body, longer, shorter);
+            }
+        }
+        flow.index();
+        let origin = |slot: u32| {
+            settled
+                .slots
+                .iter()
+                .find(|&&(settled, _)| settled == slot)
+                .map(|&(_, origin)| origin)
+                .or_else(|| creator.origins.get(slot as usize).copied().flatten())
+        };
+        let edges = collect_forwarded_edges(&mut flow, &settled.slots, origin, self, root)?;
+        let fact_body = self
+            .typed
+            .regions
+            .last()
+            .copied()
+            .map_or(root, RegionFact::body);
+        let predicates = &mut self
+            .typed
+            .contracts
+            .signatures
+            .entry(id.symbol())
+            .or_default()
+            .predicates;
+        for (from, to, longer, shorter) in edges {
+            let predicate = Predicate::Region(from, to);
+            if predicates
+                .iter()
+                .any(|&(_, existing)| existing == predicate)
+            {
+                continue;
+            }
+            predicates.push((source, predicate));
+            self.typed.regions.push(RegionFact::ClosureRequirement {
+                body: fact_body,
+                enclosing: creator.body,
+                regions: [
+                    RegionFact::pack_region(longer),
+                    RegionFact::pack_region(shorter),
+                ],
+            });
+        }
+        Ok(())
+    }
+}
+
+fn collect_forwarded_edges(
+    flow: &mut OutputSources,
+    slots: &[(u32, Region)],
+    origin: impl Fn(u32) -> Option<Region>,
+    checker: &Checker<'_>,
+    root: Site,
+) -> Result<Vec<(Region, Region, Region, Region)>> {
+    let names = |region| {
+        matches!(region, Region::Bound { depth: 0, index }
+            if slots.iter().any(|&(slot, _)| slot == index))
+    };
+    let mut edges = Vec::new();
+    // A callback can require a settled input to outlive 'static.
+    // Only the creator knows whether the actual input satisfies it.
+    flow.visit_enclosing_targets(|flow, target| {
+        let shorter = match target {
+            Region::Static => Region::Static,
+            Region::Bound { depth: 0, index } => {
+                let Some(shorter) = origin(index) else {
+                    return Ok(());
+                };
+                shorter
+            }
+            _ => return Ok(()),
+        };
+        let target_settled = names(target);
+        // Stop at the first universal on each path. Its own edges are
+        // visited from that universal.
+        let complete = flow.visit_while(target, |region| match region {
+            Region::Bound { depth: 0, index } if region != target => {
+                if let Some(longer) = origin(index)
+                    && (target_settled || names(region))
+                    && longer != shorter
+                    && !edges.contains(&(region, target, longer, shorter))
+                {
+                    edges.push((region, target, longer, shorter));
+                }
+                false
+            }
+            Region::Static => region == target,
+            _ => true,
+        });
+        if !complete {
+            return Err(checker.error(root, "closure result region work budget exhausted"));
+        }
+        Ok(())
+    })?;
+    Ok(edges)
 }
