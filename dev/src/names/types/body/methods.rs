@@ -2160,18 +2160,28 @@ impl Body<'_, '_> {
         subject: Term,
         unborrowed: bool,
     ) -> Result<Term> {
+        let root = self.scratch.terms.find_root(subject);
+        let concrete = match root.concrete() {
+            Some(ty) => Some(ty),
+            None if matches!(
+                self.scratch.terms.shape(&self.checker.typed.types, root),
+                Some(Shape::Aggregate(..) | Shape::Reference(..))
+            ) =>
+            {
+                self.finish_known_input(source, root)?
+            }
+            None => None,
+        };
         let crate_data = &self.checker.typed;
         let terms = &self.scratch.terms;
-        let root = terms.find_root(subject);
         // A tuple receiver can contain independent borrows. In
         // (key(a), a).cmp(&(key(b), b)), both operands can shorten to a
         // common Self without either input outliving the other.
         let open_tuple = match terms.shape(&crate_data.types, root) {
             Some(Shape::Tuple(fields)) if root.concrete().is_none() => Some(fields),
+            Some(Shape::Aggregate(..)) if concrete.is_none() => None,
             Some(Shape::Aggregate(..) | Shape::Tuple(_) | Shape::Reference(..))
-                if root
-                    .concrete()
-                    .is_some_and(|ty| crate_data.types.has_regions(ty)) =>
+                if concrete.is_some_and(|ty| crate_data.types.has_regions(ty)) =>
             {
                 None
             }
@@ -2186,46 +2196,39 @@ impl Body<'_, '_> {
         let covariant = self
             .method_receiver_shape(declaration)
             .is_some_and(|(ty, depth)| self.covariant_receiver(ty, depth));
-        if !(result_input || covariant && self.trait_receiver_has_context(declaration)) {
+        let by_value_aggregate = unborrowed
+            && !self.has_trait_opaque_result(declaration)
+            && matches!(
+                terms.shape(&crate_data.types, root),
+                Some(Shape::Aggregate(..))
+            );
+        if !(result_input
+            || covariant && (by_value_aggregate || self.trait_receiver_has_context(declaration)))
+        {
             return Ok(subject);
         }
         if let Some(fields) = open_tuple {
             // An unsuffixed key can still be open. Preserve its inference
             // variable while shortening the known fields of the tuple.
-            let count = self
-                .scratch
-                .terms
-                .list_len(&self.checker.typed.types, root, fields);
-            let mut inputs = Vec::new();
-            for index in 0..count {
-                let terms = &self.scratch.terms;
-                let types = &self.checker.typed.types;
-                let field = terms.list_child(types, root, fields, index);
-                if let Some(ty) = terms.find_root(field).concrete()
-                    && types.has_regions(ty)
-                {
-                    if inputs.is_empty() {
-                        inputs.reserve(count);
-                        inputs.extend((0..index).map(|i| terms.list_child(types, root, fields, i)));
-                    }
-                    inputs.push(self.fresh_operand_regions(source, ty)?.into());
-                } else if !inputs.is_empty() {
-                    inputs.push(field);
-                }
-            }
-            return Ok(if inputs.is_empty() {
-                subject
-            } else {
-                self.scratch
-                    .terms
-                    .defer_structure(Shape::Tuple(List::EMPTY), &inputs)
-            });
+            return Ok(self
+                .fresh_open_tuple(source, root, fields)?
+                .unwrap_or(subject));
+        }
+        if concrete.is_none() {
+            return Ok(self
+                .fresh_open_aggregate(source, root, RegionOrigin::Inference)?
+                .unwrap_or(subject));
         }
         // The selected trait's other inputs, conditions and result can constrain Self.
         // Compare the actual receiver to the inferred application afterward.
         let inferred = self.scratch.terms.variable(Class::Any);
         self.scratch.terms.mark_generic_argument(inferred);
-        self.prepare_region_holes(subject, inferred, source, regions::InputRegions::Receiver)?;
+        self.prepare_region_holes(
+            concrete.map_or(subject, Into::into),
+            inferred,
+            source,
+            regions::InputRegions::Receiver,
+        )?;
         let inferred = self.scratch.terms.root(inferred);
         Ok(if inferred.concrete().is_some() {
             inferred
@@ -2250,8 +2253,15 @@ impl Body<'_, '_> {
         else {
             return false;
         };
+        let trait_lifetimes = typed
+            .traits
+            .method_traits
+            .get(&declaration)
+            .and_then(|&(trait_def, _)| typed.contracts.arities.get(&trait_def))
+            .is_some_and(|&arity| arity != 0);
         // Opaque results retain their receiver in the capture pipeline.
-        (!self.has_trait_opaque_result(declaration) && typed.types.has_parameters(result))
+        (!self.has_trait_opaque_result(declaration)
+            && (typed.types.has_parameters(result) || trait_lifetimes))
             || typed
                 .types
                 .lists

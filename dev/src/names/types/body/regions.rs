@@ -1056,6 +1056,113 @@ impl Body<'_, '_> {
             })
     }
 
+    pub(super) fn fresh_open_tuple(
+        &mut self,
+        source: Site,
+        root: Term,
+        fields: store::List,
+    ) -> Result<Option<Term>> {
+        let count = self
+            .scratch
+            .terms
+            .list_len(&self.checker.typed.types, root, fields);
+        let mut inputs = Vec::new();
+        for index in 0..count {
+            let terms = &self.scratch.terms;
+            let types = &self.checker.typed.types;
+            let field = terms.list_child(types, root, fields, index);
+            if let Some(ty) = terms.find_root(field).concrete()
+                && types.has_regions(ty)
+            {
+                if inputs.is_empty() {
+                    inputs.reserve(count);
+                    inputs.extend((0..index).map(|i| terms.list_child(types, root, fields, i)));
+                }
+                inputs.push(self.fresh_operand_regions(source, ty)?.into());
+            } else if !inputs.is_empty() {
+                inputs.push(field);
+            }
+        }
+        Ok((!inputs.is_empty()).then(|| {
+            self.scratch
+                .terms
+                .defer_structure(Shape::Tuple(store::List::EMPTY), &inputs)
+        }))
+    }
+
+    pub(super) fn fresh_open_aggregate(
+        &mut self,
+        source: Site,
+        root: Term,
+        origin: RegionOrigin,
+    ) -> Result<Option<Term>> {
+        let root = self.scratch.terms.find_root(root);
+        if root.concrete().is_some() {
+            return Ok(None);
+        }
+        let Some(Shape::Aggregate(def, nominal, regions, arguments)) =
+            self.scratch.terms.shape(&self.checker.typed.types, root)
+        else {
+            return Ok(None);
+        };
+        let old_regions = if regions == store::List::EMPTY {
+            Vec::new()
+        } else {
+            self.checker.typed.types.region_lists.get(regions).to_vec()
+        };
+        let mut changed = old_regions.iter().any(|&region| region != Region::Erased);
+        let fresh_regions = if changed {
+            let next: Vec<_> = old_regions
+                .into_iter()
+                .map(|region| {
+                    if region == Region::Erased {
+                        Region::Erased
+                    } else {
+                        self.region_var(source, origin)
+                    }
+                })
+                .collect();
+            self.checker.typed.types.region_lists.intern(&next)
+        } else {
+            regions
+        };
+        let args = self
+            .scratch
+            .terms
+            .item_arguments(&self.checker.typed.types, root, arguments)
+            .to_vec();
+        let mut fresh_args = Vec::with_capacity(args.len());
+        for arg in args {
+            match arg {
+                Argument::Type(term) => {
+                    let term = self.scratch.terms.find_root(term);
+                    if let Some(ty) = term.concrete()
+                        && self.checker.typed.types.has_regions(ty)
+                    {
+                        changed = true;
+                        let fresh = self.fresh_regions_at(source, ty, 0, origin)?;
+                        fresh_args.push(Argument::Type(fresh.into()));
+                    } else if let Some(nested) = self.fresh_open_aggregate(source, term, origin)? {
+                        changed = true;
+                        fresh_args.push(Argument::Type(nested));
+                    } else {
+                        fresh_args.push(Argument::Type(term));
+                    }
+                }
+                Argument::Const(value) => fresh_args.push(Argument::Const(value)),
+            }
+        }
+        Ok(changed.then(|| {
+            self.scratch.terms.nominal(
+                &mut self.checker.typed.types,
+                def,
+                nominal,
+                fresh_regions,
+                &fresh_args,
+            )
+        }))
+    }
+
     pub(super) fn open_nominal_regions(
         &mut self,
         path: Site,
@@ -2646,6 +2753,17 @@ impl Body<'_, '_> {
                 ) {
                     self.unify(right, fresh.into(), source)?;
                 }
+                continue;
+            }
+            if ty.is_none()
+                && rs.is_none()
+                && subtype_input
+                && fresh_input
+                && matches!(ls, Some(Shape::Aggregate(..)))
+                && let Some(fresh) =
+                    self.fresh_open_aggregate(source, left, RegionOrigin::Annotation)?
+            {
+                self.unify(right, fresh, source)?;
                 continue;
             }
             let (left, ls) = if let Some(Shape::Item(_, ty, ..)) = ls {

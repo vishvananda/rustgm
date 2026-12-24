@@ -489,11 +489,12 @@ impl Body<'_, '_> {
             slots: HashMap::default(),
             binders,
         };
-        // A call can infer the type behind an input borrow from either
-        // its parameters or the captured lifetimes of an opaque result.
-        let call_regions = facts[parameter_end..]
+        // A call or written parameter annotation can introduce a pending
+        // lifetime that appears in the deferred closure's inputs.
+        let call_regions = facts
             .iter()
-            .any(|fact| {
+            .enumerate()
+            .any(|(index, fact)| {
                 matches!(
                     fact,
                     RegionFact::Variable {
@@ -502,7 +503,14 @@ impl Body<'_, '_> {
                             | RegionOrigin::Annotation
                             | RegionOrigin::Inference,
                         ..
-                    }
+                    } if index >= parameter_end
+                        || matches!(
+                            fact,
+                            RegionFact::Variable {
+                                origin: RegionOrigin::Annotation,
+                                ..
+                            }
+                        )
                 )
             })
             .then(|| {
@@ -547,6 +555,8 @@ impl Body<'_, '_> {
             };
             let region = Region::Pending(input);
             let pattern = index < parameter_end && matches!(origin, RegionOrigin::PatternInput);
+            let written_annotation =
+                index < parameter_end && matches!(origin, RegionOrigin::Annotation);
             let from_call = matches!(
                 origin,
                 RegionOrigin::CallArgument
@@ -557,10 +567,12 @@ impl Body<'_, '_> {
                 .as_ref()
                 .is_some_and(|(inputs, _, _)| inputs.contains(&region));
             if pattern || from_call {
-                // Reference patterns, inferred nominal inputs, and inputs
-                // shared with the result keep the caller's inference slots.
-                // Other input-only slots supplied by calls can open separately.
+                // Reference patterns, written parameter annotations, inferred
+                // nominal inputs, and inputs shared with the result keep the
+                // caller's inference slots. Other input-only slots supplied by
+                // calls can open separately.
                 let caller_inferred = pattern
+                    || written_annotation
                     || call_regions.as_ref().is_some_and(|(_, outputs, nominals)| {
                         outputs.contains(&region) || nominals.contains(&region)
                     });
@@ -2177,10 +2189,20 @@ impl Body<'_, '_> {
         &mut self,
         holes: &[Term],
         (scope, captures, slots): (&Scope, &CapturedRegions, &[(u32, Region)]),
+        exported: Option<&DeferredInputs>,
         deferred: Option<&mut super::Deferred>,
     ) {
         let mut original = Vec::new();
-        let caller = |region, nesting| scope.caller_region(region, nesting, captures, slots);
+        let caller = |region, nesting| {
+            scope
+                .caller_region(region, nesting, captures, slots)
+                .or_else(|| {
+                    exported
+                        .and_then(|inputs| inputs.slots.get(&region).copied())
+                        .filter(|mapped| !matches!(mapped, Region::Bound { .. }))
+                        .map(|mapped| shift(mapped, nesting))
+                })
+        };
         let mut translations = Vec::new();
         for &hole in holes {
             // A settled term links to its canonical type. An open one is

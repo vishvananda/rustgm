@@ -210,25 +210,41 @@ impl TraitProof {
         )?;
         let checkpoint = terms.checkpoint();
         let result = (|| {
-            let types = &mut checker.typed.types;
             if checker.for_lowir && !inputs_only {
-                if matches!(
-                    terms.shape(types, terms.find_root(callback)),
+                let is_closure = matches!(
+                    terms.shape(&checker.typed.types, terms.find_root(callback)),
                     Some(Shape::Closure(..))
-                ) {
+                );
+                if is_closure {
                     // A nested closure can supply I in for<'a> FnMut(&'a mut I).
                     // Rebase the known referent into the caller of this bound,
                     // just as for a generic function item on the other side.
-                    Self::infer_item_referents(types, terms, expected, signature)?;
+                    Self::infer_item_referents(
+                        &mut checker.typed.types,
+                        terms,
+                        expected,
+                        signature,
+                    )?;
                 } else {
-                    Self::infer_item_referents(types, terms, signature, expected)?;
+                    Self::infer_item_referents(
+                        &mut checker.typed.types,
+                        terms,
+                        signature,
+                        expected,
+                    )?;
+                    Self::open_dispatched_aggregate_referents(checker, terms, signature, expected)?;
                 }
-                if Self::infer_outer_item_result(types, terms, signature, expected)? {
+                if Self::infer_outer_item_result(
+                    &mut checker.typed.types,
+                    terms,
+                    signature,
+                    expected,
+                )? {
                     return Ok(());
                 }
             }
             terms.relate(
-                types,
+                &checker.typed.types,
                 signature,
                 expected,
                 Relation::CallableInference { inputs_only },

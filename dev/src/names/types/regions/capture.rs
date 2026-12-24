@@ -247,6 +247,27 @@ impl OutputSources {
         true
     }
 
+    pub(in crate::names::types) fn visit_region_parameters(
+        &mut self,
+        typed: &TypedCrate,
+        target: Region,
+        mut parameter: impl FnMut(TypeId),
+    ) -> bool {
+        if self.proof.type_parameters.is_empty() {
+            return true;
+        }
+        let parameters = self.parameter_types(typed);
+        self.visit_sources(
+            target,
+            |region| region == target || matches!(region, Region::Pending(_)),
+            |node| {
+                if let Some(&ty) = parameters.get(&node) {
+                    parameter(ty);
+                }
+            },
+        )
+    }
+
     pub(in crate::names::types) fn visit_input_bounds(
         &mut self,
         typed: &TypedCrate,

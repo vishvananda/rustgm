@@ -426,6 +426,117 @@ impl TraitProof {
         }
     }
 
+    pub(super) fn open_dispatched_aggregate_referents(
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        signature: super::Term,
+        required: super::Term,
+    ) -> std::result::Result<(), super::Failure> {
+        let Some((dispatch_input, _, dispatch_region)) = terms.dispatch_borrow else {
+            return Ok(());
+        };
+        let dispatch_input = terms.find_root(dispatch_input);
+        let (
+            Some(Shape::Function {
+                binders,
+                parameters: actual_parameters,
+                ..
+            }),
+            Some(Shape::Function {
+                binders: needed,
+                parameters,
+                ..
+            }),
+        ) = (
+            terms.shape(&checker.typed.types, terms.find_root(signature)),
+            terms.shape(&checker.typed.types, terms.find_root(required)),
+        )
+        else {
+            return Ok(());
+        };
+        if binders <= needed {
+            return Ok(());
+        }
+        let parameter_count = terms.list_len(&checker.typed.types, required, parameters);
+        let actual_count = terms.list_len(&checker.typed.types, signature, actual_parameters);
+        for index in 0..parameter_count.min(actual_count) {
+            let input = terms.list_child(&checker.typed.types, required, parameters, index);
+            let Some(Shape::Reference(req_mut, _, req_referent)) =
+                terms.shape(&checker.typed.types, input)
+            else {
+                continue;
+            };
+            let req_referent = terms.find_root(req_referent);
+            if req_referent != dispatch_input || terms.variable_class(req_referent).is_none() {
+                continue;
+            }
+            let actual_param =
+                terms.list_child(&checker.typed.types, signature, actual_parameters, index);
+            let Some(Shape::Reference(act_mut, act_ref_region, act_referent)) =
+                terms.shape(&checker.typed.types, actual_param)
+            else {
+                continue;
+            };
+            if act_mut != req_mut {
+                continue;
+            }
+            let Some(actual_ty) = terms.find_root(act_referent).concrete() else {
+                continue;
+            };
+            if !checker.typed.types.has_regions(actual_ty)
+                || !matches!(checker.typed.types.get(actual_ty), Shape::Aggregate(..))
+            {
+                continue;
+            }
+            let mut walk = regions::types::Walk::default();
+            let mut target = None;
+            let mut valid = true;
+            for &region in &walk.summary(&checker.typed, actual_ty).free {
+                if region == act_ref_region {
+                    valid = false;
+                    break;
+                }
+                if let Region::Bound { depth: 0, index } = region {
+                    if target.is_some_and(|prior| prior != index) {
+                        valid = false;
+                        break;
+                    }
+                    target = Some(index);
+                }
+            }
+            if valid
+                && !walk.exhausted
+                && let Some(target_index) = target
+            {
+                let opened = regions::substitute::Substituter::default().rewrite(
+                    &mut checker.typed.types,
+                    actual_ty,
+                    0,
+                    &|region, nesting| match region {
+                        Region::Bound { depth, index }
+                            if depth == nesting && index == target_index =>
+                        {
+                            dispatch_region
+                        }
+                        Region::Bound { depth, index } if depth > nesting => Region::Bound {
+                            depth: depth - 1,
+                            index,
+                        },
+                        other => other,
+                    },
+                );
+                terms.relate(
+                    &checker.typed.types,
+                    req_referent,
+                    opened.into(),
+                    super::Relation::TraitEqual,
+                    true,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     // A call-trait premise may be the first constraint on an impl's
     // output parameter. Wait for its input before choosing which of a
     // more general function item's lifetimes belong to the caller.
@@ -435,7 +546,6 @@ impl TraitProof {
         terms: &mut Terms,
         goal: &Goal,
     ) -> Result<PremiseInference> {
-        let types = &mut checker.typed.types;
         let [Argument::Type(required)] = goal.arguments[..] else {
             return Ok(PremiseInference::Unchanged);
         };
@@ -443,11 +553,13 @@ impl TraitProof {
         if required.concrete().is_some() {
             return Ok(PremiseInference::Unchanged);
         }
-        let Some(Shape::Item(_, signature, ..)) = terms.shape(types, terms.find_root(goal.subject))
+        let Some(Shape::Item(_, signature, ..)) =
+            terms.shape(&checker.typed.types, terms.find_root(goal.subject))
         else {
             return Ok(PremiseInference::Unchanged);
         };
-        let Some(Shape::Function { binders, .. }) = terms.shape(types, terms.find_root(signature))
+        let Some(Shape::Function { binders, .. }) =
+            terms.shape(&checker.typed.types, terms.find_root(signature))
         else {
             return Ok(PremiseInference::Unchanged);
         };
@@ -456,14 +568,22 @@ impl TraitProof {
             parameters,
             result,
             ..
-        }) = terms.shape(types, required)
+        }) = terms.shape(&checker.typed.types, required)
         else {
             return Ok(PremiseInference::Unchanged);
         };
         if binders == needed && binders != 0 {
             let checkpoint = terms.checkpoint();
-            let inference = Self::infer_item_referents(types, terms, signature, required)
-                .and_then(|()| Self::infer_outer_item_result(types, terms, signature, required));
+            let inference =
+                Self::infer_item_referents(&mut checker.typed.types, terms, signature, required)
+                    .and_then(|()| {
+                        Self::infer_outer_item_result(
+                            &mut checker.typed.types,
+                            terms,
+                            signature,
+                            required,
+                        )
+                    });
             terms.resolve_checkpoint(checkpoint, inference.is_ok());
             match inference {
                 Err(super::Failure::Budget) => {
@@ -476,10 +596,11 @@ impl TraitProof {
         if binders <= needed {
             return Ok(PremiseInference::Unchanged);
         }
-        for index in 0..terms.list_len(types, required, parameters) {
-            let input = terms.list_child(types, required, parameters, index);
+        let parameter_count = terms.list_len(&checker.typed.types, required, parameters);
+        for index in 0..parameter_count {
+            let input = terms.list_child(&checker.typed.types, required, parameters, index);
             if terms
-                .finish_known(types, input)
+                .finish_known(&mut checker.typed.types, input)
                 .map_err(|failure| checker.graph.type_diagnostic(source, failure.message()))?
                 .is_none()
             {
@@ -488,25 +609,29 @@ impl TraitProof {
                 {
                     return Ok(PremiseInference::Pending);
                 }
-                // An item taking &mut &'a [T] can fix an independent
-                // output before the caller supplies its slice. Infer
-                // under the signature binders, leaving a bound lifetime
+                // An item taking &mut &'a [T] or &mut Input<'a> can fix an
+                // independent output before the caller supplies its borrow.
+                // Infer under the signature binders, leaving a bound lifetime
                 // in the item until the caller provides a borrow.
                 let checkpoint = terms.checkpoint();
-                let inference = terms.relate(
-                    types,
-                    signature,
-                    required,
-                    super::Relation::CallableInference { inputs_only: false },
-                    true,
-                );
+                let inference =
+                    Self::open_dispatched_aggregate_referents(checker, terms, signature, required)
+                        .and_then(|()| {
+                            terms.relate(
+                                &checker.typed.types,
+                                signature,
+                                required,
+                                super::Relation::CallableInference { inputs_only: false },
+                                true,
+                            )
+                        });
                 terms.resolve_checkpoint(checkpoint, inference.is_ok());
                 if matches!(inference, Err(super::Failure::Budget)) {
                     return Err(checker.error(source, super::Failure::Budget.message()));
                 }
                 if inference.is_ok()
                     && terms
-                        .finish_known(types, input)
+                        .finish_known(&mut checker.typed.types, input)
                         .map_err(|failure| {
                             checker.graph.type_diagnostic(source, failure.message())
                         })?
@@ -519,14 +644,15 @@ impl TraitProof {
         }
         if terms.find_root(result).concrete().is_none() {
             let checkpoint = terms.checkpoint();
-            let inferred = terms.infer_callback_result(types, signature, required);
+            let inferred =
+                terms.infer_callback_result(&mut checker.typed.types, signature, required);
             terms.resolve_checkpoint(checkpoint, inferred.is_ok());
             if matches!(inferred, Err(super::Failure::Budget)) {
                 return Err(checker.error(source, super::Failure::Budget.message()));
             }
             if inferred.is_ok()
                 && terms
-                    .finish_known(types, result)
+                    .finish_known(&mut checker.typed.types, result)
                     .map_err(|failure| checker.graph.type_diagnostic(source, failure.message()))?
                     .is_some()
             {

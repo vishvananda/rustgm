@@ -449,6 +449,26 @@ impl Evaluation<'_, '_> {
                 {
                     args
                 }
+                Syntax::Struct(_, fields, base) => {
+                    if let Some(base) = base {
+                        work.push(site.child(base));
+                    }
+                    for field in self
+                        .checker
+                        .children(site, fields)
+                        .filter_map(|child| self.checker.graph.unwrapped(child))
+                    {
+                        let Syntax::FieldInit(_, value) = self.checker.syntax(field) else {
+                            return true;
+                        };
+                        work.push(field.child(value));
+                    }
+                    continue;
+                }
+                Syntax::Repeat(value, _) => {
+                    work.push(site.child(value));
+                    continue;
+                }
                 Syntax::Tuple(children) | Syntax::Array(children) => children,
                 _ => return true,
             };
