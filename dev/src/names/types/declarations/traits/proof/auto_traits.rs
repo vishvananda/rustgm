@@ -1,7 +1,7 @@
 use super::{
     Application, Argument, Assumptions, Checker, DefId, Evidence, Goal, HashMap, HashSet, Head,
-    List, Missing, Outcome, Predicate, Region, Result, Shape, Site, Terms, TraitProof, TypeId,
-    TypedCrate, Types, regions,
+    List, Missing, Outcome, Region, Result, Shape, Site, Terms, TraitProof, TypeId, TypedCrate,
+    Types, regions,
 };
 use crate::names::external::AutoMarker;
 use crate::names::types::{declarations::opaque::HiddenSubstitution, store::OpaqueId};
@@ -92,63 +92,111 @@ impl AutoTraitHead {
 
 impl Checker<'_> {
     pub(in crate::names::types) fn check_future_markers(&mut self) -> Result<()> {
-        for (source, definition, subject, owner) in std::mem::take(&mut self.future_markers) {
-            let mut assumptions = Assumptions::default();
-            if let Some(owner) = owner {
-                assumptions.extend(self, owner, source)?;
+        let goals = std::mem::take(&mut self.future_markers);
+        if goals.is_empty() {
+            return Ok(());
+        }
+        let mut assumptions = Assumptions::default();
+        let mut proof = TraitProof::default();
+        let mut terms = Terms::default();
+        let mut region_proof = regions::Proof::default();
+        let mut walk = regions::types::Walk::default();
+        let mut loaded_owner: Option<Option<DefId>> = None;
+        for (source, definition, subject, owner) in goals {
+            if loaded_owner != Some(owner) {
+                assumptions.clear();
+                if let Some(owner) = owner {
+                    assumptions.extend(self, owner, source)?;
+                }
+                loaded_owner = Some(owner);
             }
-            let goal = Goal::from_application(
-                &self.typed.types,
-                Application {
-                    definition,
-                    subject,
-                    lifetimes: List::EMPTY,
-                    arguments: List::EMPTY,
-                },
-            );
-            let mut proof = TraitProof::default();
-            let result = proof.prove(
+            let signature = owner.and_then(|owner| {
+                self.typed.definitions[owner.index()]
+                    .filter(|&ty| matches!(self.typed.types.get(ty), Shape::Function { .. }))
+            });
+            let mut binders = owner.map_or(0, |owner| {
+                let base = signature.map_or_else(
+                    || {
+                        self.typed
+                            .contracts
+                            .arities
+                            .get(&owner)
+                            .copied()
+                            .unwrap_or(0)
+                    },
+                    |ty| match self.typed.types.get(ty) {
+                        Shape::Function { binders, .. } => binders,
+                        _ => unreachable!(),
+                    },
+                );
+                let body = self
+                    .typed
+                    .contracts
+                    .body_universals
+                    .get(&owner)
+                    .copied()
+                    .unwrap_or(base);
+                self.family(owner).map_or(body, |family| family.regions)
+            });
+            let mut max_pending = 0u32;
+            let mut observe = |ty: TypeId| {
+                walk.any_free_region(&self.typed, ty, |region| {
+                    match region {
+                        Region::Pending(id) => max_pending = max_pending.max(id.get()),
+                        Region::Bound { depth: 0, index } => binders = binders.max(index + 1),
+                        _ => {}
+                    }
+                    false
+                });
+            };
+            observe(subject);
+            if let Some(storage) = self.typed.types.frame_storage(subject) {
+                observe(storage);
+            }
+            if walk.exhausted {
+                return Err(self.error(source, "region proof work budget exhausted"));
+            }
+            region_proof.start(binders, 0, &[]);
+            if let Some(owner) = owner {
+                if let Some(signature) = signature {
+                    region_proof.signature(&self.typed, signature, owner, source);
+                } else if self.typed.contracts.nominals.contains_key(&owner)
+                    && let Some(nominal) = self.typed.definitions[owner.index()]
+                {
+                    region_proof.well_formed(&self.typed, nominal, true, source);
+                }
+                let input_owner = self.family(owner).map_or(owner, |family| family.parent);
+                if let Some(&inputs) = self.typed.associated.header_inputs.get(&input_owner) {
+                    region_proof.assume_input_formation(&self.typed, inputs, source);
+                }
+                for &(premise_site, premise) in &assumptions.implied {
+                    region_proof.predicate(&self.typed, premise, true, premise_site);
+                }
+            }
+            if max_pending != 0 {
+                let Some(end) = max_pending
+                    .checked_add(1)
+                    .and_then(std::num::NonZeroU32::new)
+                else {
+                    return Err(self.error(source, "region proof work budget exhausted"));
+                };
+                region_proof.register_declaration_witnesses(end, source);
+            }
+            let application = Application {
+                definition,
+                subject,
+                lifetimes: List::EMPTY,
+                arguments: List::EMPTY,
+            };
+            let proven = proof.prove_application(
                 self,
                 source,
-                &mut Terms::default(),
+                &mut terms,
                 &assumptions,
-                &goal,
-                None,
+                application,
+                &mut region_proof,
             )?;
-            let requirements_hold =
-                proof
-                    .requirements
-                    .iter()
-                    .all(|&requirement| match requirement {
-                        // Every value stored in a checked future frame has
-                        // already passed well-formedness in its body.
-                        Predicate::WellFormed(_) => true,
-                        Predicate::Region(left, right) => {
-                            left == right
-                                || left == Region::Static
-                                || assumptions
-                                    .implied
-                                    .iter()
-                                    .any(|&(_, premise)| premise == requirement)
-                        }
-                        Predicate::Type(ty, _) => {
-                            assumptions
-                                .implied
-                                .iter()
-                                .any(|&(_, premise)| premise == requirement)
-                                || !self.typed.types.has_parameters(ty) && {
-                                    let mut walk = regions::types::Walk::default();
-                                    !walk.any_free_region(&self.typed, ty, |region| {
-                                        region != Region::Static
-                                    }) && !walk.exhausted
-                                }
-                        }
-                        _ => false,
-                    });
-            if !matches!(result, Outcome::Proven(_))
-                || !requirements_hold
-                || !proof.equalities.is_empty()
-            {
+            if !proven || !region_proof.outlives_satisfiable(self.graph, source)? {
                 return Err(self.error(source, super::UNSATISFIED));
             }
         }
@@ -205,6 +253,17 @@ impl Checker<'_> {
 }
 
 impl TraitProof {
+    pub(in crate::names::types) fn normalize_declaration_field_type(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        assumptions: &Assumptions,
+        ty: TypeId,
+        proof: &mut regions::Proof,
+    ) -> Result<TypeId> {
+        self.normalize_declaration_type(checker, source, assumptions, ty, proof)
+    }
+
     // The enclosing proof still has to discharge every premise. A
     // cycle across an ordinary goal needs an independent sibling proof.
     pub(super) fn auto_cycle(

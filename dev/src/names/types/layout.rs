@@ -15,8 +15,8 @@ use crate::token_output::write_spelling;
 use super::aggregates::{Aggregates, ArenaRange, Nominal, Repr};
 use super::store::{Primitive, Shape, array_length};
 use super::{
-    Checker, DefId, Error, ExpansionError, Function, Graph, HashMap, HashSet, Missing, NonZeroU32,
-    Result, Site, Syntax, TypeId, TypedCrate, Types, aggregates, store,
+    Checker, DefId, Error, ExpansionError, Function, Graph, HashMap, HashSet, Missing, Result,
+    Site, Syntax, TypeId, TypedCrate, Types, aggregates, store,
 };
 
 const POINTER_BYTES: u32 = 8;
@@ -609,6 +609,7 @@ impl Checker<'_> {
         if self.typed.aggregates.nominals.is_empty() {
             return Ok(());
         }
+        self.validate_packed_alignment()?;
         if self.for_lowir && self.typed.types.has_generic_aggregates() {
             self.validate_field_arguments_sized()?;
         }
@@ -651,6 +652,46 @@ impl Checker<'_> {
                     initializer.source,
                     "constant and static types must be well-formed and sized",
                 ));
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_packed_alignment(&self) -> Result<()> {
+        let aggregates = &self.typed.aggregates;
+        let types = &self.typed.types;
+        let nominals = &aggregates.nominals;
+        if !nominals.iter().any(|nominal| nominal.repr.packed != 0)
+            || !nominals
+                .iter()
+                .any(|nominal| !nominal.is_enum && nominal.repr.align != 0)
+        {
+            return Ok(());
+        }
+        let mut state = vec![0u8; nominals.len()];
+        let mut stack: Vec<(u32, u32)> = Vec::new();
+        for (root_index, nominal) in nominals.iter().enumerate() {
+            if nominal.repr.packed == 0 || nominal.is_enum {
+                continue;
+            }
+            if matches!(types.get(nominal.ty), Shape::Aggregate(def, ..) if self.graph.def(def).site.is_none())
+            {
+                continue;
+            }
+            let root = u32::try_from(root_index)?;
+            for variant in aggregates.variants(root) {
+                for field in variant.fields.as_usize() {
+                    let Shape::Aggregate(_, child, ..) = types.get(aggregates.fields[field].ty)
+                    else {
+                        continue;
+                    };
+                    if packed_child_aligned(types, aggregates, child, &mut state, &mut stack) {
+                        return Err(self.error(
+                            nominal.source,
+                            "packed aggregate transitively contains an explicitly aligned type",
+                        ));
+                    }
+                }
             }
         }
         Ok(())
@@ -746,33 +787,29 @@ impl Checker<'_> {
                 &self.typed.aggregates.variants[variant_index as usize],
             );
             let normalized = if self.typed.types.contains_projection(ty) {
-                let candidate = state.solver.normalize_required_type(
+                state.proof.start(binders, 0, &[]);
+                state
+                    .proof
+                    .well_formed(&self.typed, nominal_ty, true, source);
+                for &(premise_site, premise) in &state.assumptions.implied {
+                    state
+                        .proof
+                        .predicate(&self.typed, premise, true, premise_site);
+                }
+                let witness_base = state.proof.declaration_witness_base();
+                let candidate = state.solver.normalize_declaration_field_type(
                     self,
                     site,
                     &state.assumptions,
                     ty,
-                    (NonZeroU32::MIN, None, 0),
+                    &mut state.proof,
                 )?;
-                if state.solver.requirements.is_empty() {
+                if !state.solver.has_region_evidence(witness_base)
+                    || state.proof.outlives_satisfiable(self.graph, site)?
+                {
                     candidate
                 } else {
-                    state.proof.start(binders, 0, &[]);
-                    state
-                        .proof
-                        .well_formed(&self.typed, nominal_ty, true, source);
-                    for &(premise_site, premise) in &state.assumptions.implied {
-                        state
-                            .proof
-                            .predicate(&self.typed, premise, true, premise_site);
-                    }
-                    for &requirement in &state.solver.requirements {
-                        state.proof.predicate(&self.typed, requirement, false, site);
-                    }
-                    if state.proof.check(self.graph, site).is_ok() {
-                        candidate
-                    } else {
-                        ty
-                    }
+                    ty
                 }
             } else {
                 ty
@@ -1472,8 +1509,10 @@ impl LayoutWork {
         let layouts = &mut self.layouts;
         let mut incomplete = crate::fasthash::HashSet::default();
         let source_projections = graph.has_source_sysroot() && types.has_projection_members();
-        let deferred_frames = (graph.source_options.bodies.generated || graph.compact_layout())
-            && graph.has_source_sysroot();
+        let deferred_frames =
+            crate::names::metadata::MetadataCapabilities::from_options(&graph.source_options)
+                .resumable_bodies
+                && graph.has_source_sysroot();
         for (index, &shape) in types.shapes[..count].iter().enumerate() {
             let Some(ty) = demand(TypeId::new(index), shape) else {
                 continue;
@@ -1910,12 +1949,6 @@ impl Layouts {
         let repr = nominal.repr;
         if repr.simd {
             return simd::layout(types, aggregates, graph, ty, index);
-        }
-        if repr.packed != 0 && packed_contains_aligned(types, aggregates, index) {
-            return Err(graph.type_diagnostic(
-                nominal.source,
-                "packed aggregate transitively contains an explicitly aligned type",
-            ));
         }
         let transparent_pointer_abi = repr.transparent
             && !nominal.is_union
@@ -2373,28 +2406,78 @@ impl LayoutView {
     }
 }
 
-fn packed_contains_aligned(types: &Types, aggregates: &Aggregates, root: u32) -> bool {
-    let mut pending = vec![root];
-    let mut seen = vec![root];
-    while let Some(nominal) = pending.pop() {
-        for variant in aggregates.variants(nominal) {
-            for field in variant.fields.as_usize() {
-                let Shape::Aggregate(_, child, ..) = types.get(aggregates.fields[field].ty) else {
-                    continue;
-                };
-                let target = &aggregates.nominals[child as usize];
-                if target.is_enum {
-                    continue;
+fn packed_child_aligned(
+    types: &Types,
+    aggregates: &Aggregates,
+    child: u32,
+    state: &mut [u8],
+    stack: &mut Vec<(u32, u32)>,
+) -> bool {
+    const UNVISITED: u8 = 0;
+    const ACTIVE: u8 = 1;
+    const CLEAN: u8 = 2;
+    const ALIGNED: u8 = 3;
+
+    let nominals = &aggregates.nominals;
+    if nominals[child as usize].is_enum {
+        return false;
+    }
+    if state[child as usize] != UNVISITED {
+        return state[child as usize] == ALIGNED;
+    }
+    stack.clear();
+    state[child as usize] = ACTIVE;
+    let start = aggregates
+        .variants(child)
+        .first()
+        .map_or(0, |variant| variant.fields.start);
+    stack.push((child, start));
+    while let Some(&(node, cursor)) = stack.last() {
+        if nominals[node as usize].repr.align != 0 {
+            for (ancestor, _) in stack.drain(..) {
+                state[ancestor as usize] = ALIGNED;
+            }
+            return true;
+        }
+        let end = aggregates
+            .variants(node)
+            .last()
+            .map_or(0, |variant| variant.fields.end);
+        let mut next = cursor;
+        let mut pushed = false;
+        while next < end {
+            let field_ty = aggregates.fields[next as usize].ty;
+            next += 1;
+            let Shape::Aggregate(_, nested, ..) = types.get(field_ty) else {
+                continue;
+            };
+            if nominals[nested as usize].is_enum {
+                continue;
+            }
+            if nominals[nested as usize].repr.align != 0 || state[nested as usize] == ALIGNED {
+                for (ancestor, _) in stack.drain(..) {
+                    state[ancestor as usize] = ALIGNED;
                 }
-                if target.repr.align != 0 {
-                    return true;
+                return true;
+            }
+            if state[nested as usize] == UNVISITED {
+                if let Some(frame) = stack.last_mut() {
+                    frame.1 = next;
                 }
-                if !seen.contains(&child) {
-                    seen.push(child);
-                    pending.push(child);
-                }
+                state[nested as usize] = ACTIVE;
+                let nested_start = aggregates
+                    .variants(nested)
+                    .first()
+                    .map_or(0, |variant| variant.fields.start);
+                stack.push((nested, nested_start));
+                pushed = true;
+                break;
             }
         }
+        if !pushed {
+            state[node as usize] = CLEAN;
+            stack.pop();
+        }
     }
-    false
+    state[child as usize] == ALIGNED
 }

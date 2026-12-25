@@ -822,58 +822,15 @@ impl FramePlanner {
                 .body(graph, typed, model, &loans.proof, None)?;
         }
         checks.check_guard_aliases()?;
-        fields.clear();
         let awaits = future.then_some(scratch.await_children.as_slice());
-        let state = liveness.frame_fields(typed, model, body, awaits);
-        saved.clear();
-        saved.extend((0..captures).map(|index| Storage::Local(LocalId::new(index))));
-        saved.extend(
-            liveness
-                .saved()
-                .iter()
-                .copied()
-                .filter(|storage| !matches!(storage, Storage::Local(id) if id.index() < captures)),
+        let SelectedFrameFields {
+            state,
+            first_pinned,
+        } = select_frame_fields(
+            (typed, model, body),
+            (awaits, captures, future),
+            (liveness, saved, fields, owned_temporaries),
         );
-        owned_temporaries.clear();
-        if future {
-            for storage in &mut *saved {
-                if let Storage::Local(local) = *storage
-                    && let binding = &model.locals(body)[local.index()]
-                    && let LocalRole::Temporary(Some(value)) = binding.role
-                    && model.storage_needs_drop(&typed.types, binding.ty)
-                {
-                    // The temporary local and its operand use the same
-                    // address in ordinary lowering. Preserve that alias
-                    // in the frame and use the local's initialization state.
-                    owned_temporaries.insert(value, local);
-                    *storage = Storage::Value(value);
-                }
-            }
-            if !owned_temporaries.is_empty() {
-                saved.sort_unstable();
-                saved.dedup();
-            }
-        }
-        let materialized = |&storage: &Storage| {
-            let ty = storage.ty(model, body);
-            ty != UNIT
-                && ty != NEVER
-                && !matches!(typed.types.get(ty), Shape::Item(..))
-                && !matches!(storage, Storage::Local(local) if matches!(
-                    model.locals(body)[local.index()].role, LocalRole::Temporary(Some(_)) | LocalRole::Parameter(future::RESUME_PARAMETER)
-                ))
-        };
-        saved.retain(materialized);
-        let first_pinned = saved.len();
-        // Cluster the extra backing slots after the ordinary saved values.
-        // A row of small referents then shares alignment padding instead of
-        // interleaving each referent with its wide pointer.
-        saved.extend(liveness.pinned().iter().copied().filter(|storage| {
-            !matches!(storage, Storage::Local(id) if id.index() < captures)
-                && !matches!(storage, Storage::Value(value) if owned_temporaries.contains_key(value))
-                && materialized(storage)
-        }));
-        fields.extend(saved.iter().map(|&storage| storage.ty(model, body)));
         if let Shape::Future(id, regions, _) = typed.types.get(ty)
             && typed.async_function(id.owner).is_none()
             && typed.async_closure_owner(ty).is_none()
@@ -1023,41 +980,94 @@ impl FramePlanner {
             liveness,
             fields,
             saved,
+            owned_temporaries,
             ..
         } = self;
         let body = &model.bodies[0];
-        fields.clear();
-        liveness.frame_fields(typed, model, body, Some(scratch.await_children.as_slice()));
-        saved.clear();
-        saved.extend((0..captures).map(|index| Storage::Local(LocalId::new(index))));
-        saved.extend(
-            liveness
-                .saved()
-                .iter()
-                .copied()
-                .filter(|storage| !matches!(storage, Storage::Local(id) if id.index() < captures)),
+        select_frame_fields(
+            (typed, model, body),
+            (Some(scratch.await_children.as_slice()), captures, true),
+            (liveness, saved, fields, owned_temporaries),
         );
-        let materialized = |&storage: &Storage| {
-            let ty = storage.ty(model, body);
-            ty != UNIT
-                && ty != NEVER
-                && !matches!(typed.types.get(ty), Shape::Item(..))
-                && !matches!(storage, Storage::Local(local) if matches!(
-                    model.locals(body)[local.index()].role,
-                    LocalRole::Parameter(future::RESUME_PARAMETER)
-                ))
-        };
-        saved.retain(materialized);
-        saved.extend(liveness.pinned().iter().copied().filter(|storage| {
-            !matches!(storage, Storage::Local(id) if id.index() < captures) && materialized(storage)
-        }));
-        fields.extend(saved.iter().map(|&storage| storage.ty(model, body)));
         fields.sort_unstable_by_key(|ty| ty.index());
         fields.dedup();
         let list = typed.types.lists.intern(fields);
         let storage = typed.types.intern(Shape::Tuple(list));
         model.clear();
         storage
+    }
+}
+
+struct SelectedFrameFields {
+    state: usize,
+    first_pinned: usize,
+}
+
+fn select_frame_fields(
+    (typed, model, body): (&TypedCrate, &Model, &Body),
+    (awaits, captures, future): (Option<&[AwaitPoint]>, usize, bool),
+    (liveness, saved, fields, owned_temporaries): (
+        &mut liveness::Work,
+        &mut Vec<Storage>,
+        &mut Vec<TypeId>,
+        &mut HashMap<ValueId, LocalId>,
+    ),
+) -> SelectedFrameFields {
+    fields.clear();
+    let state = liveness.frame_fields(typed, model, body, awaits);
+    saved.clear();
+    saved.extend((0..captures).map(|index| Storage::Local(LocalId::new(index))));
+    saved.extend(
+        liveness
+            .saved()
+            .iter()
+            .copied()
+            .filter(|storage| !matches!(storage, Storage::Local(id) if id.index() < captures)),
+    );
+    owned_temporaries.clear();
+    if future {
+        for storage in &mut *saved {
+            if let Storage::Local(local) = *storage
+                && let binding = &model.locals(body)[local.index()]
+                && let LocalRole::Temporary(Some(value)) = binding.role
+                && model.storage_needs_drop(&typed.types, binding.ty)
+            {
+                // The temporary local and its operand use the same
+                // address in ordinary lowering. Preserve that alias
+                // in the frame and use the local's initialization state.
+                owned_temporaries.insert(value, local);
+                *storage = Storage::Value(value);
+            }
+        }
+        if !owned_temporaries.is_empty() {
+            saved.sort_unstable();
+            saved.dedup();
+        }
+    }
+    let materialized = |&storage: &Storage| {
+        let ty = storage.ty(model, body);
+        ty != UNIT
+            && ty != NEVER
+            && !matches!(typed.types.get(ty), Shape::Item(..))
+            && !matches!(storage, Storage::Local(local) if matches!(
+                model.locals(body)[local.index()].role,
+                LocalRole::Temporary(Some(_)) | LocalRole::Parameter(future::RESUME_PARAMETER)
+            ))
+    };
+    saved.retain(materialized);
+    let first_pinned = saved.len();
+    // Cluster the extra backing slots after the ordinary saved values.
+    // A row of small referents then shares alignment padding instead of
+    // interleaving each referent with its wide pointer.
+    saved.extend(liveness.pinned().iter().copied().filter(|storage| {
+        !matches!(storage, Storage::Local(id) if id.index() < captures)
+            && !matches!(storage, Storage::Value(value) if owned_temporaries.contains_key(value))
+            && materialized(storage)
+    }));
+    fields.extend(saved.iter().map(|&storage| storage.ty(model, body)));
+    SelectedFrameFields {
+        state,
+        first_pinned,
     }
 }
 

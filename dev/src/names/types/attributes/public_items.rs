@@ -4,8 +4,9 @@ mod private_bounds;
 use crate::fasthash::HashSet;
 
 use crate::names::source_bindings::Role;
-use crate::names::{Access, Kind, Namespace, ROOT, ScopeFlags, Syntax};
+use crate::names::{Access, Kind, Namespace, Origin, ROOT, ScopeFlags, Syntax};
 use crate::syntax::configuration::NameAttribute;
+use crate::syntax::items::ItemKind;
 
 use super::{
     Attributes, Checker, DefId, FileId, Graph, HashMap, Level, Levels, LintKind, Missing, Result,
@@ -21,15 +22,19 @@ impl Checker<'_> {
         if !self.graph.requests_feature("staged_api") {
             return Ok(());
         }
-        let hidden = HashSet::default();
-        let mut reach: Option<Reach<'_>> = None;
+        let docs = DocSites::default();
+        let mut owners: Option<OwnerIndex> = None;
+        let mut reach: Option<Vec<bool>> = None;
         let mut is_public = |index: usize| -> Result<bool> {
-            if let Some(work) = &reach {
-                return Ok(work.public[index]);
+            if let Some(public) = &reach {
+                return Ok(public[index]);
             }
-            Ok(reach
-                .insert(Reach::collect(self.graph, &self.typed, &hidden)?)
-                .public[index])
+            let owner_index =
+                owners.get_or_insert_with(|| OwnerIndex::build(self.graph, &self.typed));
+            Ok(
+                reach.insert(Reach::collect(self.graph, &self.typed, &docs, owner_index)?.public)
+                    [index],
+            )
         };
         for (index, definition) in self.graph.definitions.locals() {
             let def = DefId::new(index);
@@ -164,6 +169,20 @@ impl Attributes {
         Ok(())
     }
 
+    pub(in crate::names::types) fn lint_active(&self, graph: &Graph, kind: LintKind) -> bool {
+        !graph.source_options.cap_lints
+            && self
+                .file_levels
+                .iter()
+                .chain(
+                    self.levels
+                        .iter()
+                        .flatten()
+                        .filter_map(|(_, levels)| levels.as_ref()),
+                )
+                .any(|levels| levels[kind as usize] != Level::Allow)
+    }
+
     pub(in crate::names::types) fn public_items(
         &mut self,
         graph: &Graph,
@@ -198,14 +217,18 @@ impl Attributes {
         if type_names {
             self.type_names(graph, typed)?;
         }
+        if !private_bounds && !public_lints {
+            return Ok(());
+        }
+        let owner_index = OwnerIndex::build(graph, typed);
         if private_bounds {
-            self.private_bounds(graph, typed)?;
+            self.private_bounds(graph, typed, &owner_index)?;
         }
         if !public_lints {
             return Ok(());
         }
-        let (documented, doc_hidden) = collect_doc_sites(graph);
-        let reach = Reach::collect(graph, typed, &doc_hidden)?;
+        let docs = collect_doc_sites(graph);
+        let reach = Reach::collect(graph, typed, &docs, &owner_index)?;
         let mut emitted = HashSet::default();
         let debug_lint = LintKind::MissingDebugImplementations;
         let mut debug_implementations = None;
@@ -235,7 +258,10 @@ impl Attributes {
                 continue;
             }
             if reach.public[index] {
-                if reach.doc_visible[index] && !documented.contains(&site) && reach.named[index] {
+                if reach.doc_visible[index]
+                    && !docs.documented.contains(&site)
+                    && reach.named[index]
+                {
                     self.lint(
                         graph,
                         site.file,
@@ -275,6 +301,7 @@ impl Attributes {
                 )?;
             }
         }
+        self.public_reach = Some(reach.public);
         Ok(())
     }
 
@@ -284,34 +311,60 @@ impl Attributes {
         typed: &TypedCrate,
         library: Option<&super::super::linkage::Library>,
     ) -> Result<()> {
-        if graph.source_options.cap_lints {
+        if !self.lint_active(graph, LintKind::DeadCode) {
+            self.public_reach = None;
             return Ok(());
         }
-        let active = self
-            .file_levels
-            .iter()
-            .chain(
-                self.levels
-                    .iter()
-                    .flatten()
-                    .filter_map(|(_, levels)| levels.as_ref()),
-            )
-            .any(|levels| levels[LintKind::DeadCode as usize] != Level::Allow);
-        if !active {
-            return Ok(());
-        }
-        let hidden = HashSet::default();
-        let reach = Reach::collect(graph, typed, &hidden)?;
-        self.dead_values(graph, typed, library, &reach.public)
+        let public = if let Some(cached) = self.public_reach.take() {
+            cached
+        } else {
+            let docs = DocSites::default();
+            let owner_index = OwnerIndex::build(graph, typed);
+            Reach::collect(graph, typed, &docs, &owner_index)?.public
+        };
+        self.dead_values(graph, typed, library, &public)
     }
 }
 
-fn collect_doc_sites(graph: &Graph) -> (HashSet<Site>, HashSet<Site>) {
+#[derive(Default)]
+struct DocSites {
+    documented: HashSet<Site>,
+    doc_hidden: HashSet<Site>,
+    module_hidden: Vec<bool>,
+}
+
+fn mark_hidden_use_trees(
+    file: &crate::names::load::File,
+    file_id: FileId,
+    root: crate::syntax::NodeId,
+    doc_hidden: &mut HashSet<Site>,
+) {
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        let Some(node) = file.unwrap(node) else {
+            continue;
+        };
+        let Syntax::UseTree(index) = file.arena.node(node).kind else {
+            continue;
+        };
+        doc_hidden.insert(Site {
+            file: file_id,
+            node,
+        });
+        let tree = &file.arena.items.uses[index as usize];
+        if tree.group {
+            stack.extend(file.arena.children(tree.children));
+        }
+    }
+}
+
+fn collect_doc_sites(graph: &Graph) -> DocSites {
     let mut documented = HashSet::default();
     let mut doc_hidden = HashSet::default();
     let mut file_documented = vec![false; graph.modules.files.len()];
     let mut file_hidden = vec![false; graph.modules.files.len()];
     for (index, file) in graph.modules.files.iter().enumerate() {
+        let file_id = FileId::new(index);
         for &(owner, attr) in &file.configuration.name_attributes {
             if !file.configuration.is_active(owner) {
                 continue;
@@ -320,10 +373,11 @@ fn collect_doc_sites(graph: &Graph) -> (HashSet<Site>, HashSet<Site>) {
                 continue;
             };
             let site = Site {
-                file: FileId::new(index),
+                file: file_id,
                 node,
             };
-            let is_crate_root = matches!(file.arena.node(node).kind, Syntax::Crate(..));
+            let kind = file.arena.node(node).kind;
+            let is_crate_root = matches!(kind, Syntax::Crate(..));
             match attr {
                 NameAttribute::Documented => {
                     documented.insert(site);
@@ -335,6 +389,11 @@ fn collect_doc_sites(graph: &Graph) -> (HashSet<Site>, HashSet<Site>) {
                     doc_hidden.insert(site);
                     if is_crate_root {
                         file_hidden[index] = true;
+                    }
+                    if let Syntax::Item(id, _) = kind
+                        && let ItemKind::Use(tree) = file.arena.items.records[id.0 as usize].kind
+                    {
+                        mark_hidden_use_trees(file, file_id, tree, &mut doc_hidden);
                     }
                 }
                 _ => {}
@@ -354,7 +413,26 @@ fn collect_doc_sites(graph: &Graph) -> (HashSet<Site>, HashSet<Site>) {
             }
         }
     }
-    (documented, doc_hidden)
+    let mut module_hidden = Vec::with_capacity(graph.modules.records.len());
+    for (index, module) in graph.modules.records.iter().enumerate() {
+        let local_hidden = if index == ROOT.index() {
+            file_hidden[module.file.index()]
+        } else {
+            module.declaration.is_some_and(|decl| {
+                doc_hidden.contains(&decl)
+                    || (decl.file != module.file && file_hidden[module.file.index()])
+            })
+        };
+        let parent_hidden = module
+            .parent
+            .is_some_and(|parent| module_hidden[parent.index()]);
+        module_hidden.push(local_hidden || parent_hidden);
+    }
+    DocSites {
+        documented,
+        doc_hidden,
+        module_hidden,
+    }
 }
 
 impl Checker<'_> {
@@ -421,10 +499,142 @@ fn debug_implementations_for(graph: &Graph, typed: &TypedCrate) -> HashSet<DefId
         .collect()
 }
 
+pub(super) struct InherentOwner {
+    pub(super) self_def: DefId,
+    pub(super) self_ty: Option<TypeId>,
+    pub(super) members: std::ops::Range<usize>,
+}
+
+pub(super) struct OwnerIndex {
+    pub(super) inherent_owners: Vec<InherentOwner>,
+    inherent_owner_defs: HashSet<DefId>,
+    pub(super) owner_members: Vec<DefId>,
+    head_members: Vec<(DefId, Option<Site>)>,
+    by_head: HashMap<DefId, std::ops::Range<usize>>,
+    always_public_inherent: Vec<(DefId, Option<Site>)>,
+}
+
+impl OwnerIndex {
+    fn build(graph: &Graph, typed: &TypedCrate) -> Self {
+        let owner_count = typed.associated.owners.len();
+        let mut inherent_owners = Vec::new();
+        let mut inherent_owner_defs = HashSet::default();
+        let mut owner_slot = vec![u32::MAX; owner_count];
+        let mut owner_heads = vec![None; owner_count];
+        let mut owner_sites = vec![None; owner_count];
+        let mut owner_counts = Vec::new();
+        for (index, owner) in typed.associated.owners.iter().enumerate() {
+            if owner.kind != OwnerKind::Inherent
+                || owner.self_def.index() >= graph.definitions.len()
+            {
+                continue;
+            }
+            let slot = inherent_owners.len();
+            if let Ok(slot_u32) = u32::try_from(slot) {
+                owner_slot[index] = slot_u32;
+            }
+            let self_ty = typed
+                .definitions
+                .get(owner.self_def.index())
+                .copied()
+                .flatten();
+            owner_heads[index] = self_ty
+                .and_then(|ty| inherent_head(typed, ty))
+                .filter(|def| def.index() < graph.definitions.len());
+            owner_sites[index] = graph.def(owner.self_def).site;
+            inherent_owner_defs.insert(owner.self_def);
+            inherent_owners.push(InherentOwner {
+                self_def: owner.self_def,
+                self_ty,
+                members: 0..0,
+            });
+            owner_counts.push(0usize);
+        }
+
+        let mut head_entries: Vec<(DefId, DefId, Option<Site>)> = Vec::new();
+        let mut always_public_inherent = Vec::new();
+        for member in &typed.associated.members {
+            if member.def.index() >= graph.definitions.len() {
+                continue;
+            }
+            let owner_index = member.owner as usize;
+            let slot = owner_slot[owner_index];
+            if slot == u32::MAX {
+                continue;
+            }
+            owner_counts[slot as usize] += 1;
+            if graph.def(member.def).access == Access::PUBLIC {
+                let impl_site = owner_sites[owner_index];
+                if let Some(head) = owner_heads[owner_index] {
+                    head_entries.push((head, member.def, impl_site));
+                } else {
+                    always_public_inherent.push((member.def, impl_site));
+                }
+            }
+        }
+
+        let mut total_owner_members = 0usize;
+        for (owner, count) in inherent_owners.iter_mut().zip(&mut owner_counts) {
+            let start = total_owner_members;
+            total_owner_members += *count;
+            owner.members = start..total_owner_members;
+            *count = start;
+        }
+        let mut owner_members = vec![DefId::new(0); total_owner_members];
+        for member in &typed.associated.members {
+            if member.def.index() >= graph.definitions.len() {
+                continue;
+            }
+            let slot = owner_slot[member.owner as usize];
+            if slot == u32::MAX {
+                continue;
+            }
+            let pos = owner_counts[slot as usize];
+            owner_members[pos] = member.def;
+            owner_counts[slot as usize] = pos + 1;
+        }
+
+        head_entries.sort_unstable_by_key(|&(head, ..)| head.index());
+        let mut by_head = HashMap::default();
+        let mut head_members = Vec::with_capacity(head_entries.len());
+        let mut start = 0usize;
+        while start < head_entries.len() {
+            let head = head_entries[start].0;
+            let mut end = start;
+            while end < head_entries.len() && head_entries[end].0 == head {
+                head_members.push((head_entries[end].1, head_entries[end].2));
+                end += 1;
+            }
+            by_head.insert(head, start..end);
+            start = end;
+        }
+
+        Self {
+            inherent_owners,
+            inherent_owner_defs,
+            owner_members,
+            head_members,
+            by_head,
+            always_public_inherent,
+        }
+    }
+
+    pub(super) fn is_inherent_owner(&self, def: DefId) -> bool {
+        self.inherent_owner_defs.contains(&def)
+    }
+
+    fn head_members(&self, def: DefId) -> &[(DefId, Option<Site>)] {
+        self.by_head
+            .get(&def)
+            .map_or(&[], |range| &self.head_members[range.clone()])
+    }
+}
+
 struct Reach<'a> {
     graph: &'a Graph,
     typed: &'a TypedCrate,
-    doc_hidden: &'a HashSet<Site>,
+    docs: &'a DocSites,
+    owners: &'a OwnerIndex,
     public: Vec<bool>,
     named: Vec<bool>,
     doc_visible: Vec<bool>,
@@ -432,7 +642,6 @@ struct Reach<'a> {
     seen_types: Vec<bool>,
     types: Vec<TypeId>,
     result_edges: HashMap<DefId, Vec<ResultEdge>>,
-    inherent_items: HashMap<DefId, Vec<(DefId, Option<Site>)>>,
     reached_impls: HashSet<DefId>,
 }
 
@@ -449,41 +658,15 @@ impl<'a> Reach<'a> {
     fn collect(
         graph: &'a Graph,
         typed: &'a TypedCrate,
-        doc_hidden: &'a HashSet<Site>,
+        docs: &'a DocSites,
+        owners: &'a OwnerIndex,
     ) -> Result<Self> {
-        let mut inherent_items: HashMap<DefId, Vec<(DefId, Option<Site>)>> = HashMap::default();
-        let mut always_public_inherent = Vec::new();
-        for member in &typed.associated.members {
-            if member.def.index() >= graph.definitions.len()
-                || graph.def(member.def).access != Access::PUBLIC
-            {
-                continue;
-            }
-            let owner = typed.associated.owners[member.owner as usize];
-            if !matches!(owner.kind, OwnerKind::Inherent) {
-                continue;
-            }
-            let impl_site = graph.def(owner.self_def).site;
-            let head = typed
-                .definitions
-                .get(owner.self_def.index())
-                .copied()
-                .flatten()
-                .and_then(|ty| inherent_head(typed, ty));
-            if let Some(def) = head.filter(|def| def.index() < graph.definitions.len()) {
-                inherent_items
-                    .entry(def)
-                    .or_default()
-                    .push((member.def, impl_site));
-            } else {
-                always_public_inherent.push((member.def, impl_site));
-            }
-        }
         let (result_edges, initial_impls) = Self::result_edges(graph, typed);
         let mut work = Self {
             graph,
             typed,
-            doc_hidden,
+            docs,
+            owners,
             public: vec![false; graph.definitions.len()],
             named: vec![false; graph.definitions.len()],
             doc_visible: vec![false; graph.definitions.len()],
@@ -491,7 +674,6 @@ impl<'a> Reach<'a> {
             seen_types: vec![false; typed.types.shapes.len()],
             types: Vec::new(),
             result_edges,
-            inherent_items,
             reached_impls: HashSet::default(),
         };
         work.declaration(
@@ -503,8 +685,8 @@ impl<'a> Reach<'a> {
             true,
             true,
         );
-        for (member_def, impl_site) in always_public_inherent {
-            let visible = !impl_site.is_some_and(|site| doc_hidden.contains(&site));
+        for &(member_def, impl_site) in &owners.always_public_inherent {
+            let visible = !impl_site.is_some_and(|site| docs.doc_hidden.contains(&site));
             work.declaration(member_def, true, visible);
         }
         for edge in initial_impls {
@@ -522,10 +704,19 @@ impl<'a> Reach<'a> {
     }
 
     fn is_hidden(&self, def: DefId) -> bool {
-        self.graph
-            .def(def)
+        let definition = self.graph.def(def);
+        if definition
             .site
-            .is_some_and(|site| self.doc_hidden.contains(&site))
+            .is_some_and(|site| self.docs.doc_hidden.contains(&site))
+        {
+            return true;
+        }
+        let module = self.graph.scope(definition.scope).module;
+        self.docs
+            .module_hidden
+            .get(module.index())
+            .copied()
+            .unwrap_or(false)
     }
 
     fn is_reachable_def(&self, def: DefId) -> bool {
@@ -607,12 +798,10 @@ impl<'a> Reach<'a> {
         }
         let parent_doc_visible = self.doc_visible[def.index()];
         let parent_named = self.named[def.index()];
-        if let Some(members) = self.inherent_items.get(&def).cloned() {
-            for (member_def, impl_site) in members {
-                let visible =
-                    parent_doc_visible && !impl_site.is_some_and(|s| self.doc_hidden.contains(&s));
-                self.declaration(member_def, parent_named, visible);
-            }
+        for &(member_def, impl_site) in self.owners.head_members(def) {
+            let visible =
+                parent_doc_visible && !impl_site.is_some_and(|s| self.docs.doc_hidden.contains(&s));
+            self.declaration(member_def, parent_named, visible);
         }
         if let Some(scope) = self.graph.def(def).members {
             let mut slot = self.graph.scope(scope).first;
@@ -623,7 +812,15 @@ impl<'a> Reach<'a> {
                     .binding
                     .filter(|binding| !binding.ambiguous && binding.access == Access::PUBLIC)
                 {
-                    self.declaration(binding.def, true, parent_doc_visible);
+                    let binding_hidden = match binding.origin {
+                        Origin::Import(id) | Origin::Glob(id) => {
+                            let (import_site, _) =
+                                self.graph.imports[id.index()].site_and_module(self.graph);
+                            self.docs.doc_hidden.contains(&import_site)
+                        }
+                        Origin::Direct => false,
+                    };
+                    self.declaration(binding.def, true, parent_doc_visible && !binding_hidden);
                 }
             }
         }

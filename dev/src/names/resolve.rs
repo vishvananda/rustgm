@@ -13,6 +13,14 @@ mod assignment;
 mod residuals;
 
 #[derive(Clone, Copy)]
+pub(super) enum ImplTargetEnum {
+    Enum(DefId),
+    NotEnum,
+    Cycle,
+    Budget,
+}
+
+#[derive(Clone, Copy)]
 pub(super) enum Missing {
     Name(Namespace),
     Member(ScopeId, NameId),
@@ -1155,6 +1163,15 @@ impl Resolver {
         names: &[NameId],
         mut watch: impl FnMut(Key),
     ) -> std::result::Result<Found, Missing> {
+        self.lookup_path_inner(query, names, &mut watch)
+    }
+
+    fn lookup_path_inner(
+        &mut self,
+        query: Query,
+        names: &[NameId],
+        watch: &mut dyn FnMut(Key),
+    ) -> std::result::Result<Found, Missing> {
         let Query {
             scope,
             namespace,
@@ -1180,7 +1197,9 @@ impl Resolver {
             && !importing
             && !absolute
         {
-            if let Some(binding) = self.lexical(scope, first, Namespace::Type, false, &mut watch)? {
+            if let Some(binding) =
+                self.lexical(scope, first, Namespace::Type, false, &mut *watch)?
+            {
                 return Ok(Found::SelfConstructor(binding.def));
             }
             let mut parent = Some(scope);
@@ -1272,8 +1291,14 @@ impl Resolver {
                     Namespace::Type
                 };
                 let (found, prelude_module) = if legacy_root {
-                    let root = self
-                        .lexical_in(ROOT_SCOPE, first, head_ns, importing, context, &mut watch)?;
+                    let root = self.lexical_in(
+                        ROOT_SCOPE,
+                        first,
+                        head_ns,
+                        importing,
+                        context,
+                        &mut *watch,
+                    )?;
                     (root.or_else(|| self.legacy_injected(head_ns, first)), ROOT)
                 } else if absolute {
                     if head_ns == Namespace::Type
@@ -1326,7 +1351,7 @@ impl Resolver {
                                         prelude_module,
                                         first,
                                         head_ns,
-                                        &mut watch,
+                                        &mut *watch,
                                     )
                                 })
                                 .ok_or_else(|| pending.map_or(missing, Missing::Expansion))?
@@ -1365,7 +1390,7 @@ impl Resolver {
         rest: &[NameId],
         primitive: Option<DefId>,
         path_module: ModuleId,
-        mut watch: impl FnMut(Key),
+        watch: &mut dyn FnMut(Key),
     ) -> std::result::Result<Found, Missing> {
         let Query {
             scope,
@@ -1458,12 +1483,18 @@ impl Resolver {
                 } else {
                     local
                 };
-                found.filter(|_| {
-                    !associated.is_some_and(|owner| {
-                        self.graph.def(owner).kind == Kind::SelfType
-                            && self.impl_target_has_variant(owner, name, ns)
-                    })
-                })
+                if let Some(binding) = found {
+                    if let Some(owner) =
+                        associated.filter(|&owner| self.graph.def(owner).kind == Kind::SelfType)
+                        && self.impl_target_has_variant(owner, name, ns, watch)?
+                    {
+                        None
+                    } else {
+                        Some(binding)
+                    }
+                } else {
+                    None
+                }
             } else {
                 None
             };
@@ -1494,36 +1525,87 @@ impl Resolver {
         Ok(base)
     }
 
-    fn impl_target_has_variant(&mut self, self_def: DefId, name: NameId, ns: Namespace) -> bool {
+    fn impl_target_has_variant(
+        &mut self,
+        self_def: DefId,
+        name: NameId,
+        ns: Namespace,
+        watch: &mut dyn FnMut(Key),
+    ) -> std::result::Result<bool, Missing> {
+        let target = self.resolve_impl_target_enum(self_def, watch)?;
+        let ImplTargetEnum::Enum(enum_def) = target else {
+            return Ok(false);
+        };
+        let Some(members) = self.graph.def(enum_def).members else {
+            return Ok(false);
+        };
+        let key = Key {
+            context: 0,
+            scope: members,
+            name,
+            namespace: ns,
+        };
+        watch(key);
+        self.external_member(key);
+        if self
+            .graph
+            .binding(key)
+            .is_some_and(|variant| self.graph.def(variant.def).kind == Kind::Variant)
+        {
+            return Ok(true);
+        }
+        if self.graph.scope(members).flags.has(ScopeFlags::EXPANSION) {
+            return Err(Missing::Expansion(members));
+        }
+        Ok(false)
+    }
+
+    fn resolve_impl_target_enum(
+        &mut self,
+        self_def: DefId,
+        watch: &mut dyn FnMut(Key),
+    ) -> std::result::Result<ImplTargetEnum, Missing> {
+        if let Some(&cached) = self.impl_target_enums.get(&self_def) {
+            return Ok(cached);
+        }
         let def = self.graph.def(self_def);
         let Some(site) = def.site else {
-            return false;
+            self.impl_target_enums
+                .insert(self_def, ImplTargetEnum::NotEnum);
+            return Ok(ImplTargetEnum::NotEnum);
         };
         let Some(crate::syntax::items::ItemKind::Impl { target, .. }) =
             self.graph.item_kind_at(site)
         else {
-            return false;
+            self.impl_target_enums
+                .insert(self_def, ImplTargetEnum::NotEnum);
+            return Ok(ImplTargetEnum::NotEnum);
         };
         let mut current = Site {
             file: site.file,
             node: *target,
         };
         let mut scope = def.scope;
-        for _ in 0..8 {
+        let mut names = Vec::new();
+        let mut visited = crate::fasthash::HashSet::default();
+        visited.insert(self_def);
+        let budget = self.graph.definitions.len().max(1);
+        let mut steps = 0usize;
+        let resolved = loop {
             let Some(unwrapped) = self.graph.unwrapped(current) else {
-                return false;
+                break ImplTargetEnum::NotEnum;
             };
             let file = self.graph.modules.file(unwrapped.file);
             if !matches!(
                 file.arena.node(unwrapped.node).kind,
                 Syntax::Name | Syntax::CrateRoot | Syntax::Applied(..) | Syntax::Path(..)
             ) {
-                return false;
+                break ImplTargetEnum::NotEnum;
             }
-            let mut names = Vec::new();
+            names.clear();
             let absolute = append_path(file, unwrapped.node, &mut names);
             if names.is_empty() {
-                return false;
+                break ImplTargetEnum::NotEnum;
             }
             let context = if self.graph.names.get(names[0]) == "Self" {
                 0
@@ -1541,46 +1623,68 @@ impl Resolver {
                 importing: false,
                 library_prefixes: false,
             };
-            let Ok(Found::Binding(found)) = self.lookup_path(query, &names, |_| {}) else {
-                return false;
+            let found = match self.lookup_path_inner(query, &names, watch) {
+                Ok(Found::Binding(found)) => found,
+                Err(Missing::Expansion(pending)) => return Err(Missing::Expansion(pending)),
+                Ok(_) | Err(_) => break ImplTargetEnum::NotEnum,
             };
             let target_def = self.graph.def(found.def);
             match target_def.kind {
-                Kind::Enum => {
-                    let Some(members) = target_def.members else {
-                        return false;
-                    };
-                    let key = Key {
-                        context: 0,
-                        scope: members,
-                        name,
-                        namespace: ns,
-                    };
-                    self.external_member(key);
-                    return self
-                        .graph
-                        .binding(key)
-                        .is_some_and(|variant| self.graph.def(variant.def).kind == Kind::Variant);
-                }
+                Kind::Enum => break ImplTargetEnum::Enum(found.def),
                 Kind::Alias => {
-                    let Some(alias_site) = target_def.site else {
-                        return false;
+                    if !visited.insert(found.def) {
+                        break ImplTargetEnum::Cycle;
+                    }
+                    if steps >= budget {
+                        break ImplTargetEnum::Budget;
+                    }
+                    steps += 1;
+                    if let Some(alias_site) = target_def.site {
+                        let Some(crate::syntax::items::ItemKind::TypeAlias(_, Some(rhs))) =
+                            self.graph.item_kind_at(alias_site)
+                        else {
+                            break ImplTargetEnum::NotEnum;
+                        };
+                        current = Site {
+                            file: alias_site.file,
+                            node: *rhs,
+                        };
+                        scope = target_def.scope;
+                    } else if let Some(enum_def) = self.graph.imported_alias_enum(found.def) {
+                        break ImplTargetEnum::Enum(enum_def);
+                    } else {
+                        break ImplTargetEnum::NotEnum;
+                    }
+                }
+                Kind::SelfType => {
+                    if !visited.insert(found.def) {
+                        break ImplTargetEnum::Cycle;
+                    }
+                    if steps >= budget {
+                        break ImplTargetEnum::Budget;
+                    }
+                    steps += 1;
+                    let Some(impl_site) = target_def.site else {
+                        break ImplTargetEnum::NotEnum;
                     };
-                    let Some(crate::syntax::items::ItemKind::TypeAlias(_, Some(rhs))) =
-                        self.graph.item_kind_at(alias_site)
+                    let Some(crate::syntax::items::ItemKind::Impl { target, .. }) =
+                        self.graph.item_kind_at(impl_site)
                     else {
-                        return false;
+                        break ImplTargetEnum::NotEnum;
                     };
                     current = Site {
-                        file: alias_site.file,
-                        node: *rhs,
+                        file: impl_site.file,
+                        node: *target,
                     };
                     scope = target_def.scope;
                 }
-                _ => return false,
+                _ => break ImplTargetEnum::NotEnum,
             }
+        };
+        if !matches!(resolved, ImplTargetEnum::Budget) {
+            self.impl_target_enums.insert(self_def, resolved);
         }
-        false
+        Ok(resolved)
     }
 
     pub(super) fn fallback(def: DefId) -> Binding {

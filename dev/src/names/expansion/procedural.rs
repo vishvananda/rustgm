@@ -266,29 +266,8 @@ impl Input<'_> {
         let mut current = tokens.next().transpose()?;
         while let Some(token) = current {
             current = tokens.next().transpose()?;
-            let next = current.or(following);
-            let (adjacent, joint) = if let Some(provenance) = &expansion.proc_macros
-                && expansion
-                    .origin(Location {
-                        file,
-                        offset: token.token.span.start,
-                    })
-                    .and_then(|origin| origin.include)
-                    .and_then(|context| expansion.context_record(context.get()))
-                    .is_some_and(|record| matches!(record.kind, MacroKind::Procedural(_)))
-            {
-                let adjacent =
-                    next.is_some_and(|next| token.token.span.end == next.token.span.start);
-                let joint = token.token.kind == TokenKind::Punctuation
-                    && provenance
-                        .joint_output
-                        .contains(&(file, token.token.span.end));
-                (adjacent, joint)
-            } else {
-                next.map(|next| adjacency(expansion, file, source, token, next))
-                    .unwrap_or_default()
-            };
-            self.push_source_token(&mut reader, file, token, (adjacent, joint), depth)?;
+            let spacing = token_spacing(expansion, file, source, token, current.or(following));
+            self.push_source_token(&mut reader, file, token, spacing, depth)?;
         }
         reader.finish()
     }
@@ -379,80 +358,25 @@ impl Input<'_> {
         }
         let (file, input, capture) = self.opaque.input(token.suffix_start);
         let source = &self.graph.modules.file(file).source;
+        let expansion = self.expansion;
+        let error_offset = token.token.span.start;
         let end_index = capture.end.index + u32::from(capture.end.byte != 0);
-        let has_generated = (capture.start.index..end_index).any(|index| {
-            let first = if index == capture.start.index {
-                capture.start.byte
-            } else {
-                0
-            };
-            matches!(
-                input.token(macros::Position { index, byte: first }),
-                Some(entry) if entry.is_generated()
-            )
-        });
         let following = input
             .token(capture.end)
             .filter(|next| !next.is_generated())
             .map(|token| token.lexed(capture.end.byte));
-        if !has_generated {
-            let tokens = (capture.start.index..end_index).map(|index| {
-                let first = if index == capture.start.index {
-                    capture.start.byte
-                } else {
-                    0
-                };
-                let position = macros::Position { index, byte: first };
-                let input = input.token(position).ok_or(Diagnostic {
-                    offset: token.token.span.start,
-                    message: "missing token in procedural macro capture",
-                })?;
-                let mut lexed = input.lexed(first);
-                if index == capture.end.index {
-                    lexed.token.span.end = input.origin.start + u32::from(capture.end.byte);
-                }
-                Ok(lexed)
-            });
-            let inner = self.tokens(file, source, tokens, depth, following)?;
-            return Ok((index, inner));
-        }
-        let inner = self.capture_with_generated(
-            file,
-            source,
-            input,
-            capture,
-            token.token.span.start,
-            depth,
-            following,
-        )?;
-        Ok((index, inner))
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "captured stream assembly needs the source unit, macro input, bounds and nesting depth"
-    )]
-    fn capture_with_generated(
-        &mut self,
-        file: FileId,
-        source: &crate::source::Source,
-        input: &macros::Input,
-        capture: &macros::Capture,
-        error_offset: Offset,
-        depth: usize,
-        following: Option<Lexed>,
-    ) -> std::result::Result<Vec<Tree>, Diagnostic> {
-        let expansion = self.expansion;
         let mut reader = TokenReader::new(source);
         let mut spelling = String::new();
-        let end_index = capture.end.index + u32::from(capture.end.byte != 0);
-        for index in capture.start.index..end_index {
-            let first = if index == capture.start.index {
+        for pos in capture.start.index..end_index {
+            let first = if pos == capture.start.index {
                 capture.start.byte
             } else {
                 0
             };
-            let position = macros::Position { index, byte: first };
+            let position = macros::Position {
+                index: pos,
+                byte: first,
+            };
             let entry = input.token(position).ok_or(Diagnostic {
                 offset: error_offset,
                 message: "missing token in procedural macro capture",
@@ -480,26 +404,60 @@ impl Input<'_> {
                 continue;
             }
             let mut lexed = entry.lexed(first);
-            if index == capture.end.index {
+            if pos == capture.end.index {
                 lexed.token.span.end = entry.origin.start + u32::from(capture.end.byte);
             }
-            let next = if index + 1 < end_index {
+            let next = if pos + 1 < end_index {
                 input
                     .token(macros::Position {
-                        index: index + 1,
+                        index: pos + 1,
                         byte: 0,
                     })
                     .filter(|next| !next.is_generated())
-                    .map(|next| next.lexed(0))
+                    .map(|next| {
+                        let mut lexed = next.lexed(0);
+                        if pos + 1 == capture.end.index && capture.end.byte != 0 {
+                            lexed.token.span.end = next.origin.start + u32::from(capture.end.byte);
+                        }
+                        lexed
+                    })
             } else {
                 following
             };
-            let (adjacent, joint) = next
-                .map(|next| adjacency(expansion, file, source, lexed, next))
-                .unwrap_or_default();
-            self.push_source_token(&mut reader, file, lexed, (adjacent, joint), depth)?;
+            let spacing = token_spacing(expansion, file, source, lexed, next);
+            self.push_source_token(&mut reader, file, lexed, spacing, depth)?;
         }
-        reader.finish()
+        let inner = reader.finish()?;
+        Ok((index, inner))
+    }
+}
+
+fn token_spacing(
+    expansion: &Expanded,
+    file: FileId,
+    source: &crate::source::Source,
+    token: Lexed,
+    next: Option<Lexed>,
+) -> (bool, bool) {
+    if let Some(provenance) = &expansion.proc_macros
+        && expansion
+            .origin(Location {
+                file,
+                offset: token.token.span.start,
+            })
+            .and_then(|origin| origin.include)
+            .and_then(|context| expansion.context_record(context.get()))
+            .is_some_and(|record| matches!(record.kind, MacroKind::Procedural(_)))
+    {
+        let adjacent = next.is_some_and(|next| token.token.span.end == next.token.span.start);
+        let joint = token.token.kind == TokenKind::Punctuation
+            && provenance
+                .joint_output
+                .contains(&(file, token.token.span.end));
+        (adjacent, joint)
+    } else {
+        next.map(|next| adjacency(expansion, file, source, token, next))
+            .unwrap_or_default()
     }
 }
 

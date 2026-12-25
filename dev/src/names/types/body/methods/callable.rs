@@ -1,6 +1,4 @@
-use super::{
-    Argument, Body, DefId, Kind, List, Namespace, Region, Result, Shape, Site, Syntax, Term, TypeId,
-};
+use super::{Argument, Body, DefId, List, Region, Result, Shape, Site, Syntax, Term, TypeId};
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn specialize_associated_item(
@@ -209,31 +207,17 @@ impl Body<'_, '_> {
         if matches!(variant.form, crate::syntax::items::Shape::Record) {
             return Ok(None);
         }
-        let Some(metadata) = self.checker.graph.metadata.as_deref() else {
+        let Some(constructor) = self
+            .checker
+            .graph
+            .metadata
+            .as_deref()
+            .and_then(|metadata| metadata.nominal_constructor(def))
+        else {
             return Ok(None);
         };
-        let Some((krate, _)) = metadata.locate(def) else {
-            return Ok(None);
-        };
-        let artifact = &metadata.artifacts()[krate];
-        let name = self.checker.graph.def(def).name;
-        let candidates: Vec<_> = (0..artifact.definitions.len())
-            .map(|ordinal| artifact.def(ordinal))
-            .filter(|&candidate| {
-                let header = self.checker.graph.def(candidate);
-                header.kind == Kind::Constructor
-                    && header.namespace == Namespace::Value
-                    && header.name == name
-            })
-            .collect();
-        for candidate in candidates {
-            self.checker.demand_imported_declaration(candidate, site)?;
-            if let Some(constructor) =
-                self.checker.typed.aggregates.nominals[nominal as usize].constructor
-            {
-                return Ok(Some(constructor));
-            }
-        }
-        Ok(None)
+        self.checker
+            .demand_imported_declaration(constructor, site)?;
+        Ok(self.checker.typed.aggregates.nominals[nominal as usize].constructor)
     }
 }
