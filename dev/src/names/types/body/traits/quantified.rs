@@ -8,7 +8,7 @@ use super::{
 use crate::names::types::FactResult;
 use crate::names::types::TypedCrate;
 use crate::names::types::declarations::generics::substitute::Substitute;
-use crate::names::types::declarations::traits::ProjectionEqualityScope;
+use crate::names::types::declarations::traits::{ProjectionEqualityScope, quantified_bound_inputs};
 use crate::names::types::regions::{
     quantified::{Clause, rewrite},
     scoped_proofs::{SourceBlocks, Step},
@@ -1987,35 +1987,15 @@ impl Body<'_, '_> {
             return;
         };
         let types = &self.checker.typed.types;
-        let goal = match predicate {
-            Predicate::Trait(goal) => goal,
-            Predicate::ProjectionEq(left, _)
-                if matches!(types.get(left), Shape::Projection(..)) =>
-            {
-                self.checker.projection_goal(left).1
-            }
-            _ => return,
-        };
-        if types.has_regions(goal.subject) {
-            self.checker.typed.regions.push(RegionFact::BoundInput {
-                body: self.regions.root,
+        let regions = &mut self.checker.typed.regions;
+        let body = self.regions.root;
+        for ty in quantified_bound_inputs(types, predicate) {
+            regions.push(RegionFact::BoundInput {
+                body,
                 source: site,
-                ty: goal.subject,
+                ty,
                 first: slot,
             });
-        }
-        for &argument in types.arguments.get(goal.arguments) {
-            if let Argument::Type(input) = argument
-                && let Some(input) = input.concrete()
-                && types.has_regions(input)
-            {
-                self.checker.typed.regions.push(RegionFact::BoundInput {
-                    body: self.regions.root,
-                    source: site,
-                    ty: input,
-                    first: slot,
-                });
-            }
         }
     }
 

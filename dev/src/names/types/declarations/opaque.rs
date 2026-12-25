@@ -836,7 +836,17 @@ impl Annotation<'_, '_> {
             self.reserve_opaque_return(owner, site, (capture, Some(bounds)), required)?;
         let first = self.predicates.len();
         let opaque_frame = self.opaque_result_frame.take();
-        self.lower_opaque_bound_list(site, bounds, Predicate::Type(opaque, Region::Static), id)?;
+        let elide_output = self
+            .frames
+            .last()
+            .is_some_and(|frame| matches!(frame.mode, super::LifetimeMode::Output));
+        self.lower_bound_list(
+            site,
+            bounds,
+            Predicate::Type(opaque, Region::Static),
+            (false, false),
+            (None, Some((id, elide_output))),
+        )?;
         self.opaque_result_frame = opaque_frame;
         let clauses = self.predicates.split_off(first).into_boxed_slice();
         let returns = self
@@ -867,84 +877,43 @@ impl Annotation<'_, '_> {
         Ok(Some(opaque))
     }
 
-    /// Lowers a return-position `impl Trait` bound list, allowing omitted
-    /// trait lifetime arguments to elide to the function's output lifetime
-    /// candidate (e.g., `-> impl Iterator<Item = &str> + Captures`).
-    fn lower_opaque_bound_list(
+    pub(super) fn record_opaque_quantified_group(
         &mut self,
-        site: Site,
-        bounds: Children,
-        subject: Predicate,
-        opaque_id: OpaqueId,
+        opaque: OpaqueId,
+        start: usize,
+        first: usize,
     ) -> Result<()> {
-        let first = self.predicates.len();
-        let elide_output = self
-            .frames
-            .last()
-            .is_some_and(|frame| matches!(frame.mode, super::LifetimeMode::Output));
-        let bounds: Vec<_> = self.checker.children(site, bounds).collect();
-        for bound in bounds {
-            if matches!(self.checker.syntax(bound), Syntax::PreciseCapture(_)) {
-                continue;
-            }
-            let Syntax::Bound(relaxed, binders, name, constant) = self.checker.syntax(bound) else {
-                return Err(self.checker.error(bound, "unsupported outlives bound"));
-            };
-            let start = self.predicates.len();
-            if let Some(binders) = binders {
-                if !self.advanced_bounds() {
-                    let message = if self.checker.listing.semantics || self.checker.for_lowir {
-                        "higher-ranked trait bounds require advanced generic relationships"
-                    } else {
-                        "unsupported outlives bound"
-                    };
-                    return Err(self.checker.error(bound, message));
-                }
-                self.lower_quantified_bound(
-                    site,
-                    (bound, name),
-                    binders,
-                    subject,
-                    (false, false),
-                    None,
-                )?;
-            } else {
-                let mut lowered = false;
-                if !relaxed
-                    && elide_output
-                    && let Predicate::Type(ty, _) = subject
-                {
-                    lowered = self.lower_elided_opaque_trait_bound(
-                        bound,
-                        bound.child(name),
-                        ty,
-                        constant,
-                    )?;
-                }
-                if !lowered {
-                    self.lower_single_bound(
-                        site,
-                        (bound, name),
-                        relaxed,
-                        subject,
-                        (false, false),
-                        None,
-                    )?;
-                }
-            }
-            if matches!(self.predicates.get(start), Some((_, Predicate::ForAll(_)))) {
-                self.checker
-                    .typed
-                    .opaque_returns
-                    .as_mut()
-                    .ok_or(Missing("opaque return table"))?
-                    .record_quantified_group(
-                        opaque_id,
-                        start - first..self.predicates.len() - first,
-                    )?;
-            }
+        if matches!(self.predicates.get(start), Some((_, Predicate::ForAll(_)))) {
+            // Callable syntax can introduce the binder through elision.
+            // Its trait and output equation share the same bound group.
+            self.checker
+                .typed
+                .opaque_returns
+                .as_mut()
+                .ok_or(Missing("opaque return table"))?
+                .record_quantified_group(opaque, start - first..self.predicates.len() - first)?;
         }
         Ok(())
+    }
+
+    /// Lowers a return-position `impl Trait` trait bound whose omitted
+    /// lifetime arguments elide to the function's output lifetime candidate
+    /// (e.g., `-> impl Iterator<Item = &str> + Captures`).
+    pub(super) fn try_lower_elided_opaque_bound(
+        &mut self,
+        bound: Site,
+        (relaxed, name, constant): (bool, NodeId, crate::syntax::BoundConst),
+        subject: Predicate,
+        elide_output: bool,
+    ) -> Result<bool> {
+        if !relaxed
+            && elide_output
+            && let Predicate::Type(ty, _) = subject
+        {
+            self.lower_elided_opaque_trait_bound(bound, bound.child(name), ty, constant)
+        } else {
+            Ok(false)
+        }
     }
 
     fn lower_elided_opaque_trait_bound(

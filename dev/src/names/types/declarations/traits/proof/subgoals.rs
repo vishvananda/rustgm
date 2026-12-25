@@ -532,38 +532,38 @@ impl TraitProof {
             return false;
         };
         let types = &checker.typed.types;
-        scope.selection_site == Some(source)
-            && scope.assumptions == std::ptr::from_ref(assumptions).addr()
-            && (self.next_witness.is_none() || self.depth != 0)
-            && self
+        if scope.selection_site != Some(source)
+            || scope.assumptions != std::ptr::from_ref(assumptions).addr()
+            || (self.next_witness.is_some() && self.depth == 0)
+            || self
                 .quantified_witnesses
                 .as_ref()
-                .is_none_or(|witnesses| witnesses.depth == 0)
-            && self
+                .is_some_and(|witnesses| witnesses.depth != 0)
+            || self
                 .implementation_conditions
-                .as_ref()
-                .is_none_or(|work| !work.in_scope())
-            && scope
+                .as_deref()
+                .is_some_and(super::conditions::ImplementationConditions::in_scope)
+            || !scope
                 .stable
                 .retains_application(key.subject, key.lifetimes, key.arguments)
-            && if key.has_regions(types) {
-                !scope.discharge_static_regions
-            } else {
-                self.depth != 0
-                    && matches!(types.get(key.subject),
-                        Shape::Aggregate(_, _, _, arguments) if arguments != List::EMPTY)
-            }
+        {
+            return false;
+        }
+        let has_regions = key.has_regions(types);
+        let nested_aggregate = self.depth != 0
+            && matches!(
+                types.get(key.subject),
+                Shape::Aggregate(_, _, _, arguments) if arguments != List::EMPTY
+            );
+        let eligible = if has_regions {
+            !scope.discharge_static_regions
+        } else {
+            nested_aggregate
+        };
+        eligible
             && !key.contains_projection(types)
             && !self.active.contains_key(&key)
-            && checker.closed_trait_inputs_with(key, |ty| {
-                !key.has_regions(types)
-                    && self.depth != 0
-                    && matches!(
-                        types.get(key.subject),
-                        Shape::Aggregate(_, _, _, arguments) if arguments != List::EMPTY
-                    )
-                    || !types.has_parameters(ty)
-            })
+            && checker.closed_trait_inputs_with(key, |ty| !has_regions || !types.has_parameters(ty))
     }
 
     pub(super) fn witnessed_member(

@@ -3,6 +3,7 @@ use super::{
     Shape, Site, SpecializationSymbol, TypeEncoder, TypeId, TypedCrate, Types, ValueGraph,
     WireResult, Writer, constants, declarations, instances, read_predicates, read_predicates_for,
     regions, store, types, write_predicates, write_predicates_with_arguments,
+    write_trait_predicates,
 };
 use crate::names::metadata::ItemRef;
 use crate::names::metadata::wire_index;
@@ -249,7 +250,7 @@ impl TypedCrate {
             .predicates
             .get(&def)
             .map_or(&[][..], Vec::as_slice);
-        write_predicates(predicates, graph, self, exports, encoder, out)?;
+        write_trait_predicates(def, predicates, graph, self, exports, encoder, out)?;
         let members = traits.members.get(&def).map_or(&[][..], Vec::as_slice);
         self.write_trait_members(graph, members, exports, encoder, out)?;
         let results = traits.results.get(&def).map_or(&[][..], Vec::as_slice);

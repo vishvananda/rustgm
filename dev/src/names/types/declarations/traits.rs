@@ -41,7 +41,7 @@ pub(in crate::names::types) use proof::SignatureProjection;
 pub(in crate::names::types) use proof::{
     Assumptions, ConstantReceiverScope, DispatchEquation, EquationMatchWork, Evidence, Goal,
     GoalOrigin, InherentMatch, InherentProbe, Outcome, ProjectionEqualityScope, TraitProof,
-    UNSATISFIED, retain_condition_shape,
+    UNSATISFIED, quantified_bound_inputs, retain_condition_shape,
 };
 
 use super::generics::{Argument, ConstArgument, substitute::Substitute};
@@ -358,6 +358,7 @@ pub(in crate::names::types) struct TraitTable {
     argument_candidates: Option<Box<selection::ArgumentCandidates>>,
     callable_headers: HashMap<TypeId, selection::Head>,
     indirect_self_bounds: Option<Box<HashSet<Site>>>,
+    supertrait_predicates: Option<Box<HashSet<(DefId, usize)>>>,
     // Trait work charged to the open item, or to the crate between items.
     work: usize,
     // Whether an item's budget is open. Checks it demands share that budget.
@@ -445,6 +446,63 @@ impl Checker<'_> {
             .indirect_self_bounds
             .get_or_insert_with(Box::default)
             .insert(site);
+    }
+
+    pub(super) fn record_supertrait_origin(&mut self, owner: DefId, count: usize) {
+        if count != 0 && self.typed.traits.schemas.contains_key(&owner) {
+            self.record_supertrait_predicates(owner, 0..count);
+        }
+    }
+
+    pub(super) fn record_trait_where_origin(
+        &mut self,
+        owner: Option<DefId>,
+        subject: Site,
+        predicate: Predicate,
+        added: &[(Site, Predicate)],
+        start: usize,
+    ) {
+        let Some(owner) = owner else {
+            return;
+        };
+        let Some(self_def) = self
+            .typed
+            .traits
+            .schemas
+            .get(&owner)
+            .map(|schema| schema.self_def)
+        else {
+            return;
+        };
+        if !matches!(predicate, Predicate::Type(ty, _)
+            if matches!(self.typed.types.get(ty), Shape::Parameter(def, ..) if def == self_def))
+        {
+            return;
+        }
+        if self.resolved_type(subject) == Some(self_def) {
+            self.record_supertrait_predicates(owner, start..start + added.len());
+        } else {
+            for &(source, _) in added {
+                self.record_indirect_self_bound(source);
+            }
+        }
+    }
+
+    pub(super) fn record_supertrait_predicates(
+        &mut self,
+        owner: DefId,
+        indices: std::ops::Range<usize>,
+    ) {
+        if !indices.is_empty() {
+            let set = self
+                .typed
+                .traits
+                .supertrait_predicates
+                .get_or_insert_with(Box::default);
+            for index in indices {
+                set.insert((owner, index));
+            }
+        }
     }
 
     fn indirect_self_bound(&self, site: Site) -> bool {
@@ -2465,12 +2523,20 @@ impl HeaderChecks {
         source: Site,
     ) -> Result<bool> {
         use super::super::terms::Failure;
-        if !selection::static_headers_compatible(
+        match selection::static_headers_compatible(
             &checker.typed.types,
             left.application,
             right.application,
+            &mut self.work,
         ) {
-            return Ok(false);
+            Ok(false) => return Ok(false),
+            Ok(true) => {}
+            Err(()) => {
+                return Err(checker.error(
+                    source,
+                    "trait implementation candidate work budget exhausted",
+                ));
+            }
         }
         self.terms.reset();
         let mut projections = Vec::new();
@@ -2527,6 +2593,26 @@ impl HeaderChecks {
 }
 
 impl TraitTable {
+    pub(in crate::names::types) fn record_supertrait_predicate(
+        &mut self,
+        owner: DefId,
+        index: usize,
+    ) {
+        self.supertrait_predicates
+            .get_or_insert_with(Box::default)
+            .insert((owner, index));
+    }
+
+    pub(in crate::names::types) fn is_supertrait_predicate(
+        &self,
+        owner: DefId,
+        index: usize,
+    ) -> bool {
+        self.supertrait_predicates
+            .as_ref()
+            .is_some_and(|set| set.contains(&(owner, index)))
+    }
+
     fn candidates_for(&self, key: (DefId, selection::Head), closed: bool) -> &[u32] {
         let candidates = if closed {
             &self.open_candidates

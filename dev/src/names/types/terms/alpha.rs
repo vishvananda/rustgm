@@ -196,32 +196,66 @@ impl Alpha {
         }
     }
 
-    fn caller_result(&self, types: &mut Types, result: TypeId, base: u32) -> Option<TypeId> {
-        use crate::names::types::regions::substitute::Substituter;
-
+    fn caller_result(
+        &self,
+        types: &mut Types,
+        result: TypeId,
+        base: u32,
+        scratch: &mut CallerScratch,
+    ) -> Option<TypeId> {
+        if !types.has_regions(result) {
+            return Some(result);
+        }
+        scratch.subst.reset();
         let complete = std::cell::Cell::new(true);
-        let mapped = Substituter::default().rewrite(types, result, base, &|region, nesting| {
-            if let Some(mapped) = self.caller_region(region, nesting) {
-                mapped
-            } else {
-                complete.set(false);
-                region
-            }
-        });
+        let mapped = scratch
+            .subst
+            .rewrite(types, result, base, &|region, nesting| {
+                if let Some(mapped) = self.caller_region(region, nesting) {
+                    mapped
+                } else {
+                    complete.set(false);
+                    region
+                }
+            });
         complete.get().then_some(mapped)
     }
 
-    fn caller_region_list(&self, types: &mut Types, list: List, nesting: u32) -> Option<List> {
+    fn caller_region_list(
+        &self,
+        types: &mut Types,
+        list: List,
+        nesting: u32,
+        scratch: &mut CallerScratch,
+    ) -> Option<List> {
         if list == List::EMPTY {
             return Some(List::EMPTY);
         }
-        let mapped = types
-            .region_lists
-            .get(list)
-            .iter()
-            .map(|&region| self.caller_region(region, nesting))
-            .collect::<Option<Vec<_>>>()?;
-        Some(types.region_lists.intern(&mapped))
+        let existing = types.region_lists.get(list);
+        let base = scratch.regions.len();
+        let mut changed = false;
+        for (index, &region) in existing.iter().enumerate() {
+            let Some(mapped) = self.caller_region(region, nesting) else {
+                scratch.regions.truncate(base);
+                return None;
+            };
+            if mapped != region {
+                if !changed {
+                    changed = true;
+                    scratch.regions.reserve(existing.len());
+                    scratch.regions.extend_from_slice(&existing[..index]);
+                }
+                scratch.regions.push(mapped);
+            } else if changed {
+                scratch.regions.push(mapped);
+            }
+        }
+        if !changed {
+            return Some(list);
+        }
+        let interned = types.region_lists.intern(&scratch.regions[base..]);
+        scratch.regions.truncate(base);
+        Some(interned)
     }
 
     fn caller_arguments(
@@ -231,21 +265,75 @@ impl Alpha {
         owner: Term,
         list: List,
         nesting: u32,
-    ) -> Result<Option<Vec<Argument>>, Failure> {
-        let args = terms.item_arguments(types, owner, list).to_vec();
-        let mut mapped = Vec::with_capacity(args.len());
-        for arg in args {
-            match arg {
+        scratch: &mut CallerScratch,
+    ) -> Result<Option<bool>, Failure> {
+        let count = terms.item_arguments(types, owner, list).len();
+        let base = scratch.args.len();
+        let mut changed = false;
+        for index in 0..count {
+            let arg = terms.item_arguments(types, owner, list)[index];
+            let mapped = match arg {
                 Argument::Type(child) => {
-                    let Some(child) = self.caller_term(terms, types, child, nesting)? else {
+                    let Some(mapped_child) =
+                        self.caller_term_with(terms, types, child, nesting, scratch)?
+                    else {
+                        scratch.args.truncate(base);
                         return Ok(None);
                     };
-                    mapped.push(Argument::Type(child));
+                    Argument::Type(mapped_child)
                 }
-                Argument::Const(value) => mapped.push(Argument::Const(value)),
+                Argument::Const(value) => Argument::Const(value),
+            };
+            if mapped != arg {
+                if !changed {
+                    changed = true;
+                    scratch.args.reserve(count);
+                    scratch
+                        .args
+                        .extend_from_slice(&terms.item_arguments(types, owner, list)[..index]);
+                }
+                scratch.args.push(mapped);
+            } else if changed {
+                scratch.args.push(mapped);
             }
         }
-        Ok(Some(mapped))
+        Ok(Some(changed))
+    }
+
+    fn caller_term_list(
+        &self,
+        terms: &mut Terms,
+        types: &mut Types,
+        owner: Term,
+        list: List,
+        nesting: u32,
+        scratch: &mut CallerScratch,
+    ) -> Result<Option<bool>, Failure> {
+        let count = terms.list_len(types, owner, list);
+        let base = scratch.terms.len();
+        let mut changed = false;
+        for index in 0..count {
+            let child = terms.list_child(types, owner, list, index);
+            let Some(mapped) = self.caller_term_with(terms, types, child, nesting, scratch)? else {
+                scratch.terms.truncate(base);
+                return Ok(None);
+            };
+            if mapped != child {
+                if !changed {
+                    changed = true;
+                    scratch.terms.reserve(count);
+                    for prev in 0..index {
+                        scratch
+                            .terms
+                            .push(terms.list_child(types, owner, list, prev));
+                    }
+                }
+                scratch.terms.push(mapped);
+            } else if changed {
+                scratch.terms.push(mapped);
+            }
+        }
+        Ok(Some(changed))
     }
 
     fn caller_term(
@@ -255,10 +343,40 @@ impl Alpha {
         term: Term,
         nesting: u32,
     ) -> Result<Option<Term>, Failure> {
+        let mut scratch = CallerScratch::default();
+        self.caller_term_with(terms, types, term, nesting, &mut scratch)
+    }
+
+    fn caller_term_with(
+        &self,
+        terms: &mut Terms,
+        types: &mut Types,
+        term: Term,
+        nesting: u32,
+        scratch: &mut CallerScratch,
+    ) -> Result<Option<Term>, Failure> {
         terms.spend()?;
         let term = terms.find_root(term);
+        if let Some(&cached) = scratch.cache.get(&(term, nesting)) {
+            return Ok(cached);
+        }
+        let mapped = self.caller_term_uncached(terms, types, term, nesting, scratch)?;
+        scratch.cache.insert((term, nesting), mapped);
+        Ok(mapped)
+    }
+
+    fn caller_term_uncached(
+        &self,
+        terms: &mut Terms,
+        types: &mut Types,
+        term: Term,
+        nesting: u32,
+        scratch: &mut CallerScratch,
+    ) -> Result<Option<Term>, Failure> {
         if let Some(ty) = term.concrete() {
-            return Ok(self.caller_result(types, ty, nesting).map(Into::into));
+            return Ok(self
+                .caller_result(types, ty, nesting, scratch)
+                .map(Into::into));
         }
         if terms.variable_class(term).is_some() {
             return Ok(Some(term));
@@ -268,69 +386,89 @@ impl Alpha {
         };
         match shape {
             Shape::Reference(mutable, region, referent) => {
-                let Some(region) = self.caller_region(region, nesting) else {
+                let Some(mapped_region) = self.caller_region(region, nesting) else {
                     return Ok(None);
                 };
-                let Some(referent) = self.caller_term(terms, types, referent, nesting)? else {
+                let Some(mapped_referent) =
+                    self.caller_term_with(terms, types, referent, nesting, scratch)?
+                else {
                     return Ok(None);
                 };
+                if mapped_region == region && mapped_referent == referent {
+                    return Ok(Some(term));
+                }
                 Ok(Some(terms.structure(
                     types,
-                    Shape::Reference(mutable, region, referent),
+                    Shape::Reference(mutable, mapped_region, mapped_referent),
                     &[],
                 )))
             }
             Shape::Pointer(mutable, pointee) => {
-                let Some(pointee) = self.caller_term(terms, types, pointee, nesting)? else {
+                let Some(mapped) =
+                    self.caller_term_with(terms, types, pointee, nesting, scratch)?
+                else {
                     return Ok(None);
                 };
+                if mapped == pointee {
+                    return Ok(Some(term));
+                }
                 Ok(Some(terms.structure(
                     types,
-                    Shape::Pointer(mutable, pointee),
+                    Shape::Pointer(mutable, mapped),
                     &[],
                 )))
             }
             Shape::Slice(element) => {
-                let Some(element) = self.caller_term(terms, types, element, nesting)? else {
+                let Some(mapped) =
+                    self.caller_term_with(terms, types, element, nesting, scratch)?
+                else {
                     return Ok(None);
                 };
-                Ok(Some(terms.structure(types, Shape::Slice(element), &[])))
+                if mapped == element {
+                    return Ok(Some(term));
+                }
+                Ok(Some(terms.structure(types, Shape::Slice(mapped), &[])))
             }
             Shape::Array(element, len) => {
-                let Some(element) = self.caller_term(terms, types, element, nesting)? else {
+                let Some(mapped) =
+                    self.caller_term_with(terms, types, element, nesting, scratch)?
+                else {
                     return Ok(None);
                 };
-                Ok(Some(terms.structure(
-                    types,
-                    Shape::Array(element, len),
-                    &[],
-                )))
+                if mapped == element {
+                    return Ok(Some(term));
+                }
+                Ok(Some(terms.structure(types, Shape::Array(mapped, len), &[])))
             }
             Shape::DependentArray(element, len) => {
-                let Some(element) = self.caller_term(terms, types, element, nesting)? else {
+                let Some(mapped) =
+                    self.caller_term_with(terms, types, element, nesting, scratch)?
+                else {
                     return Ok(None);
                 };
+                if mapped == element {
+                    return Ok(Some(term));
+                }
                 Ok(Some(terms.structure(
                     types,
-                    Shape::DependentArray(element, len),
+                    Shape::DependentArray(mapped, len),
                     &[],
                 )))
             }
             Shape::Tuple(elements) => {
-                let count = terms.list_len(types, term, elements);
-                let mut mapped = Vec::with_capacity(count);
-                for index in 0..count {
-                    let child = terms.list_child(types, term, elements, index);
-                    let Some(child) = self.caller_term(terms, types, child, nesting)? else {
-                        return Ok(None);
-                    };
-                    mapped.push(child);
+                let base = scratch.terms.len();
+                let Some(changed) =
+                    self.caller_term_list(terms, types, term, elements, nesting, scratch)?
+                else {
+                    return Ok(None);
+                };
+                if !changed {
+                    return Ok(Some(term));
                 }
-                Ok(Some(terms.structure(
-                    types,
-                    Shape::Tuple(List::EMPTY),
-                    &mapped,
-                )))
+                let mapped =
+                    terms.structure(types, Shape::Tuple(List::EMPTY), &scratch.terms[base..]);
+                scratch.terms.truncate(base);
+                Ok(Some(mapped))
             }
             Shape::Aggregate(..) | Shape::Opaque(..) | Shape::Future(..) => {
                 let (Shape::Aggregate(_, _, regions, arguments)
@@ -339,21 +477,39 @@ impl Alpha {
                 else {
                     unreachable!()
                 };
-                let Some(regions) = self.caller_region_list(types, regions, nesting) else {
-                    return Ok(None);
-                };
-                let Some(args) = self.caller_arguments(terms, types, term, arguments, nesting)?
+                let Some(mapped_regions) =
+                    self.caller_region_list(types, regions, nesting, scratch)
                 else {
                     return Ok(None);
                 };
+                let base = scratch.args.len();
+                let Some(args_changed) =
+                    self.caller_arguments(terms, types, term, arguments, nesting, scratch)?
+                else {
+                    scratch.args.truncate(base);
+                    return Ok(None);
+                };
+                if mapped_regions == regions && !args_changed {
+                    return Ok(Some(term));
+                }
+                if !args_changed {
+                    scratch
+                        .args
+                        .extend_from_slice(terms.item_arguments(types, term, arguments));
+                }
                 let mapped = match shape {
                     Shape::Aggregate(def, index, ..) => {
-                        terms.nominal(types, def, index, regions, &args)
+                        terms.nominal(types, def, index, mapped_regions, &scratch.args[base..])
                     }
-                    Shape::Opaque(id, flags, ..) => terms.opaque(types, id, flags, regions, &args),
-                    Shape::Future(id, ..) => terms.future(types, id, regions, &args),
+                    Shape::Opaque(id, flags, ..) => {
+                        terms.opaque(types, id, flags, mapped_regions, &scratch.args[base..])
+                    }
+                    Shape::Future(id, ..) => {
+                        terms.future(types, id, mapped_regions, &scratch.args[base..])
+                    }
                     _ => unreachable!(),
                 };
+                scratch.args.truncate(base);
                 Ok(Some(mapped))
             }
             Shape::Function {
@@ -365,34 +521,57 @@ impl Alpha {
                 variadic,
             } => {
                 let inner = nesting + 1;
-                let count = terms.list_len(types, term, parameters);
-                let mut mapped = Vec::with_capacity(count);
-                for index in 0..count {
-                    let child = terms.list_child(types, term, parameters, index);
-                    let Some(child) = self.caller_term(terms, types, child, inner)? else {
-                        return Ok(None);
-                    };
-                    mapped.push(child);
-                }
-                let Some(result) = self.caller_term(terms, types, result, inner)? else {
+                let base = scratch.terms.len();
+                let Some(params_changed) =
+                    self.caller_term_list(terms, types, term, parameters, inner, scratch)?
+                else {
                     return Ok(None);
                 };
-                Ok(Some(terms.structure(
+                let Some(mapped_result) =
+                    self.caller_term_with(terms, types, result, inner, scratch)?
+                else {
+                    scratch.terms.truncate(base);
+                    return Ok(None);
+                };
+                if !params_changed && mapped_result == result {
+                    return Ok(Some(term));
+                }
+                if !params_changed {
+                    let count = terms.list_len(types, term, parameters);
+                    scratch.terms.reserve(count);
+                    for index in 0..count {
+                        scratch
+                            .terms
+                            .push(terms.list_child(types, term, parameters, index));
+                    }
+                }
+                let mapped = terms.structure(
                     types,
                     Shape::Function {
                         binders,
                         parameters: List::EMPTY,
-                        result,
+                        result: mapped_result,
                         unsafe_,
                         abi,
                         variadic,
                     },
-                    &mapped,
-                )))
+                    &scratch.terms[base..],
+                );
+                scratch.terms.truncate(base);
+                Ok(Some(mapped))
             }
             _ => Ok(None),
         }
     }
+}
+
+#[derive(Default)]
+struct CallerScratch {
+    subst: crate::names::types::regions::substitute::Substituter,
+    terms: Vec<Term>,
+    args: Vec<Argument>,
+    regions: Vec<Region>,
+    cache: HashMap<(Term, u32), Option<Term>>,
 }
 
 impl Terms {

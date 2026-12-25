@@ -1242,19 +1242,11 @@ impl Assumptions {
         let result_header = trace.as_ref().is_some_and(|trace| {
             trace.scope == ElaborationScope::Header && trace.sources.contains_key(&goal)
         });
-        let self_def = env.checker.typed.traits.schemas[&goal.definition].self_def;
-        let implied_projection = |checker: &Checker<'_>, site, ty| {
-            is_implied_supertrait_constraint(
-                checker,
-                goal.definition,
-                self_def,
-                self_type,
-                site,
-                ty,
-            )
+        let implied_projection = |checker: &Checker<'_>, index, site, ty| {
+            is_implied_supertrait_constraint(checker, goal.definition, self_type, index, site, ty)
         };
         let mut formed_recursive_header = false;
-        for (site, predicate) in predicates {
+        for (index, (site, predicate)) in predicates.into_iter().enumerate() {
             if env.checker.indirect_self_bound(site) {
                 continue;
             }
@@ -1262,7 +1254,7 @@ impl Assumptions {
                 Predicate::Trait(required)
                     if required.subject == self_type
                         || !env.checker.has_erased_binder(site)
-                            && implied_projection(env.checker, site, required.subject) =>
+                            && implied_projection(env.checker, index, site, required.subject) =>
                 {
                     let required = env.application(required)?;
                     require(&env.checker.typed.types, &mut self.seen, required, trace);
@@ -1271,12 +1263,12 @@ impl Assumptions {
                     if match env.checker.typed.quantified(id).predicate {
                         Predicate::Trait(required) => {
                             required.subject == self_type
-                                || implied_projection(env.checker, site, required.subject)
+                                || implied_projection(env.checker, index, site, required.subject)
                         }
                         Predicate::ProjectionEq(left, _) => {
                             matches!(env.checker.typed.types.get(left),
                                 Shape::Projection(_, base, ..) if base == self_type)
-                                || implied_projection(env.checker, site, left)
+                                || implied_projection(env.checker, index, site, left)
                         }
                         _ => false,
                     } =>
@@ -1317,7 +1309,7 @@ impl Assumptions {
                 Predicate::Type(ty, _) | Predicate::Capability(ty, ..)
                     if ty == self_type
                         || !env.checker.has_erased_binder(site)
-                            && implied_projection(env.checker, site, ty) =>
+                            && implied_projection(env.checker, index, site, ty) =>
                 {
                     let instantiated = env.predicate(predicate)?;
                     self.implied.push((site, instantiated));
@@ -1329,7 +1321,7 @@ impl Assumptions {
                 Predicate::ProjectionEq(left, _)
                     if !env.checker.has_erased_binder(site)
                         && (matches!(env.checker.typed.types.get(left), Shape::Projection(_, base, ..) if base == self_type)
-                            || implied_projection(env.checker, site, left)) =>
+                            || implied_projection(env.checker, index, site, left)) =>
                 {
                     let Predicate::ProjectionEq(left, right) = env.predicate(predicate)? else {
                         unreachable!()
@@ -1934,16 +1926,73 @@ impl Assumptions {
 
     fn resolve_equation_chain(
         map: &HashMap<TypeId, Option<TypeId>>,
-        mut ty: TypeId,
+        start: TypeId,
     ) -> Option<TypeId> {
-        for _ in 0..16 {
-            match map.get(&ty).copied() {
-                Some(Some(next)) if next != ty => ty = next,
-                Some(None) => return None,
-                _ => return Some(ty),
+        let step = |ty: TypeId| match map.get(&ty).copied() {
+            Some(Some(next)) if next != ty => Ok(Some(next)),
+            Some(None) => Err(()),
+            _ => Ok(None),
+        };
+        let mut slow = start;
+        let mut fast = start;
+        loop {
+            match step(fast) {
+                Err(()) => return None,
+                Ok(None) => return Some(fast),
+                Ok(Some(next)) => fast = next,
+            }
+            match step(fast) {
+                Err(()) => return None,
+                Ok(None) => return Some(fast),
+                Ok(Some(next)) => fast = next,
+            }
+            let Ok(Some(next)) = step(slow) else {
+                return None;
+            };
+            slow = next;
+            if slow == fast {
+                return None;
             }
         }
-        None
+    }
+
+    fn creates_equation_cycle(
+        map: &HashMap<TypeId, Option<TypeId>>,
+        left: TypeId,
+        unified: TypeId,
+    ) -> bool {
+        if unified == left {
+            return true;
+        }
+        let step = |ty: TypeId| match map.get(&ty).copied() {
+            Some(Some(next)) if next != ty => Some(next),
+            _ => None,
+        };
+        let mut slow = unified;
+        let mut fast = unified;
+        loop {
+            let Some(next) = step(fast) else {
+                return false;
+            };
+            if next == left {
+                return true;
+            }
+            fast = next;
+            let Some(next) = step(fast) else {
+                return false;
+            };
+            if next == left {
+                return true;
+            }
+            fast = next;
+            let Some(next) = step(slow) else {
+                return false;
+            };
+            slow = next;
+            if slow == fast {
+                return true;
+            }
+        }
     }
 
     fn record_ordinary_equation(&mut self, left: TypeId, right: TypeId, inherited: bool) {
@@ -1986,51 +2035,182 @@ impl Assumptions {
         checker: &mut Checker<'_>,
         source: Site,
     ) -> Result<()> {
-        if self
-            .equations
-            .as_deref()
-            .is_none_or(|equations| equations.ambiguous.is_empty())
-        {
+        let Some(equations) = self.equations.as_deref() else {
+            return Ok(());
+        };
+        if equations.ambiguous.is_empty() {
             return Ok(());
         }
-        loop {
-            let candidates = self
-                .equations
-                .as_deref()
-                .map_or(&[][..], |equations| equations.ambiguous.as_slice())
-                .to_vec();
-            if candidates.is_empty() {
-                break;
-            }
-            let mut normalized: Vec<_> = candidates.iter().map(|&(_, right)| right).collect();
-            self.normalize_equations(checker, source, &mut normalized, 0)?;
-            let mut agreed: HashMap<TypeId, Option<TypeId>> = HashMap::default();
-            for (&(left, _), right) in candidates.iter().zip(normalized) {
-                agreed
-                    .entry(left)
-                    .and_modify(|known| {
-                        if *known != Some(right) {
-                            *known = None;
-                        }
-                    })
-                    .or_insert(Some(right));
-            }
-            let mut progress = false;
-            let equations = self.equations.as_deref_mut().ok_or(Missing("equations"))?;
-            for (left, unified) in agreed {
-                if let Some(unified) = unified
-                    && unified != left
-                {
-                    equations.map.insert(left, Some(unified));
-                    equations.ambiguous.retain(|&(entry, _)| entry != left);
-                    progress = true;
-                }
-            }
-            if !progress {
-                break;
+        let mut groups: Vec<AmbiguousGroup> = Vec::new();
+        let mut group_by_left: HashMap<TypeId, usize> = HashMap::default();
+        for &(left, right) in &equations.ambiguous {
+            if let Some(&gid) = group_by_left.get(&left) {
+                groups[gid].rights.push(right);
+            } else {
+                let gid = groups.len();
+                group_by_left.insert(left, gid);
+                groups.push(AmbiguousGroup {
+                    left,
+                    rights: vec![right],
+                    resolved: false,
+                    queued: true,
+                });
             }
         }
+        let mut queue: VecDeque<usize> = (0..groups.len()).collect();
+        let mut dependents: HashMap<TypeId, Vec<usize>> = HashMap::default();
+        let mut registered: HashSet<(TypeId, usize)> = HashSet::default();
+        let mut batch: Vec<(usize, usize, usize)> = Vec::new();
+        let mut work_rights: Vec<TypeId> = Vec::new();
+        let mut newly_committed: Vec<(usize, TypeId)> = Vec::new();
+        let mut walk_stack: Vec<TypeId> = Vec::new();
+        let mut walk_seen: HashSet<TypeId> = HashSet::default();
+        let mut any_resolved = false;
+        while !queue.is_empty() {
+            batch.clear();
+            work_rights.clear();
+            newly_committed.clear();
+            while let Some(gid) = queue.pop_front() {
+                groups[gid].queued = false;
+                if groups[gid].resolved {
+                    continue;
+                }
+                checker.spend_trait_work(source)?;
+                let start = work_rights.len();
+                work_rights.extend_from_slice(&groups[gid].rights);
+                batch.push((gid, start, work_rights.len()));
+            }
+            if batch.is_empty() {
+                break;
+            }
+            self.normalize_equations(checker, source, &mut work_rights, 0)?;
+            for &(gid, start, end) in &batch {
+                let slice = &work_rights[start..end];
+                groups[gid].rights.copy_from_slice(slice);
+                if let Some((&first, rest)) = slice.split_first()
+                    && first != groups[gid].left
+                    && rest.iter().all(|&ty| ty == first)
+                {
+                    newly_committed.push((gid, first));
+                } else {
+                    walk_seen.clear();
+                    for &right in slice {
+                        collect_unresolved_equation_deps(
+                            &checker.typed.types,
+                            right,
+                            (&group_by_left, &groups),
+                            (groups[gid].left, gid),
+                            (&mut walk_stack, &mut walk_seen),
+                            (&mut dependents, &mut registered),
+                        );
+                    }
+                }
+            }
+            if newly_committed.is_empty() {
+                break;
+            }
+            let equations = self.equations.as_deref_mut().ok_or(Missing("equations"))?;
+            for &(gid, unified) in &newly_committed {
+                let left = groups[gid].left;
+                if Self::creates_equation_cycle(&equations.map, left, unified) {
+                    continue;
+                }
+                equations.map.insert(left, Some(unified));
+                groups[gid].resolved = true;
+                any_resolved = true;
+                if let Some(waiters) = dependents.remove(&left) {
+                    for waiter in waiters {
+                        if !groups[waiter].resolved && !groups[waiter].queued {
+                            groups[waiter].queued = true;
+                            queue.push_back(waiter);
+                        }
+                    }
+                }
+            }
+        }
+        if any_resolved {
+            let equations = self.equations.as_deref_mut().ok_or(Missing("equations"))?;
+            equations.ambiguous.retain(|&(entry, _)| {
+                !group_by_left
+                    .get(&entry)
+                    .is_some_and(|&gid| groups[gid].resolved)
+            });
+        }
         Ok(())
+    }
+}
+
+struct AmbiguousGroup {
+    left: TypeId,
+    rights: Vec<TypeId>,
+    resolved: bool,
+    queued: bool,
+}
+
+fn collect_unresolved_equation_deps(
+    types: &Types,
+    root: TypeId,
+    (group_by_left, groups): (&HashMap<TypeId, usize>, &[AmbiguousGroup]),
+    (self_left, gid): (TypeId, usize),
+    (stack, seen): (&mut Vec<TypeId>, &mut HashSet<TypeId>),
+    (dependents, registered): (
+        &mut HashMap<TypeId, Vec<usize>>,
+        &mut HashSet<(TypeId, usize)>,
+    ),
+) {
+    use crate::names::types::store::Child;
+    if !types.contains_projection(root) {
+        return;
+    }
+    stack.push(root);
+    while let Some(ty) = stack.pop() {
+        if !types.contains_projection(ty) || !seen.insert(ty) {
+            continue;
+        }
+        if ty != self_left
+            && let Some(&dep_gid) = group_by_left.get(&ty)
+            && !groups[dep_gid].resolved
+            && registered.insert((ty, gid))
+        {
+            dependents.entry(ty).or_default().push(gid);
+        }
+        types.for_each_child(ty, |child| match child {
+            Child::Direct(inner) | Child::Pattern(inner) => stack.push(inner),
+            Child::Projection(base, args) => {
+                stack.push(base);
+                types.for_each_type_argument(args, |inner| stack.push(inner));
+                let (_, family_args) = types.arguments.family_arguments(args);
+                types.for_each_type_argument(family_args, |inner| stack.push(inner));
+            }
+            Child::Opaque(args) | Child::Future(args) | Child::Coroutine(args) => {
+                types.for_each_type_argument(args, |inner| stack.push(inner));
+            }
+            Child::Function(_, parameters, result) => {
+                stack.extend_from_slice(types.lists.get(parameters));
+                stack.push(result);
+            }
+            Child::Object(bounds) => {
+                for &bound in types.object_bound_list(bounds) {
+                    if let Some(inputs) = bound.inputs() {
+                        types.for_each_type_argument(inputs.arguments, |inner| {
+                            stack.push(inner);
+                        });
+                    }
+                    if let Some(result) = bound.result() {
+                        stack.push(result);
+                    }
+                }
+            }
+            Child::Item(signature, args) | Child::Generator(signature, args) => {
+                stack.push(signature);
+                types.for_each_type_argument(args, |inner| stack.push(inner));
+            }
+            Child::Closure(signature, args, env) => {
+                stack.push(signature);
+                stack.push(env);
+                types.for_each_type_argument(args, |inner| stack.push(inner));
+            }
+        });
     }
 }
 
@@ -2044,6 +2224,7 @@ struct ConcreteProjectionWalk {
 
 impl ConcreteProjectionWalk {
     fn collect(&mut self, types: &Types, root: TypeId) -> bool {
+        use crate::names::types::store::Child;
         if !types.contains_projection(root) {
             return false;
         }
@@ -2056,8 +2237,9 @@ impl ConcreteProjectionWalk {
                 continue;
             }
             let first_global = self.visited.insert((ty, depth));
-            match types.get(ty) {
-                Shape::Projection(_, receiver, _, arguments) => {
+            types.for_each_child(ty, |child| match child {
+                Child::Direct(inner) => self.stack.push((inner, depth)),
+                Child::Projection(receiver, arguments) => {
                     let concrete_receiver = !matches!(
                         types.get(receiver),
                         Shape::Parameter(..)
@@ -2079,38 +2261,16 @@ impl ConcreteProjectionWalk {
                         }
                     }
                     self.stack.push((receiver, depth));
-                    for &arg in types.arguments.get(arguments) {
-                        if let Argument::Type(term) = arg
-                            && let Some(inner) = term.concrete()
-                        {
-                            self.stack.push((inner, depth));
-                        }
-                    }
+                    types.for_each_type_argument(arguments, |inner| {
+                        self.stack.push((inner, depth));
+                    });
                 }
-                Shape::Reference(_, _, inner)
-                | Shape::Pointer(_, inner)
-                | Shape::Slice(inner)
-                | Shape::Array(inner, _)
-                | Shape::DependentArray(inner, _) => self.stack.push((inner, depth)),
-                Shape::Tuple(items) => {
-                    self.stack
-                        .extend(types.lists.get(items).iter().map(|&item| (item, depth)));
+                Child::Opaque(arguments) => {
+                    types.for_each_type_argument(arguments, |inner| {
+                        self.stack.push((inner, depth));
+                    });
                 }
-                Shape::Aggregate(_, _, _, arguments) | Shape::Opaque(_, _, _, arguments) => {
-                    for &arg in types.arguments.get(arguments) {
-                        if let Argument::Type(term) = arg
-                            && let Some(inner) = term.concrete()
-                        {
-                            self.stack.push((inner, depth));
-                        }
-                    }
-                }
-                Shape::Function {
-                    binders,
-                    parameters,
-                    result,
-                    ..
-                } => {
+                Child::Function(binders, parameters, result) => {
                     let inner_depth = depth + binders;
                     self.stack.extend(
                         types
@@ -2121,8 +2281,14 @@ impl ConcreteProjectionWalk {
                     );
                     self.stack.push((result, inner_depth));
                 }
-                _ => {}
-            }
+                Child::Future(_)
+                | Child::Pattern(_)
+                | Child::Object(_)
+                | Child::Item(..)
+                | Child::Closure(..)
+                | Child::Generator(..)
+                | Child::Coroutine(_) => {}
+            });
         }
         found
     }
@@ -2131,8 +2297,8 @@ impl ConcreteProjectionWalk {
 pub(super) fn is_implied_supertrait_constraint(
     checker: &Checker<'_>,
     trait_def: DefId,
-    self_def: DefId,
     self_type: TypeId,
+    predicate_index: usize,
     site: Site,
     ty: TypeId,
 ) -> bool {
@@ -2142,35 +2308,65 @@ pub(super) fn is_implied_supertrait_constraint(
         projected = true;
         root = base;
     }
-    if !projected || root != self_type || checker.indirect_self_bound(site) {
-        return false;
+    projected
+        && root == self_type
+        && !checker.indirect_self_bound(site)
+        && checker
+            .typed
+            .traits
+            .is_supertrait_predicate(trait_def, predicate_index)
+}
+
+#[cfg(test)]
+mod equation_chain_tests {
+    use super::*;
+
+    #[test]
+    fn resolve_equation_chain_handles_long_acyclic_chains_and_cycles() {
+        let mut map: HashMap<TypeId, Option<TypeId>> = HashMap::default();
+        // 32-link acyclic chain (exceeds the old 16-link cap).
+        for index in 1..=32 {
+            map.insert(TypeId::new(index), Some(TypeId::new(index + 1)));
+        }
+        assert_eq!(
+            Assumptions::resolve_equation_chain(&map, TypeId::new(1)),
+            Some(TypeId::new(33))
+        );
+        assert!(Assumptions::creates_equation_cycle(
+            &map,
+            TypeId::new(33),
+            TypeId::new(1),
+        ));
+        assert!(!Assumptions::creates_equation_cycle(
+            &map,
+            TypeId::new(34),
+            TypeId::new(1),
+        ));
+
+        // 24-node genuine cycle.
+        let mut cycle: HashMap<TypeId, Option<TypeId>> = HashMap::default();
+        for index in 100..124 {
+            cycle.insert(TypeId::new(index), Some(TypeId::new(index + 1)));
+        }
+        cycle.insert(TypeId::new(124), Some(TypeId::new(100)));
+        assert_eq!(
+            Assumptions::resolve_equation_chain(&cycle, TypeId::new(100)),
+            None
+        );
+
+        // Rho-shaped stem leading into a cycle.
+        cycle.insert(TypeId::new(98), Some(TypeId::new(99)));
+        cycle.insert(TypeId::new(99), Some(TypeId::new(100)));
+        assert_eq!(
+            Assumptions::resolve_equation_chain(&cycle, TypeId::new(98)),
+            None
+        );
+
+        // Chain ending in an ambiguous entry returns None.
+        map.insert(TypeId::new(33), None);
+        assert_eq!(
+            Assumptions::resolve_equation_chain(&map, TypeId::new(1)),
+            None
+        );
     }
-    let Some(trait_site) = checker.graph.def(trait_def).site else {
-        // Imported trait metadata does not retain AST spans.
-        return true;
-    };
-    if site.file != trait_site.file {
-        return false;
-    }
-    let item = checker.item(trait_site);
-    let crate::syntax::items::ItemKind::Trait { bounds, .. } = item.kind else {
-        return false;
-    };
-    let arena = &checker.graph.modules.file(site.file).arena;
-    let clause = arena.node(site.node).span;
-    let within =
-        |outer: crate::source::Span| outer.start <= clause.start && clause.end <= outer.end;
-    checker
-        .children(trait_site, bounds)
-        .any(|bound| within(arena.node(bound.node).span))
-        || checker
-            .children(trait_site, item.where_clause)
-            .any(|predicate| {
-                matches!(
-                    checker.syntax(predicate),
-                    crate::syntax::Syntax::Where(_, subject, _)
-                        if within(arena.node(predicate.node).span)
-                            && checker.resolved_type(trait_site.child(subject)) == Some(self_def)
-                )
-            })
 }

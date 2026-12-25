@@ -40,7 +40,9 @@ pub(super) use instantiation::{
     instantiate_with_scratch, replace_region, substitute_condition_type, substitute_type,
 };
 pub(in crate::names::types) use quantified::AnnotationPremise;
-pub(in crate::names::types) use quantified::{DispatchEquation, EquationMatchWork};
+pub(in crate::names::types) use quantified::{
+    DispatchEquation, EquationMatchWork, quantified_bound_inputs,
+};
 
 use super::{
     Application, Argument, Checker, ClosureId, ConstArgument, DefId, Error, GenericKind, HashMap,

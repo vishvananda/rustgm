@@ -208,6 +208,333 @@ impl RigidArgument {
     }
 }
 
+const OVERLAP_REJECT_DEPTH: u8 = 8;
+const INFERENCE_REJECT_DEPTH: u8 = 4;
+const OVERLAP_WORK_LIMIT: usize = 1_000_000;
+
+enum ViewArg<N> {
+    Type(N),
+    Const(ConstArgument),
+    Open,
+}
+
+trait TypeView {
+    type Node: Copy;
+
+    fn resolve(&mut self, node: Self::Node) -> Self::Node;
+    fn canonical_id(node: Self::Node) -> Option<TypeId>;
+    fn shape(&mut self, types: &Types, node: Self::Node) -> Option<Shape<Self::Node>>;
+    fn list_len(&self, types: &Types, owner: Self::Node, list: List) -> usize;
+    fn list_child(&self, types: &Types, owner: Self::Node, list: List, index: usize) -> Self::Node;
+    fn arg_count(&self, types: &Types, owner: Self::Node, list: List) -> usize;
+    fn arg(
+        &mut self,
+        types: &Types,
+        owner: Self::Node,
+        list: List,
+        index: usize,
+    ) -> ViewArg<Self::Node>;
+}
+
+struct CanonicalView;
+
+impl TypeView for CanonicalView {
+    type Node = TypeId;
+
+    fn resolve(&mut self, node: TypeId) -> TypeId {
+        node
+    }
+
+    fn canonical_id(node: TypeId) -> Option<TypeId> {
+        Some(node)
+    }
+
+    fn shape(&mut self, types: &Types, node: TypeId) -> Option<Shape<TypeId>> {
+        Some(types.get(node))
+    }
+
+    fn list_len(&self, types: &Types, _: TypeId, list: List) -> usize {
+        types.lists.get(list).len()
+    }
+
+    fn list_child(&self, types: &Types, _: TypeId, list: List, index: usize) -> TypeId {
+        types.lists.get(list)[index]
+    }
+
+    fn arg_count(&self, types: &Types, _: TypeId, list: List) -> usize {
+        types.arguments.get(list).len()
+    }
+
+    fn arg(&mut self, types: &Types, _: TypeId, list: List, index: usize) -> ViewArg<TypeId> {
+        canonical_view_arg(types.arguments.get(list)[index])
+    }
+}
+
+struct TermView<'a>(&'a mut Terms);
+
+impl TypeView for TermView<'_> {
+    type Node = Term;
+
+    fn resolve(&mut self, node: Term) -> Term {
+        self.0.root(node)
+    }
+
+    fn canonical_id(node: Term) -> Option<TypeId> {
+        node.concrete()
+    }
+
+    fn shape(&mut self, types: &Types, node: Term) -> Option<Shape<Term>> {
+        self.0.shape(types, node)
+    }
+
+    fn list_len(&self, types: &Types, owner: Term, list: List) -> usize {
+        self.0.list_len(types, owner, list)
+    }
+
+    fn list_child(&self, types: &Types, owner: Term, list: List, index: usize) -> Term {
+        self.0.list_child(types, owner, list, index)
+    }
+
+    fn arg_count(&self, types: &Types, owner: Term, list: List) -> usize {
+        self.0.item_arguments(types, owner, list).len()
+    }
+
+    fn arg(&mut self, types: &Types, owner: Term, list: List, index: usize) -> ViewArg<Term> {
+        term_view_arg(self.0, self.0.item_arguments(types, owner, list)[index])
+    }
+}
+
+fn canonical_view_arg(argument: Argument) -> ViewArg<TypeId> {
+    match argument {
+        Argument::Type(term) => term.concrete().map_or(ViewArg::Open, ViewArg::Type),
+        Argument::Const(value) => ViewArg::Const(value),
+    }
+}
+
+fn term_view_arg(terms: &mut Terms, argument: Argument) -> ViewArg<Term> {
+    match argument {
+        Argument::Type(term) => ViewArg::Type(term),
+        Argument::Const(value) => ViewArg::Const(terms.const_root(value)),
+    }
+}
+
+fn spend_compare_step(work: &mut Option<&mut usize>) -> std::result::Result<(), ()> {
+    if let Some(counter) = work.as_deref_mut() {
+        *counter += 1;
+        if *counter > OVERLAP_WORK_LIMIT {
+            return Err(());
+        }
+    }
+    Ok(())
+}
+
+fn is_open_constructor<T>(shape: Shape<T>) -> bool {
+    matches!(
+        shape,
+        Shape::Parameter(..) | Shape::Projection(..) | Shape::Opaque(..) | Shape::Pattern(..)
+    )
+}
+
+fn argument_may_unify<L: TypeView, R: TypeView>(
+    types: &Types,
+    (left_view, right_view): (&mut L, &mut R),
+    (left, right): (ViewArg<L::Node>, ViewArg<R::Node>),
+    depth: u8,
+    work: &mut Option<&mut usize>,
+) -> std::result::Result<bool, ()> {
+    match (left, right) {
+        (ViewArg::Type(a), ViewArg::Type(b)) => {
+            types_may_unify(types, (left_view, right_view), (a, b), depth, work)
+        }
+        (ViewArg::Const(a), ViewArg::Const(b)) => {
+            spend_compare_step(work)?;
+            Ok(!a.is_closed() || !b.is_closed() || a == b)
+        }
+        _ => {
+            spend_compare_step(work)?;
+            Ok(true)
+        }
+    }
+}
+
+fn applied_args_may_unify<L: TypeView, R: TypeView>(
+    types: &Types,
+    (left_view, right_view): (&mut L, &mut R),
+    (left, left_args): (L::Node, List),
+    (right, right_args): (R::Node, List),
+    depth: u8,
+    work: &mut Option<&mut usize>,
+) -> std::result::Result<bool, ()> {
+    if depth == 0 {
+        return Ok(true);
+    }
+    let len = left_view.arg_count(types, left, left_args);
+    if len != right_view.arg_count(types, right, right_args) {
+        return Ok(false);
+    }
+    for index in 0..len {
+        let a = left_view.arg(types, left, left_args, index);
+        let b = right_view.arg(types, right, right_args, index);
+        if !argument_may_unify(types, (left_view, right_view), (a, b), depth, work)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn list_may_unify<L: TypeView, R: TypeView>(
+    types: &Types,
+    (left_view, right_view): (&mut L, &mut R),
+    (left, left_list): (L::Node, List),
+    (right, right_list): (R::Node, List),
+    depth: u8,
+    work: &mut Option<&mut usize>,
+) -> std::result::Result<bool, ()> {
+    let len = left_view.list_len(types, left, left_list);
+    if len != right_view.list_len(types, right, right_list) {
+        return Ok(false);
+    }
+    if depth == 0 {
+        return Ok(true);
+    }
+    for index in 0..len {
+        let a = left_view.list_child(types, left, left_list, index);
+        let b = right_view.list_child(types, right, right_list, index);
+        if !types_may_unify(types, (left_view, right_view), (a, b), depth, work)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn types_may_unify<L: TypeView, R: TypeView>(
+    types: &Types,
+    (left_view, right_view): (&mut L, &mut R),
+    (left, right): (L::Node, R::Node),
+    depth: u8,
+    work: &mut Option<&mut usize>,
+) -> std::result::Result<bool, ()> {
+    if depth == 0 {
+        return Ok(true);
+    }
+    spend_compare_step(work)?;
+    let left = left_view.resolve(left);
+    let right = right_view.resolve(right);
+    if let (Some(a), Some(b)) = (L::canonical_id(left), R::canonical_id(right))
+        && a == b
+    {
+        return Ok(true);
+    }
+    let (Some(left_shape), Some(right_shape)) =
+        (left_view.shape(types, left), right_view.shape(types, right))
+    else {
+        return Ok(true);
+    };
+    if is_open_constructor(left_shape) || is_open_constructor(right_shape) {
+        return Ok(true);
+    }
+    let next = depth - 1;
+    match (left_shape, right_shape) {
+        (Shape::Never, Shape::Never) => Ok(true),
+        (Shape::Primitive(a), Shape::Primitive(b)) => Ok(a == b),
+        (Shape::Foreign(a), Shape::Foreign(b)) => Ok(a == b),
+        (Shape::Reference(m1, _, i1), Shape::Reference(m2, _, i2))
+        | (Shape::Pointer(m1, i1), Shape::Pointer(m2, i2)) => {
+            Ok(m1 == m2 && types_may_unify(types, (left_view, right_view), (i1, i2), next, work)?)
+        }
+        (Shape::Slice(e1), Shape::Slice(e2)) => {
+            types_may_unify(types, (left_view, right_view), (e1, e2), next, work)
+        }
+        (Shape::Array(e1, n1), Shape::Array(e2, n2)) => {
+            Ok(n1 == n2 && types_may_unify(types, (left_view, right_view), (e1, e2), next, work)?)
+        }
+        (Shape::Array(e1, _) | Shape::DependentArray(e1, _), Shape::DependentArray(e2, _))
+        | (Shape::DependentArray(e1, _), Shape::Array(e2, _)) => {
+            types_may_unify(types, (left_view, right_view), (e1, e2), next, work)
+        }
+        (Shape::Tuple(l1), Shape::Tuple(l2)) => list_may_unify(
+            types,
+            (left_view, right_view),
+            (left, l1),
+            (right, l2),
+            next,
+            work,
+        ),
+        (Shape::Aggregate(d1, _, _, a1), Shape::Aggregate(d2, _, _, a2)) => Ok(d1 == d2
+            && applied_args_may_unify(
+                types,
+                (left_view, right_view),
+                (left, a1),
+                (right, a2),
+                next,
+                work,
+            )?),
+        (
+            Shape::Function {
+                parameters: p1,
+                result: r1,
+                unsafe_: u1,
+                abi: abi1,
+                variadic: v1,
+                ..
+            },
+            Shape::Function {
+                parameters: p2,
+                result: r2,
+                unsafe_: u2,
+                abi: abi2,
+                variadic: v2,
+                ..
+            },
+        ) => Ok(u1 == u2
+            && abi1 == abi2
+            && v1 == v2
+            && list_may_unify(
+                types,
+                (left_view, right_view),
+                (left, p1),
+                (right, p2),
+                next,
+                work,
+            )?
+            && types_may_unify(types, (left_view, right_view), (r1, r2), next, work)?),
+        (Shape::Object(_, b1), Shape::Object(_, b2)) => {
+            Ok(types.object_principal(b1) == types.object_principal(b2))
+        }
+        (Shape::Future(id1, _, a1), Shape::Future(id2, _, a2)) => Ok(id1 == id2
+            && applied_args_may_unify(
+                types,
+                (left_view, right_view),
+                (left, a1),
+                (right, a2),
+                next,
+                work,
+            )?),
+        (Shape::Coroutine(d1, a1), Shape::Coroutine(d2, a2)) => Ok(d1 == d2
+            && applied_args_may_unify(
+                types,
+                (left_view, right_view),
+                (left, a1),
+                (right, a2),
+                next,
+                work,
+            )?),
+        (Shape::Generator(d1, i1, a1), Shape::Generator(d2, i2, a2)) => Ok(d1 == d2
+            && types_may_unify(types, (left_view, right_view), (i1, i2), next, work)?
+            && applied_args_may_unify(
+                types,
+                (left_view, right_view),
+                (left, a1),
+                (right, a2),
+                next,
+                work,
+            )?),
+        (Shape::Item(d1, ..), Shape::Item(d2, ..)) => Ok(d1 == d2),
+        (Shape::Closure(c1, ..), Shape::Closure(c2, ..)) => Ok(c1 == c2),
+        _ => Ok(false),
+    }
+}
+
 pub(in crate::names::types::declarations) fn compatible_header(
     types: &Types,
     terms: &mut Terms,
@@ -216,8 +543,20 @@ pub(in crate::names::types::declarations) fn compatible_header(
     resolved: Option<List>,
     actual: &[Argument],
 ) -> bool {
-    compatible_arguments(types, terms, candidate.arguments, resolved, actual)
-        && compatible_shape(types, terms, candidate.subject, subject, 3)
+    if !compatible_arguments(types, terms, candidate.arguments, resolved, actual) {
+        return false;
+    }
+    let mut left_view = CanonicalView;
+    let mut right_view = TermView(terms);
+    let mut no_budget = None;
+    types_may_unify(
+        types,
+        (&mut left_view, &mut right_view),
+        (candidate.subject, subject),
+        INFERENCE_REJECT_DEPTH,
+        &mut no_budget,
+    )
+    .unwrap_or(true)
 }
 
 // Known arguments can eliminate a header even while the complete goal is
@@ -233,194 +572,66 @@ pub(in crate::names::types::declarations) fn compatible_arguments(
         return true;
     }
     let actual = resolved.map_or(actual, |list| types.arguments.get(list));
+    let mut left_view = CanonicalView;
+    let mut right_view = TermView(terms);
+    let mut no_budget = None;
     types
         .arguments
         .get(expected)
         .iter()
         .zip(actual)
-        .all(|(&expected, &actual)| compatible_argument(types, terms, expected, actual, 3))
-}
-
-fn compatible_argument(
-    types: &Types,
-    terms: &mut Terms,
-    expected: Argument,
-    actual: Argument,
-    depth: u8,
-) -> bool {
-    match (expected, actual) {
-        (Argument::Type(left), Argument::Type(right)) => left
-            .concrete()
-            .is_none_or(|ty| compatible_shape(types, terms, ty, right, depth)),
-        (Argument::Const(left), Argument::Const(right)) if left.is_closed() => {
-            let right = terms.const_root(right);
-            matches!(right, ConstArgument::Infer(_)) || left == right
-        }
-        _ => true,
-    }
-}
-
-fn compatible_shape(
-    types: &Types,
-    terms: &mut Terms,
-    left: TypeId,
-    right: Term,
-    depth: u8,
-) -> bool {
-    let head = Head::of(types, left);
-    if matches!(head, Head::Parameter | Head::Projection(_)) {
-        return true;
-    }
-    let right = terms.root(right);
-    let Some(right_shape) = terms.shape(types, right) else {
-        return true;
-    };
-    if matches!(right_shape, Shape::Projection(..)) {
-        return true;
-    }
-    if head != Head::of_shape(types, right, right_shape) {
-        return false;
-    }
-    if depth == 0 {
-        return true;
-    }
-    match (types.get(left), right_shape) {
-        (Shape::Tuple(left_list), Shape::Tuple(right_list)) => {
-            let left_items = types.lists.get(left_list);
-            if left_items.len() != terms.list_len(types, right, right_list) {
-                return false;
-            }
-            for (index, &left_item) in left_items.iter().enumerate() {
-                let right_item = terms.list_child(types, right, right_list, index);
-                if !compatible_shape(types, terms, left_item, right_item, depth - 1) {
-                    return false;
-                }
-            }
-            true
-        }
-        (Shape::Aggregate(_, _, _, left_args), Shape::Aggregate(_, _, _, right_args)) => {
-            let left_items = types.arguments.get(left_args);
-            for (index, &left_arg) in left_items.iter().enumerate() {
-                let right_arg = terms.item_arguments(types, right, right_args)[index];
-                if !compatible_argument(types, terms, left_arg, right_arg, depth - 1) {
-                    return false;
-                }
-            }
-            true
-        }
-        (Shape::Reference(_, _, left_inner), Shape::Reference(_, _, right_inner))
-        | (Shape::Pointer(_, left_inner), Shape::Pointer(_, right_inner))
-        | (Shape::Slice(left_inner), Shape::Slice(right_inner)) => {
-            compatible_shape(types, terms, left_inner, right_inner, depth - 1)
-        }
-        (Shape::Array(left_elem, left_len), Shape::Array(right_elem, right_len)) => {
-            left_len == right_len
-                && compatible_shape(types, terms, left_elem, right_elem, depth - 1)
-        }
-        (
-            Shape::Array(left_elem, _) | Shape::DependentArray(left_elem, _),
-            Shape::DependentArray(right_elem, _),
-        )
-        | (Shape::DependentArray(left_elem, _), Shape::Array(right_elem, _)) => {
-            compatible_shape(types, terms, left_elem, right_elem, depth - 1)
-        }
-        _ => true,
-    }
+        .all(|(&expected, &actual)| {
+            let left = canonical_view_arg(expected);
+            let right = term_view_arg(right_view.0, actual);
+            argument_may_unify(
+                types,
+                (&mut left_view, &mut right_view),
+                (left, right),
+                INFERENCE_REJECT_DEPTH,
+                &mut no_budget,
+            )
+            .unwrap_or(true)
+        })
 }
 
 pub(super) fn static_headers_compatible(
     types: &Types,
     left: Application,
     right: Application,
-) -> bool {
-    if !static_types_compatible(types, left.subject, right.subject, 4) {
-        return false;
+    work: &mut usize,
+) -> std::result::Result<bool, ()> {
+    let mut left_view = CanonicalView;
+    let mut right_view = CanonicalView;
+    let mut budget = Some(work);
+    if !types_may_unify(
+        types,
+        (&mut left_view, &mut right_view),
+        (left.subject, right.subject),
+        OVERLAP_REJECT_DEPTH,
+        &mut budget,
+    )? {
+        return Ok(false);
     }
-    types
+    if left.arguments == right.arguments {
+        return Ok(true);
+    }
+    for (&a, &b) in types
         .arguments
         .get(left.arguments)
         .iter()
         .zip(types.arguments.get(right.arguments))
-        .all(|(&a, &b)| static_arguments_compatible(types, a, b, 4))
-}
-
-fn static_arguments_compatible(types: &Types, left: Argument, right: Argument, depth: u8) -> bool {
-    match (left, right) {
-        (Argument::Type(a), Argument::Type(b)) => match (a.concrete(), b.concrete()) {
-            (Some(a), Some(b)) => static_types_compatible(types, a, b, depth),
-            _ => true,
-        },
-        (Argument::Const(a), Argument::Const(b)) if a.is_closed() && b.is_closed() => a == b,
-        _ => true,
+    {
+        if !argument_may_unify(
+            types,
+            (&mut left_view, &mut right_view),
+            (canonical_view_arg(a), canonical_view_arg(b)),
+            OVERLAP_REJECT_DEPTH,
+            &mut budget,
+        )? {
+            return Ok(false);
+        }
     }
-}
-
-fn static_types_compatible(types: &Types, left: TypeId, right: TypeId, depth: u8) -> bool {
-    if left == right {
-        return true;
-    }
-    let (left_shape, right_shape) = (types.get(left), types.get(right));
-    if matches!(
-        left_shape,
-        Shape::Parameter(..)
-            | Shape::Projection(..)
-            | Shape::Opaque(..)
-            | Shape::Future(..)
-            | Shape::Object(..)
-            | Shape::Function { .. }
-            | Shape::Item(..)
-            | Shape::Closure(..)
-            | Shape::Pattern(..)
-    ) || matches!(
-        right_shape,
-        Shape::Parameter(..)
-            | Shape::Projection(..)
-            | Shape::Opaque(..)
-            | Shape::Future(..)
-            | Shape::Object(..)
-            | Shape::Function { .. }
-            | Shape::Item(..)
-            | Shape::Closure(..)
-            | Shape::Pattern(..)
-    ) {
-        return true;
-    }
-    match (left_shape, right_shape) {
-        (Shape::Aggregate(d1, _, _, a1), Shape::Aggregate(d2, _, _, a2)) => {
-            d1 == d2
-                && (depth == 0
-                    || types
-                        .arguments
-                        .get(a1)
-                        .iter()
-                        .zip(types.arguments.get(a2))
-                        .all(|(&x, &y)| static_arguments_compatible(types, x, y, depth - 1)))
-        }
-        (Shape::Tuple(l1), Shape::Tuple(l2)) => {
-            let (s1, s2) = (types.lists.get(l1), types.lists.get(l2));
-            s1.len() == s2.len()
-                && (depth == 0
-                    || s1
-                        .iter()
-                        .zip(s2)
-                        .all(|(&x, &y)| static_types_compatible(types, x, y, depth - 1)))
-        }
-        (Shape::Reference(m1, _, i1), Shape::Reference(m2, _, i2))
-        | (Shape::Pointer(m1, i1), Shape::Pointer(m2, i2)) => {
-            m1 == m2 && (depth == 0 || static_types_compatible(types, i1, i2, depth - 1))
-        }
-        (Shape::Array(e1, n1), Shape::Array(e2, n2)) => {
-            n1 == n2 && (depth == 0 || static_types_compatible(types, e1, e2, depth - 1))
-        }
-        (Shape::Array(e1, _) | Shape::DependentArray(e1, _), Shape::DependentArray(e2, _))
-        | (Shape::DependentArray(e1, _), Shape::Array(e2, _))
-        | (Shape::Slice(e1), Shape::Slice(e2)) => {
-            depth == 0 || static_types_compatible(types, e1, e2, depth - 1)
-        }
-        (Shape::Primitive(p1), Shape::Primitive(p2)) => p1 == p2,
-        (Shape::Never, Shape::Never) => true,
-        _ => false,
-    }
+    Ok(true)
 }
 
 fn nominal_head(types: &Types, argument: Argument) -> Option<DefId> {
@@ -1348,5 +1559,196 @@ impl Checker<'_> {
             }
         }
         Ok(selected)
+    }
+}
+
+#[cfg(test)]
+mod header_filter_tests {
+    use super::*;
+    use crate::names::types::store::{Abi, ObjectBound, ObjectInputs, OpaqueId, Primitive};
+    use crate::numeric::IntType;
+
+    fn app(definition: DefId, subject: TypeId, arguments: List) -> Application {
+        Application {
+            definition,
+            subject,
+            lifetimes: List::EMPTY,
+            arguments,
+        }
+    }
+
+    fn wrap_nominal(types: &mut Types, def: DefId, inner: TypeId, levels: usize) -> TypeId {
+        let mut ty = inner;
+        for _ in 0..levels {
+            let args = types.arguments.intern(&[Argument::Type(ty.into())]);
+            ty = types.intern(Shape::Aggregate(def, 0, List::EMPTY, args));
+        }
+        ty
+    }
+
+    #[test]
+    fn overlap_filter_depth_boundary_and_rigid_constructors() {
+        let mut types = Types::default();
+        let trait_def = DefId::new(1);
+        let wrap = DefId::new(2);
+        let trait_a = DefId::new(3);
+        let trait_b = DefId::new(4);
+        let u8_ty = Primitive::Integer(IntType::U8).ty();
+        let u16_ty = Primitive::Integer(IntType::U16).ty();
+
+        // Depth 8: 7 wrappers + leaf = 8 constructor levels -> rejected early.
+        let left8 = wrap_nominal(&mut types, wrap, u8_ty, 7);
+        let right8 = wrap_nominal(&mut types, wrap, u16_ty, 7);
+        let mut work = 0;
+        assert_eq!(
+            static_headers_compatible(
+                &types,
+                app(trait_def, left8, List::EMPTY),
+                app(trait_def, right8, List::EMPTY),
+                &mut work,
+            ),
+            Ok(false)
+        );
+        assert!((1..=8).contains(&work));
+
+        // Depth 9: 8 wrappers + leaf = 9 constructor levels -> beyond depth 8, reaches full check.
+        let left9 = wrap_nominal(&mut types, wrap, u8_ty, 8);
+        let right9 = wrap_nominal(&mut types, wrap, u16_ty, 8);
+        let mut work = 0;
+        assert_eq!(
+            static_headers_compatible(
+                &types,
+                app(trait_def, left9, List::EMPTY),
+                app(trait_def, right9, List::EMPTY),
+                &mut work,
+            ),
+            Ok(true)
+        );
+        assert!((1..=8).contains(&work));
+
+        // Function safety, ABI, and arity.
+        let params1 = types.lists.intern(&[u8_ty]);
+        let params2 = types.lists.intern(&[u8_ty, u8_ty]);
+        let safe_rust = types.intern(Shape::Function {
+            binders: 0,
+            parameters: params1,
+            result: u8_ty,
+            unsafe_: false,
+            abi: Abi::Rust,
+            variadic: false,
+        });
+        let unsafe_rust = types.intern(Shape::Function {
+            binders: 0,
+            parameters: params1,
+            result: u8_ty,
+            unsafe_: true,
+            abi: Abi::Rust,
+            variadic: false,
+        });
+        let safe_c = types.intern(Shape::Function {
+            binders: 0,
+            parameters: params1,
+            result: u8_ty,
+            unsafe_: false,
+            abi: Abi::C,
+            variadic: false,
+        });
+        let arity2 = types.intern(Shape::Function {
+            binders: 0,
+            parameters: params2,
+            result: u8_ty,
+            unsafe_: false,
+            abi: Abi::Rust,
+            variadic: false,
+        });
+        for (a, b) in [
+            (safe_rust, unsafe_rust),
+            (safe_rust, safe_c),
+            (safe_rust, arity2),
+        ] {
+            let mut w = 0;
+            assert_eq!(
+                static_headers_compatible(
+                    &types,
+                    app(trait_def, a, List::EMPTY),
+                    app(trait_def, b, List::EMPTY),
+                    &mut w,
+                ),
+                Ok(false)
+            );
+        }
+
+        // Object principals.
+        let empty_inputs = ObjectInputs {
+            binders: 0,
+            lifetimes: List::EMPTY,
+            arguments: List::EMPTY,
+        };
+        let bounds_a = types.intern_object_bounds(&[ObjectBound::Principal(trait_a, empty_inputs)]);
+        let bounds_b = types.intern_object_bounds(&[ObjectBound::Principal(trait_b, empty_inputs)]);
+        let obj_a = types.intern(Shape::Object(Region::Static, bounds_a));
+        let obj_b = types.intern(Shape::Object(Region::Static, bounds_b));
+        let mut w = 0;
+        assert_eq!(
+            static_headers_compatible(
+                &types,
+                app(trait_def, obj_a, List::EMPTY),
+                app(trait_def, obj_b, List::EMPTY),
+                &mut w,
+            ),
+            Ok(false)
+        );
+
+        // Opaque and parameter stay uncertain (may unify).
+        let opaque = types.intern(Shape::Opaque(
+            OpaqueId {
+                owner: DefId::new(5),
+                index: 0,
+            },
+            0,
+            List::EMPTY,
+            List::EMPTY,
+        ));
+        let param = types.parameter(DefId::new(6), true, false, false);
+        for open in [opaque, param] {
+            let mut w = 0;
+            assert_eq!(
+                static_headers_compatible(
+                    &types,
+                    app(trait_def, open, List::EMPTY),
+                    app(trait_def, u8_ty, List::EMPTY),
+                    &mut w,
+                ),
+                Ok(true)
+            );
+        }
+
+        // Wide tuple charges per compared node pair and enforces budget.
+        let left_items = vec![u8_ty; 64];
+        let mut right_items = vec![u8_ty; 64];
+        right_items[63] = u16_ty;
+        let left_tup = types.intern(Shape::Tuple(types.lists.intern(&left_items)));
+        let right_tup = types.intern(Shape::Tuple(types.lists.intern(&right_items)));
+        let mut w = 0;
+        assert_eq!(
+            static_headers_compatible(
+                &types,
+                app(trait_def, left_tup, List::EMPTY),
+                app(trait_def, right_tup, List::EMPTY),
+                &mut w,
+            ),
+            Ok(false)
+        );
+        assert!((64..=65).contains(&w));
+        let mut near_limit = OVERLAP_WORK_LIMIT - 10;
+        assert_eq!(
+            static_headers_compatible(
+                &types,
+                app(trait_def, left_tup, List::EMPTY),
+                app(trait_def, right_tup, List::EMPTY),
+                &mut near_limit,
+            ),
+            Err(())
+        );
     }
 }

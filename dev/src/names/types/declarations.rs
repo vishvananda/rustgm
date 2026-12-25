@@ -1255,6 +1255,9 @@ impl Checker<'_> {
         let mut lower = Annotation::new(self, &mut terms, &mut facts, None, None);
         lower.frames.push(binder);
         lower.projection_owner = Some(owner);
+        lower
+            .checker
+            .record_supertrait_origin(owner, predicates.len());
         lower.predicates = predicates;
         let parameters = lower.lower_predicates(source, item.generics, item.where_clause)?;
         if lower.checker.inspect_traits
@@ -2067,22 +2070,15 @@ impl<'a, 'g> Annotation<'a, 'g> {
         );
         // An aliased Self still has to meet the bound at formation.
         // Only the written Self subject introduces an implied supertrait.
-        let indirect_self = self
-            .projection_owner
-            .and_then(|owner| self.checker.typed.traits.schemas.get(&owner))
-            .is_some_and(|schema| {
-                let self_def = schema.self_def;
-                matches!(predicate, Predicate::Type(ty, _)
-                    if matches!(self.checker.typed.types.get(ty), Shape::Parameter(def, ..) if def == self_def))
-                    && self.checker.resolved_type(subject) != Some(self_def)
-            });
         let start = self.predicates.len();
         self.lower_outlives(site, bounds, predicate, written, template)?;
-        if indirect_self {
-            for &(source, _) in &self.predicates[start..] {
-                self.checker.record_indirect_self_bound(source);
-            }
-        }
+        self.checker.record_trait_where_origin(
+            self.projection_owner,
+            subject,
+            predicate,
+            &self.predicates[start..],
+            start,
+        );
         Ok(())
     }
 
@@ -2138,15 +2134,16 @@ impl<'a, 'g> Annotation<'a, 'g> {
         )
     }
 
-    fn lower_bound_list(
+    pub(super) fn lower_bound_list(
         &mut self,
         site: Site,
         bounds: Children,
         subject: Predicate,
         (subject_binder, subject_lifetime): (bool, bool),
-        (template, opaque): (Option<(DefId, TypeId)>, Option<store::OpaqueId>),
+        (template, opaque): (Option<(DefId, TypeId)>, Option<(store::OpaqueId, bool)>),
     ) -> Result<()> {
         let first = self.predicates.len();
+        let elide_output = opaque.is_some_and(|(_, elide)| elide);
         let bounds: Vec<_> = self.checker.children(site, bounds).collect();
         for bound in bounds {
             if matches!(self.checker.syntax(bound), Syntax::PreciseCapture(_))
@@ -2155,7 +2152,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             {
                 continue;
             }
-            let Syntax::Bound(relaxed, binders, name, _) = self.checker.syntax(bound) else {
+            let Syntax::Bound(relaxed, binders, name, constant) = self.checker.syntax(bound) else {
                 return Err(self.checker.error(bound, "unsupported outlives bound"));
             };
             let start = self.predicates.len();
@@ -2176,7 +2173,12 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     (subject_binder, subject_lifetime),
                     template,
                 )?;
-            } else {
+            } else if !self.try_lower_elided_opaque_bound(
+                bound,
+                (relaxed, name, constant),
+                subject,
+                elide_output,
+            )? {
                 self.lower_single_bound(
                     site,
                     (bound, name),
@@ -2186,20 +2188,8 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     template,
                 )?;
             }
-            if let Some(opaque) = opaque
-                && matches!(self.predicates.get(start), Some((_, Predicate::ForAll(_))))
-            {
-                // Callable syntax can introduce the binder through elision.
-                // Its trait and output equation share the same bound group.
-                self.checker
-                    .typed
-                    .opaque_returns
-                    .as_mut()
-                    .ok_or(Missing("opaque return table"))?
-                    .record_quantified_group(
-                        opaque,
-                        start - first..self.predicates.len() - first,
-                    )?;
+            if let Some((opaque, _)) = opaque {
+                self.record_opaque_quantified_group(opaque, start, first)?;
             }
         }
         Ok(())

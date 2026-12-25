@@ -779,56 +779,63 @@ impl Premises {
             .into_iter()
             .flatten()
             .map(|&(_, goal)| Predicate::Trait(goal))
-            .chain(written.iter().filter_map(|&(site, predicate)| {
-                if checker.indirect_self_bound(site) {
-                    return None;
-                }
-                let inherits_inner = |inner: Predicate| match inner {
-                    Predicate::Trait(required) => {
-                        required.subject == identity.subject
-                            || !checker.has_erased_binder(site)
-                                && super::assumptions::is_implied_supertrait_constraint(
-                                    checker,
-                                    goal.definition,
-                                    schema.self_def,
-                                    identity.subject,
-                                    site,
-                                    required.subject,
-                                )
-                    }
-                    Predicate::ProjectionEq(left, _) => {
-                        !checker.has_erased_binder(site)
-                            && (matches!(checker.typed.types.get(left),
+            .chain(
+                written
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, &(site, predicate))| {
+                        if checker.indirect_self_bound(site) {
+                            return None;
+                        }
+                        let inherits_inner = |inner: Predicate| match inner {
+                            Predicate::Trait(required) => {
+                                required.subject == identity.subject
+                                    || !checker.has_erased_binder(site)
+                                        && super::assumptions::is_implied_supertrait_constraint(
+                                            checker,
+                                            goal.definition,
+                                            identity.subject,
+                                            index,
+                                            site,
+                                            required.subject,
+                                        )
+                            }
+                            Predicate::ProjectionEq(left, _) => {
+                                !checker.has_erased_binder(site)
+                                    && (matches!(checker.typed.types.get(left),
                             Shape::Projection(_, subject, ..) if subject == identity.subject)
-                                || super::assumptions::is_implied_supertrait_constraint(
-                                    checker,
-                                    goal.definition,
-                                    schema.self_def,
-                                    identity.subject,
-                                    site,
-                                    left,
-                                ))
-                    }
-                    Predicate::Type(ty, _) | Predicate::Capability(ty, ..) => {
-                        ty == identity.subject
-                            || !checker.has_erased_binder(site)
-                                && super::assumptions::is_implied_supertrait_constraint(
-                                    checker,
-                                    goal.definition,
-                                    schema.self_def,
-                                    identity.subject,
-                                    site,
-                                    ty,
-                                )
-                    }
-                    _ => false,
-                };
-                let inherits = match predicate {
-                    Predicate::ForAll(id) => inherits_inner(checker.typed.quantified(id).predicate),
-                    other => inherits_inner(other),
-                };
-                inherits.then_some(predicate)
-            }))
+                                        || super::assumptions::is_implied_supertrait_constraint(
+                                            checker,
+                                            goal.definition,
+                                            identity.subject,
+                                            index,
+                                            site,
+                                            left,
+                                        ))
+                            }
+                            Predicate::Type(ty, _) | Predicate::Capability(ty, ..) => {
+                                ty == identity.subject
+                                    || !checker.has_erased_binder(site)
+                                        && super::assumptions::is_implied_supertrait_constraint(
+                                            checker,
+                                            goal.definition,
+                                            identity.subject,
+                                            index,
+                                            site,
+                                            ty,
+                                        )
+                            }
+                            _ => false,
+                        };
+                        let inherits = match predicate {
+                            Predicate::ForAll(id) => {
+                                inherits_inner(checker.typed.quantified(id).predicate)
+                            }
+                            other => inherits_inner(other),
+                        };
+                        inherits.then_some(predicate)
+                    }),
+            )
             .collect();
         if supers.is_empty() {
             return Ok(());
@@ -1583,29 +1590,40 @@ impl TraitProof {
         let Some(first) = witnesses.current_universal_first() else {
             return;
         };
-        let types = &checker.typed.types;
-        let goal = match predicate {
-            Predicate::Trait(goal) => goal,
-            Predicate::ProjectionEq(left, _)
-                if matches!(types.get(left), Shape::Projection(..)) =>
-            {
-                checker.projection_goal(left).1
-            }
-            _ => return,
-        };
-        if types.has_regions(goal.subject) {
-            witnesses.bound_inputs.push((goal.subject, first));
-        }
-        for &argument in types.arguments.get(goal.arguments) {
-            if let Argument::Type(input) = argument
-                && let Some(input) = input.concrete()
-                && types.has_regions(input)
-            {
-                witnesses.bound_inputs.push((input, first));
-            }
+        for ty in quantified_bound_inputs(&checker.typed.types, predicate) {
+            witnesses.bound_inputs.push((ty, first));
         }
     }
+}
 
+pub(in crate::names::types) fn quantified_bound_inputs(
+    types: &Types,
+    predicate: Predicate,
+) -> impl Iterator<Item = TypeId> + '_ {
+    let inputs = match predicate {
+        Predicate::Trait(goal) => Some((goal.subject, goal.arguments)),
+        Predicate::ProjectionEq(left, _) => match types.get(left) {
+            Shape::Projection(_, subject, _, arguments) => {
+                Some((subject, types.arguments.trait_arguments(arguments)))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    inputs
+        .into_iter()
+        .flat_map(move |(subject, arguments)| {
+            std::iter::once(subject).chain(types.arguments.get(arguments).iter().filter_map(
+                |&argument| match argument {
+                    Argument::Type(input) => input.concrete(),
+                    Argument::Const(_) => None,
+                },
+            ))
+        })
+        .filter(|&ty| types.has_regions(ty))
+}
+
+impl TraitProof {
     pub(super) fn open_quantified_witnesses(
         &mut self,
         checker: &Checker<'_>,

@@ -459,27 +459,46 @@ impl OverlapProof {
                     if let [request] = requests.as_mut_slice()
                         && request.original == left
                     {
-                        request.result = right.into();
-                        let open = request.family.is_none().then(|| {
-                            (
-                                request.member,
-                                request.subject,
-                                request.regions,
-                                request.arguments.clone(),
-                            )
-                        });
-                        if !self
-                            .projections
-                            .get_or_insert_with(Box::default)
-                            .project_overlap_inputs(checker, source, terms, requests)?
-                        {
-                            true
-                        } else if let Some((member, subject, regions, args)) = open {
+                        let open_member = request.family.is_none().then_some(request.member);
+                        let goal = Goal {
+                            definition: checker.typed.types.declaring_trait(request.member),
+                            assumption_only: false,
+                            origin: None,
+                            subject: request.subject,
+                            lifetimes: request.regions,
+                            arguments: std::mem::take(&mut request.arguments),
+                        };
+                        let resolved = goal
+                            .resolve(&mut checker.typed.types, terms)
+                            .map_err(|failure| checker.error(source, failure.message()))?;
+                        if let Some(application) = resolved {
+                            request.arguments = goal.arguments;
+                            request.result = right.into();
+                            if !self
+                                .projections
+                                .get_or_insert_with(Box::default)
+                                .project_overlap_inputs(checker, source, terms, requests)?
+                            {
+                                true
+                            } else if let Some(member) = open_member {
+                                let fallback =
+                                    Goal::from_application(&checker.typed.types, application);
+                                self.impossible_projection_eq(
+                                    checker,
+                                    source,
+                                    terms,
+                                    (&fallback, member),
+                                    right,
+                                )?
+                            } else {
+                                false
+                            }
+                        } else if let Some(member) = open_member {
                             self.impossible_projection_eq(
                                 checker,
                                 source,
                                 terms,
-                                (member, subject, regions, args),
+                                (&goal, member),
                                 right,
                             )?
                         } else {
@@ -708,26 +727,11 @@ impl OverlapProof {
                 &goal.arguments,
             ));
         }
-        let imported = checker.graph.def(goal.definition).site.is_none();
         // Compiler-provided traits can have evidence outside the impl index.
-        let ordinary = *self
-            .ordinary_traits
-            .entry(goal.definition)
-            .or_insert_with(|| {
-                let definition = checker.graph.def(goal.definition);
-                definition.kind == Kind::Trait
-                    && (!imported
-                        || checker
-                            .graph
-                            .metadata
-                            .as_ref()
-                            .is_some_and(|metadata| metadata.locate(goal.definition).is_some()))
-                    && !checker.is_auto_trait(goal.definition)
-                    && !checker
-                        .graph
-                        .source_trait_has_builtin_impls(goal.definition)
-            });
-        if !ordinary || self.depth >= 64 || self.work >= 1_000_000 {
+        if !self.is_ordinary_trait(checker, goal.definition)
+            || self.depth >= 64
+            || self.work >= 1_000_000
+        {
             return Ok(false);
         }
         if matches!(terms.shape(types, root), Some(Shape::Object(..)) | None)
@@ -738,19 +742,6 @@ impl OverlapProof {
         let key = goal
             .resolve(&mut checker.typed.types, terms)
             .map_err(|failure| checker.error(source, failure.message()))?;
-        if std::iter::once(goal.subject)
-            .chain(
-                goal.arguments
-                    .iter()
-                    .filter_map(|argument| match *argument {
-                        Argument::Type(ty) => Some(ty),
-                        Argument::Const(_) => None,
-                    }),
-            )
-            .any(|input| could_be_downstream_local(checker, terms, input, 0))
-        {
-            return Ok(false);
-        }
         let key = key.filter(|&key| {
             let types = &checker.typed.types;
             !key.contains_projection(types)
@@ -764,19 +755,12 @@ impl OverlapProof {
                         Argument::Const(value) => value.is_closed(),
                     })
         });
-        if imported {
-            // An owned input closes the orphan question even when its
-            // element type or array length is still an inference variable.
-            // Load all headers for the known subject head before refuting it.
-            let root = terms.root(root);
-            let shape = terms.shape(&checker.typed.types, root);
-            // No crate can add an implementation of a `#[fundamental]`
-            // trait upstream without a breaking change, so the known
-            // headers also refute foreign inputs (`&str: !FnMut`).
-            let fundamental = checker
-                .graph
-                .policy_flag(goal.definition, crate::names::api_policy::FUNDAMENTAL);
-            if !fundamental && !has_local_impl_input(checker, terms, goal) {
+        let root = terms.root(root);
+        let shape = terms.shape(&checker.typed.types, root);
+        match Self::prepare_closed_orphan_scope(checker, source, terms, goal, shape)? {
+            OrphanScope::Ready => {}
+            OrphanScope::Downstream => return Ok(false),
+            OrphanScope::Foreign => {
                 if checker.graph.requests_feature("with_negative_coherence")
                     && let Some(shape) = shape
                 {
@@ -784,7 +768,6 @@ impl OverlapProof {
                 }
                 return Ok(false);
             }
-            checker.demand_impls_for_shape(source, goal.definition, shape)?;
         }
         // Keep room for the premises shared across overlapping pairs. A
         // chain of one-off nested obligations mainly needs cycle detection.
@@ -797,10 +780,8 @@ impl OverlapProof {
             // it has been ruled out. It cannot refute its own ancestor.
             self.memo.insert(key, false);
         }
-        self.depth += 1;
         let root = terms.root(root);
         let result = self.impossible_candidates(checker, source, terms, goal, root, key);
-        self.depth -= 1;
         if let Some(key) = key {
             if retain && matches!(result, Ok(true)) {
                 self.memo.insert(key, true);
@@ -892,33 +873,100 @@ impl OverlapProof {
         outcome.map(|_| refuted)
     }
 
-    fn impossible_candidates(
-        &mut self,
+    fn is_ordinary_trait(&mut self, checker: &Checker<'_>, definition: DefId) -> bool {
+        let imported = checker.graph.def(definition).site.is_none();
+        *self.ordinary_traits.entry(definition).or_insert_with(|| {
+            let def = checker.graph.def(definition);
+            def.kind == Kind::Trait
+                && (!imported
+                    || checker
+                        .graph
+                        .metadata
+                        .as_ref()
+                        .is_some_and(|metadata| metadata.locate(definition).is_some()))
+                && !checker.is_auto_trait(definition)
+                && !checker.graph.source_trait_has_builtin_impls(definition)
+        })
+    }
+
+    fn prepare_closed_orphan_scope(
         checker: &mut Checker<'_>,
         source: Site,
         terms: &mut Terms,
         goal: &Goal,
-        root: Term,
-        key: Option<Application>,
-    ) -> Result<bool> {
-        let types = &mut checker.typed.types;
-        let head = match terms.shape(types, root) {
-            Some(shape) => Head::of_shape(types, root, shape),
-            None if terms.is_deferred_object(root) => {
-                Head::Object(object_principal(types, terms, root))
+        shape: Option<Shape<Term>>,
+    ) -> Result<OrphanScope> {
+        if std::iter::once(goal.subject)
+            .chain(
+                goal.arguments
+                    .iter()
+                    .filter_map(|argument| match *argument {
+                        Argument::Type(ty) => Some(ty),
+                        Argument::Const(_) => None,
+                    }),
+            )
+            .any(|input| could_be_downstream_local(checker, terms, input, 0))
+        {
+            return Ok(OrphanScope::Downstream);
+        }
+        if checker.graph.def(goal.definition).site.is_none() {
+            // An owned input closes the orphan question even when its
+            // element type or array length is still an inference variable.
+            // No crate can add an implementation of a `#[fundamental]`
+            // trait upstream without a breaking change, so the known
+            // headers also refute foreign inputs (`&str: !FnMut`).
+            let fundamental = checker
+                .graph
+                .policy_flag(goal.definition, crate::names::api_policy::FUNDAMENTAL);
+            if !fundamental && !has_local_impl_input(checker, terms, goal) {
+                return Ok(OrphanScope::Foreign);
             }
-            None => return Err(Missing("type shape").into()),
-        };
-        let exact = key.and_then(|key| {
-            selection::exact_arguments(types, key.arguments).then_some(key.arguments)
-        });
+            checker.demand_impls_for_shape(source, goal.definition, shape)?;
+        }
+        Ok(OrphanScope::Ready)
+    }
+
+    fn refute_goal_candidates(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        (goal, root, head, exact): (&Goal, Term, Head, Option<List>),
+        reservations: ReservationPolicy,
+        mut refute_matched: impl FnMut(
+            &mut Self,
+            &mut Checker<'_>,
+            Site,
+            &mut Terms,
+            Implementation,
+            &[Argument],
+        ) -> Result<bool>,
+    ) -> Result<bool> {
+        let definition = goal.definition;
+        if matches!(reservations, ReservationPolicy::AbortIfPresent)
+            && checker
+                .typed
+                .traits
+                .reservations
+                .as_ref()
+                .is_some_and(|buckets| {
+                    [head, Head::Parameter].into_iter().any(|bucket_head| {
+                        buckets
+                            .get(&(definition, bucket_head))
+                            .is_some_and(|list| !list.as_slice().is_empty())
+                    })
+                })
+        {
+            return Ok(false);
+        }
+        let types = &mut checker.typed.types;
         let arguments = selection::ArgumentKey::new(
             exact,
             selection::nominal_term_arguments(types, terms, root),
         );
         let start = self.candidates.len();
-        for head in [head, Head::Parameter] {
-            let bucket = (goal.definition, Some(head));
+        for bucket_head in [head, Head::Parameter] {
+            let bucket = (definition, Some(bucket_head));
             self.arguments
                 .prepare(&checker.typed, bucket, false, arguments);
             if let Some(groups) = self.arguments.matching(bucket, false, arguments) {
@@ -929,31 +977,43 @@ impl OverlapProof {
                     checker
                         .typed
                         .traits
-                        .candidates_for((goal.definition, head), false),
+                        .candidates_for((definition, bucket_head), false),
                 );
             }
-            if let Some(indices) = checker
-                .typed
-                .traits
-                .reservations
-                .as_ref()
-                .and_then(|buckets| buckets.get(&(goal.definition, head)))
+            if matches!(reservations, ReservationPolicy::IncludeAsCandidates)
+                && let Some(indices) = checker
+                    .typed
+                    .traits
+                    .reservations
+                    .as_ref()
+                    .and_then(|buckets| buckets.get(&(definition, bucket_head)))
             {
                 self.candidates.extend_from_slice(indices.as_slice());
             }
         }
-        let result = self.refute_candidates(checker, source, terms, goal, start);
+        self.depth += 1;
+        let result =
+            self.refute_candidate_range(checker, source, terms, goal, start, &mut refute_matched);
+        self.depth -= 1;
         self.candidates.truncate(start);
         result
     }
 
-    fn refute_candidates(
+    fn refute_candidate_range(
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,
         terms: &mut Terms,
         goal: &Goal,
         start: usize,
+        refute_matched: &mut impl FnMut(
+            &mut Self,
+            &mut Checker<'_>,
+            Site,
+            &mut Terms,
+            Implementation,
+            &[Argument],
+        ) -> Result<bool>,
     ) -> Result<bool> {
         for slot in start..self.candidates.len() {
             if self.work >= 1_000_000 {
@@ -967,33 +1027,50 @@ impl OverlapProof {
                 .policy_flag(implementation.owner, crate::names::api_policy::NEGATIVE)
             {
                 // A negative header participates in overlap checks, but
-                // cannot witness a positive premise of another impl.
+                // cannot witness a positive premise or associated result.
                 continue;
             }
             let checkpoint = terms.checkpoint();
-            let result = self.impossible_candidate(checker, source, terms, goal, implementation);
+            let refuted = self.refute_single_candidate(
+                checker,
+                source,
+                terms,
+                goal,
+                implementation,
+                refute_matched,
+            );
             terms.resolve_checkpoint(checkpoint, false);
-            if !result? {
+            if !refuted? {
                 return Ok(false);
             }
         }
         Ok(true)
     }
 
-    fn impossible_candidate(
+    fn refute_single_candidate(
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,
         terms: &mut Terms,
         goal: &Goal,
         implementation: Implementation,
+        refute_matched: &mut impl FnMut(
+            &mut Self,
+            &mut Checker<'_>,
+            Site,
+            &mut Terms,
+            Implementation,
+            &[Argument],
+        ) -> Result<bool>,
     ) -> Result<bool> {
         let mut projections = Vec::new();
         let (header, arguments) =
             instantiate_header(checker, source, terms, implementation, &mut projections)?;
         match relate_inputs(&checker.typed.types, terms, &header, goal) {
             Err(Failure::Mismatch | Failure::Occurs) => return Ok(true),
-            Err(Failure::Budget) => return Err(checker.error(source, Failure::Budget.message())),
+            Err(Failure::Budget) => {
+                return Err(checker.error(source, Failure::Budget.message()));
+            }
             Err(_) => return Ok(false),
             Ok(()) => {}
         }
@@ -1005,11 +1082,43 @@ impl OverlapProof {
         {
             return Ok(true);
         }
-        let owner = implementation.owner;
-        if impossible_sized_parameter(checker, source, terms, owner, &arguments)? {
-            return Ok(true);
-        }
-        self.impossible_predicates(checker, source, terms, owner, &arguments)
+        refute_matched(self, checker, source, terms, implementation, &arguments)
+    }
+
+    fn impossible_candidates(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        goal: &Goal,
+        root: Term,
+        key: Option<Application>,
+    ) -> Result<bool> {
+        let types = &checker.typed.types;
+        let head = match terms.shape(types, root) {
+            Some(shape) => Head::of_shape(types, root, shape),
+            None if terms.is_deferred_object(root) => {
+                Head::Object(object_principal(types, terms, root))
+            }
+            None => return Err(Missing("type shape").into()),
+        };
+        let exact = key.and_then(|key| {
+            selection::exact_arguments(types, key.arguments).then_some(key.arguments)
+        });
+        self.refute_goal_candidates(
+            checker,
+            source,
+            terms,
+            (goal, root, head, exact),
+            ReservationPolicy::IncludeAsCandidates,
+            |this, checker, source, terms, implementation, arguments| {
+                let owner = implementation.owner;
+                if impossible_sized_parameter(checker, source, terms, owner, arguments)? {
+                    return Ok(true);
+                }
+                this.impossible_predicates(checker, source, terms, owner, arguments)
+            },
+        )
     }
 
     fn impossible_projection_eq(
@@ -1017,37 +1126,17 @@ impl OverlapProof {
         checker: &mut Checker<'_>,
         source: Site,
         terms: &mut Terms,
-        (member, subject, lifetimes, arguments): (DefId, Term, List, Vec<Argument>),
+        (goal, member): (&Goal, DefId),
         expected: TypeId,
     ) -> Result<bool> {
-        let definition = checker.typed.types.declaring_trait(member);
-        if checker.family(member).is_some() || self.depth >= 64 || self.work >= 1_000_000 {
+        let definition = goal.definition;
+        if checker.family(member).is_some()
+            || self.depth >= 64
+            || self.work >= 1_000_000
+            || !self.is_ordinary_trait(checker, definition)
+        {
             return Ok(false);
         }
-        let imported = checker.graph.def(definition).site.is_none();
-        let ordinary = *self.ordinary_traits.entry(definition).or_insert_with(|| {
-            let def = checker.graph.def(definition);
-            def.kind == Kind::Trait
-                && (!imported
-                    || checker
-                        .graph
-                        .metadata
-                        .as_ref()
-                        .is_some_and(|metadata| metadata.locate(definition).is_some()))
-                && !checker.is_auto_trait(definition)
-                && !checker.graph.source_trait_has_builtin_impls(definition)
-        });
-        if !ordinary {
-            return Ok(false);
-        }
-        let goal = Goal {
-            definition,
-            assumption_only: false,
-            origin: None,
-            subject,
-            lifetimes,
-            arguments,
-        };
         let root = terms.root(goal.subject);
         let Some(shape) = terms.shape(&checker.typed.types, root) else {
             return Ok(false);
@@ -1055,181 +1144,76 @@ impl OverlapProof {
         if matches!(shape, Shape::Object(..)) {
             return Ok(false);
         }
-        if std::iter::once(goal.subject)
-            .chain(
-                goal.arguments
-                    .iter()
-                    .filter_map(|argument| match *argument {
-                        Argument::Type(ty) => Some(ty),
-                        Argument::Const(_) => None,
-                    }),
-            )
-            .any(|input| could_be_downstream_local(checker, terms, input, 0))
-        {
-            return Ok(false);
-        }
-        if imported {
-            let fundamental = checker
-                .graph
-                .policy_flag(definition, crate::names::api_policy::FUNDAMENTAL);
-            if !fundamental && !has_local_impl_input(checker, terms, &goal) {
-                return Ok(false);
-            }
-            checker.demand_impls_for_shape(source, definition, Some(shape))?;
-        }
-        let types = &mut checker.typed.types;
-        let head = Head::of_shape(types, root, shape);
-        if checker
-            .typed
-            .traits
-            .reservations
-            .as_ref()
-            .is_some_and(|buckets| {
-                [head, Head::Parameter].into_iter().any(|head| {
-                    buckets
-                        .get(&(definition, head))
-                        .is_some_and(|list| !list.as_slice().is_empty())
-                })
-            })
-        {
-            return Ok(false);
-        }
-        let arguments = selection::ArgumentKey::new(
-            None,
-            selection::nominal_term_arguments(types, terms, root),
-        );
-        let start = self.candidates.len();
-        for head in [head, Head::Parameter] {
-            let bucket = (definition, Some(head));
-            self.arguments
-                .prepare(&checker.typed, bucket, false, arguments);
-            if let Some(groups) = self.arguments.matching(bucket, false, arguments) {
-                self.candidates
-                    .extend(groups.into_iter().flatten().copied());
-            } else {
-                self.candidates.extend_from_slice(
-                    checker
-                        .typed
-                        .traits
-                        .candidates_for((definition, head), false),
-                );
-            }
-        }
-        self.depth += 1;
-        let result = self.refute_projection_candidates(
-            checker,
-            source,
-            terms,
-            (&goal, member, expected),
-            start,
-        );
-        self.depth -= 1;
-        self.candidates.truncate(start);
-        result
-    }
-
-    fn refute_projection_candidates(
-        &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
-        (goal, member, expected): (&Goal, DefId, TypeId),
-        start: usize,
-    ) -> Result<bool> {
-        for slot in start..self.candidates.len() {
-            if self.work >= 1_000_000 {
-                return Ok(false);
-            }
-            self.work += 1;
-            let implementation =
-                checker.typed.traits.implementations[self.candidates[slot] as usize];
-            if checker
-                .graph
-                .policy_flag(implementation.owner, crate::names::api_policy::NEGATIVE)
-            {
-                continue;
-            }
-            let checkpoint = terms.checkpoint();
-            let result = self.refute_projection_candidate(
-                checker,
-                source,
-                terms,
-                (goal, member, expected),
-                implementation,
-            );
-            terms.resolve_checkpoint(checkpoint, false);
-            if !result? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    fn refute_projection_candidate(
-        &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
-        (goal, member, expected): (&Goal, DefId, TypeId),
-        implementation: Implementation,
-    ) -> Result<bool> {
-        let mut projections = Vec::new();
-        let (header, arguments) =
-            instantiate_header(checker, source, terms, implementation, &mut projections)?;
-        match relate_inputs(&checker.typed.types, terms, &header, goal) {
-            Err(Failure::Mismatch | Failure::Occurs) => return Ok(true),
-            Err(Failure::Budget) => return Err(checker.error(source, Failure::Budget.message())),
-            Err(_) => return Ok(false),
-            Ok(()) => {}
-        }
-        if !projections.is_empty()
-            && !self
-                .projections
-                .get_or_insert_with(Box::default)
-                .project_overlap_inputs(checker, source, terms, projections)?
-        {
-            return Ok(true);
-        }
-        let Some(definition) = checker
-            .typed
-            .traits
-            .results
-            .as_ref()
-            .and_then(|results| results.find_definition(implementation.owner, member))
-        else {
-            return Ok(false);
-        };
-        if checker
-            .graph
-            .policy_flag(definition, crate::names::api_policy::DEFAULT)
-        {
-            return Ok(false);
-        }
-        let template = checker.complete_selected_type(source, definition)?;
-        if checker.typed.types.contains_projection(template) {
-            return Ok(false);
-        }
-        let actual = proof::substitute_type(
-            checker,
-            source,
-            terms,
-            template,
-            Some(implementation.owner),
-            &[],
-            &arguments,
-        )?;
-        match terms.relate(
-            &checker.typed.types,
-            actual,
-            expected.into(),
-            Relation::TraitEqual,
-            true,
+        if !matches!(
+            Self::prepare_closed_orphan_scope(checker, source, terms, goal, Some(shape))?,
+            OrphanScope::Ready
         ) {
-            Err(Failure::Mismatch | Failure::Occurs) => Ok(true),
-            Err(Failure::Budget) => Err(checker.error(source, Failure::Budget.message())),
-            Ok(()) | Err(_) => Ok(false),
+            return Ok(false);
         }
+        let head = Head::of_shape(&checker.typed.types, root, shape);
+        self.refute_goal_candidates(
+            checker,
+            source,
+            terms,
+            (goal, root, head, None),
+            ReservationPolicy::AbortIfPresent,
+            |_, checker, source, terms, implementation, arguments| {
+                let Some(definition) = checker
+                    .typed
+                    .traits
+                    .results
+                    .as_ref()
+                    .and_then(|results| results.find_definition(implementation.owner, member))
+                else {
+                    return Ok(false);
+                };
+                // A `default type` can be specialized by a narrower impl.
+                if checker
+                    .graph
+                    .policy_flag(definition, crate::names::api_policy::DEFAULT)
+                {
+                    return Ok(false);
+                }
+                let template = checker.complete_selected_type(source, definition)?;
+                if checker.typed.types.contains_projection(template) {
+                    return Ok(false);
+                }
+                let actual = proof::substitute_type(
+                    checker,
+                    source,
+                    terms,
+                    template,
+                    Some(implementation.owner),
+                    &[],
+                    arguments,
+                )?;
+                match terms.relate(
+                    &checker.typed.types,
+                    actual,
+                    expected.into(),
+                    Relation::TraitEqual,
+                    true,
+                ) {
+                    Err(Failure::Mismatch | Failure::Occurs) => Ok(true),
+                    Err(Failure::Budget) => Err(checker.error(source, Failure::Budget.message())),
+                    Ok(()) | Err(_) => Ok(false),
+                }
+            },
+        )
     }
+}
+
+#[derive(Clone, Copy)]
+enum OrphanScope {
+    Ready,
+    Downstream,
+    Foreign,
+}
+
+#[derive(Clone, Copy)]
+enum ReservationPolicy {
+    IncludeAsCandidates,
+    AbortIfPresent,
 }
 
 fn universal_slice_negative(

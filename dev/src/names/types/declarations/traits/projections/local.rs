@@ -1296,119 +1296,102 @@ impl LocalProjections {
         let types = &checker.typed.types;
         let traits = &checker.typed.traits;
         let mut sole = None;
-        let mut multiple = false;
-        // Inspect just the first two compatible positive headers. Keep this
-        // fixed-depth probe independent of the ordered candidate path below.
-        'scan: for bucket in buckets.clone() {
-            for group in traits.proof_candidates(bucket, false, indexed.into()) {
-                for &index in group {
-                    let implementation = traits.implementations[index as usize];
-                    if positive(implementation)
-                        && super::super::proof::compatible_header(
-                            types,
-                            terms,
-                            implementation.application,
-                            root,
-                            None,
-                            &goal.arguments,
-                        )
-                        && sole.replace(implementation).is_some()
-                    {
-                        multiple = true;
-                        break 'scan;
+        let mut filtered = Vec::new();
+        // Filter compatible positive headers once in exact bucket-then-index
+        // order. The common 0-or-1 candidate path avoids allocating `filtered`.
+        for bucket in buckets {
+            let counts = traits
+                .proof_candidates(bucket, false, indexed.into())
+                .map(<[u32]>::len);
+            let mut positions = [0; 4];
+            while let Some(index) =
+                traits.next_proof_candidate(bucket, false, indexed.into(), counts, &mut positions)
+            {
+                let implementation = traits.implementations[index as usize];
+                if !positive(implementation)
+                    || !super::super::proof::compatible_header(
+                        types,
+                        terms,
+                        implementation.application,
+                        root,
+                        None,
+                        &goal.arguments,
+                    )
+                {
+                    continue;
+                }
+                if let Some(previous) = sole {
+                    if filtered.is_empty() {
+                        filtered.push(previous);
                     }
+                    filtered.push(implementation);
+                } else {
+                    sole = Some(implementation);
                 }
             }
         }
-        if !multiple {
+        if filtered.is_empty() {
             return Ok(sole);
         }
         let selected = {
             let mut selected = None;
             let mut confirmed = false;
-            for bucket in buckets {
-                let counts = checker
-                    .typed
-                    .traits
-                    .proof_candidates(bucket, false, indexed.into())
-                    .map(<[u32]>::len);
-                let mut positions = [0; 4];
-                while let Some(index) = checker.typed.traits.next_proof_candidate(
-                    bucket,
-                    false,
-                    indexed.into(),
-                    counts,
-                    &mut positions,
-                ) {
-                    let implementation = checker.typed.traits.implementations[index as usize];
-                    if !positive(implementation)
-                        || !super::super::proof::compatible_header(
-                            &checker.typed.types,
-                            terms,
-                            implementation.application,
-                            root,
-                            None,
-                            &goal.arguments,
-                        )
-                    {
-                        continue;
+            for implementation in filtered {
+                match proof.projection_header(
+                    checker,
+                    source,
+                    terms,
+                    goal,
+                    implementation,
+                    ProjectionHeader {
+                        nesting,
+                        ..ProjectionHeader::default()
+                    },
+                )? {
+                    Err(Failure::EscapingTraitBinder) => {
+                        *escapes_binder = true;
+                        return Ok(None);
                     }
-                    match proof.projection_header(
-                        checker,
-                        source,
-                        terms,
-                        goal,
-                        implementation,
-                        ProjectionHeader {
-                            nesting,
-                            ..ProjectionHeader::default()
-                        },
-                    )? {
-                        Err(Failure::EscapingTraitBinder) => {
-                            *escapes_binder = true;
+                    Err(Failure::Unresolved) => return Ok(None),
+                    Err(_) => {}
+                    Ok(_) => {
+                        // The nominal or tuple head is considered before
+                        // blanket implementations. If every alternative
+                        // fails its predicates, the first header is still
+                        // the only possible source of inference. Its own
+                        // conditions can depend on that inference and are
+                        // required again on the selected parent.
+                        let Some(previous) = selected else {
+                            selected = Some(implementation);
+                            continue;
+                        };
+                        let Some(assumptions) = assumptions else {
                             return Ok(None);
+                        };
+                        if !proof.projection_candidate_viable(
+                            checker,
+                            source,
+                            terms,
+                            assumptions,
+                            goal,
+                            implementation,
+                        )? {
+                            continue;
                         }
-                        Err(Failure::Unresolved) => return Ok(None),
-                        Err(_) => {}
-                        Ok(_) => {
-                            // The nominal or tuple head is considered before
-                            // blanket implementations. If every alternative
-                            // fails its predicates, the first header is still
-                            // the only possible source of inference. Its own
-                            // conditions can depend on that inference and are
-                            // required again on the selected parent.
-                            let Some(previous) = selected else {
-                                selected = Some(implementation);
-                                continue;
-                            };
-                            let Some(assumptions) = assumptions else {
-                                return Ok(None);
-                            };
-                            if !proof.projection_candidate_viable(
+                        if confirmed
+                            || proof.projection_candidate_viable(
                                 checker,
                                 source,
                                 terms,
                                 assumptions,
                                 goal,
-                                implementation,
-                            )? {
-                                continue;
-                            }
-                            if confirmed
-                                || proof.projection_candidate_viable(
-                                    checker,
-                                    source,
-                                    terms,
-                                    assumptions,
-                                    goal,
-                                    previous,
-                                )?
-                            {
-                                return Ok(None);
-                            }
-                            selected = Some(implementation);
-                            confirmed = true;
+                                previous,
+                            )?
+                        {
+                            return Ok(None);
                         }
+                        selected = Some(implementation);
+                        confirmed = true;
                     }
                 }
             }

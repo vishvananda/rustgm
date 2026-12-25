@@ -188,6 +188,7 @@ struct ProofWork {
     assumptions: Assumptions,
     rebase: Option<Box<regions::substitute::WitnessRebase>>,
     callable_alias: Option<Box<specialization::CallableAliasWork>>,
+    opaque_walk: Option<Box<specialization::OpaqueWalk>>,
 }
 
 impl ProofWork {

@@ -1433,7 +1433,35 @@ fn write_predicates(
     encoder: &mut TypeEncoder,
     out: &mut Writer,
 ) -> WireResult<()> {
-    write_predicates_with_arguments(predicates, graph, typed, exports, encoder, out, None)
+    write_predicates_inner(
+        predicates,
+        graph,
+        typed,
+        exports,
+        encoder,
+        out,
+        (None, None),
+    )
+}
+
+fn write_trait_predicates(
+    owner: DefId,
+    predicates: &[(Site, regions::Predicate)],
+    graph: &Graph,
+    typed: &TypedCrate,
+    exports: &mut Exports,
+    encoder: &mut TypeEncoder,
+    out: &mut Writer,
+) -> WireResult<()> {
+    write_predicates_inner(
+        predicates,
+        graph,
+        typed,
+        exports,
+        encoder,
+        out,
+        (None, Some(owner)),
+    )
 }
 
 fn write_predicates_with_arguments(
@@ -1445,34 +1473,63 @@ fn write_predicates_with_arguments(
     out: &mut Writer,
     arguments: Option<&traits::ConstArguments>,
 ) -> WireResult<()> {
+    write_predicates_inner(
+        predicates,
+        graph,
+        crate_data,
+        exports,
+        encoder,
+        out,
+        (arguments, None),
+    )
+}
+
+const IMPLIED_SUPERTRAIT_PREDICATE: u8 = 0x80;
+
+fn write_predicates_inner(
+    predicates: &[(Site, regions::Predicate)],
+    graph: &Graph,
+    crate_data: &TypedCrate,
+    exports: &mut Exports,
+    encoder: &mut TypeEncoder,
+    out: &mut Writer,
+    (arguments, trait_owner): (Option<&traits::ConstArguments>, Option<DefId>),
+) -> WireResult<()> {
     out.count(predicates.len())?;
     let types = &crate_data.types;
-    for &(site, predicate) in predicates {
-        let predicate = if let regions::Predicate::ForAll(id) = predicate {
-            let clause = crate_data.quantified(id);
-            out.byte(6);
-            out.word(clause.regions);
-            clause.predicate
+    for (index, &(site, predicate)) in predicates.iter().enumerate() {
+        let supertrait = if trait_owner
+            .is_some_and(|def| crate_data.traits.is_supertrait_predicate(def, index))
+        {
+            IMPLIED_SUPERTRAIT_PREDICATE
         } else {
-            predicate
+            0
+        };
+        let (predicate, tag_flag) = if let regions::Predicate::ForAll(id) = predicate {
+            let clause = crate_data.quantified(id);
+            out.byte(6 | supertrait);
+            out.word(clause.regions);
+            (clause.predicate, 0)
+        } else {
+            (predicate, supertrait)
         };
         match predicate {
             regions::Predicate::Region(longer, shorter) => {
-                out.byte(0);
+                out.byte(tag_flag);
                 types::write_region(out, longer)?;
                 types::write_region(out, shorter)?;
             }
             regions::Predicate::Type(ty, lifetime) => {
-                out.byte(1);
+                out.byte(1 | tag_flag);
                 out.word(encoder.index(types, ty));
                 types::write_region(out, lifetime)?;
             }
             regions::Predicate::WellFormed(ty) => {
-                out.byte(2);
+                out.byte(2 | tag_flag);
                 out.word(encoder.index(types, ty));
             }
             regions::Predicate::Capability(ty, capability, cause) => {
-                out.byte(3);
+                out.byte(3 | tag_flag);
                 out.word(encoder.index(types, ty));
                 out.byte(
                     u8::try_from(
@@ -1500,7 +1557,7 @@ fn write_predicates_with_arguments(
                         BoundConst::None => 4,
                         BoundConst::Conditional => 7,
                         BoundConst::Always => 8,
-                    },
+                    } | tag_flag,
                 );
                 exports.reference(graph, application.definition).write(out);
                 traits::write_application(
@@ -1514,7 +1571,7 @@ fn write_predicates_with_arguments(
                 )?;
             }
             regions::Predicate::ProjectionEq(left, right) => {
-                out.byte(5);
+                out.byte(5 | tag_flag);
                 out.word(encoder.index(types, left));
                 out.word(encoder.index(types, right));
             }
@@ -1564,8 +1621,17 @@ fn read_predicates_for(
     owner: Option<DefId>,
 ) -> WireResult<Vec<(Site, regions::Predicate)>> {
     (0..input.row.count(2)?)
-        .map(|_| {
-            let mut tag = input.row.byte()?;
+        .map(|index| {
+            let raw_tag = input.row.byte()?;
+            let implied_supertrait = raw_tag & IMPLIED_SUPERTRAIT_PREDICATE != 0;
+            let mut tag = raw_tag & !IMPLIED_SUPERTRAIT_PREDICATE;
+            if implied_supertrait {
+                let Some(trait_def) = owner.filter(|def| typed.traits.schemas.contains_key(def))
+                else {
+                    return Err("invalid metadata supertrait predicate origin");
+                };
+                typed.traits.record_supertrait_predicate(trait_def, index);
+            }
             let quantifier = if tag == 6 {
                 let regions = input.row.word()?;
                 if regions > 65_536 {

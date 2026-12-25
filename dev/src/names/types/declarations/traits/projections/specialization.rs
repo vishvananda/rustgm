@@ -1,12 +1,20 @@
 use super::{
-    Application, Assumptions, Checker, DefId, DeferredProjection, Evidence, Goal, List, NonZeroU32,
-    Region, Relation, Result, Shape, Site, Substitute, Terms, TypeId, regions,
+    Application, Assumptions, Checker, DefId, DeferredProjection, Evidence, Goal, HashSet, List,
+    NonZeroU32, Region, Relation, Result, Shape, Site, Substitute, Terms, TypeId, regions,
 };
+use crate::names::types::store::Child;
 
 #[derive(Default)]
 pub(super) struct CallableAliasWork {
     starts: Vec<NonZeroU32>,
     substitute: regions::substitute::Substituter,
+}
+
+#[derive(Default)]
+pub(super) struct OpaqueWalk {
+    pending: Vec<TypeId>,
+    visited: HashSet<TypeId>,
+    opaques: Vec<TypeId>,
 }
 
 impl Checker<'_> {
@@ -465,67 +473,96 @@ impl Checker<'_> {
             .take()
             .unwrap_or_default();
         work.regions.start(binders, 0, &[]);
-        let opaques = self.collect_projection_opaques(goal);
+        let mut extended = false;
         let evidence = (|| {
-            for opaque in &opaques {
-                work.assumptions
-                    .extend_opaque_contract(self, site, *opaque)?;
+            let work_ref = &mut *work;
+            if self.collect_projection_opaques(site, goal, &mut work_ref.opaque_walk)? {
+                extended = true;
+                if let Some(walk) = &work_ref.opaque_walk {
+                    for &opaque in &walk.opaques {
+                        work_ref
+                            .assumptions
+                            .extend_opaque_contract(self, site, opaque)?;
+                    }
+                }
             }
-            work.solver.check_application(
+            work_ref.solver.check_application(
                 self,
                 site,
-                &mut work.terms,
-                &work.assumptions,
+                &mut work_ref.terms,
+                &work_ref.assumptions,
                 goal,
-                &mut work.regions,
+                &mut work_ref.regions,
             )
         })();
-        if !opaques.is_empty() {
+        if extended {
             work.assumptions.clear();
         }
         self.typed.traits.results_mut()?.projections.scratch = Some(work);
         evidence
     }
 
-    fn collect_projection_opaques(&self, goal: Application) -> Vec<TypeId> {
+    fn collect_projection_opaques(
+        &mut self,
+        site: Site,
+        goal: Application,
+        scratch: &mut Option<Box<OpaqueWalk>>,
+    ) -> Result<bool> {
         let types = &self.typed.types;
-        let push_args = |pending: &mut Vec<TypeId>, args: List| {
-            for &arg in types.arguments.get(args) {
-                if let super::super::super::generics::Argument::Type(inner) = arg
-                    && let Some(inner) = inner.concrete()
-                {
-                    pending.push(inner);
-                }
-            }
-        };
-        let mut pending = vec![goal.subject];
-        push_args(&mut pending, goal.arguments);
-        let mut opaques = Vec::new();
-        while let Some(ty) = pending.pop() {
-            match types.get(ty) {
-                Shape::Opaque(..) => {
-                    if !opaques.contains(&ty) {
-                        opaques.push(ty);
-                    }
-                }
-                Shape::Reference(_, _, inner)
-                | Shape::Pointer(_, inner)
-                | Shape::Slice(inner)
-                | Shape::Array(inner, _)
-                | Shape::DependentArray(inner, _)
-                | Shape::Pattern(inner, _) => pending.push(inner),
-                Shape::Tuple(items) => pending.extend_from_slice(types.lists.get(items)),
-                Shape::Aggregate(_, _, _, args) | Shape::Future(_, _, args) => {
-                    push_args(&mut pending, args);
-                }
-                Shape::Projection(_, base, _, args) => {
-                    pending.push(base);
-                    push_args(&mut pending, args);
-                }
-                _ => {}
-            }
+        let mut any_opaque = types.contains_opaque(goal.subject);
+        if !any_opaque {
+            types.for_each_type_argument(goal.arguments, |inner| {
+                any_opaque |= types.contains_opaque(inner);
+            });
         }
-        opaques
+        if !any_opaque {
+            return Ok(false);
+        }
+        let walk = scratch.get_or_insert_with(Box::default);
+        walk.pending.clear();
+        walk.visited.clear();
+        walk.opaques.clear();
+        if types.contains_opaque(goal.subject) {
+            walk.pending.push(goal.subject);
+        }
+        types.for_each_type_argument(goal.arguments, |inner| {
+            if types.contains_opaque(inner) {
+                walk.pending.push(inner);
+            }
+        });
+        while let Some(ty) = walk.pending.pop() {
+            self.spend_trait_work(site)?;
+            if !walk.visited.insert(ty) {
+                continue;
+            }
+            let types = &self.typed.types;
+            let push = |child: TypeId, pending: &mut Vec<TypeId>| {
+                if types.contains_opaque(child) {
+                    pending.push(child);
+                }
+            };
+            types.for_each_child(ty, |child| match child {
+                Child::Direct(inner) | Child::Pattern(inner) => push(inner, &mut walk.pending),
+                Child::Opaque(_) => walk.opaques.push(ty),
+                Child::Future(args) => {
+                    types.for_each_type_argument(args, |inner| push(inner, &mut walk.pending));
+                }
+                Child::Projection(base, args) => {
+                    push(base, &mut walk.pending);
+                    types.for_each_type_argument(args, |inner| push(inner, &mut walk.pending));
+                }
+                Child::Function(..)
+                | Child::Object(_)
+                | Child::Item(..)
+                | Child::Closure(..)
+                | Child::Generator(..)
+                | Child::Coroutine(_) => {}
+            });
+        }
+        if walk.visited.capacity() > 1024 {
+            walk.visited = HashSet::default();
+        }
+        Ok(!walk.opaques.is_empty())
     }
 
     fn resolve_storage_projection(
