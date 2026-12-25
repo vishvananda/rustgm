@@ -1659,20 +1659,16 @@ impl TraitProof {
                     ProjectionDeduction::Parameter
                         | ProjectionDeduction::Preview
                         | ProjectionDeduction::Premise(Some(_))
-                ) && checker.for_lowir
-                    && !checker.inspect_traits
-                    && projections::LocalProjections::preview_projection_shapes(
-                        (&mut Self::default(), false),
-                        checker,
-                        (source, request.depth),
-                        terms,
-                        Some(assumptions),
-                        vec![DeferredProjection {
-                            arguments: goal.arguments,
-                            ..request
-                        }],
-                    )?
-                {
+                ) && Self::preview_deferred_deduction(
+                    checker,
+                    source,
+                    terms,
+                    assumptions,
+                    DeferredProjection {
+                        arguments: goal.arguments,
+                        ..request
+                    },
+                )? {
                     if let ProjectionDeduction::Premise(Some(complete)) = &mut deduction {
                         **complete = false;
                     }
@@ -1726,55 +1722,35 @@ impl TraitProof {
             } else {
                 None
             };
+            let request_depth = request.depth;
+            let request_result = request.result;
             let ty = if let Some(outer) = outer {
-                let (output, assumed) = if checker.async_closure_projection(request.member, outer) {
-                    let output = self.async_closure_result(
-                        (checker, source, terms),
-                        assumptions,
-                        request.member,
+                let (ty, assumed) = match self.complete_outer_deduction(
+                    (checker, source, terms),
+                    assumptions,
+                    (
+                        DeferredProjection {
+                            arguments: goal.arguments,
+                            ..request
+                        },
+                        application,
                         outer,
-                        family.map_or(List::EMPTY, |family| family.0),
-                    )?;
-                    (output, false)
-                } else if checker.source_builtin_output(request.member, outer.subject) {
-                    // Callable proof also supplies the output for this
-                    // concrete closure, item, or function pointer.
-                    let output =
-                        self.project_call_output(checker, source, terms, assumptions, outer)?;
-                    (output, false)
-                } else {
-                    let outcome = if outer == application {
-                        self.select_key(checker, source, terms, assumptions, &goal, Some(outer))?
-                    } else {
-                        let goal = Goal::from_application(&checker.typed.types, outer);
-                        self.select_key(checker, source, terms, assumptions, &goal, Some(outer))?
-                    };
-                    let evidence = match outcome {
-                        Outcome::Proven(evidence) => evidence,
-                        Outcome::Missing => return Ok(None),
-                        Outcome::Partial | Outcome::Deferred => return Ok(Some(false)),
-                    };
-                    let assumed = matches!(evidence, Evidence::Assumed(_));
-                    let output = Self::result_from_evidence(
-                        checker,
-                        source,
-                        assumptions,
-                        request.member,
-                        evidence,
                         family,
-                    )?;
-                    (output, assumed)
-                };
-                let Some(ty) = output else {
-                    return Ok(None);
+                    ),
+                    matches!(deduction, ProjectionDeduction::Preview),
+                )? {
+                    OuterDeduction::Resolved { ty, assumed } => (ty, assumed),
+                    OuterDeduction::Previewed => continue,
+                    OuterDeduction::Deferred => return Ok(Some(false)),
+                    OuterDeduction::Missing => return Ok(None),
                 };
                 // An assumed output is in the caller's frame, also when its
                 // application names no region. Its free slots stay outside
                 // the premise's binders and the projection's own binders.
                 let binders = if assumed {
-                    request.depth + self.premise_binders
+                    request_depth + self.premise_binders
                 } else {
-                    request.depth
+                    request_depth
                 };
                 if binders != 0 && checker.typed.types.has_regions(ty) {
                     substitute.reset();
@@ -1799,7 +1775,7 @@ impl TraitProof {
             };
             match terms.relate(
                 &checker.typed.types,
-                request.result,
+                request_result,
                 ty.into(),
                 Relation::TraitEqual,
                 true,
@@ -1813,6 +1789,122 @@ impl TraitProof {
             }
         }
         Ok(Some(true))
+    }
+
+    fn complete_outer_deduction(
+        &mut self,
+        (checker, source, terms): ProofContext<'_, '_>,
+        assumptions: &Assumptions,
+        (mut request, application, outer, family): (
+            DeferredProjection,
+            Application,
+            Application,
+            Option<(List, List)>,
+        ),
+        preview: bool,
+    ) -> Result<OuterDeduction> {
+        let async_closure = checker.async_closure_projection(request.member, outer);
+        if async_closure || checker.source_builtin_output(request.member, outer.subject) {
+            let outer = if outer.contains_projection(&checker.typed.types) {
+                self.normalize_application(checker, source, assumptions, outer)?
+            } else {
+                outer
+            };
+            let output = if async_closure {
+                self.async_closure_result(
+                    (checker, source, terms),
+                    assumptions,
+                    request.member,
+                    outer,
+                    family.map_or(List::EMPTY, |family| family.0),
+                )?
+            } else {
+                // Callable proof also supplies the output for this
+                // concrete closure, item, or function pointer.
+                self.project_call_output(checker, source, terms, assumptions, outer)?
+            };
+            return Ok(
+                output.map_or(OuterDeduction::Missing, |ty| OuterDeduction::Resolved {
+                    ty,
+                    assumed: false,
+                }),
+            );
+        }
+        let goal = if outer == application {
+            Goal {
+                definition: checker.typed.types.declaring_trait(request.member),
+                subject: request.subject,
+                lifetimes: request.regions,
+                arguments: std::mem::take(&mut request.arguments),
+                assumption_only: false,
+                origin: None,
+            }
+        } else {
+            Goal::from_application(&checker.typed.types, outer)
+        };
+        let outcome = self.select_key(checker, source, terms, assumptions, &goal, Some(outer))?;
+        let evidence = match outcome {
+            Outcome::Proven(evidence) => evidence,
+            Outcome::Missing => return Ok(OuterDeduction::Missing),
+            Outcome::Partial | Outcome::Deferred => {
+                if outer == application {
+                    request.arguments = goal.arguments;
+                }
+                if preview
+                    && Self::preview_deferred_deduction(
+                        checker,
+                        source,
+                        terms,
+                        assumptions,
+                        request,
+                    )?
+                {
+                    return Ok(OuterDeduction::Previewed);
+                }
+                return Ok(OuterDeduction::Deferred);
+            }
+        };
+        let assumed = matches!(evidence, Evidence::Assumed(_));
+        let mut output = Self::result_from_evidence(
+            checker,
+            source,
+            assumptions,
+            request.member,
+            evidence,
+            family,
+        )?;
+        if assumed
+            && let Some(ty) = output
+            && checker.typed.types.contains_projection(ty)
+        {
+            output = Some(self.normalize_constraint_type(checker, source, assumptions, ty)?);
+        }
+        Ok(
+            output.map_or(OuterDeduction::Missing, |ty| OuterDeduction::Resolved {
+                ty,
+                assumed,
+            }),
+        )
+    }
+
+    fn preview_deferred_deduction(
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        request: DeferredProjection,
+    ) -> Result<bool> {
+        if !checker.for_lowir || checker.inspect_traits {
+            return Ok(false);
+        }
+        projections::LocalProjections::preview_projection_shapes(
+            (&mut Self::default(), false),
+            checker,
+            (source, request.depth),
+            terms,
+            Some(assumptions),
+            vec![request],
+        )
     }
 
     pub(super) fn result_from_evidence(
@@ -1878,4 +1970,11 @@ impl TraitProof {
             }
         }
     }
+}
+
+enum OuterDeduction {
+    Resolved { ty: TypeId, assumed: bool },
+    Previewed,
+    Deferred,
+    Missing,
 }

@@ -260,7 +260,11 @@ impl Attributes {
                         "reachable type does not implement Debug",
                     )?;
                 }
-            } else {
+            } else if !graph
+                .expansion
+                .as_ref()
+                .is_some_and(|expansion| expansion.item_from_external_macro(graph, site))
+            {
                 self.lint(
                     graph,
                     site.file,

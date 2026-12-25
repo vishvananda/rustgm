@@ -434,6 +434,7 @@ impl Body<'_, '_> {
             self.binder.clone(),
         )
         .with_const_capture_check(reject_const_captures)
+        .with_scoped_self(self.scoped_self)
         .with_local_projections(&mut self.scratch.local_projections)
         .with_projection_assumptions(&self.scratch.trait_work.assumptions)
         .trait_goal_with_arguments(

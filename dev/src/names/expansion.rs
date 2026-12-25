@@ -400,9 +400,58 @@ impl Expanded {
 
     pub(super) fn invocation_at(&self, file: FileId, offset: Offset) -> Option<(FileId, Offset)> {
         let origin = self.origin(Location { file, offset })?;
-        let context = origin.include.or(origin.context)?;
-        let call = &self.calls[context.get() as usize - 1];
-        Some((call.site.file, call.original.start))
+        if let Some(context) = origin.include.or(origin.context) {
+            let call = &self.calls[context.get() as usize - 1];
+            return Some((call.site.file, call.original.start));
+        }
+        // Forwarded macro-argument and desugared tokens inherit lint levels
+        // and dead-code parentage from their caller-side source location.
+        let loc = origin.source_at(offset);
+        (loc.file != file || loc.offset != offset).then_some((loc.file, loc.offset))
+    }
+
+    /// Reports whether the item at `site` was introduced by an external macro
+    /// or derive rather than hand-written or expanded by a local macro.
+    pub(in crate::names) fn item_from_external_macro(&self, graph: &Graph, site: Site) -> bool {
+        let Some(origins) = self.origins.get(site.file.index()) else {
+            return false;
+        };
+        let file = graph.modules.file(site.file);
+        let span = file.span(site.node);
+        let header_end = match graph.syntax(site) {
+            Syntax::Item(id, _) => file.arena.items.records[id.0 as usize]
+                .name
+                .map_or(span.end, |name| name.start)
+                .clamp(span.start, span.end),
+            _ => span.end,
+        };
+        let first = origins.partition_point(|origin| origin.span.end <= span.start);
+        for origin in &origins[first..] {
+            if origin.span.start >= header_end {
+                break;
+            }
+            if self.token_from_external_macro(site.file, origin.span.start) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn token_from_external_macro(&self, file: FileId, offset: Offset) -> bool {
+        if self.generated_by_derive(file, offset) {
+            return true;
+        }
+        let (_, context) = self.physical(Location { file, offset });
+        let Some(call) = context
+            .checked_sub(1)
+            .and_then(|index| self.calls.get(index as usize))
+        else {
+            return false;
+        };
+        matches!(
+            self.records[call.selected as usize].kind,
+            MacroKind::Imported(_) | MacroKind::Procedural(_)
+        )
     }
 
     fn physical(&self, mut location: Location) -> (Location, Context) {
