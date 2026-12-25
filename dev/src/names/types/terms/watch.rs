@@ -8,6 +8,33 @@ pub(in crate::names::types) enum Dependency {
 }
 
 #[derive(Default)]
+pub(super) struct NumericObservers {
+    next_token: u32,
+    waiting: HashMap<u32, Vec<u32>>,
+    ready: Vec<u32>,
+}
+
+impl NumericObservers {
+    pub(super) fn type_changed(&mut self, term: Term, previous: Entry, next: Entry) {
+        match (previous, next) {
+            (Entry::Variable { .. } | Entry::Object(_), Entry::Link(_)) => {
+                if let Some(watchers) = self.waiting.remove(&term.0) {
+                    self.ready.extend(watchers);
+                }
+            }
+            (Entry::Variable { class: before, .. }, Entry::Variable { class: after, .. })
+                if before != after =>
+            {
+                if let Some(watchers) = self.waiting.get(&term.0) {
+                    self.ready.extend_from_slice(watchers);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+#[derive(Default)]
 pub(super) struct Observers {
     waiting: HashMap<Dependency, Vec<u32>>,
     ready: Vec<u32>,
@@ -121,6 +148,54 @@ impl Terms {
         } else {
             self.observers = None;
         }
+    }
+
+    pub(in crate::names::types) fn alloc_numeric_token(&mut self) -> u32 {
+        let numeric = self.numeric_observers.get_or_insert_with(Box::default);
+        let token = numeric.next_token;
+        numeric.next_token = numeric.next_token.wrapping_add(1);
+        token
+    }
+
+    pub(in crate::names::types) fn observe_numeric(&mut self, dependency: Dependency, token: u32) {
+        if let Dependency::Type(root) = dependency {
+            self.numeric_observers
+                .get_or_insert_with(Box::default)
+                .waiting
+                .entry(root)
+                .or_default()
+                .push(token);
+        }
+    }
+
+    pub(in crate::names::types) fn mark_numeric_ready(&mut self, token: u32) {
+        self.numeric_observers
+            .get_or_insert_with(Box::default)
+            .ready
+            .push(token);
+    }
+
+    pub(in crate::names::types) fn has_ready_numeric(&self) -> bool {
+        self.numeric_observers
+            .as_deref()
+            .is_some_and(|numeric| !numeric.ready.is_empty())
+    }
+
+    pub(in crate::names::types) fn take_ready_numeric(&mut self, out: &mut Vec<u32>) {
+        out.clear();
+        if let Some(numeric) = &mut self.numeric_observers {
+            std::mem::swap(out, &mut numeric.ready);
+        }
+    }
+
+    pub(in crate::names::types) fn requeue_numeric_ready(&mut self, token: u32) {
+        if let Some(numeric) = &mut self.numeric_observers {
+            numeric.ready.push(token);
+        }
+    }
+
+    pub(in crate::names::types) fn clear_numeric_observers(&mut self) {
+        self.numeric_observers = None;
     }
 
     pub(in crate::names::types) fn dependencies(

@@ -49,6 +49,23 @@ impl ConstantContext {
     }
 }
 
+#[derive(Default)]
+pub(super) struct DeferredConstants {
+    entries: Vec<DeferredConstant>,
+    sites: super::HashSet<Site>,
+}
+
+impl DeferredConstants {
+    fn push(&mut self, entry: DeferredConstant) {
+        self.sites.insert(entry.site());
+        self.entries.push(entry);
+    }
+
+    fn contains_site(&self, site: Site) -> bool {
+        self.sites.contains(&site)
+    }
+}
+
 pub(super) enum DeferredConstant {
     Trait {
         site: Site,
@@ -1369,12 +1386,13 @@ impl Body<'_, '_> {
         self.scratch
             .deferred_constants
             .get()
-            .is_some_and(|pending| pending.iter().any(|constant| constant.site() == site))
+            .is_some_and(|pending| pending.contains_site(site))
     }
 
     pub(super) fn finish_deferred_constants(&mut self) -> Result<()> {
         if let Some(mut pending) = self.scratch.deferred_constants.take() {
-            for entry in pending.drain(..) {
+            pending.sites.clear();
+            for entry in pending.entries.drain(..) {
                 match entry {
                     DeferredConstant::Trait {
                         site,

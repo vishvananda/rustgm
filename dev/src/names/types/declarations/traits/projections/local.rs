@@ -1185,6 +1185,11 @@ impl LocalProjections {
         {
             return Ok(Some((Selected::Known(application), result.into())));
         }
+        if let Some(result) =
+            Self::deferred_object_associated_result(&checker.typed.types, terms, declaration, goal)
+        {
+            return Ok(Some((Selected::PendingBuiltin, result)));
+        }
         if library
             && let Some(application) = application
             && let Some(result) = checker.builtin_projection(site, declaration, application)?
@@ -1761,7 +1766,7 @@ impl LocalProjections {
         let result = if let Some(alias) = resolved_alias {
             alias.result.into()
         } else if let Some(template) = pending_result {
-            let preview = if checker.for_lowir {
+            let preview = if checker.for_lowir || terms.has_deferred_objects() {
                 self.partial_projection_result(
                     checker,
                     (source, nesting),

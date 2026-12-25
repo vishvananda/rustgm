@@ -133,27 +133,37 @@ impl ContractInputs {
         let mut closure_requirements = HashMap::<Site, Vec<_>>::default();
         let mut next_variable = 1;
         let mut first = 0;
-        for group in typed.regions.chunk_by(|a, b| a.body() == b.body()) {
-            let end = first + group.len();
-            facts.insert(group[0].body(), (next_variable, first..end));
-            first = end;
-            for &fact in group {
+        while first < typed.regions.len() {
+            if let RegionFact::ClosureRequirement {
+                body,
+                enclosing,
+                regions,
+            } = typed.regions[first]
+            {
+                let [longer, shorter] = RegionFact::equality_regions(regions);
+                closure_requirements
+                    .entry(enclosing)
+                    .or_default()
+                    .push((body, Predicate::Region(longer, shorter)));
+                first += 1;
+                continue;
+            }
+            let body = typed.regions[first].body();
+            let start_variable = next_variable;
+            let mut end = first;
+            while end < typed.regions.len() {
+                let fact = typed.regions[end];
+                if matches!(fact, RegionFact::ClosureRequirement { .. }) || fact.body() != body {
+                    break;
+                }
                 match fact {
                     RegionFact::Variable { .. } => next_variable += 1,
-                    RegionFact::ClosureRequirement {
-                        body,
-                        enclosing,
-                        regions,
-                    } => {
-                        let [longer, shorter] = RegionFact::equality_regions(regions);
-                        closure_requirements
-                            .entry(enclosing)
-                            .or_default()
-                            .push((body, Predicate::Region(longer, shorter)));
-                    }
                     _ => captures.collect(fact),
                 }
+                end += 1;
             }
+            facts.insert(body, (start_variable, first..end));
+            first = end;
         }
         Self {
             capture_equalities: captures.inherited_equalities(typed, &facts),

@@ -61,10 +61,6 @@ use super::{
     declarations, instances, ir, layout, patterns, site_key, store, table_slot, terms,
 };
 
-// Operator inputs shared with an enclosing closure call. Comparisons
-// have a fixed boolean result and need only the input equation.
-type NumericOperands = (Site, DefId, Term, Term, Option<(Term, bool, DefId)>);
-
 type PatternSelection = (Site, Option<TypeId>);
 
 type DelayedArgumentBorrow = (u32, Option<NonZeroU32>);
@@ -240,7 +236,7 @@ pub(super) struct BodyScratch {
     transmute_calls: Vec<(Site, Term)>,
     null_argument_calls: OnDemand<Vec<(Site, Term)>>,
     constant_qualifiers: Option<Box<constant::Qualifiers>>,
-    deferred_constants: OnDemand<Vec<constant::DeferredConstant>>,
+    deferred_constants: OnDemand<constant::DeferredConstants>,
     last_constant_array: Option<(declarations::traits::constants::ConstantUse, Term)>,
     last_dependent_array_field: Option<(TypeId, [u32; 2], Term)>,
     tuple_constant_results: Vec<(Site, TypeId)>,
@@ -249,7 +245,7 @@ pub(super) struct BodyScratch {
     nominal_break_values: Option<Box<HashMap<Site, Vec<Site>>>>,
     callable_uses: Vec<(usize, Term)>,
     deferred_callable_inference: OnDemand<Vec<(Site, Term, Term)>>,
-    deferred_numeric_operands: OnDemand<Vec<NumericOperands>>,
+    deferred_numeric_operands: OnDemand<call::DeferredNumericOperands>,
     nonproducing: crate::fasthash::HashSet<Site>,
     // One expression can open an implicit deref and a different written callable.
     generic_predicates: HashMap<(Site, DefId), Vec<Predicate>>,

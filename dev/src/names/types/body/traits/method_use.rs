@@ -34,6 +34,15 @@ impl Body<'_, '_> {
             return Ok(());
         };
         let inputs = terms.item_arguments(types, result, list);
+        let input_roots = (inputs.len() > 8).then(|| {
+            inputs
+                .iter()
+                .filter_map(|&arg| match arg {
+                    Argument::Type(ty) => Some(terms.find_root(ty)),
+                    Argument::Const(_) => None,
+                })
+                .collect::<crate::fasthash::HashSet<_>>()
+        });
         let pending: Vec<_> = goal
             .arguments
             .iter()
@@ -42,11 +51,13 @@ impl Body<'_, '_> {
                     return None;
                 };
                 let input = terms.find_root(input);
-                (terms.variable_class(input) == Some(Class::Any)
-                    && inputs
-                        .iter()
-                        .any(|&arg| matches!(arg, Argument::Type(t) if terms.find_root(t)==input)))
-                .then_some(input)
+                let mentioned = match &input_roots {
+                    Some(roots) => roots.contains(&input),
+                    None => inputs.iter().any(
+                        |&arg| matches!(arg, Argument::Type(t) if terms.find_root(t) == input),
+                    ),
+                };
+                (terms.variable_class(input) == Some(Class::Any) && mentioned).then_some(input)
             })
             .collect();
         for input in pending {
@@ -68,20 +79,31 @@ impl Body<'_, '_> {
         let terms = &self.scratch.terms;
         let types = &self.checker.typed.types;
         let input = terms.find_root(input);
-        if !self.scratch.trait_work.pending.iter().any(|(_, goal)| {
+        let mut matched_higher = false;
+        let mut has_multi_binder = false;
+        let pending_before = self.scratch.trait_work.pending.len();
+        for (_, goal) in &self.scratch.trait_work.pending {
             if !super::dispatch_takes(terms, goal, input) {
-                return false;
+                continue;
             }
             let subject = terms.find_root(goal.subject);
             let signature = match terms.shape(types, subject) {
                 Some(Shape::Item(_, sig, ..)) => terms.find_root(sig),
                 _ => subject,
             };
-            matches!(
-                terms.shape(types, signature),
-                Some(Shape::Function { binders: 1.., .. })
-            )
-        }) {
+            if let Some(Shape::Function { binders: 1.., .. }) = terms.shape(types, signature) {
+                matched_higher = true;
+                if matches!(terms.shape(types, subject), Some(Shape::Item(..)))
+                    && matches!(
+                        terms.shape(types, signature),
+                        Some(Shape::Function { binders: 2.., .. })
+                    )
+                {
+                    has_multi_binder = true;
+                }
+            }
+        }
+        if !matched_higher {
             return Ok(());
         }
         let region = match region {
@@ -103,10 +125,12 @@ impl Body<'_, '_> {
         result?;
         if self.shape(input).1.is_none()
             && self.scratch.terms.variable_class(input) == Some(Class::Any)
+            && (has_multi_binder || self.scratch.trait_work.pending.len() != pending_before)
         {
             let terms = &self.scratch.terms;
             let types = &self.checker.typed.types;
             let mut siblings = Vec::new();
+            let mut seen = crate::fasthash::HashSet::default();
             for (_, goal) in &self.scratch.trait_work.pending {
                 if !super::dispatch_takes(terms, goal, input) {
                     continue;
@@ -128,7 +152,7 @@ impl Body<'_, '_> {
                     let other = terms.find_root(other);
                     if other != input
                         && terms.variable_class(other) == Some(Class::Any)
-                        && !siblings.contains(&other)
+                        && seen.insert(other)
                     {
                         siblings.push(other);
                     }

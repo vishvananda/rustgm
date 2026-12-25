@@ -5,6 +5,17 @@ enum Undo {
     Const(u32, ConstArgument),
 }
 
+fn is_binding_change(previous: Entry, next: Entry) -> bool {
+    matches!(
+        (previous, next),
+        (Entry::Variable { .. } | Entry::Object(_), Entry::Link(_))
+    ) || matches!(
+        (previous, next),
+        (Entry::Variable { class: before, .. }, Entry::Variable { class: after, .. })
+            if before != after
+    )
+}
+
 #[derive(Default)]
 pub(super) struct Journal {
     depth: usize,
@@ -80,16 +91,30 @@ impl Terms {
         }
         journal.depth -= 1;
         if journal.depth == 0 {
-            if commit && let Some(observers) = &mut self.observers {
+            if commit {
                 for change in &journal.changes {
                     match *change {
                         Undo::Type(term, previous) if (term.0 as usize) < checkpoint.entries => {
-                            observers.type_changed(term, previous, self.entries[term.0 as usize]);
+                            let next = self.entries[term.0 as usize];
+                            if is_binding_change(previous, next) {
+                                self.binding_revision += 1;
+                                if let Some(numeric) = &mut self.numeric_observers {
+                                    numeric.type_changed(term, previous, next);
+                                }
+                            }
+                            if let Some(observers) = &mut self.observers {
+                                observers.type_changed(term, previous, next);
+                            }
                         }
                         Undo::Const(index, ConstArgument::Infer(previous))
                             if index == previous && (index as usize) < checkpoint.consts =>
                         {
-                            observers.changed(Dependency::Const(index));
+                            if self.consts[index as usize] != ConstArgument::Infer(index) {
+                                self.binding_revision += 1;
+                            }
+                            if let Some(observers) = &mut self.observers {
+                                observers.changed(Dependency::Const(index));
+                            }
                         }
                         _ => {}
                     }
@@ -160,30 +185,38 @@ impl Terms {
     }
 
     pub(super) fn set_entry(&mut self, term: Term, value: Entry) {
-        let entry = &mut self.entries[term.0 as usize];
-        self.frame.record(term, *entry);
+        let previous = self.entries[term.0 as usize];
+        self.frame.record(term, previous);
         if let Some(journal) = self.journal.get_mut()
             && journal.depth != 0
         {
-            journal.changes.push(Undo::Type(term, *entry));
-        } else if let Some(observers) = &mut self.observers {
-            observers.type_changed(term, *entry, value);
+            journal.changes.push(Undo::Type(term, previous));
+        } else {
+            if is_binding_change(previous, value) {
+                self.binding_revision += 1;
+                if let Some(numeric) = &mut self.numeric_observers {
+                    numeric.type_changed(term, previous, value);
+                }
+            }
+            if let Some(observers) = &mut self.observers {
+                observers.type_changed(term, previous, value);
+            }
         }
-        *entry = value;
+        self.entries[term.0 as usize] = value;
     }
 
     pub(super) fn set_const(&mut self, index: u32, value: ConstArgument) {
-        let entry = &mut self.consts[index as usize];
+        let previous = self.consts[index as usize];
         if let Some(journal) = self.journal.get_mut()
             && journal.depth != 0
         {
-            journal.changes.push(Undo::Const(index, *entry));
-        } else if let Some(observers) = &mut self.observers
-            && *entry == ConstArgument::Infer(index)
-            && *entry != value
-        {
-            observers.changed(Dependency::Const(index));
+            journal.changes.push(Undo::Const(index, previous));
+        } else if previous == ConstArgument::Infer(index) && previous != value {
+            self.binding_revision += 1;
+            if let Some(observers) = &mut self.observers {
+                observers.changed(Dependency::Const(index));
+            }
         }
-        *entry = value;
+        self.consts[index as usize] = value;
     }
 }

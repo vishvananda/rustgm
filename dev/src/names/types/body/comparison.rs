@@ -273,10 +273,7 @@ impl Body<'_, '_> {
             {
                 self.unify(other, expected, site)?;
             } else {
-                self.scratch
-                    .deferred_numeric_operands
-                    .ensure()
-                    .push((site, definition, subject, other, None));
+                self.defer_numeric_operand(site, definition, subject, other, None)?;
             }
         }
         self.finish_comparison_call(

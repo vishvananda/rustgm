@@ -1,9 +1,11 @@
 use super::super::super::proof::{has_previewable_result, substitute_condition_type};
 use super::{
-    Argument, Assumptions, Checker, DefId, DeferredProjection, Failure, Goal, HeaderMatch,
+    Argument, Assumptions, Checker, DefId, DeferredProjection, Failure, Goal, HeaderMatch, List,
     LocalProjections, Predicate, ProjectionHeader, Relation, Result, SelectedImpl, Shape, Site,
     Term, Terms, TraitProof, TypeId, Types,
 };
+use crate::fasthash::HashSet;
+use crate::names::types::store;
 use crate::names::types::terms::Class;
 use std::num::NonZeroU32;
 
@@ -500,6 +502,7 @@ impl LocalProjections {
         // the last one made progress.
         let mut forwarded = None;
         let mut waiting = 0;
+        let mut visited = HashSet::default();
         for _ in 0..128 {
             let Some(projection) = projections.pop() else {
                 return Ok(true);
@@ -519,7 +522,8 @@ impl LocalProjections {
             let direct = forwarded.take() == Some(projection.result);
             let previous = projections.len();
             let types = &checker.typed.types;
-            let subject = terms.shape(types, terms.find_root(goal.subject));
+            let root = terms.find_root(goal.subject);
+            let subject = terms.shape(types, root);
             if assumptions
                 .is_some_and(|assumptions| assumptions.has_quantified_trait(goal.definition))
             {
@@ -572,6 +576,13 @@ impl LocalProjections {
                 // An exact caller equation already establishes this shape.
                 // The surrounding result still owes its full proof.
                 result.into()
+            } else if let Some(object_result) = Self::deferred_object_associated_result(
+                &checker.typed.types,
+                terms,
+                projection.member,
+                &goal,
+            ) {
+                object_result
             } else if nesting == 0
                 && let Some(public) = Self::public_result_shape(
                     checker,
@@ -597,9 +608,7 @@ impl LocalProjections {
                 output
             } else if caller_candidate {
                 return Ok(false);
-            } else if subject.is_none()
-                && terms.variable_class(terms.find_root(goal.subject)) == Some(Class::Any)
-            {
+            } else if subject.is_none() && terms.variable_class(root) == Some(Class::Any) {
                 // As in rustc, an unknown Self selects no implementation: every
                 // header would match it. Let the other projections, which may
                 // fix it, go first, and stop once only such projections remain.
@@ -616,6 +625,9 @@ impl LocalProjections {
                 );
                 continue;
             } else {
+                if !visited.insert((projection.member, root)) {
+                    return Ok(false);
+                }
                 let Some(implementation) = Self::compatible_implementation(
                     (proof, resolve_unbound_impls, assumptions),
                     checker,
@@ -720,6 +732,40 @@ impl LocalProjections {
             }
         }
         Ok(false)
+    }
+
+    /// Reads a unique associated-type equality directly from a deferred trait
+    /// object's bounds while its bound arguments still contain open inference
+    /// variables.
+    pub(super) fn deferred_object_associated_result(
+        types: &Types,
+        terms: &Terms,
+        member: DefId,
+        goal: &Goal,
+    ) -> Option<Term> {
+        if goal.lifetimes != List::EMPTY || !goal.arguments.is_empty() {
+            return None;
+        }
+        let subject = terms.find_root(goal.subject);
+        if !terms.is_deferred_object(subject) {
+            return None;
+        }
+        let bounds = terms.object_bound_terms(types, subject)?;
+        let mut found = None;
+        for (bound, arguments) in bounds {
+            let store::ObjectBound::Equality(bound_member, inputs, result) = bound else {
+                continue;
+            };
+            if bound_member == member
+                && inputs.binders == 0
+                && inputs.lifetimes == List::EMPTY
+                && arguments.is_empty()
+                && found.replace(result).is_some_and(|prev| prev != result)
+            {
+                return None;
+            }
+        }
+        found
     }
 
     fn partial_caller_result(
