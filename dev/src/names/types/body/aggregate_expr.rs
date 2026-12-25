@@ -1367,6 +1367,21 @@ impl Body<'_, '_> {
         )
     }
 
+    // A variant names its own constructor. Aliases and Self supply an
+    // applied struct type with the declaration's sole record variant.
+    fn record_declaration(&self, def: DefId) -> Option<(DefId, TypeId, u32)> {
+        let typed = &self.checker.typed;
+        if let Some(&(ty, variant)) = typed.aggregates.constructors.get(&def) {
+            return Some((def, ty, variant));
+        }
+        let ty = typed.definitions[def.index()]?;
+        let Shape::Aggregate(_, id, _, _) = typed.types.get(ty) else {
+            return None;
+        };
+        let nominal = &typed.aggregates.nominals[id as usize];
+        (!nominal.is_enum).then_some((def, ty, nominal.variants.start))
+    }
+
     pub(super) fn record_constructor(
         &mut self,
         site: Site,
@@ -1397,18 +1412,8 @@ impl Body<'_, '_> {
         }
         let typed = &self.checker.typed;
         let aggregates = &typed.aggregates;
-        let resolved = def.and_then(|def| {
-            if let Some(&constructor) = aggregates.constructors.get(&def) {
-                return Some((def, constructor));
-            }
-            let ty = typed.definitions[def.index()]?;
-            let Shape::Aggregate(_, id, _, _) = typed.types.get(ty) else {
-                return None;
-            };
-            let nominal = &aggregates.nominals[id as usize];
-            (!nominal.is_enum).then_some((def, (ty, nominal.variants.start)))
-        });
-        let Some((constructor, (ty, index))) = resolved else {
+        let resolved = def.and_then(|def| self.record_declaration(def));
+        let Some((constructor, ty, index)) = resolved else {
             return Err(self
                 .checker
                 .error(site, "aggregate path requires a resolved constructor"));
@@ -1463,6 +1468,7 @@ impl Body<'_, '_> {
             hint
         };
         let initializer_reference = self.constant_record_reference(site, ty);
+        let self_path = def.is_some_and(|def| graph.def(def).kind == Kind::SelfType);
         let ty = if self
             .checker
             .graph
@@ -1475,6 +1481,14 @@ impl Body<'_, '_> {
             // The qualifier fixed the aggregate's arguments. Only the
             // field layout comes from the declaration above.
             owner
+        } else if parameters != List::EMPTY && self_path {
+            // Self already names the impl's applied type. Opening fresh
+            // arguments here would let fields choose an unrelated instance
+            // and leave projections of a local record unconstrained.
+            self.checker.check_self_arguments(path)?;
+            let term = Term::from(ty);
+            self.scratch.generic_items.push((path, term));
+            term
         } else if self.checker.flow.regions {
             if let Some(def) =
                 def.filter(|&def| self.checker.graph.def(def).kind == crate::names::Kind::Alias)
@@ -1507,9 +1521,7 @@ impl Body<'_, '_> {
         } else {
             ty.into()
         };
-        if self.checker.inspect_source_types()
-            && def.is_some_and(|def| self.checker.graph.def(def).kind == Kind::SelfType)
-        {
+        if self.checker.inspect_source_types() && self_path {
             self.scratch.nodes.push((path, ty));
         }
         if let (Some((mutable, region)), Some(record)) = (initializer_reference, ty.concrete()) {

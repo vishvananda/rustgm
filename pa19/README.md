@@ -32,7 +32,9 @@ Inside an impl, value-form `Self` selects its actual tuple or unit struct
 constructor, including the impl's type, const and lifetime arguments. It may
 be called or coerced to the matching function pointer. Constructor visibility
 still applies; a record, enum, trait-default Self or ordinary type alias does
-not become a tuple constructor. Reject extra arguments on `Self` and invalid
+not become a tuple constructor. In a record literal, `Self { ... }` keeps the
+impl's type and const arguments even when no expected type reaches the
+initializer. Reject extra arguments on `Self` and invalid
 borrows through its fields. A nested item may use a closed enclosing impl's
 constructor. Nested items cannot capture
 generic parameters from that impl. Check even unused nested items.

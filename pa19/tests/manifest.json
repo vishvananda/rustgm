@@ -17813,6 +17813,19 @@
       "mode": "--emit-lowir"
     },
     {
+      "path": "tests/spec/self-constructors/record-argument.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.self-constructors"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/self-constructors/wrong-type.rs",
       "exit_status": 1,
       "features": [
