@@ -244,31 +244,24 @@ impl<'a> TokenReader<'a> {
                 Tree::ident(&text[if raw { 3 } else { 1 }..], raw, span, flags)
             }
             Kind::Punctuation => {
-                if synthetic {
-                    let span = locate(token.span);
-                    for (index, ch) in text.bytes().enumerate() {
-                        let internal = index + 1 < text.len();
-                        self.stream.push(Tree::punct(
-                            ch,
-                            internal || joint,
-                            span,
-                            if internal { spacing::JOINT } else { flags },
-                        ));
-                    }
-                } else {
-                    for (start, ch) in (token.span.start..token.span.end).zip(text.bytes()) {
-                        let span = locate(Span {
+                let synthetic_span = synthetic.then(|| locate(token.span));
+                let mut byte_offset = token.span.start;
+                for (index, ch) in text.bytes().enumerate() {
+                    let span = synthetic_span.unwrap_or_else(|| {
+                        let start = byte_offset;
+                        byte_offset += 1;
+                        locate(Span {
                             start,
-                            end: start + 1,
-                        });
-                        let internal = start + 1 < token.span.end;
-                        self.stream.push(Tree::punct(
-                            ch,
-                            internal || joint,
-                            span,
-                            if internal { spacing::JOINT } else { flags },
-                        ));
-                    }
+                            end: byte_offset,
+                        })
+                    });
+                    let internal = index + 1 < text.len();
+                    self.stream.push(Tree::punct(
+                        ch,
+                        internal || joint,
+                        span,
+                        if internal { spacing::JOINT } else { flags },
+                    ));
                 }
                 return Ok(());
             }

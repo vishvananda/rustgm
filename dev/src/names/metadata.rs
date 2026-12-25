@@ -950,6 +950,7 @@ pub(crate) struct MetadataInputs {
     artifacts: Vec<Artifact>,
     aliases: Vec<(String, usize)>,
     implementations: Vec<ImplRow>,
+    nominal_constructors: HashMap<DefId, DefId>,
     pub(super) self_check: bool,
 }
 
@@ -1069,6 +1070,7 @@ impl MetadataInputs {
             artifacts,
             aliases,
             implementations: Vec::new(),
+            nominal_constructors: HashMap::default(),
             self_check,
             builtins,
         })

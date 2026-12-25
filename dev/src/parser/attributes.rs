@@ -209,6 +209,7 @@ struct AttributeTokens {
 
 #[derive(Clone, Copy)]
 enum AttributeGroup {
+    Derive,
     ExprLiteral,
     Repr,
 }
@@ -217,8 +218,16 @@ impl AttributeTokens {
     fn unpack(&self, kind: FragmentKind) -> bool {
         match kind {
             FragmentKind::Meta => true,
-            FragmentKind::Path => self.at_path,
-            FragmentKind::Literal => self.inside.is_some() || self.after_value,
+            FragmentKind::Path | FragmentKind::Ty => {
+                self.at_path || matches!(self.inside, Some((_, AttributeGroup::Derive)))
+            }
+            FragmentKind::Literal => {
+                self.after_value
+                    || matches!(
+                        self.inside,
+                        Some((_, AttributeGroup::Repr | AttributeGroup::ExprLiteral))
+                    )
+            }
             // Built-in literal-taking attributes (e.g. `repr`, `target_feature`,
             // `deprecated`, `must_use`, `path`, lint `reason`) accept a single
             // literal forwarded as an `:expr` fragment. Leave rejecting compound
@@ -260,6 +269,7 @@ impl AttributeTokens {
         let name = matches!(token.kind, Kind::Identifier | Kind::RawIdentifier)
             .then(|| text.strip_prefix("r#").unwrap_or(text));
         self.before_group = name.and_then(|word| match word {
+            "derive" | "derive_const" => Some(AttributeGroup::Derive),
             "doc" | "target_feature" | "deprecated" | "allow" | "warn" | "deny" | "forbid"
             | "expect" => Some(AttributeGroup::ExprLiteral),
             "repr" => Some(AttributeGroup::Repr),

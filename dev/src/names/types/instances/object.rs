@@ -679,7 +679,12 @@ impl Selection {
     ) -> Result<()> {
         if checker.typed.types.storage_needs_drop(ty)
             || checker.typed.types.storage_has_parameters(ty)
+            || checker.storage_use_prepared(ty)
         {
+            return Ok(());
+        }
+        checker.prepare_storage_use(ty)?;
+        if checker.typed.types.storage_needs_drop(ty) || checker.storage_use_prepared(ty) {
             return Ok(());
         }
         // A concrete record interned during field substitution (for example,

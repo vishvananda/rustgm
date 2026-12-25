@@ -1912,6 +1912,12 @@ impl Checker<'_> {
         let mut aliases = std::mem::take(&mut self.generics.aliases_with_bounds);
         aliases.sort_unstable();
         let source_sysroot = self.graph.has_source_sysroot();
+        let retain_for_lint = self.attributes.as_ref().is_some_and(|attributes| {
+            attributes.lint_active(
+                self.graph,
+                super::super::attributes::LintKind::PrivateBounds,
+            )
+        });
         for &def in &aliases {
             let source = self.graph.def(def).source_site()?;
             let Syntax::Item(id, _) = self.syntax(source) else {
@@ -1919,7 +1925,8 @@ impl Checker<'_> {
             };
             let item = &self.graph.modules.file(source.file).arena.items.records[id.0 as usize];
             let predicates = self.nominal_predicates(def, source, item)?;
-            if (self.inspect_traits || source_sysroot) && !predicates.is_empty() {
+            if (self.inspect_traits || source_sysroot || retain_for_lint) && !predicates.is_empty()
+            {
                 // Alias bounds can name a projection while elaborating its
                 // template. They are not additional obligations at alias uses.
                 self.typed

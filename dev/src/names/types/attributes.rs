@@ -234,6 +234,7 @@ pub(super) struct Attributes {
     file_levels: Vec<Levels>,
     expectations: Option<Box<Expectations>>,
     site_warnings: Option<Box<crate::fasthash::HashSet<(Site, LintKind)>>>,
+    public_reach: Option<Vec<bool>>,
     pub(super) warnings: Vec<Warning>,
 }
 

@@ -65,6 +65,7 @@ pub(super) struct Resolver {
     pub(super) skipped_parameter_bindings: usize,
     pub(super) residual_targets: HashMap<ScopeId, crate::source::Span>,
     pub(super) generic_default: Option<(Site, ScopeId)>,
+    pub(super) impl_target_enums: HashMap<DefId, super::resolve::ImplTargetEnum>,
     pub(super) external: super::external::External,
 }
 
@@ -89,6 +90,7 @@ impl Resolver {
             skipped_parameter_bindings: 0,
             residual_targets: HashMap::default(),
             generic_default: None,
+            impl_target_enums: HashMap::default(),
             phase: Phase::Collect,
             gate_source_const_traits: false,
             external: super::external::External::default(),

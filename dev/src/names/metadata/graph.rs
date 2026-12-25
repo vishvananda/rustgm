@@ -41,9 +41,15 @@ impl Graph {
                 self.binding_hash.hash_one(self.slots[id.index()].key)
             });
         let mut names = Vec::with_capacity(metadata.artifacts.len());
-        for artifact in &mut metadata.artifacts {
+        let mut constructor_types = Vec::new();
+        for (artifact_index, artifact) in metadata.artifacts.iter_mut().enumerate() {
             let mut ids = vec![None; artifact.spellings.as_ref().map_or(0, |s| s.len() + 1)];
-            self.install_metadata_declarations(artifact, &mut ids)?;
+            self.install_metadata_declarations(
+                artifact_index,
+                artifact,
+                &mut ids,
+                &mut constructor_types,
+            )?;
             for &ordinal in &artifact.privacy.types {
                 self.definitions.header(artifact.def(ordinal)).private = true;
             }
@@ -83,7 +89,7 @@ impl Graph {
                 self.api_policies.insert(def, policy);
             }
         }
-        self.install_bindings(metadata, names)
+        self.install_bindings(metadata, names, &constructor_types)
     }
 
     fn validate_policy(&mut self, def: DefId, policy: &api_policy::Policy) -> WireResult<()> {
@@ -107,6 +113,7 @@ impl Graph {
         &mut self,
         mut metadata: MetadataInputs,
         names: Vec<Vec<Option<NameId>>>,
+        constructor_types: &[(usize, DefId, usize)],
     ) -> WireResult<()> {
         for (artifact, mut ids) in metadata.artifacts.iter().zip(names) {
             let mut public = false;
@@ -244,16 +251,96 @@ impl Graph {
             }
             self.source_roles = Some(roles);
         }
+        for &(artifact_index, constructor, ty_index) in constructor_types {
+            let artifact = &metadata.artifacts[artifact_index];
+            if let Some(owner) = self.constructor_owner_from_type(&metadata, artifact, ty_index)?
+                && self.def(owner).kind == Kind::Struct
+            {
+                metadata.nominal_constructors.insert(owner, constructor);
+            }
+        }
         metadata.index_implementations(self)?;
         self.index_foreign_inherent_members(&metadata)?;
         self.metadata = Some(Box::new(metadata));
         Ok(())
     }
 
+    fn constructor_owner_from_type(
+        &self,
+        metadata: &MetadataInputs,
+        artifact: &Artifact,
+        ty_index: usize,
+    ) -> WireResult<Option<DefId>> {
+        let Some(range) = artifact.types.get(ty_index) else {
+            return Err("metadata type index out of bounds");
+        };
+        let mut row = artifact.row(range);
+        let last_child = row.indices()?.last().map(|child| child as usize);
+        match row.byte()? {
+            8 | 12 => {
+                let item = ItemRef::read(&mut row)?;
+                if item.is_builtin() {
+                    return Ok(None);
+                }
+                Ok(Some(metadata.reference(self, artifact, item)?))
+            }
+            7 => {
+                let Some(result_ty) = last_child else {
+                    return Ok(None);
+                };
+                self.aggregate_owner_from_type(metadata, artifact, result_ty, false)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn aggregate_owner_from_type(
+        &self,
+        metadata: &MetadataInputs,
+        artifact: &Artifact,
+        ty_index: usize,
+        allow_builtin: bool,
+    ) -> WireResult<Option<DefId>> {
+        let Some(range) = artifact.types.get(ty_index) else {
+            return Err("metadata type index out of bounds");
+        };
+        let mut row = artifact.row(range);
+        let _ = row.indices()?;
+        match row.byte()? {
+            8 | 12 => {
+                let item = ItemRef::read(&mut row)?;
+                if !allow_builtin && item.is_builtin() {
+                    return Ok(None);
+                }
+                Ok(Some(metadata.reference(self, artifact, item)?))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    pub(in crate::names) fn imported_alias_enum(&self, alias: DefId) -> Option<DefId> {
+        let metadata = self.metadata.as_deref()?;
+        let (krate, ordinal) = metadata.locate(alias)?;
+        let artifact = &metadata.artifacts[krate];
+        let mut row = artifact.row(artifact.definitions.get(ordinal as usize)?);
+        let (kind, _) = item_kind(row.byte().ok()?).ok()?;
+        if kind != Kind::Alias {
+            return None;
+        }
+        artifact.name(&mut row).ok()?;
+        let ty_index = row.word().ok()? as usize;
+        let owner = self
+            .aggregate_owner_from_type(metadata, artifact, ty_index, true)
+            .ok()??;
+        (self.def(owner).kind == Kind::Enum).then_some(owner)
+    }
+
     fn install_metadata_declarations(
         &mut self,
+        artifact_index: usize,
         artifact: &mut Artifact,
         ids: &mut [Option<NameId>],
+        constructor_types: &mut Vec<(usize, DefId, usize)>,
     ) -> WireResult<()> {
         artifact.base = self.definitions.len();
         if artifact.definitions.is_empty()
@@ -339,6 +426,13 @@ impl Graph {
                 namespace,
                 kind,
             });
+            if kind == Kind::Constructor {
+                let ty = row.word()? as usize;
+                if ty >= artifact.types.len() {
+                    return Err("metadata type index out of bounds");
+                }
+                constructor_types.push((artifact_index, def, ty));
+            }
             if matches!(kind, Kind::Function | Kind::Static) {
                 let (_, symbol) = artifact.symbol(&mut row)?;
                 if body.is_some_and(super::BodyFlavor::closure) && !symbol.is_empty()
@@ -661,6 +755,12 @@ impl Graph {
                 .and_then(|(krate, ordinal)| metadata.artifacts[krate].flavor(ordinal))
                 .is_some_and(super::BodyFlavor::has_code)
         })
+    }
+}
+
+impl MetadataInputs {
+    pub(in crate::names) fn nominal_constructor(&self, owner: DefId) -> Option<DefId> {
+        self.nominal_constructors.get(&owner).copied()
     }
 }
 

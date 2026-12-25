@@ -4,14 +4,13 @@
 
 use crate::fasthash::HashSet;
 use crate::names::types::declarations::generics::Argument;
-use crate::names::types::declarations::receivers::OwnerKind;
 use crate::names::types::regions::Predicate;
 use crate::names::types::store::{List, ObjectBound, Shape};
 use crate::names::types::{TypeId, TypedCrate};
 use crate::names::{Access, DefId, Graph, Kind, ROOT};
 use crate::source::Missing;
 
-use super::{Attributes, Level, LintKind, Result, inherent_head};
+use super::{Attributes, Level, LintKind, OwnerIndex, Result};
 
 fn covers(graph: &Graph, target: Access, required: Access) -> bool {
     if target == Access::PUBLIC {
@@ -77,7 +76,111 @@ fn join(graph: &Graph, old: Access, new: Access) -> Access {
     Access::local(ROOT)
 }
 
-fn compute_effective_visibility(graph: &Graph, typed: &TypedCrate) -> Result<Vec<Access>> {
+fn effective_type_visibility(
+    graph: &Graph,
+    typed: &TypedCrate,
+    effective: &[Access],
+    root: TypeId,
+    seen: &mut HashSet<TypeId>,
+    stack: &mut Vec<TypeId>,
+) -> Access {
+    seen.clear();
+    stack.clear();
+    stack.push(root);
+    let mut visibility = Access::PUBLIC;
+    let push_arguments = |stack: &mut Vec<TypeId>, arguments: List| {
+        for argument in typed.types.arguments.get(arguments) {
+            if let Argument::Type(ty) = argument
+                && let Some(ty) = ty.concrete()
+            {
+                stack.push(ty);
+            }
+        }
+    };
+    let narrow_def = |visibility: &mut Access, def: DefId| {
+        if def.index() >= effective.len() {
+            return;
+        }
+        let definition = graph.def(def);
+        if definition.site.is_none()
+            || matches!(
+                definition.kind,
+                Kind::Generic | Kind::SelfType | Kind::Primitive | Kind::Module
+            )
+        {
+            return;
+        }
+        *visibility = narrower(graph, *visibility, effective[def.index()]);
+    };
+    while let Some(ty) = stack.pop() {
+        if !seen.insert(ty) {
+            continue;
+        }
+        match typed.types.get(ty) {
+            Shape::Aggregate(def, _, _, args) => {
+                narrow_def(&mut visibility, def);
+                push_arguments(stack, args);
+            }
+            Shape::Foreign(def) => narrow_def(&mut visibility, def),
+            Shape::Item(def, signature, args, _) => {
+                narrow_def(&mut visibility, def);
+                stack.push(signature);
+                push_arguments(stack, args);
+            }
+            Shape::Function {
+                parameters, result, ..
+            } => {
+                stack.extend(typed.types.lists.get(parameters));
+                stack.push(result);
+            }
+            Shape::Tuple(items) => stack.extend(typed.types.lists.get(items)),
+            Shape::Array(inner, _)
+            | Shape::DependentArray(inner, _)
+            | Shape::Slice(inner)
+            | Shape::Pointer(_, inner)
+            | Shape::Reference(_, _, inner)
+            | Shape::Pattern(inner, _) => stack.push(inner),
+            Shape::Projection(member, subject, _, args) => {
+                narrow_def(&mut visibility, typed.types.declaring_trait(member));
+                stack.push(subject);
+                push_arguments(stack, args);
+            }
+            Shape::Object(_, bounds) => {
+                for &entry in typed.types.object_bound_list(bounds) {
+                    match entry {
+                        ObjectBound::Principal(def, _) | ObjectBound::Marker(def) => {
+                            narrow_def(&mut visibility, def);
+                        }
+                        ObjectBound::Equality(member, _, _) => {
+                            narrow_def(&mut visibility, typed.types.declaring_trait(member));
+                        }
+                        ObjectBound::Supertrait(..)
+                        | ObjectBound::InheritedMarker(_)
+                        | ObjectBound::SelfOutlives(_) => continue,
+                    }
+                    if let Some(result) = entry.result() {
+                        stack.push(result);
+                    }
+                    if let Some(inputs) = entry.inputs() {
+                        push_arguments(stack, inputs.arguments);
+                    }
+                }
+            }
+            Shape::Opaque(_, _, _, args) => push_arguments(stack, args),
+            _ => {}
+        }
+        if visibility == Access::LIBRARY_PRIVATE {
+            break;
+        }
+    }
+    visibility
+}
+
+fn compute_effective_visibility(
+    graph: &Graph,
+    typed: &TypedCrate,
+    owners: &OwnerIndex,
+) -> Result<Vec<Access>> {
     let mut effective = vec![Access::LIBRARY_PRIVATE; graph.definitions.len()];
     let root = graph
         .modules
@@ -125,38 +228,25 @@ fn compute_effective_visibility(graph: &Graph, typed: &TypedCrate) -> Result<Vec
         }
     }
 
-    for owner in &typed.associated.owners {
-        if owner.kind != OwnerKind::Inherent || owner.self_def.index() >= effective.len() {
-            continue;
+    let mut seen_types = HashSet::default();
+    let mut type_stack = Vec::new();
+    for owner in &owners.inherent_owners {
+        let impl_vis = owner.self_ty.map_or(Access::PUBLIC, |ty| {
+            effective_type_visibility(
+                graph,
+                typed,
+                &effective,
+                ty,
+                &mut seen_types,
+                &mut type_stack,
+            )
+        });
+        let updated_owner = join(graph, effective[owner.self_def.index()], impl_vis);
+        effective[owner.self_def.index()] = updated_owner;
+        for &member_def in &owners.owner_members[owner.members.clone()] {
+            let member_vis = narrower(graph, updated_owner, graph.def(member_def).access);
+            effective[member_def.index()] = join(graph, effective[member_def.index()], member_vis);
         }
-        let impl_vis = typed
-            .definitions
-            .get(owner.self_def.index())
-            .copied()
-            .flatten()
-            .and_then(|ty| inherent_head(typed, ty))
-            .map_or(Access::PUBLIC, |head| {
-                if head.index() < effective.len() && graph.def(head).site.is_some() {
-                    effective[head.index()]
-                } else {
-                    Access::PUBLIC
-                }
-            });
-        effective[owner.self_def.index()] =
-            join(graph, effective[owner.self_def.index()], impl_vis);
-    }
-
-    for member in &typed.associated.members {
-        if member.def.index() >= effective.len() {
-            continue;
-        }
-        let owner = typed.associated.owners[member.owner as usize];
-        if owner.kind != OwnerKind::Inherent {
-            continue;
-        }
-        let impl_vis = effective[owner.self_def.index()];
-        let member_vis = narrower(graph, impl_vis, graph.def(member.def).access);
-        effective[member.def.index()] = join(graph, effective[member.def.index()], member_vis);
     }
 
     Ok(effective)
@@ -172,6 +262,13 @@ struct BoundChecker<'a> {
 }
 
 impl BoundChecker<'_> {
+    fn reset(&mut self, item_vis: Access) {
+        self.item_vis = item_vis;
+        self.seen_types.clear();
+        self.seen_targets.clear();
+        self.private_targets.clear();
+    }
+
     fn check_def(&mut self, def: DefId) {
         if def.index() >= self.graph.definitions.len() {
             return;
@@ -285,16 +382,22 @@ impl BoundChecker<'_> {
 }
 
 impl Attributes {
-    pub(super) fn private_bounds(&mut self, graph: &Graph, typed: &TypedCrate) -> Result<()> {
+    pub(super) fn private_bounds(
+        &mut self,
+        graph: &Graph,
+        typed: &TypedCrate,
+        owners: &OwnerIndex,
+    ) -> Result<()> {
         let lint = LintKind::PrivateBounds;
-        let effective = compute_effective_visibility(graph, typed)?;
-        let inherent_impls: HashSet<DefId> = typed
-            .associated
-            .owners
-            .iter()
-            .filter(|owner| owner.kind == OwnerKind::Inherent)
-            .map(|owner| owner.self_def)
-            .collect();
+        let effective = compute_effective_visibility(graph, typed, owners)?;
+        let mut checker = BoundChecker {
+            graph,
+            typed,
+            item_vis: Access::LIBRARY_PRIVATE,
+            seen_types: HashSet::default(),
+            seen_targets: HashSet::default(),
+            private_targets: Vec::new(),
+        };
 
         for (index, definition) in graph.definitions.locals() {
             let item_vis = effective[index];
@@ -308,7 +411,7 @@ impl Attributes {
             let check = match definition.kind {
                 Kind::Trait | Kind::TraitAlias | Kind::Struct | Kind::Enum | Kind::Alias => true,
                 Kind::Function => typed.associated.trait_impl_method_owner(def).is_none(),
-                Kind::SelfType => inherent_impls.contains(&def),
+                Kind::SelfType => owners.is_inherent_owner(def),
                 _ => false,
             };
             if !check {
@@ -320,14 +423,7 @@ impl Attributes {
                 continue;
             }
 
-            let mut checker = BoundChecker {
-                graph,
-                typed,
-                item_vis,
-                seen_types: HashSet::default(),
-                seen_targets: HashSet::default(),
-                private_targets: Vec::new(),
-            };
+            checker.reset(item_vis);
 
             if let Some(parents) = typed.traits.supertraits.get(&def) {
                 for &(_, parent) in parents {
@@ -367,7 +463,7 @@ impl Attributes {
             }
 
             let item_name = graph.names.get(definition.name);
-            for target in checker.private_targets {
+            for &target in &checker.private_targets {
                 let target_def = graph.def(target);
                 let target_kind = target_def.kind.label();
                 let target_name = graph.names.get(target_def.name);
