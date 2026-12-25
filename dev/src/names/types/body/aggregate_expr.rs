@@ -1486,7 +1486,9 @@ impl Body<'_, '_> {
             // arguments here would let fields choose an unrelated instance
             // and leave projections of a local record unconstrained.
             self.checker.check_self_arguments(path)?;
-            let term = Term::from(ty);
+            // A default argument may name a projection fixed by the
+            // impl's bounds, e.g. Row<S> where S: Store<Item = A>.
+            let term = Term::from(self.normalize_required_type(site, ty)?);
             self.scratch.generic_items.push((path, term));
             term
         } else if self.checker.flow.regions {
