@@ -226,6 +226,7 @@ impl Options {
             Some("module-body-operations-v14" | "module-generated-bodies-v16")
         );
         options.bodies.generated = profile == Some("module-generated-bodies-v16");
+        options.bodies.resumable = options.bodies.generated;
         options.bodies.provided_methods = profile == Some("provided-contracts-v1");
     }
 

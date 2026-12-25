@@ -34,7 +34,9 @@ use super::{
     ir, layout, linkage, regions, site_key, store, terms,
 };
 use crate::names::Kind;
-use crate::names::metadata::{Exports, MetadataOutput, Reader, WRAPPING_BODY, WireResult, Writer};
+use crate::names::metadata::{
+    Exports, MetadataCapabilities, MetadataOutput, Reader, WRAPPING_BODY, WireResult, Writer,
+};
 pub(super) use associated::{read_constant_operand, write_constant_operand};
 pub(super) use import::{DeclarationReader, ImportWork};
 pub(super) use inline::{ImportedInline, InlinePayload, InlinePublication};
@@ -170,10 +172,18 @@ impl<'a> MetadataWriter<'a> {
         if let Some(failure) = self.failure {
             return Err(failure);
         }
+        let capabilities = MetadataCapabilities::from_options(&graph.source_options);
         let exports = &mut self.plan.exports;
         let encoder = &mut self.types;
         let mut impl_rows = Writer::default();
-        typed.write_implementations(graph, &self.plan.traits, exports, encoder, &mut impl_rows)?;
+        typed.write_implementations(
+            graph,
+            &self.plan.traits,
+            capabilities,
+            exports,
+            encoder,
+            &mut impl_rows,
+        )?;
         let mut definitions = Writer::default();
         let mut index = 0;
         let crate_prefix = self
@@ -315,20 +325,17 @@ impl<'a> MetadataWriter<'a> {
             }
         }
         check_contract_bytes(graph, &self.bodies, &self.inline_rows, exports)?;
-        let indexed =
-            graph.source_options.bodies.portable && !graph.source_options.bodies.generated;
         let mut output = MetadataOutput::new(
             self.identity.crate_identity(),
             graph.metadata.as_deref(),
-            graph.source_options.bodies.generated,
-            indexed,
+            capabilities,
         )?;
         output.tail.count(index)?;
         output.privacy = std::mem::take(&mut exports.privacy);
         output.privacy.constants = self.plan.traits.record_hidden_constants(graph, exports);
         output.append_section(definitions);
         exports.write_bindings(graph, &mut output.tail)?;
-        encoder.write(graph, typed, exports, &mut output.tail)?;
+        encoder.write(graph, typed, capabilities, exports, &mut output.tail)?;
         output.templates(
             self.body_count,
             self.bodies,
@@ -356,7 +363,7 @@ impl<'a> MetadataWriter<'a> {
             graph,
             &slice_methods,
             source_ordinals.then_some(&self.plan.concrete_overrides),
-            indexed,
+            capabilities.indexed,
             &mut output.tail,
         )?;
         output.write_edition(graph.edition());

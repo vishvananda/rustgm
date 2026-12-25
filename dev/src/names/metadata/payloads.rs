@@ -128,7 +128,7 @@ pub(super) fn read_file(
             .try_into()
             .map_err(|_| "invalid metadata directory length")?;
         let limit = u64::from(u32::from_le_bytes(size));
-        if !(PREAMBLE as u64..=length).contains(&limit) {
+        if !(PREAMBLE as u64 + 1..=length).contains(&limit) {
             return Err("invalid metadata directory length".into());
         }
         limit

@@ -22,7 +22,7 @@ mod native {
 
     // The Linux x86-64 library entry in backend.lock.json.
     const PIN_HASH: &str = "6b612c863780851db7d618c34077013f142374fd8f9e451c89b9e2b8f0606e64";
-    const PIN: &str = "obj/backend/pins/6b612c863780851db7d618c34077013f142374fd8f9e451c89b9e2b8f0606e64/liburc_c_api.so";
+    const PIN_DIR: &str = "obj/backend/pins";
     const PIN_FILE: &str = "liburc_c_api.so";
     const VERSION: &[u8] = b"0.15.8";
     const ABI: u32 = 6;
@@ -108,14 +108,198 @@ mod native {
 
     struct Library(NonNull<c_void>);
 
-    fn json_string_field<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-        let needle = format!("\"{key}\"");
-        let rest = text.split_once(&needle)?.1;
-        let rest = rest.trim_start().strip_prefix(':')?.trim_start();
-        let rest = rest.strip_prefix('"')?;
-        let end = rest.find('"')?;
-        let value = &rest[..end];
-        (!value.contains('\\')).then_some(value)
+    struct JsonCursor<'a> {
+        bytes: &'a [u8],
+        pos: usize,
+    }
+
+    impl<'a> JsonCursor<'a> {
+        fn new(text: &'a str) -> Self {
+            Self {
+                bytes: text.as_bytes(),
+                pos: 0,
+            }
+        }
+
+        fn skip_ws(&mut self) {
+            while let Some(&b) = self.bytes.get(self.pos) {
+                if matches!(b, b' ' | b'\t' | b'\r' | b'\n') {
+                    self.pos += 1;
+                } else {
+                    break;
+                }
+            }
+        }
+
+        fn peek(&self) -> Option<u8> {
+            self.bytes.get(self.pos).copied()
+        }
+
+        fn next_byte(&mut self) -> Option<u8> {
+            let b = self.peek()?;
+            self.pos += 1;
+            Some(b)
+        }
+
+        fn hex4(&mut self) -> Option<u16> {
+            let slice = self.bytes.get(self.pos..self.pos + 4)?;
+            let text = std::str::from_utf8(slice).ok()?;
+            let code = u16::from_str_radix(text, 16).ok()?;
+            self.pos += 4;
+            Some(code)
+        }
+
+        fn parse_unicode_escape(&mut self) -> Option<char> {
+            let first = self.hex4()?;
+            if (0xD800..=0xDBFF).contains(&first) {
+                if self.next_byte()? != b'\\' || self.next_byte()? != b'u' {
+                    return None;
+                }
+                let second = self.hex4()?;
+                if !(0xDC00..=0xDFFF).contains(&second) {
+                    return None;
+                }
+                let scalar =
+                    0x10000 + ((u32::from(first) - 0xD800) << 10) + (u32::from(second) - 0xDC00);
+                char::from_u32(scalar)
+            } else {
+                char::from_u32(u32::from(first))
+            }
+        }
+
+        fn parse_string(&mut self) -> Option<String> {
+            if self.next_byte()? != b'"' {
+                return None;
+            }
+            let mut out = String::new();
+            let mut chunk_start = self.pos;
+            while let Some(&b) = self.bytes.get(self.pos) {
+                match b {
+                    b'"' => {
+                        let tail = std::str::from_utf8(&self.bytes[chunk_start..self.pos]).ok()?;
+                        out.push_str(tail);
+                        self.pos += 1;
+                        return Some(out);
+                    }
+                    b'\\' => {
+                        let prefix =
+                            std::str::from_utf8(&self.bytes[chunk_start..self.pos]).ok()?;
+                        out.push_str(prefix);
+                        self.pos += 1;
+                        match self.next_byte()? {
+                            b'"' => out.push('"'),
+                            b'\\' => out.push('\\'),
+                            b'/' => out.push('/'),
+                            b'b' => out.push('\u{0008}'),
+                            b'f' => out.push('\u{000C}'),
+                            b'n' => out.push('\n'),
+                            b'r' => out.push('\r'),
+                            b't' => out.push('\t'),
+                            b'u' => out.push(self.parse_unicode_escape()?),
+                            _ => return None,
+                        }
+                        chunk_start = self.pos;
+                    }
+                    0x00..=0x1F => return None,
+                    _ => self.pos += 1,
+                }
+            }
+            None
+        }
+
+        fn skip_value(&mut self) -> Option<()> {
+            self.skip_ws();
+            match self.peek()? {
+                b'"' => {
+                    self.parse_string()?;
+                    Some(())
+                }
+                b'{' => {
+                    self.pos += 1;
+                    self.skip_ws();
+                    if self.peek() == Some(b'}') {
+                        self.pos += 1;
+                        return Some(());
+                    }
+                    loop {
+                        self.skip_ws();
+                        self.parse_string()?;
+                        self.skip_ws();
+                        if self.next_byte()? != b':' {
+                            return None;
+                        }
+                        self.skip_value()?;
+                        self.skip_ws();
+                        match self.next_byte()? {
+                            b',' => {}
+                            b'}' => return Some(()),
+                            _ => return None,
+                        }
+                    }
+                }
+                b'[' => {
+                    self.pos += 1;
+                    self.skip_ws();
+                    if self.peek() == Some(b']') {
+                        self.pos += 1;
+                        return Some(());
+                    }
+                    loop {
+                        self.skip_value()?;
+                        self.skip_ws();
+                        match self.next_byte()? {
+                            b',' => {}
+                            b']' => return Some(()),
+                            _ => return None,
+                        }
+                    }
+                }
+                _ => {
+                    let start = self.pos;
+                    while let Some(&b) = self.bytes.get(self.pos) {
+                        if matches!(b, b',' | b'}' | b']' | b' ' | b'\t' | b'\r' | b'\n') {
+                            break;
+                        }
+                        self.pos += 1;
+                    }
+                    (self.pos > start).then_some(())
+                }
+            }
+        }
+    }
+
+    fn json_object_string_field(text: &str, key: &str) -> Option<String> {
+        let mut cursor = JsonCursor::new(text);
+        cursor.skip_ws();
+        if cursor.next_byte()? != b'{' {
+            return None;
+        }
+        cursor.skip_ws();
+        if cursor.peek() == Some(b'}') {
+            return None;
+        }
+        loop {
+            cursor.skip_ws();
+            let field = cursor.parse_string()?;
+            cursor.skip_ws();
+            if cursor.next_byte()? != b':' {
+                return None;
+            }
+            cursor.skip_ws();
+            if field == key {
+                return cursor.parse_string();
+            }
+            cursor.skip_value()?;
+            cursor.skip_ws();
+            match cursor.next_byte()? {
+                b',' => {}
+                _ => return None,
+            }
+        }
+    }
+
+    fn pin_in_dir(dir: &Path) -> PathBuf {
+        dir.join(PIN_DIR).join(PIN_HASH).join(PIN_FILE)
     }
 
     fn locate_pin() -> io::Result<PathBuf> {
@@ -128,7 +312,7 @@ mod native {
             )
         };
         if let Some(path) = ancestors().find_map(|dir| {
-            let path = dir.join(PIN);
+            let path = pin_in_dir(dir);
             path.is_file().then_some(path)
         }) {
             return Ok(path);
@@ -149,7 +333,8 @@ mod native {
         }
         if let Some(path) = ancestors().find_map(|dir| {
             let text = std::fs::read_to_string(dir.join("backend.local.json")).ok()?;
-            let folder = Path::new(json_string_field(&text, "library")?);
+            let folder_text = json_object_string_field(&text, "library")?;
+            let folder = Path::new(&folder_text);
             if folder.file_name() != Some(std::ffi::OsStr::new(PIN_HASH)) {
                 return None;
             }
@@ -162,6 +347,43 @@ mod native {
             io::ErrorKind::NotFound,
             "pinned CPPGM library is missing, run python3 scripts/setup_backend.py",
         ))
+    }
+
+    #[cfg(test)]
+    mod discovery_tests {
+        use super::{PIN_FILE, PIN_HASH, json_object_string_field, pin_in_dir};
+        use std::path::Path;
+
+        #[test]
+        fn pin_path_uses_single_hash_constant() {
+            let path = pin_in_dir(Path::new("/repo"));
+            assert_eq!(
+                path,
+                Path::new("/repo")
+                    .join("obj/backend/pins")
+                    .join(PIN_HASH)
+                    .join(PIN_FILE)
+            );
+        }
+
+        #[test]
+        fn json_field_decodes_escapes_and_ignores_nested_keys() {
+            let doc = r#"{
+                "nested": { "library": "/wrong/path" },
+                "note": "\"library\": \"/also/wrong\"",
+                "library": "/mnt/c\\u0020dir/\"quoted\"/pins/6b612c86"
+            }"#;
+            assert_eq!(
+                json_object_string_field(doc, "library").as_deref(),
+                Some("/mnt/c\\u0020dir/\"quoted\"/pins/6b612c86")
+            );
+            let unicode = r#"{"library": "/tmp/a\u002fb/c\\d/\uD83D\uDE00"}"#;
+            assert_eq!(
+                json_object_string_field(unicode, "library").as_deref(),
+                Some("/tmp/a/b/c\\d/\u{1F600}")
+            );
+            assert_eq!(json_object_string_field(r#"{"other": 1}"#, "library"), None);
+        }
     }
 
     impl Library {

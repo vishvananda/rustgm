@@ -96,7 +96,7 @@ pub(super) struct Signature {
     pub(super) foreign_wide_float: bool,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct ObjectAbi {
     pub(super) bytes: u64,
     pub(super) align: u32,
@@ -160,6 +160,7 @@ pub(crate) struct Program {
     pub(super) closure_count: u32,
     pub(super) caller_shim_count: usize,
     pub(super) black_box_assembly: bool,
+    pub(super) frame_fence: bool,
     pub(super) streaming_assembly: u32,
     pub(super) inline_assembly: Vec<super::inline_assembly::Assembly>,
     pub(super) inline_arguments: Vec<super::inline_assembly::Argument>,
@@ -287,6 +288,61 @@ impl Program {
     ) {
         self.library_prefix = prefix;
         self.linkage_symbols = names;
+    }
+
+    pub(super) fn push_procedure(&mut self, procedure: Procedure) {
+        if procedure
+            .body
+            .as_ref()
+            .is_some_and(Function::needs_frame_fence)
+        {
+            self.frame_fence = true;
+        }
+        self.procedures.push(procedure);
+    }
+
+    /// Cheap count of defined bodies and their `LowIR` instructions + blocks so
+    /// the driver can choose direct single-object submission without recording
+    /// or building partition analysis for small crates.
+    pub(crate) fn defined_procedure_counts(&self) -> (usize, usize) {
+        let mut funcs = 0usize;
+        let mut insts = 0usize;
+        for procedure in &self.procedures {
+            if let Some(body) = self.procedure_body(procedure) {
+                funcs += 1;
+                insts += body.insts.len() + body.blocks.len();
+            }
+        }
+        (funcs, insts)
+    }
+
+    /// Verify that two lowered `SignatureId`s carry identical native ABI
+    /// boundaries, including indirect result storage, object layouts/classes,
+    /// pointer extents, noalias, variadic and never flags.
+    pub(super) fn same_signature_abi(&self, a: SignatureId, b: SignatureId) -> bool {
+        if a == b {
+            return true;
+        }
+        let left = &self.signatures[a.index()];
+        let right = &self.signatures[b.index()];
+        if left.result != right.result
+            || left.never != right.never
+            || left.variadic != right.variadic
+            || left.result_storage != right.result_storage
+            || left.foreign_wide_float != right.foreign_wide_float
+            || self.params(left) != self.params(right)
+            || self.object_results.get(&a) != self.object_results.get(&b)
+        {
+            return false;
+        }
+        left.params
+            .clone()
+            .zip(right.params.clone())
+            .all(|(lp, rp)| {
+                self.object_params.get(&lp) == self.object_params.get(&rp)
+                    && self.param_object_bytes.get(&lp) == self.param_object_bytes.get(&rp)
+                    && self.param_noalias.contains(&lp) == self.param_noalias.contains(&rp)
+            })
     }
 }
 
@@ -793,6 +849,8 @@ pub(super) struct TargetInstructions {
 #[derive(Default)]
 pub(super) struct Function {
     pub(super) hints: crate::names::types::store::CodegenHints,
+    has_overaligned_object: bool,
+    has_call: bool,
     pub(super) slots: Vec<Ty>,
     pub(super) objects: Vec<(u64, u32)>,
     pub(super) copies: Vec<ObjectCopy>,
@@ -810,8 +868,7 @@ impl Function {
     /// from dynamically realigned (>16-byte) stack slots. Keep the caller's
     /// frame live across any call in functions that allocate such a slot.
     pub(super) fn needs_frame_fence(&self) -> bool {
-        self.objects.iter().any(|&(_, align)| align > 16)
-            && self.insts.iter().any(|inst| matches!(inst, Inst::Call(..)))
+        self.has_overaligned_object && self.has_call
     }
 
     // CPPGM metadata keys and their text spellings. Both writers publish
@@ -943,6 +1000,7 @@ impl Builder {
                 .insert(slot.index(), (size, self.body.objects.len()));
         }
         self.body.objects.push((size, align));
+        self.body.has_overaligned_object |= align > 16;
         slot
     }
 
@@ -964,6 +1022,7 @@ impl Builder {
         }
         let target = self.slot(Ty::Object);
         self.body.objects.push((size, align));
+        self.body.has_overaligned_object |= align > 16;
         self.copy_object(size, align, Memory::Slot(slot), Memory::Slot(target));
         Operand::slot(target)
     }
@@ -1344,6 +1403,7 @@ impl Builder {
             args: first,
         });
         self.body.insts.push(Inst::Call(dest, index));
+        self.body.has_call = true;
         dest
     }
 

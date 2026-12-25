@@ -608,8 +608,10 @@ impl TypedCrate {
         local_frame: bool,
     ) -> Result<bool> {
         let def = function.def;
+        let capabilities =
+            crate::names::metadata::MetadataCapabilities::from_options(&graph.source_options);
         if self.async_function(def).is_some() {
-            if graph.source_options.bodies.generated || graph.compact_layout() {
+            if capabilities.resumable_bodies {
                 return Ok(false);
             }
             return Err(graph.type_diagnostic(
@@ -633,7 +635,7 @@ impl TypedCrate {
         }
         let first = self.body_facts[function.facts as usize].operations as usize;
         let last = self.body_facts[function.facts as usize + 1].operations as usize;
-        if graph.source_options.bodies.generated || graph.compact_layout() {
+        if capabilities.resumable_bodies {
             return Ok(false);
         }
         let constructs = self.operations[first..last].iter().find(|(_, operation)| {

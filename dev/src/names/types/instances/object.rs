@@ -527,11 +527,9 @@ impl Selection {
             .map(|(method, definition, inputs, _)| (method, definition, inputs))
             .collect::<Vec<_>>();
         let mut methods = Vec::with_capacity(slots.len());
+        let peeled = self.peel_callable_target(checker, source, concrete, CallTrait::Once)?;
         let builtin_callable = matches!(
-            checker
-                .typed
-                .types
-                .get(checker.typed.types.callable_leaf(concrete)),
+            checker.typed.types.get(peeled.leaf),
             Shape::Item(..) | Shape::Function { .. } | Shape::Closure(..)
         );
         // Adjacent methods of one trait view use the same implementation.

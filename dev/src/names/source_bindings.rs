@@ -83,9 +83,16 @@ pub(crate) struct SourceInspection {
 }
 
 #[derive(Clone, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag represents an independent body-export capability of the producer profile"
+)]
 pub(crate) struct SourceBodies {
     pub(crate) portable: bool,
     pub(crate) generated: bool,
+    /// Permit exporting generated and resumable bodies (async functions,
+    /// async blocks/closures, generators, coroutines) independently of layout.
+    pub(crate) resumable: bool,
     pub(crate) provided_methods: bool,
     pub(crate) inline_calls: InlineCalls,
 }

@@ -326,12 +326,7 @@ impl From<&Program> for Templates {
     fn from(program: &Program) -> Self {
         Self {
             black_box: program.black_box_assembly,
-            frame_fence: program.linkage.joined
-                && program
-                    .procedures
-                    .iter()
-                    .filter_map(|procedure| program.procedure_body(procedure))
-                    .any(Function::needs_frame_fence),
+            frame_fence: program.linkage.joined && program.frame_fence,
             streaming: program.streaming_assembly,
             scalar: program.scalar_assembly,
             memory: program.memory_assembly,

@@ -90,6 +90,7 @@ impl Lower<'_> {
             self.source
                 .tracks_caller(self.exact_aliases.get(&def).copied().unwrap_or(def))
         });
+        let untracked_signature = tracked.then(|| self.signature(signature)).transpose()?;
         let signature = self.call_signature(signature, tracked)?;
         let abi = self.program.signatures[signature.index()].result;
         let foreign_wide = self.program.signatures[signature.index()].foreign_wide_float;
@@ -100,7 +101,7 @@ impl Lower<'_> {
             body,
             id,
             (call_target, callee_type),
-            (target, intrinsic, signature),
+            (target, intrinsic, signature, untracked_signature),
             build,
         )?;
         let result = self.object_layout(result_ty);
@@ -210,14 +211,11 @@ impl Lower<'_> {
                     value = build.pack_float(self.ty(value_type(input)).0, value);
                 }
                 if captured && adapter.is_none() && index == 0 {
-                    let mut ty = callee_type;
                     // The last reference points at the environment.
                     // Additional references belong to the caller.
-                    while let Shape::Reference(_, _, target) = self.source.types.get(ty)
-                        && matches!(self.source.types.get(target), Shape::Reference(..))
-                    {
+                    let (_, layers) = self.source.types.callable_layers(callee_type);
+                    for _ in 1..layers {
                         value = build.load_memory(Ty::Ptr, Memory::Pointer(value));
-                        ty = target;
                     }
                 }
                 self.call_args.push(value);
@@ -267,10 +265,11 @@ impl Lower<'_> {
         body: &Body,
         id: ValueId,
         (call_target, callee_type): (ValueId, TypeId),
-        (target, intrinsic, call_signature): (
+        (target, intrinsic, call_signature, untracked_signature): (
             Option<super::DefId>,
             Option<Intrinsic>,
             super::SignatureId,
+            Option<super::SignatureId>,
         ),
         build: &mut Builder,
     ) -> Result<Callee> {
@@ -293,19 +292,14 @@ impl Lower<'_> {
             }
             (Some(def), _) => {
                 let def = self.demand_rust(def)?;
-                self.record_import_signature(def, call_signature);
+                self.record_import_signature(def, call_signature, untracked_signature)?;
                 Callee::Direct(Symbol::Rust(def))
             }
             (None, _) => {
                 let mut pointer = self.operand(call_target)?;
-                let mut ty = callee_type;
-                while let Shape::Reference(_, _, referent) = self
-                    .source
-                    .types
-                    .get(self.source.types.callable_storage(ty))
-                {
+                let (_, layers) = self.source.types.callable_layers(callee_type);
+                for _ in 0..layers {
                     pointer = build.load_memory(Ty::Ptr, Memory::Pointer(pointer));
-                    ty = referent;
                 }
                 Callee::Indirect(pointer)
             }
@@ -655,8 +649,9 @@ impl Lower<'_> {
         let caller = tracked
             .then(|| self.caller_operand(body, site, output, build))
             .transpose()?;
+        let untracked = tracked.then(|| self.signature(callback)).transpose()?;
         let signature = self.call_signature(callback, tracked)?;
-        self.record_import_signature(target, signature);
+        self.record_import_signature(target, signature, untracked)?;
         let abi = self.program.signatures[signature.index()].result;
         self.call_args.clear();
         let slot = self.object_layout(result).map(|layout| {

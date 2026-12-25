@@ -3,6 +3,7 @@ use super::{
     Selection, Shape, Site, Substitution, TypeId, Work, dependencies, object,
 };
 
+#[derive(Clone, Copy)]
 struct PinnedSignature {
     receiver: TypeId,
     second: TypeId,
@@ -182,6 +183,36 @@ impl Selection {
         })
     }
 
+    fn finish_pinned_method_signature(
+        types: &mut super::Types,
+        base: PinnedSignature,
+        second_input: TypeId,
+        result_arguments: &[Argument],
+        missing_result: &'static str,
+    ) -> Result<TypeId> {
+        let Shape::Aggregate(result_def, result_nominal, result_regions, _) =
+            types.get(base.result)
+        else {
+            return Err(Missing(missing_result).into());
+        };
+        let result_args = types.arguments.intern(result_arguments);
+        let result = types.intern(Shape::Aggregate(
+            result_def,
+            result_nominal,
+            result_regions,
+            result_args,
+        ));
+        let parameters = types.lists.intern(&[base.receiver, second_input]);
+        Ok(types.intern(Shape::Function {
+            binders: base.binders,
+            parameters,
+            result,
+            unsafe_: base.unsafe_,
+            abi: base.abi,
+            variadic: base.variadic,
+        }))
+    }
+
     fn future_poll_signature(
         checker: &mut Checker<'_>,
         site: Site,
@@ -193,27 +224,14 @@ impl Selection {
             .future_output(frame)
             .ok_or(Missing("future output"))?;
         let base = Self::pinned_method_signature(checker, site, method, frame)?;
-        let types = &mut checker.typed.types;
-        let Shape::Aggregate(poll_def, poll_nominal, poll_regions, _) = types.get(base.result)
-        else {
-            return Err(Missing("future poll result").into());
-        };
-        let poll_args = types.arguments.intern(&[output.into()]);
-        let result = types.intern(Shape::Aggregate(
-            poll_def,
-            poll_nominal,
-            poll_regions,
-            poll_args,
-        ));
-        let parameters = types.lists.intern(&[base.receiver, base.second]);
-        Ok(types.intern(Shape::Function {
-            binders: base.binders,
-            parameters,
-            result,
-            unsafe_: base.unsafe_,
-            abi: base.abi,
-            variadic: base.variadic,
-        }))
+        let second = base.second;
+        Self::finish_pinned_method_signature(
+            &mut checker.typed.types,
+            base,
+            second,
+            &[output.into()],
+            "future poll result",
+        )
     }
 
     fn coroutine_resume_signature(
@@ -227,27 +245,13 @@ impl Selection {
             .coroutine_types(frame)
             .ok_or(Missing("coroutine types"))?;
         let base = Self::pinned_method_signature(checker, site, method, frame)?;
-        let types = &mut checker.typed.types;
-        let Shape::Aggregate(state_def, state_nominal, state_regions, _) = types.get(base.result)
-        else {
-            return Err(Missing("coroutine resume result").into());
-        };
-        let state_args = types.arguments.intern(&[item.into(), output.into()]);
-        let result = types.intern(Shape::Aggregate(
-            state_def,
-            state_nominal,
-            state_regions,
-            state_args,
-        ));
-        let parameters = types.lists.intern(&[base.receiver, input]);
-        Ok(types.intern(Shape::Function {
-            binders: base.binders,
-            parameters,
-            result,
-            unsafe_: base.unsafe_,
-            abi: base.abi,
-            variadic: base.variadic,
-        }))
+        Self::finish_pinned_method_signature(
+            &mut checker.typed.types,
+            base,
+            input,
+            &[item.into(), output.into()],
+            "coroutine resume result",
+        )
     }
 
     pub(super) fn select_generated_resume(

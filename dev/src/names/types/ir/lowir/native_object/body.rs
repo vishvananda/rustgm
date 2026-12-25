@@ -20,11 +20,11 @@ const SLOT: u8 = 2;
 
 const VOLATILE: u8 = 1;
 const NONNULL: u8 = 128;
-const CALL_SIGNATURE: u8 = 2;
+pub(super) const CALL_SIGNATURE: u8 = 2;
 const SELECTOR: u8 = 8;
 const EXACT: u8 = 16;
 
-enum Opcode {
+pub(super) enum Opcode {
     Copy = 1,
     Addr = 3,
     Load = 4,
@@ -93,10 +93,13 @@ impl Unit<'_> {
                 abi::value(5, literal)
             }
             Argument::Function(def) => abi::value(
-                3,
+                super::codes::VALUE_SYMBOL,
                 self.symbol(GeneratedSymbol::Procedure(Symbol::Rust(def)))?,
             ),
-            Argument::Static(index) => abi::value(3, self.symbol(GeneratedSymbol::Data(index))?),
+            Argument::Static(index) => abi::value(
+                super::codes::VALUE_SYMBOL,
+                self.symbol(GeneratedSymbol::Data(index))?,
+            ),
         })
     }
 
@@ -405,7 +408,10 @@ impl Body<'_> {
         Ok(match memory {
             Memory::Slot(slot) => self.slot(slot.index()),
             Memory::Pointer(pointer) => self.value(pointer)?,
-            Memory::Global(index) => abi::value(3, unit.symbol(GeneratedSymbol::Data(index))?),
+            Memory::Global(index) => abi::value(
+                super::codes::VALUE_SYMBOL,
+                unit.symbol(GeneratedSymbol::Data(index))?,
+            ),
         })
     }
 
@@ -648,7 +654,7 @@ impl Body<'_> {
         result: Operand,
         symbol: GeneratedSymbol,
     ) -> io::Result<abi::Instruction> {
-        let symbol = abi::value(3, unit.symbol(symbol)?);
+        let symbol = abi::value(super::codes::VALUE_SYMBOL, unit.symbol(symbol)?);
         self.define(Opcode::Addr.instruction(Ty::Ptr), result, [symbol])
     }
 
@@ -803,7 +809,10 @@ impl Body<'_> {
         );
         match call.callee {
             Callee::Direct(symbol) => {
-                inst.ops[0] = abi::value(3, unit.symbol(GeneratedSymbol::Procedure(symbol))?);
+                inst.ops[0] = abi::value(
+                    super::codes::VALUE_SYMBOL,
+                    unit.symbol(GeneratedSymbol::Procedure(symbol))?,
+                );
             }
             Callee::Indirect(pointer) => {
                 inst.ops[0] = self.value(pointer)?;

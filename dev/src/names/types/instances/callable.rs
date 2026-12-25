@@ -190,7 +190,58 @@ fn type_arguments(types: &Types, arguments: List) -> impl Iterator<Item = TypeId
         })
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct CallableTargetLeaf {
+    pub(super) leaf: TypeId,
+    pub(super) layers: u32,
+    pub(super) forwarded: Option<CallTrait>,
+}
+
 impl Selection {
+    /// Peel alternating reference and opaque layers, revealing opaques on
+    /// demand with a cycle guard. Preserves the caller's original `subject`
+    /// separately for receiver layout and returns the resolved leaf, reference
+    /// layer count, and reference-forwarded `CallTrait`.
+    pub(super) fn peel_callable_target(
+        &mut self,
+        checker: &mut Checker<'_>,
+        site: Site,
+        subject: TypeId,
+        kind: CallTrait,
+    ) -> Result<CallableTargetLeaf> {
+        let mut ty = subject;
+        let mut layers = 0u32;
+        let mut forwarded = Some(kind);
+        for _ in 0..128 {
+            match checker.typed.types.get(ty) {
+                Shape::Reference(mutable, _, referent) => {
+                    ty = referent;
+                    layers += 1;
+                    forwarded = forwarded.and_then(|kind| kind.forwarded(mutable));
+                }
+                Shape::Opaque(..) => {
+                    let hidden = self.opaque_storage.reveal(
+                        checker,
+                        &mut self.terms,
+                        &mut self.trait_proof,
+                        site,
+                        ty,
+                    )?;
+                    if hidden == ty {
+                        break;
+                    }
+                    ty = hidden;
+                }
+                _ => break,
+            }
+        }
+        Ok(CallableTargetLeaf {
+            leaf: ty,
+            layers,
+            forwarded,
+        })
+    }
+
     pub(super) fn specialize_bound_call(
         &self,
         checker: &mut Checker<'_>,
@@ -223,49 +274,35 @@ impl Selection {
         let Some(kind) = checker.graph.source_call_kind(definition) else {
             return Ok(None);
         };
-        let types = &mut checker.typed.types;
-        let &[Argument::Type(subject), tuple] = types.arguments.get(arguments) else {
+        let &[Argument::Type(subject), tuple] = checker.typed.types.arguments.get(arguments) else {
             return Ok(None);
         };
         let subject = subject.resolved_type()?;
+        let peeled = self.peel_callable_target(checker, site, subject, kind)?;
         if !matches!(
-            types.get(types.callable_leaf(subject)),
+            checker.typed.types.get(peeled.leaf),
             Shape::Closure(..) | Shape::Item(..) | Shape::Function { .. }
         ) {
             return Ok(None);
         }
         if kind != CallTrait::Once {
             let inputs = store::ObjectInputs {
-                arguments: types.arguments.intern(&[tuple]),
+                arguments: checker.typed.types.arguments.intern(&[tuple]),
                 lifetimes: List::EMPTY,
                 binders: 0,
             };
             return self.callable_table_entry(checker, site, subject, kind, inputs);
         }
-        self.owned_call_target(checker, site, subject)
+        self.owned_call_target(checker, site, peeled)
     }
 
     fn owned_call_target(
         &mut self,
         checker: &mut Checker<'_>,
         site: Site,
-        subject: TypeId,
+        peeled: CallableTargetLeaf,
     ) -> Result<Option<DefId>> {
-        let mut ty = subject;
-        let mut layers = 0u32;
-        while let Shape::Reference(_, _, referent) = checker.typed.types.get(ty) {
-            ty = referent;
-            layers += 1;
-        }
-        if matches!(checker.typed.types.get(ty), Shape::Opaque(..)) {
-            ty = self.opaque_storage.reveal(
-                checker,
-                &mut self.terms,
-                &mut self.trait_proof,
-                site,
-                ty,
-            )?;
-        }
+        let (ty, layers) = (peeled.leaf, peeled.layers);
         let (signature, callee, receiver, closure, regions) = match checker.typed.types.get(ty) {
             Shape::Item(def, signature, arguments, _) => {
                 self.select_callable(checker, site, None, ty, def, arguments)?;
@@ -506,12 +543,7 @@ impl Selection {
         let (signature, borrow) = self.specialize_bound_call(checker, instance, &call)?;
         let receiver = borrow.unwrap_or(subject);
         let types = &checker.typed.types;
-        let mut layers = 0u32;
-        let mut storage = subject;
-        while let Shape::Reference(_, _, referent) = types.get(types.callable_storage(storage)) {
-            layers += 1;
-            storage = referent;
-        }
+        let (_, layers) = types.callable_layers(subject);
         let kind = match borrow.map(|ty| types.get(ty)) {
             Some(Shape::Reference(true, ..)) => CallTrait::Mutable,
             Some(Shape::Reference(false, ..)) => CallTrait::Shared,

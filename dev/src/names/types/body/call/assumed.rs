@@ -439,8 +439,10 @@ impl Body<'_, '_> {
             }
             _ => unreachable!(),
         }
-        if (self.checker.graph.source_options.bodies.generated
-            || self.checker.graph.compact_layout())
+        if crate::names::metadata::MetadataCapabilities::from_options(
+            &self.checker.graph.source_options,
+        )
+        .resumable_bodies
             && let Some((frame, _)) = self.suspension.block_capture()
         {
             self.checker

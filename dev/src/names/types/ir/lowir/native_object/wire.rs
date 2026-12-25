@@ -1,5 +1,13 @@
 //! Compact, safe binary wire codec for transporting one partitioned CGU
 //! (`RecordedModule`) between the parent driver and a worker process.
+//!
+//! Architectural exception: direct in-process submission (`ObjectWriter::new`)
+//! remains the default path with zero serialization. Binary record transport
+//! exists solely to compile explicit multi-CGU (`-C codegen-units=N`, `N > 1`,
+//! `opt-level > 0`) partitions across isolated worker subprocesses while the
+//! pinned `liburc_c_api.so` serializes compilation behind a process-global
+//! mutex (`BACKEND_MUTEX`). Packets are streamed one per active worker under
+//! an explicit outstanding-byte budget rather than materialized up front.
 use std::io;
 
 use crate::backend as abi;

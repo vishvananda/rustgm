@@ -5,7 +5,7 @@ use std::io;
 use super::super::model::{
     ConstantData, ConstantObject, DataKind, DataWalk, GeneratedSymbol, Relocation, Symbol, Ty,
 };
-use super::{Declaration, Unit, abi, object_type, scalar};
+use super::{Declaration, Unit, abi, codes, object_type, scalar};
 
 impl Unit<'_> {
     pub(super) fn write_data(
@@ -21,7 +21,7 @@ impl Unit<'_> {
             let symbol = self.symbol(GeneratedSymbol::Data(index))?;
             let ty = object_type(object.size, object.align);
             let storage = u32::from(!object.needs_fixup && !object.mutable);
-            let mut binding = 0;
+            let mut binding = codes::BINDING_DEFAULT;
             if let Some(&(def, imported)) = program.named_globals.get(&index) {
                 if imported {
                     if program
@@ -29,7 +29,7 @@ impl Unit<'_> {
                         .as_ref()
                         .is_some_and(|globals| globals.contains(&index))
                     {
-                        binding = 3;
+                        binding = codes::BINDING_WEAK;
                     }
                     declarations.entry(symbol).or_insert(Declaration::Global {
                         ty,
@@ -39,17 +39,17 @@ impl Unit<'_> {
                     continue;
                 }
                 if program.is_weak_definition(def) {
-                    binding = 3;
+                    binding = codes::BINDING_WEAK;
                 }
             } else if program.internal_global(index, storage == 1) {
-                binding = 1;
+                binding = codes::BINDING_INTERNAL;
             }
             data.clear();
             self.constant(object, &mut walk, &mut data)?;
             self.context
                 .global(symbol, ty, binding, storage, &data, false)?;
-            if binding == 3 {
-                self.context.fact(symbol, 21, 1)?;
+            if binding == codes::BINDING_WEAK {
+                self.context.fact(symbol, codes::FACT_WEAK, 1)?;
             }
             definitions.insert(symbol);
         }
@@ -163,7 +163,7 @@ impl Unit<'_> {
 fn address(symbol: u32, addend: u64) -> abi::Data {
     abi::Data {
         ty: scalar(Ty::Ptr),
-        kind: 1,
+        kind: codes::DATA_ADDRESS,
         symbol,
         // Relocation addends are signed offsets carried as pointer bits.
         amount: i64::from_ne_bytes(addend.to_ne_bytes()),

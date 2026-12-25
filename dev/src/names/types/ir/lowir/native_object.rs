@@ -20,6 +20,30 @@ use super::output::{GlobalName, SymbolName, symbols::VtableName};
 use crate::names::LibraryIdentity;
 use sink::{BoundarySpec, Context, ParamKind, ParamSpec, replay_module};
 
+/// Shared backend ABI constants used by the native object emitter and CGU
+/// partitioner so opcodes, flags, bindings, data kinds, and fact keys stay
+/// defined in one place.
+pub(super) mod codes {
+    pub(super) const OP_CALL: u8 = super::body::Opcode::Call as u8;
+    pub(super) const OP_ASM: u8 = super::body::Opcode::Asm as u8;
+    pub(super) const CALL_SIGNATURE: u8 = super::body::CALL_SIGNATURE;
+    pub(super) const VALUE_SYMBOL: u8 = 3;
+    pub(super) const DATA_ADDRESS: u32 = 1;
+    pub(super) const DATA_UNALIGNED_ADDRESS: u32 = 3;
+    pub(super) const BINDING_DEFAULT: u32 = 0;
+    pub(super) const BINDING_INTERNAL: u32 = 1;
+    pub(super) const BINDING_WEAK: u32 = 3;
+    pub(super) const FACT_ROLE: u32 = 10;
+    pub(super) const FACT_LINKAGE: u32 = 11;
+    pub(super) const FACT_FORCE_INLINE: u32 = 18;
+    pub(super) const FACT_INLINE_HINT: u32 = 19;
+    pub(super) const FACT_NO_INLINE: u32 = 20;
+    pub(super) const FACT_WEAK: u32 = 21;
+    pub(super) const FACT_COLD: u32 = 22;
+    pub(super) const FACT_VISIBILITY: u32 = 33;
+    pub(super) const VISIBILITY_HIDDEN: u32 = 2;
+}
+
 pub(crate) struct ObjectWriter {
     context: Context,
     declarations: BTreeMap<u32, Declaration>,
@@ -132,6 +156,22 @@ impl ObjectWriter {
         }
     }
 
+    pub(crate) fn is_recording(&self) -> bool {
+        self.context.is_recording()
+    }
+
+    /// Deterministically choose the CGU partition count from explicit
+    /// `-C codegen-units=N`, optimization level, and cheap program body/inst
+    /// counts, completely independent of host CPU count.
+    pub(crate) fn choose_cgu_count(
+        requested_cgus: usize,
+        level: u32,
+        defined_funcs: usize,
+        total_insts: usize,
+    ) -> usize {
+        partition::choose_cgu_count(requested_cgus, level, defined_funcs, total_insts)
+    }
+
     pub(crate) fn write_unit(
         &mut self,
         mut program: Program,
@@ -193,18 +233,18 @@ impl ObjectWriter {
                 body.is_some() || naked.is_some(),
             );
             let binding = match procedure.symbol {
-                Symbol::Rust(def) if program.is_weak_definition(def) => 3,
-                name if program.internal_procedure(name, body.is_some()) => 1,
-                _ => 0,
+                Symbol::Rust(def) if program.is_weak_definition(def) => codes::BINDING_WEAK,
+                name if program.internal_procedure(name, body.is_some()) => codes::BINDING_INTERNAL,
+                _ => codes::BINDING_DEFAULT,
             };
             if body.is_some() || naked.is_some() {
                 self.definitions.insert(symbol);
                 unit.context.function(symbol, signature, binding, true)?;
                 if matches!(procedure.symbol, Symbol::Entry) {
-                    unit.context.fact(symbol, 10, 1)?;
+                    unit.context.fact(symbol, codes::FACT_ROLE, 1)?;
                 }
-                if binding == 3 {
-                    unit.context.fact(symbol, 21, 1)?;
+                if binding == codes::BINDING_WEAK {
+                    unit.context.fact(symbol, codes::FACT_WEAK, 1)?;
                 }
                 if let Some(index) = naked {
                     let params = program.params(&program.signatures[procedure.signature.index()]);
@@ -257,18 +297,19 @@ impl ObjectWriter {
         }
     }
 
-    /// Finalize a recorded module, partition it into balanced CGUs when
-    /// beneficial, encode remote CGUs (`1..N`) for parallel worker processes,
-    /// and compile CGU 0 in-process through `backend`.
+    /// Finalize a recorded module, build its CGU partition plan, and stream
+    /// individual CGUs to the caller's scheduler without materializing all
+    /// remote wire packets up front. CGU 0 compiles in-process via `backend`.
     pub(crate) fn finish_split(
         mut self,
         mut backend: Box<dyn abi::Backend>,
-        requested_cgus: usize,
+        target_cgus: usize,
         level: u32,
         layout: abi::SectionLayout,
-        explicit_cgu: bool,
-        compile_remote: impl FnOnce(
-            Vec<Vec<u8>>,
+        compile_cgus: impl FnOnce(
+            usize,
+            &(dyn Fn(usize) -> io::Result<Vec<u8>> + Sync),
+            &(dyn Fn(usize, Box<dyn abi::Backend>) -> io::Result<Vec<u8>> + Sync),
             &mut dyn FnMut() -> io::Result<Vec<u8>>,
         ) -> io::Result<Vec<Vec<u8>>>,
     ) -> io::Result<Vec<Vec<u8>>> {
@@ -278,22 +319,27 @@ impl ObjectWriter {
                 "finish_split requires a recording object writer",
             ));
         };
-        let Some(cgus) = partition::partition(&module, requested_cgus, level, explicit_cgu)? else {
-            let bytes = replay_module(&module, &mut *backend, level, layout)?;
+        let Some(plan) = partition::Plan::build(&module, target_cgus, level)? else {
+            let bytes = replay_module(*module, &mut *backend, level, layout)?;
             return Ok(vec![bytes.to_vec()]);
         };
-        let mut iter = cgus.into_iter();
-        let first = iter
-            .next()
-            .ok_or_else(|| io::Error::other("empty CGU partition"))?;
-        let remote_packets: Vec<Vec<u8>> = iter
-            .map(|cgu| wire::encode(&cgu))
-            .collect::<io::Result<_>>()?;
-        let mut compile_first = || {
-            let bytes = replay_module(&first, &mut *backend, level, layout)?;
+        let cgu_count = plan.cgu_count();
+        let encode_cgu = |index: usize| -> io::Result<Vec<u8>> {
+            let cgu = plan.build_cgu(index)?;
+            wire::encode(&cgu)
+        };
+        let compile_local =
+            |index: usize, mut local_backend: Box<dyn abi::Backend>| -> io::Result<Vec<u8>> {
+                let cgu = plan.build_cgu(index)?;
+                let bytes = replay_module(cgu, &mut *local_backend, level, layout)?;
+                Ok(bytes.to_vec())
+            };
+        let mut compile_first = || -> io::Result<Vec<u8>> {
+            let first = plan.build_cgu(0)?;
+            let bytes = replay_module(first, &mut *backend, level, layout)?;
             Ok(bytes.to_vec())
         };
-        compile_remote(remote_packets, &mut compile_first)
+        compile_cgus(cgu_count, &encode_cgu, &compile_local, &mut compile_first)
     }
 
     /// Decode one serialized CGU packet inside a worker process and compile it
@@ -305,7 +351,7 @@ impl ObjectWriter {
         layout: abi::SectionLayout,
     ) -> io::Result<Vec<u8>> {
         let module = wire::decode(packet)?;
-        let bytes = replay_module(&module, &mut *backend, level, layout)?;
+        let bytes = replay_module(module, &mut *backend, level, layout)?;
         Ok(bytes.to_vec())
     }
 
@@ -324,7 +370,7 @@ impl ObjectWriter {
                 } => {
                     self.context.function(symbol, signature, binding, false)?;
                     if c_linkage {
-                        self.context.fact(symbol, 11, 1)?; // CPPGM_KEY_LINKAGE = CPPGM_LINKAGE_C
+                        self.context.fact(symbol, codes::FACT_LINKAGE, 1)?;
                     }
                 }
                 Declaration::Global {
