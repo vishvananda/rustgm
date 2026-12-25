@@ -760,6 +760,7 @@ impl Assumptions {
             }
         }
         self.expand(checker, source, pending, (trace.as_deref_mut(), order))?;
+        self.normalize_concrete_premises(checker, owner, source)?;
         if original_regions
             && projected_signature
             && let Some(signature) = folded_signature.or_else(|| {
@@ -1512,6 +1513,192 @@ impl Assumptions {
                 .map_or(0, quantified::Premises::clause_count)
     }
 
+    /// Normalizes concrete-receiver projection premises (such as
+    /// `<Aligned<P, T> as Field<F>>::Type: KnownLayout` -> `T: KnownLayout`)
+    /// so declarations, impl headers, constants and bodies can match the
+    /// normalized subject against the same premise index as explicit equations.
+    fn normalize_concrete_premises(
+        &mut self,
+        checker: &mut Checker<'_>,
+        owner: DefId,
+        source: Site,
+    ) -> Result<()> {
+        if checker.header_readiness.is_some()
+            || checker.typed.traits.results.is_none()
+            || checker
+                .typed
+                .traits
+                .active_premise_normalizations
+                .contains(&owner)
+        {
+            return Ok(());
+        }
+        let types = &checker.typed.types;
+        let has_projected_subject = self
+            .normalized
+            .pending
+            .iter()
+            .chain(&self.normalized.rigid)
+            .any(|goal| types.contains_projection(goal.subject));
+        let has_projected_implied = self.implied.iter().any(|&(_, predicate)| match predicate {
+            Predicate::Capability(ty, ..) | Predicate::Type(ty, _) => types.contains_projection(ty),
+            _ => false,
+        });
+        if !has_projected_subject && !has_projected_implied {
+            return Ok(());
+        }
+        let mut walk = ConcreteProjectionWalk::default();
+        let mut roots = Vec::new();
+        let mut root_index = HashMap::default();
+        let mut pending_roots = Vec::new();
+        let mut rigid_roots = Vec::new();
+        let mut implied_roots = Vec::new();
+        let mut add_root = |ty: TypeId| -> usize {
+            *root_index.entry(ty).or_insert_with(|| {
+                let index = roots.len();
+                roots.push(ty);
+                index
+            })
+        };
+        for (index, goal) in self.normalized.pending.iter().enumerate() {
+            if walk.collect(types, goal.subject) {
+                pending_roots.push((index, add_root(goal.subject)));
+            }
+        }
+        for (index, goal) in self.normalized.rigid.iter().enumerate() {
+            if walk.collect(types, goal.subject) {
+                rigid_roots.push((index, add_root(goal.subject)));
+            }
+        }
+        for (index, &(_, predicate)) in self.implied.iter().enumerate() {
+            if let Predicate::Capability(ty, ..) | Predicate::Type(ty, _) = predicate
+                && walk.collect(types, ty)
+            {
+                implied_roots.push((index, add_root(ty)));
+            }
+        }
+        if pending_roots.is_empty() && rigid_roots.is_empty() && implied_roots.is_empty() {
+            return Ok(());
+        }
+        let depth_zero_indices: Vec<(TypeId, usize)> = walk
+            .depth_zero
+            .into_iter()
+            .map(|ty| (ty, add_root(ty)))
+            .collect();
+        let checkpoint = checker.typed.types.checkpoint();
+        let revision = checker.type_publication_revision();
+        let originals = roots.clone();
+        checker
+            .typed
+            .traits
+            .active_premise_normalizations
+            .push(owner);
+        let status = super::TraitProof::default().normalize_formed_predicate_types(
+            checker,
+            source,
+            self,
+            &mut roots,
+            &mut super::constraints::PredicateTypeGraph::default(),
+        );
+        checker.typed.traits.active_premise_normalizations.pop();
+        status?;
+        if roots == originals {
+            if revision == checker.type_publication_revision() {
+                checker.typed.types.rewind(checkpoint);
+            }
+            return Ok(());
+        }
+        for (written, slot) in depth_zero_indices {
+            let result = roots[slot];
+            if written != result {
+                self.record_equation(written, result);
+            }
+        }
+        let mut changed_goals = Vec::new();
+        self.take_changed_premises(&pending_roots, &roots, &mut changed_goals, true);
+        self.take_changed_premises(&rigid_roots, &roots, &mut changed_goals, false);
+        for (goal, subject) in changed_goals {
+            self.replace_concrete_premise(&checker.typed.types, goal, subject);
+        }
+        for (index, slot) in implied_roots {
+            let (site, predicate) = self.implied[index];
+            let new_ty = roots[slot];
+            let normalized = match predicate {
+                Predicate::Capability(ty, cap, cause) if new_ty != ty => {
+                    Predicate::Capability(new_ty, cap, cause)
+                }
+                Predicate::Type(ty, region) if new_ty != ty => Predicate::Type(new_ty, region),
+                _ => continue,
+            };
+            self.implied.push((site, normalized));
+        }
+        Ok(())
+    }
+
+    fn take_changed_premises(
+        &mut self,
+        entries: &[(usize, usize)],
+        roots: &[TypeId],
+        changed: &mut Vec<(Application, TypeId)>,
+        pending: bool,
+    ) {
+        let bucket = if pending {
+            &mut self.normalized.pending
+        } else {
+            &mut self.normalized.rigid
+        };
+        if !entries
+            .iter()
+            .any(|&(index, slot)| roots[slot] != bucket[index].subject)
+        {
+            return;
+        }
+        let mut cursor = 0;
+        let mut write = 0;
+        for index in 0..bucket.len() {
+            let mut updated = None;
+            if cursor < entries.len() && entries[cursor].0 == index {
+                let new_subject = roots[entries[cursor].1];
+                cursor += 1;
+                if new_subject != bucket[index].subject {
+                    updated = Some(new_subject);
+                }
+            }
+            if let Some(new_subject) = updated {
+                changed.push((bucket[index], new_subject));
+            } else {
+                bucket[write] = bucket[index];
+                write += 1;
+            }
+        }
+        bucket.truncate(write);
+    }
+
+    fn replace_concrete_premise(&mut self, types: &Types, goal: Application, subject: TypeId) {
+        self.unindex_application(goal);
+        let normalized = Application {
+            subject: self.subject_key(subject),
+            ..goal
+        };
+        if let Some(premises) = self
+            .result_contracts
+            .as_mut()
+            .and_then(|contracts| contracts.projected_premises.as_mut())
+            && premises.contains(&goal)
+        {
+            premises.insert(normalized);
+        }
+        if self.seen.insert(normalized) {
+            if normalized.subject != goal.subject {
+                self.normalized
+                    .subjects
+                    .get_or_insert_with(Box::default)
+                    .insert(normalized);
+            }
+            self.index_application(types, normalized);
+        }
+    }
+
     /// A method can constrain an associated type of its concrete receiver,
     /// such as `Self::Item: Clone` on a view of `T`. Make the selected result
     /// available to the same premise index as explicit equations.
@@ -1844,6 +2031,100 @@ impl Assumptions {
             }
         }
         Ok(())
+    }
+}
+
+#[derive(Default)]
+struct ConcreteProjectionWalk {
+    visited: HashSet<(TypeId, u32)>,
+    local_seen: HashSet<(TypeId, u32)>,
+    stack: Vec<(TypeId, u32)>,
+    depth_zero: Vec<TypeId>,
+}
+
+impl ConcreteProjectionWalk {
+    fn collect(&mut self, types: &Types, root: TypeId) -> bool {
+        if !types.contains_projection(root) {
+            return false;
+        }
+        let mut found = false;
+        self.local_seen.clear();
+        self.stack.clear();
+        self.stack.push((root, 0));
+        while let Some((ty, depth)) = self.stack.pop() {
+            if !types.contains_projection(ty) || !self.local_seen.insert((ty, depth)) {
+                continue;
+            }
+            let first_global = self.visited.insert((ty, depth));
+            match types.get(ty) {
+                Shape::Projection(_, receiver, _, arguments) => {
+                    let concrete_receiver = !matches!(
+                        types.get(receiver),
+                        Shape::Parameter(..)
+                            | Shape::Projection(..)
+                            | Shape::Opaque(..)
+                            | Shape::Object(..)
+                    );
+                    if concrete_receiver {
+                        // Only collect depth-0 projections as ordinary equations;
+                        // region-bearing projections inside higher-ranked binders
+                        // stay inside their enclosing root and never detach.
+                        if depth == 0 {
+                            found = true;
+                            if first_global {
+                                self.depth_zero.push(ty);
+                            }
+                        } else if !types.has_regions(ty) {
+                            found = true;
+                        }
+                    }
+                    self.stack.push((receiver, depth));
+                    for &arg in types.arguments.get(arguments) {
+                        if let Argument::Type(term) = arg
+                            && let Some(inner) = term.concrete()
+                        {
+                            self.stack.push((inner, depth));
+                        }
+                    }
+                }
+                Shape::Reference(_, _, inner)
+                | Shape::Pointer(_, inner)
+                | Shape::Slice(inner)
+                | Shape::Array(inner, _)
+                | Shape::DependentArray(inner, _) => self.stack.push((inner, depth)),
+                Shape::Tuple(items) => {
+                    self.stack
+                        .extend(types.lists.get(items).iter().map(|&item| (item, depth)));
+                }
+                Shape::Aggregate(_, _, _, arguments) | Shape::Opaque(_, _, _, arguments) => {
+                    for &arg in types.arguments.get(arguments) {
+                        if let Argument::Type(term) = arg
+                            && let Some(inner) = term.concrete()
+                        {
+                            self.stack.push((inner, depth));
+                        }
+                    }
+                }
+                Shape::Function {
+                    binders,
+                    parameters,
+                    result,
+                    ..
+                } => {
+                    let inner_depth = depth + binders;
+                    self.stack.extend(
+                        types
+                            .lists
+                            .get(parameters)
+                            .iter()
+                            .map(|&param| (param, inner_depth)),
+                    );
+                    self.stack.push((result, inner_depth));
+                }
+                _ => {}
+            }
+        }
+        found
     }
 }
 

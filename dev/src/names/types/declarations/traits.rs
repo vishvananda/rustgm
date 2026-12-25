@@ -363,6 +363,7 @@ pub(in crate::names::types) struct TraitTable {
     // Whether an item's budget is open. Checks it demands share that budget.
     item_work: bool,
     projection_preview_depth: u8,
+    pub(super) active_premise_normalizations: Vec<DefId>,
     // A present key without an index is an exact header collision.
     by_application: HashMap<Application, Option<NonZeroU32>>,
     reservations: Option<Box<HashMap<(DefId, selection::Head), selection::Indices>>>,
@@ -2543,6 +2544,14 @@ struct Members {
 }
 
 impl Annotation<'_, '_> {
+    pub(in crate::names::types) fn with_scoped_self(
+        mut self,
+        scoped_self: Option<(DefId, TypeId)>,
+    ) -> Self {
+        self.scoped_self = scoped_self;
+        self
+    }
+
     pub(super) fn substitute_trait_application(
         &mut self,
         site: Site,

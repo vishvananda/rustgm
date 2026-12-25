@@ -1,9 +1,113 @@
 use super::{
-    Application, Assumptions, Candidate, Checker, Conditions, Evidence, Goal, Outcome, Predicate,
-    Result, Shape, Site, Terms, TraitProof, TypeId, regions,
+    Application, Assumptions, Candidate, Checker, Conditions, Evidence, Goal, Head, List, Outcome,
+    Predicate, Result, Shape, Site, Terms, TraitProof, TypeId, regions,
 };
 
+impl Assumptions {
+    // When a ground, region-free trait premise (e.g. `where u64: KnownLayout`)
+    // shadows a global implementation without an associated-type equation,
+    // normalize `<u64 as KnownLayout>::Out` via the global implementation.
+    pub(super) fn resolve_ground_assumed_projection(
+        &self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        projection: TypeId,
+        nesting: u32,
+    ) -> Result<Option<TypeId>> {
+        if nesting != 0 || checker.typed.traits.results.is_none() || self.seen.is_empty() {
+            return Ok(None);
+        }
+        let types = &checker.typed.types;
+        let Shape::Projection(member, subject, lifetimes, arguments) = types.get(projection) else {
+            return Ok(None);
+        };
+        if checker.family(member).is_some()
+            || lifetimes != List::EMPTY
+            || matches!(types.get(subject), Shape::Opaque(..) | Shape::Object(..))
+        {
+            return Ok(None);
+        }
+        let application = Application {
+            definition: types.declaring_trait(member),
+            subject,
+            lifetimes,
+            arguments,
+        };
+        if !self.contains(application)
+            || application.has_regions(types)
+            || application.contains_projection(types)
+            || !checker.closed_trait(application)
+        {
+            return Ok(None);
+        }
+        let mut proof = TraitProof::default();
+        let Some(Evidence::Implemented {
+            implementation,
+            arguments,
+            lifetimes,
+        }) = proof.select_ground_implementation(checker, source, application)?
+        else {
+            return Ok(None);
+        };
+        checker
+            .selected_associated_result_ordered(
+                source,
+                member,
+                (implementation.owner, arguments, lifetimes),
+                false,
+            )
+            .map(Some)
+    }
+}
+
 impl TraitProof {
+    // A ground, closed application (no generic parameters or non-static
+    // regions, e.g. `u64: KnownLayout`) prefers a global implementation over a
+    // shadowing where-clause premise so its associated types still normalize.
+    pub(super) fn select_ground_implementation(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        key: Application,
+    ) -> Result<Option<Evidence>> {
+        let types = &checker.typed.types;
+        if matches!(
+            types.get(key.subject),
+            Shape::Opaque(..) | Shape::Object(..)
+        ) || key.has_regions(types)
+            || key.contains_projection(types)
+            || !checker.closed_trait(key)
+        {
+            return Ok(None);
+        }
+        let mut terms = Terms::default();
+        let goal = Goal::from_application(types, key);
+        let root = goal.subject;
+        let heads = Head::proof_heads(types, &mut terms, root);
+        let empty = Assumptions::default();
+        let requirements = self.requirements.len();
+        let equalities = self.equalities.len();
+        let witness = (self.next_witness, self.witness_mode);
+        let condition = self.checkpoint_conditions();
+        let found = self.select_without_assumption(
+            checker,
+            source,
+            &mut terms,
+            &empty,
+            (&goal, Some(key)),
+            (root, heads, None),
+        )?;
+        if let Outcome::Proven(evidence @ Evidence::Implemented { .. }) = found {
+            return Ok(Some(evidence));
+        }
+        self.requirements.truncate(requirements);
+        self.equalities.truncate(equalities);
+        self.restore_witnesses(witness.0);
+        self.witness_mode = witness.1;
+        self.finish_condition_candidate(condition, false)?;
+        Ok(None)
+    }
+
     pub(super) fn select_proven_result_bound(
         &mut self,
         checker: &mut Checker<'_>,
@@ -66,8 +170,14 @@ impl TraitProof {
         if !family {
             // A projected receiver's parent application can follow from
             // that receiver's own result contract, outside the premises.
+            // A parent application with lifetimes or projections can also
+            // match an assumption whose spelling differs from the receiver's.
             let (_, parent) = checker.projection_goal(projection);
-            if !matches!(checker.typed.types.get(subject), Shape::Projection(..))
+            let provable_parent = matches!(checker.typed.types.get(subject), Shape::Projection(..))
+                || (parent.has_regions(&checker.typed.types)
+                    || parent.contains_projection(&checker.typed.types))
+                    && assumptions.has_trait(parent.definition);
+            if !provable_parent
                 || assumptions.contains(parent)
                 || checker.is_discriminant_application(parent)
                 || checker.is_pointee_application(parent)

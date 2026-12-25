@@ -264,7 +264,12 @@ impl Assumptions {
         roots: &mut [TypeId],
         nesting: u32,
     ) -> Result<()> {
-        if !self.has_equations() {
+        if !self.has_equations()
+            && (self.seen.is_empty()
+                || !roots
+                    .iter()
+                    .any(|&ty| checker.typed.types.contains_projection(ty)))
+        {
             return Ok(());
         }
         let mut work = ConstraintTypes::default();
@@ -274,10 +279,12 @@ impl Assumptions {
             roots,
             NormalizationScope {
                 nesting,
-                equations: Some(self),
+                equations: self.has_equations().then_some(self),
                 ..Default::default()
             },
-            &mut |_, _, _, _| Ok(None),
+            &mut |checker, projection, (_, depth), _| {
+                self.resolve_ground_assumed_projection(checker, source, projection, depth)
+            },
         )
     }
 
@@ -2844,7 +2851,7 @@ impl TraitProof {
         let equalities = self.equalities.len();
         let witness = (self.next_witness, self.witness_mode);
         let condition_mark = self.checkpoint_conditions();
-        let outcome = if family.is_none()
+        let mut outcome = if family.is_none()
             && matches!(mode, Normalization::Constraint)
             && let Some(evidence) = self.witnessed_member(checker, source, assumptions, application)
         {
@@ -2917,6 +2924,19 @@ impl TraitProof {
         }
         if let Outcome::Proven(Evidence::BuiltinIterator { item, cursor }) = outcome {
             return Ok(checker.builtin_iteration_member(member, item, cursor));
+        }
+        if family.is_none()
+            && !matches!(
+                mode,
+                Normalization::CallableEquation
+                    | Normalization::QuantifiedCallableInput(_)
+                    | Normalization::ForwardedOutput(_)
+            )
+            && matches!(outcome, Outcome::Proven(Evidence::Assumed(_)))
+            && let Some(evidence) =
+                self.select_ground_implementation(checker, source, application)?
+        {
+            outcome = Outcome::Proven(evidence);
         }
         if let Outcome::Proven(Evidence::Implemented {
             implementation,
