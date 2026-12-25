@@ -2,7 +2,7 @@ use super::{
     Checker, DeclarationReader, DefId, ExportTraits, Exports, Graph, ImportWork, Result, Shape,
     Site, TypeEncoder, TypeId, TypedCrate, WireResult, Writer, store, terms,
 };
-use crate::names::metadata::{ImplHead, ImplRow};
+use crate::names::metadata::{ImplHead, ImplRow, MetadataCapabilities};
 use store::Primitive;
 use terms::Term;
 
@@ -35,11 +35,12 @@ impl TypedCrate {
         &self,
         graph: &Graph,
         traits: &ExportTraits,
+        capabilities: MetadataCapabilities,
         exports: &mut Exports,
         encoder: &mut TypeEncoder,
         out: &mut Writer,
     ) -> WireResult<()> {
-        if graph.source_options.bodies.portable && !graph.source_options.bodies.generated {
+        if capabilities.indexed {
             return self.write_impl_buckets(graph, traits, exports, encoder, out);
         }
         out.count(traits.implementations.len())?;

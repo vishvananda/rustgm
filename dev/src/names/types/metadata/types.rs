@@ -5,7 +5,7 @@ use super::{
     ClosureId, DefId, Graph, HashMap, Kind, NonZeroU32, Reader, Region, TypeId, TypedCrate, Types,
     WireResult, Writer,
 };
-use crate::names::metadata::{Exports, ItemRef};
+use crate::names::metadata::{Exports, ItemRef, MetadataCapabilities};
 use crate::names::types::declarations::generics::{Argument, ConstArgument};
 use crate::names::types::store::{Abi, List, OpaqueId, Primitive, Shape};
 
@@ -153,12 +153,13 @@ impl TypeEncoder {
         &self,
         graph: &Graph,
         typed: &TypedCrate,
+        capabilities: MetadataCapabilities,
         exports: &mut Exports,
         out: &mut Writer,
     ) -> WireResult<()> {
         out.count(self.types.len())?;
         for &ty in &self.types {
-            out.row(|row| self.write_type(graph, typed, exports, row, ty))?;
+            out.row(|row| self.write_type(graph, typed, capabilities, exports, row, ty))?;
         }
         Ok(())
     }
@@ -167,6 +168,7 @@ impl TypeEncoder {
         &self,
         graph: &Graph,
         crate_data: &TypedCrate,
+        capabilities: MetadataCapabilities,
         exports: &mut Exports,
         out: &mut Writer,
         ty: TypeId,
@@ -376,7 +378,7 @@ impl TypeEncoder {
                 write_arguments(out, graph, types, exports, arguments)?;
             }
             Shape::Future(id, regions, arguments)
-                if (graph.source_options.bodies.generated || graph.compact_layout())
+                if capabilities.resumable_bodies
                     && crate_data.async_closure_owner(ty).is_some() =>
             {
                 out.byte(24);
@@ -388,7 +390,7 @@ impl TypeEncoder {
                 write_arguments(out, graph, types, exports, arguments)?;
             }
             Shape::Future(id, regions, arguments)
-                if (graph.source_options.bodies.generated || graph.compact_layout())
+                if capabilities.resumable_bodies
                     && id.index == 0
                     && graph.def(id.owner).kind == Kind::AsyncBlock =>
             {
@@ -403,7 +405,7 @@ impl TypeEncoder {
                 write_arguments(out, graph, types, exports, arguments)?;
             }
             Shape::Generator(def, _, arguments) | Shape::Coroutine(def, arguments)
-                if graph.source_options.bodies.generated || graph.compact_layout() =>
+                if capabilities.resumable_bodies =>
             {
                 out.byte(if matches!(shape, Shape::Generator(..)) {
                     22
@@ -440,6 +442,7 @@ pub(super) fn read_shape(
     input: &mut Reader<'_>,
     types: &mut Types,
     children: &[TypeId],
+    capabilities: MetadataCapabilities,
     mut resolve: impl FnMut(ItemRef, TypeReference) -> WireResult<(DefId, u32)>,
 ) -> WireResult<Shape<TypeId>> {
     let one = || {
@@ -626,6 +629,9 @@ pub(super) fn read_shape(
             Shape::Future(OpaqueId { owner, index }, regions, arguments)
         }
         tag @ (21 | 25) => {
+            if !capabilities.resumable_bodies {
+                return Err("generated body type requires resumable metadata capability");
+            }
             let item = ItemRef::read(input)?;
             let (owner, _) = resolve(item, TypeReference::AsyncBlock)?;
             let regions = if tag == 25 {
@@ -643,6 +649,9 @@ pub(super) fn read_shape(
             Shape::Future(OpaqueId { owner, index: 0 }, regions, arguments)
         }
         24 => {
+            if !capabilities.resumable_bodies {
+                return Err("generated body type requires resumable metadata capability");
+            }
             let (owner, _) = resolve(ItemRef::read(input)?, TypeReference::Closure)?;
             let consuming = input.boolean()?;
             let regions = read_regions(input, types)?;
@@ -672,6 +681,9 @@ pub(super) fn read_shape(
             )
         }
         tag @ (22 | 23) => {
+            if !capabilities.resumable_bodies {
+                return Err("generated body type requires resumable metadata capability");
+            }
             let item = ItemRef::read(input)?;
             let (owner, _) = resolve(item, TypeReference::YieldingBlock)?;
             if tag == 22 {

@@ -43,31 +43,22 @@ impl Selection {
         checker: &mut Checker<'_>,
         source: Site,
         (instance, requester): (Option<usize>, DefId),
-        mut subject: TypeId,
+        subject: TypeId,
         call: &BoundCall,
     ) -> Result<()> {
         let (signature, borrow) = self.specialize_bound_call(checker, instance, call)?;
         let receiver = borrow.unwrap_or(subject);
-        let types = &mut checker.typed.types;
-        let mut kind = match borrow.map(|ty| types.get(ty)) {
+        let kind = match borrow.map(|ty| checker.typed.types.get(ty)) {
             Some(Shape::Reference(true, ..)) => CallTrait::Mutable,
             Some(Shape::Reference(false, ..)) => CallTrait::Shared,
             _ => CallTrait::Once,
         };
-        let mut layers = 0u32;
-        loop {
-            subject = types.callable_storage(subject);
-            let Shape::Reference(mutable, _, referent) = types.get(subject) else {
-                break;
-            };
-            let Some(forwarded) = kind.forwarded(mutable) else {
-                return Err(checker.error(source, "cannot mutably borrow shared or static storage"));
-            };
-            kind = forwarded;
-            subject = referent;
-            layers += 1;
-        }
-        let Shape::Object(_, bounds) = types.get(subject) else {
+        let peeled = self.peel_callable_target(checker, source, subject, kind)?;
+        let Some(kind) = peeled.forwarded else {
+            return Err(checker.error(source, "cannot mutably borrow shared or static storage"));
+        };
+        let layers = peeled.layers;
+        let Shape::Object(_, bounds) = checker.typed.types.get(peeled.leaf) else {
             return Err(Missing("callable receiver object").into());
         };
         if borrow.is_none() && layers == 0 {
@@ -210,25 +201,8 @@ impl Selection {
         kind: CallTrait,
         inputs: ObjectInputs,
     ) -> Result<Option<DefId>> {
-        let mut ty = concrete;
-        let mut layers = 0;
-        let mut forwarded = Some(kind);
-        while let Shape::Reference(mutable, _, referent) = checker.typed.types.get(ty) {
-            ty = referent;
-            layers += 1;
-            forwarded = forwarded.and_then(|kind| kind.forwarded(mutable));
-        }
-        // The conversion reveals the outer storage type. A borrowed
-        // callable can still hide its closure under the receiver references.
-        if matches!(checker.typed.types.get(ty), Shape::Opaque(..)) {
-            ty = self.opaque_storage.reveal(
-                checker,
-                &mut self.terms,
-                &mut self.trait_proof,
-                source,
-                ty,
-            )?;
-        }
+        let peeled = self.peel_callable_target(checker, source, concrete, kind)?;
+        let (ty, layers, forwarded) = (peeled.leaf, peeled.layers, peeled.forwarded);
         let mut receiver = CallableReceiver::Borrowed(layers);
         let (signature, callee, closure, regions) = match checker.typed.types.get(ty) {
             Shape::Item(def, signature, arguments, _) => {

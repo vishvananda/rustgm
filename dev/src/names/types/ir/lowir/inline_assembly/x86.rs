@@ -52,9 +52,9 @@ impl Lower<'_> {
                     && self.program.hosted()
                     && self.ty(ty).0 == Ty::Ptr
                 {
-                    let slot = build.object(8, 8);
-                    build.store(Ty::Ptr, value, slot);
-                    Ok(build.load(Ty::I64, slot))
+                    // Scalar ptr->i64 copy avoids a stack-slot round-trip while
+                    // keeping global symbol materialization explicit for CPPGM -O2/-O3.
+                    Ok(build.copy(Ty::I64, value))
                 } else {
                     Ok(value)
                 }

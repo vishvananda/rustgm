@@ -628,6 +628,7 @@ impl Invocation {
             .ok_or(Failure::Usage("expected source core name"))?;
         let mut options = self.source_options.clone();
         options.bodies.portable = true;
+        options.bodies.resumable = true;
         // The source sysroot uses the pointer ABI for transparent carriers,
         // including erased calls that pass a NonNull in place of a reference.
         // Publish that choice with core so guests use the same calling convention.

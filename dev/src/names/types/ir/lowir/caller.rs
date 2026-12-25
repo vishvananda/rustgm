@@ -6,7 +6,6 @@ use crate::names::types::caller::{CallSite, Position};
 use crate::names::types::ir::lowir::LowerResult;
 use crate::source::Missing;
 use crate::source::output_index;
-use std::collections::hash_map::Entry;
 
 // Synthetic native-only declarations start below the intrinsic symbol range.
 const FIRST_SHIM: usize = 1 << 28;
@@ -72,17 +71,28 @@ impl Lower<'_> {
     }
 
     pub(super) fn caller_shim(&mut self, shim: DefId, target: DefId) -> LowerResult<Procedure> {
-        let ty = if let Some(body) = self.index[&target].body {
+        let (signature, tracked) = if let Some(body) = self.index[&target].body {
             let BodyKind::Function(ty) = self.source.model.bodies[body.get() as usize - 1].kind
             else {
                 unreachable!()
             };
-            ty
+            (self.signature(ty)?, self.call_signature(ty, true)?)
         } else {
-            self.imports[&target]
+            let ty = self.imports[&target];
+            if self.native[ty.index()].is_some() {
+                (self.signature(ty)?, self.call_signature(ty, true)?)
+            } else {
+                let boundary = self
+                    .import_signatures
+                    .get(&target)
+                    .copied()
+                    .ok_or(Missing("imported caller shim signature"))?;
+                let untracked = boundary
+                    .untracked
+                    .ok_or(Missing("imported caller shim untracked signature"))?;
+                (untracked, boundary.procedure)
+            }
         };
-        let signature = self.signature(ty)?;
-        let tracked = self.call_signature(ty, true)?;
         let native = &self.program.signatures[signature.index()];
         let (arity, result, never) = (
             output_index(native.params.len())?,
@@ -192,16 +202,10 @@ impl Lower<'_> {
         ))
     }
 
-    pub(super) fn call_signature(&mut self, ty: TypeId, tracked: bool) -> LowerResult<SignatureId> {
-        let ordinary = self.signature(ty)?;
-        if !tracked {
-            return Ok(ordinary);
-        }
-        let signatures = self.tracked_signatures.get_or_insert_with(Box::default);
-        let vacant = match signatures.entry(ty) {
-            Entry::Occupied(entry) => return Ok(*entry.get()),
-            Entry::Vacant(entry) => entry,
-        };
+    pub(super) fn append_caller_parameter(
+        &mut self,
+        ordinary: SignatureId,
+    ) -> LowerResult<SignatureId> {
         let signature = &self.program.signatures[ordinary.index()];
         self.parameter_types
             .extend_from_slice(self.program.params(signature));
@@ -212,7 +216,24 @@ impl Lower<'_> {
             signature.never,
         )?;
         self.program.copy_signature_facts(ordinary, id, None, None);
-        vacant.insert(id);
+        Ok(id)
+    }
+
+    pub(super) fn call_signature(&mut self, ty: TypeId, tracked: bool) -> LowerResult<SignatureId> {
+        let ordinary = self.signature(ty)?;
+        if !tracked {
+            return Ok(ordinary);
+        }
+        if let Some(&id) = self
+            .tracked_signatures
+            .as_ref()
+            .and_then(|signatures| signatures.get(&ty))
+        {
+            return Ok(id);
+        }
+        let id = self.append_caller_parameter(ordinary)?;
+        let signatures = self.tracked_signatures.get_or_insert_with(Box::default);
+        signatures.insert(ty, id);
         Ok(id)
     }
 }

@@ -120,6 +120,7 @@ pub(super) fn read_bodies(
     input: &mut Reader<'_>,
     definitions: usize,
     next: &mut u32,
+    resumable_bodies: bool,
 ) -> WireResult<Vec<BodyRow>> {
     let count = input.count(4)?;
     if count >= definitions && count != 0 {
@@ -146,7 +147,12 @@ pub(super) fn read_bodies(
             .get_mut(index)
             .filter(|r| r.start != 0)
             .ok_or("invalid metadata body slot")?;
-        bodies.push(BodyRow::new(owner, flags, std::mem::take(range), true)?);
+        bodies.push(BodyRow::new(
+            owner,
+            flags,
+            std::mem::take(range),
+            resumable_bodies,
+        )?);
     }
     Ok(bodies)
 }

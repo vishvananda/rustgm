@@ -192,121 +192,130 @@ impl<'a> ImportWork<'a> {
                 &mut crate_data.aggregates,
                 &mut crate_data.opaque_returns,
             );
-            let shape = types::read_shape(&mut row, types, &self.children, |item, role| {
-                let def = self.inputs.reference(graph, artifact, item)?;
-                let definition = graph.def(def);
-                match role {
-                    TypeReference::Nominal
-                        if matches!(definition.kind, Kind::Struct | Kind::Enum) => {}
-                    TypeReference::Foreign if definition.kind == Kind::ForeignType => {
-                        if !item.is_builtin() && self.demanded.insert(def) {
-                            self.pending.push(def);
+            let shape = types::read_shape(
+                &mut row,
+                types,
+                &self.children,
+                artifact.capabilities(),
+                |item, role| {
+                    let def = self.inputs.reference(graph, artifact, item)?;
+                    let definition = graph.def(def);
+                    match role {
+                        TypeReference::Nominal
+                            if matches!(definition.kind, Kind::Struct | Kind::Enum) => {}
+                        TypeReference::Foreign if definition.kind == Kind::ForeignType => {
+                            if !item.is_builtin() && self.demanded.insert(def) {
+                                self.pending.push(def);
+                            }
+                            return Ok((def, 0));
                         }
-                        return Ok((def, 0));
-                    }
-                    TypeReference::Callable
-                        if matches!(
-                            definition.kind,
-                            Kind::Function | Kind::Constructor | Kind::Variant
-                        ) && definition.namespace == Namespace::Value =>
-                    {
-                        if !item.is_builtin() && self.demanded.insert(def) {
-                            self.pending.push(def);
-                        }
-                        return Ok((def, 0));
-                    }
-                    TypeReference::Closure if self.inputs.is_closure(def) => {
-                        if self.demanded.insert(def) {
-                            self.pending.push(def);
-                        }
-                        return Ok((def, 0));
-                    }
-                    TypeReference::AsyncBlock | TypeReference::YieldingBlock
-                        if matches!(
-                            (role, definition.kind),
-                            (TypeReference::AsyncBlock, Kind::AsyncBlock)
-                                | (TypeReference::YieldingBlock, Kind::GeneratorBlock)
-                        ) =>
-                    {
-                        if self.demanded.insert(def) {
-                            self.pending.push(def);
-                        }
-                        return Ok((def, 0));
-                    }
-                    TypeReference::Opaque(ordinal) | TypeReference::AsyncFrame(ordinal)
-                        if matches!(definition.kind, Kind::Function | Kind::Alias)
-                            && self.inputs.locate(def).is_some() =>
-                    {
-                        if matches!(role, TypeReference::AsyncFrame(_))
-                            && (definition.kind != Kind::Function
-                                || self.inputs.locate(def).is_none_or(|(krate, ordinal)| {
-                                    self.inputs.artifacts()[krate]
-                                        .flavor(ordinal)
-                                        .is_none_or(|flavor| !flavor.async_fn())
-                                }))
+                        TypeReference::Callable
+                            if matches!(
+                                definition.kind,
+                                Kind::Function | Kind::Constructor | Kind::Variant
+                            ) && definition.namespace == Namespace::Value =>
                         {
-                            return Err("metadata future has no async function body");
+                            if !item.is_builtin() && self.demanded.insert(def) {
+                                self.pending.push(def);
+                            }
+                            return Ok((def, 0));
                         }
-                        if self.demanded.insert(def) {
-                            self.pending.push(def);
+                        TypeReference::Closure if self.inputs.is_closure(def) => {
+                            if self.demanded.insert(def) {
+                                self.pending.push(def);
+                            }
+                            return Ok((def, 0));
                         }
-                        let returns = opaques.get_or_insert_with(Box::default);
-                        let id = returns
-                            .reserve_imported(def, ordinal, source)
-                            .map_err(|missing| missing.0)?;
-                        return Ok((def, id.index));
-                    }
-                    TypeReference::TypeParameter
-                        if matches!(definition.kind, Kind::Generic | Kind::SelfType)
-                            && definition.namespace == Namespace::Type =>
-                    {
-                        return Ok((def, 0));
-                    }
-                    TypeReference::ConstParameter
-                        if definition.kind == Kind::Generic
-                            && definition.namespace == Namespace::Value =>
-                    {
-                        return Ok((def, 0));
-                    }
-                    TypeReference::ResultMember
-                    | TypeReference::Trait
-                    | TypeReference::AutoTrait
-                        if matches!(
-                            (role, definition.kind),
-                            (TypeReference::ResultMember, Kind::Alias)
-                                | (TypeReference::Trait | TypeReference::AutoTrait, Kind::Trait)
-                        ) || matches!(role, TypeReference::Trait)
-                            && graph.call_trait(def).is_some()
-                            || matches!(role, TypeReference::AutoTrait)
-                                && graph.auto_marker(def).is_some() =>
-                    {
-                        if self.inputs.locate(def).is_some() && self.demanded.insert(def) {
-                            self.pending.push(def);
+                        TypeReference::AsyncBlock | TypeReference::YieldingBlock
+                            if matches!(
+                                (role, definition.kind),
+                                (TypeReference::AsyncBlock, Kind::AsyncBlock)
+                                    | (TypeReference::YieldingBlock, Kind::GeneratorBlock)
+                            ) =>
+                        {
+                            if self.demanded.insert(def) {
+                                self.pending.push(def);
+                            }
+                            return Ok((def, 0));
                         }
-                        return Ok((def, 0));
-                    }
-                    _ => return Err("invalid metadata type declaration identity"),
-                }
-                if item.is_builtin() {
-                    return self
-                        .nominal_indices
-                        .get(&def)
-                        .copied()
-                        .map(|nominal| (def, nominal))
-                        .ok_or("metadata builtin nominal has no declaration");
-                }
-                let nominal = match self.nominal_indices.entry(def) {
-                    std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
-                    std::collections::hash_map::Entry::Vacant(entry) => {
-                        let index = aggregates.reserve_imported_nominal(source)?;
-                        if self.demanded.insert(def) {
-                            self.pending.push(def);
+                        TypeReference::Opaque(ordinal) | TypeReference::AsyncFrame(ordinal)
+                            if matches!(definition.kind, Kind::Function | Kind::Alias)
+                                && self.inputs.locate(def).is_some() =>
+                        {
+                            if matches!(role, TypeReference::AsyncFrame(_))
+                                && (definition.kind != Kind::Function
+                                    || self.inputs.locate(def).is_none_or(|(krate, ordinal)| {
+                                        self.inputs.artifacts()[krate]
+                                            .flavor(ordinal)
+                                            .is_none_or(|flavor| !flavor.async_fn())
+                                    }))
+                            {
+                                return Err("metadata future has no async function body");
+                            }
+                            if self.demanded.insert(def) {
+                                self.pending.push(def);
+                            }
+                            let returns = opaques.get_or_insert_with(Box::default);
+                            let id = returns
+                                .reserve_imported(def, ordinal, source)
+                                .map_err(|missing| missing.0)?;
+                            return Ok((def, id.index));
                         }
-                        *entry.insert(index)
+                        TypeReference::TypeParameter
+                            if matches!(definition.kind, Kind::Generic | Kind::SelfType)
+                                && definition.namespace == Namespace::Type =>
+                        {
+                            return Ok((def, 0));
+                        }
+                        TypeReference::ConstParameter
+                            if definition.kind == Kind::Generic
+                                && definition.namespace == Namespace::Value =>
+                        {
+                            return Ok((def, 0));
+                        }
+                        TypeReference::ResultMember
+                        | TypeReference::Trait
+                        | TypeReference::AutoTrait
+                            if matches!(
+                                (role, definition.kind),
+                                (TypeReference::ResultMember, Kind::Alias)
+                                    | (
+                                        TypeReference::Trait | TypeReference::AutoTrait,
+                                        Kind::Trait
+                                    )
+                            ) || matches!(role, TypeReference::Trait)
+                                && graph.call_trait(def).is_some()
+                                || matches!(role, TypeReference::AutoTrait)
+                                    && graph.auto_marker(def).is_some() =>
+                        {
+                            if self.inputs.locate(def).is_some() && self.demanded.insert(def) {
+                                self.pending.push(def);
+                            }
+                            return Ok((def, 0));
+                        }
+                        _ => return Err("invalid metadata type declaration identity"),
                     }
-                };
-                Ok((def, nominal))
-            })?;
+                    if item.is_builtin() {
+                        return self
+                            .nominal_indices
+                            .get(&def)
+                            .copied()
+                            .map(|nominal| (def, nominal))
+                            .ok_or("metadata builtin nominal has no declaration");
+                    }
+                    let nominal = match self.nominal_indices.entry(def) {
+                        std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                        std::collections::hash_map::Entry::Vacant(entry) => {
+                            let index = aggregates.reserve_imported_nominal(source)?;
+                            if self.demanded.insert(def) {
+                                self.pending.push(def);
+                            }
+                            *entry.insert(index)
+                        }
+                    };
+                    Ok((def, nominal))
+                },
+            )?;
             row.finish()?;
             if let Shape::Item(def, signature, arguments, regions) = shape
                 && let Some(operation) = graph.memory_op(def)

@@ -35,7 +35,35 @@ use super::{
     Kind, LibraryIdentity, NameId, Namespace, Origin, ROOT, ROOT_SCOPE, ScopeFlags, ScopeId, Site,
     SourceInherentMembers, Syntax, Sysroot, Target, api_policy, fmt, source_bindings, types,
 };
-use wire::{GENERATED_SCHEMA, GENERATED_VERSION, MAGIC, VERSION};
+use wire::{CAP_RESUMABLE_BODIES, GENERATED_SCHEMA, GENERATED_VERSION, MAGIC, VERSION};
+
+/// Explicit metadata envelope and capability flags derived once from either
+/// the producer's profile or the decoded artifact header. Kept separate from
+/// type layout policy (`source_options.layout.compact`).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(in crate::names) struct MetadataCapabilities {
+    /// Indexed directory envelope with out-of-line body/inline payloads.
+    pub(in crate::names) indexed: bool,
+    /// Explicit GBF1 generated-bodies envelope (`module-generated-bodies-v16`).
+    pub(in crate::names) generated_envelope: bool,
+    /// Permits exporting/importing generated & resumable bodies and their
+    /// frame types (async fn, async blocks/closures, generators, coroutines,
+    /// and tag 25 async blocks with captured regions).
+    pub(in crate::names) resumable_bodies: bool,
+}
+
+impl MetadataCapabilities {
+    pub(in crate::names) fn from_options(options: &source_bindings::SourceOptions) -> Self {
+        let generated_envelope = options.bodies.generated;
+        let indexed = options.bodies.portable && !generated_envelope;
+        let resumable_bodies = generated_envelope || options.bodies.resumable;
+        Self {
+            indexed,
+            generated_envelope,
+            resumable_bodies,
+        }
+    }
+}
 
 const CALLABLE_BUILTINS: u32 = u32::MAX;
 const AUTO_BUILTINS: u32 = u32::MAX - 1;
@@ -287,9 +315,10 @@ impl Templates {
         definitions: &[Range<u32>],
         payloads: &mut Payloads,
         size: usize,
+        resumable_bodies: bool,
     ) -> WireResult<Self> {
         let mut next = wire_index(prefix.len())?;
-        let bodies = directory::read_bodies(input, definitions.len(), &mut next)?;
+        let bodies = directory::read_bodies(input, definitions.len(), &mut next, resumable_bodies)?;
         let inline = directory::read_inline(input, prefix, definitions, &mut next)?;
         let count = input.count(1)?;
         if count > bodies.len() + inline.len() {
@@ -470,6 +499,7 @@ impl SourceSections {
 }
 
 pub(super) struct ArtifactData {
+    capabilities: MetadataCapabilities,
     privacy: SourcePrivacy,
     bytes: Vec<u8>,
     payloads: Payloads,
@@ -582,7 +612,11 @@ impl Artifact {
         })
     }
 
-    fn read_header(bytes: &[u8]) -> WireResult<(Reader<'_>, u16, &[u8])> {
+    pub(super) fn capabilities(&self) -> MetadataCapabilities {
+        self.capabilities
+    }
+
+    fn read_header(bytes: &[u8]) -> WireResult<(Reader<'_>, MetadataCapabilities, &[u8])> {
         if bytes.len() > u32::MAX as usize {
             return Err("metadata exceeds maximum supported size");
         }
@@ -591,31 +625,53 @@ impl Artifact {
             return Err("incompatible metadata target or header");
         }
         let version = u16::from_le_bytes(input.fixed()?);
-        match version {
-            VERSION | wire::INDEXED_VERSION => {}
-            GENERATED_VERSION if input.take(GENERATED_SCHEMA.len())? == GENERATED_SCHEMA => {}
+        let (capabilities, next) = match version {
+            VERSION => (
+                MetadataCapabilities {
+                    indexed: false,
+                    generated_envelope: false,
+                    resumable_bodies: false,
+                },
+                wire_index(bytes.len())?,
+            ),
+            wire::INDEXED_VERSION => {
+                let end = input.word()?;
+                let start = input.position();
+                let prefix = bytes
+                    .get(..end as usize)
+                    .ok_or("truncated metadata directory")?;
+                input = Reader::new(prefix);
+                input.take(start)?;
+                let cap_flags = input.byte()?;
+                if cap_flags & !CAP_RESUMABLE_BODIES != 0 {
+                    return Err("unsupported metadata capability flags");
+                }
+                (
+                    MetadataCapabilities {
+                        indexed: true,
+                        generated_envelope: false,
+                        resumable_bodies: cap_flags & CAP_RESUMABLE_BODIES != 0,
+                    },
+                    end,
+                )
+            }
+            GENERATED_VERSION if input.take(GENERATED_SCHEMA.len())? == GENERATED_SCHEMA => (
+                MetadataCapabilities {
+                    indexed: false,
+                    generated_envelope: true,
+                    resumable_bodies: true,
+                },
+                wire_index(bytes.len())?,
+            ),
             _ => return Err(INCOMPATIBLE_VERSION),
-        }
-        let indexed = version == wire::INDEXED_VERSION;
-        let next = if indexed {
-            let end = input.word()?;
-            let start = input.position();
-            let prefix = bytes
-                .get(..end as usize)
-                .ok_or("truncated metadata directory")?;
-            input = Reader::new(prefix);
-            input.take(start)?;
-            end
-        } else {
-            wire_index(bytes.len())?
         };
         let prefix = &bytes[..next as usize];
-        Ok((input, version, prefix))
+        Ok((input, capabilities, prefix))
     }
 
     fn read(bytes: Vec<u8>, mut payloads: Payloads) -> WireResult<Self> {
-        let (mut input, version, prefix) = Self::read_header(&bytes)?;
-        let indexed = version == wire::INDEXED_VERSION;
+        let (mut input, capabilities, prefix) = Self::read_header(&bytes)?;
+        let indexed = capabilities.indexed;
         let identity = CrateIdentity::read(&mut input)?;
         let dependencies = (0..input.count(8)?)
             .map(|_| CrateIdentity::read(&mut input))
@@ -644,13 +700,20 @@ impl Artifact {
             inline,
             proofs,
         } = if indexed {
-            Templates::read(&mut input, prefix, &definitions, &mut payloads, bytes.len())?
+            Templates::read(
+                &mut input,
+                prefix,
+                &definitions,
+                &mut payloads,
+                bytes.len(),
+                capabilities.resumable_bodies,
+            )?
         } else {
             let (bodies, inline) = Self::legacy_templates(
                 &bytes,
                 &mut input,
                 &definitions,
-                version == GENERATED_VERSION,
+                capabilities.resumable_bodies,
             )?;
             Templates {
                 bodies,
@@ -679,6 +742,7 @@ impl Artifact {
         let panic = PanicProfile::read(&mut input)?;
         input.finish()?;
         let artifact = Self::from_data(Arc::new(ArtifactData {
+            capabilities,
             privacy: SourcePrivacy::default(),
             bytes,
             payloads,
@@ -1288,26 +1352,19 @@ impl MetadataOutput {
     pub(super) fn new(
         identity: &CrateIdentity,
         imports: Option<&MetadataInputs>,
-        generated: bool,
-        indexed: bool,
+        capabilities: MetadataCapabilities,
     ) -> WireResult<Self> {
         let mut out = Writer::default();
         out.0.extend(MAGIC);
-        if generated {
+        if capabilities.generated_envelope {
             out.0.extend(GENERATED_VERSION.to_le_bytes());
             out.0.extend(GENERATED_SCHEMA);
-        } else {
-            out.0.extend(
-                if indexed {
-                    wire::INDEXED_VERSION
-                } else {
-                    VERSION
-                }
-                .to_le_bytes(),
-            );
-        }
-        if indexed {
+        } else if capabilities.indexed {
+            out.0.extend(wire::INDEXED_VERSION.to_le_bytes());
             out.word(0);
+            out.byte(u8::from(capabilities.resumable_bodies) * CAP_RESUMABLE_BODIES);
+        } else {
+            out.0.extend(VERSION.to_le_bytes());
         }
         identity.write(&mut out)?;
         let dependencies = imports.map_or(&[][..], MetadataInputs::artifacts);
@@ -1319,7 +1376,7 @@ impl MetadataOutput {
             tail: out,
             privacy: SourcePrivacy::default(),
             sections: Vec::new(),
-            payloads: indexed.then(|| (Vec::new(), Vec::new())),
+            payloads: capabilities.indexed.then(|| (Vec::new(), Vec::new())),
         })
     }
 

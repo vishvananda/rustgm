@@ -499,6 +499,13 @@ impl Lower<'_> {
         } else if original == Ty::F16 && carrier.ty == Ty::U32 {
             // The low half carries the exact f16 payload, including NaN bits.
             build.convert(Convert::ZExt, Ty::U32, original, value)
+        } else if self.program.hosted() && original == Ty::Ptr && carrier.ty == Ty::I64 {
+            // In hosted builds, scalar ptr->i64 copy avoids an 8-byte stack-slot
+            // round-trip while still preventing CPPGM's -O2/-O3 inliner from
+            // substituting a bare global symbol directly into an inline-asm
+            // register operand. Standalone course text keeps the existing slot
+            // conversion for XMM pointer operands.
+            build.copy(Ty::I64, value)
         } else if original != carrier.ty {
             let size = original.width() / 8;
             let temporary = build.object(u64::from(size), size);

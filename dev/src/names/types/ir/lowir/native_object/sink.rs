@@ -63,20 +63,6 @@ pub(super) struct BodySpec {
     pub(super) temps: u32,
 }
 
-impl Clone for BodySpec {
-    fn clone(&self) -> Self {
-        Self {
-            instructions: self.instructions.clone(),
-            operands: self.operands.clone(),
-            literals: self.literals.clone(),
-            slot_types: self.slot_types.clone(),
-            layout: self.layout.clone(),
-            facts: self.facts.iter().map(clone_fact).collect(),
-            temps: self.temps,
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 pub(super) enum PieceSpec {
     Text {
@@ -464,14 +450,15 @@ fn submit_body(backend: &dyn abi::Backend, symbol: u32, spec: BodySpec) -> io::R
     )
 }
 
-/// Replay a recorded module (whole or partitioned CGU) into a fresh live backend
-/// and return the compiled relocatable ELF object bytes.
-pub(super) fn replay_module<'a>(
-    module: &RecordedModule,
-    backend: &'a mut dyn abi::Backend,
+/// Replay an owned recorded module (whole or partitioned CGU) into a fresh
+/// live backend without cloning any `BodySpec`, and return the compiled
+/// relocatable ELF object bytes.
+pub(super) fn replay_module(
+    module: RecordedModule,
+    backend: &mut dyn abi::Backend,
     level: u32,
     layout: abi::SectionLayout,
-) -> io::Result<&'a [u8]> {
+) -> io::Result<&[u8]> {
     for (expected, name) in module.symbols.iter().enumerate() {
         let got = backend.symbol(name)?;
         if got as usize != expected {
@@ -516,8 +503,8 @@ pub(super) fn replay_module<'a>(
     for (symbol, name) in &module.object_names {
         backend.object_name(*symbol, name)?;
     }
-    for (symbol, body) in &module.bodies {
-        submit_body(backend, *symbol, body.clone())?;
+    for (symbol, body) in module.bodies {
+        submit_body(backend, symbol, body)?;
     }
     backend.compile(level, layout)
 }

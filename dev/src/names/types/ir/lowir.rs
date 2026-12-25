@@ -774,7 +774,7 @@ impl Lower<'_> {
                         _ => self
                             .import_signatures
                             .get(&def)
-                            .copied()
+                            .map(|boundary| boundary.procedure)
                             .ok_or(Missing("imported function signature"))?,
                     };
                     Procedure {
@@ -826,7 +826,7 @@ impl Lower<'_> {
                 }
                 Symbol::Entry => return Err(Missing("non-entry procedure demand").into()),
             };
-            self.program.procedures.push(procedure);
+            self.program.push_procedure(procedure);
         }
         if let Some(main) = main {
             self.entry(main, startup)?;
@@ -913,6 +913,12 @@ enum RejectedDemand {
     MicrosoftAbi,
 }
 
+#[derive(Clone, Copy)]
+struct ImportBoundary {
+    procedure: SignatureId,
+    untracked: Option<SignatureId>,
+}
+
 struct Lower<'a> {
     source: &'a BodyCrate,
     imports: &'a HashMap<DefId, TypeId>,
@@ -929,7 +935,7 @@ struct Lower<'a> {
     intrinsic_operands: &'a HashMap<usize, immediates::CheckedOperand>,
     x86_immediates: Option<Box<inline_assembly::X86Immediates>>,
     index: HashMap<DefId, Demand>,
-    import_signatures: HashMap<DefId, SignatureId>,
+    import_signatures: HashMap<DefId, ImportBoundary>,
     shared_sources: Option<Box<HashMap<DefId, Option<usize>>>>,
     signatures: Vec<Option<SignatureId>>,
     slice_read: Option<(SignatureId, Layout)>,
@@ -1077,13 +1083,90 @@ impl Lower<'_> {
         }
     }
 
-    pub(super) fn record_import_signature(&mut self, def: DefId, signature: SignatureId) {
+    fn publish_import_boundary(
+        &mut self,
+        def: DefId,
+        procedure: SignatureId,
+        untracked: Option<SignatureId>,
+    ) -> LowerResult<()> {
+        match self.import_signatures.entry(def) {
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(ImportBoundary {
+                    procedure,
+                    untracked,
+                });
+            }
+            std::collections::hash_map::Entry::Occupied(mut entry) => {
+                let existing = entry.get_mut();
+                if !self
+                    .program
+                    .same_signature_abi(existing.procedure, procedure)
+                {
+                    return Err(Missing("incompatible imported function ABI boundary"));
+                }
+                if let Some(untracked) = untracked {
+                    if let Some(prior) = existing.untracked
+                        && !self.program.same_signature_abi(prior, untracked)
+                    {
+                        return Err(Missing("incompatible imported caller shim ABI boundary"));
+                    }
+                    existing.untracked = Some(untracked);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn record_import_signature(
+        &mut self,
+        def: DefId,
+        procedure: SignatureId,
+        untracked: Option<SignatureId>,
+    ) -> LowerResult<()> {
         if self
             .imports
             .get(&def)
             .is_some_and(|&ty| self.native[ty.index()].is_none())
         {
-            self.import_signatures.entry(def).or_insert(signature);
+            self.publish_import_boundary(def, procedure, untracked)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn record_import_untracked_signature(
+        &mut self,
+        def: DefId,
+        untracked: SignatureId,
+    ) -> LowerResult<()> {
+        if self
+            .imports
+            .get(&def)
+            .is_some_and(|&ty| self.native[ty.index()].is_none())
+        {
+            if self.source.tracks_caller(def) {
+                let procedure = self.append_caller_parameter(untracked)?;
+                self.publish_import_boundary(def, procedure, Some(untracked))?;
+            } else {
+                self.publish_import_boundary(def, untracked, None)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn reify_callable(
+        &mut self,
+        body: &Body,
+        input: ValueId,
+        ty: TypeId,
+        build: &mut Builder,
+    ) -> Result<Operand> {
+        if let Some(def) = self.source.callable_in(body.def, ty) {
+            let raw = self.demand_rust(self.address_owner(def))?;
+            self.record_import_callable_type(raw, ty)?;
+            let target = self.addressable_callable(def)?;
+            Ok(build.addr(target))
+        } else {
+            self.operand(input)
         }
     }
 
@@ -1095,8 +1178,14 @@ impl Lower<'_> {
             && let Shape::Item(_, sig, ..) = self.source.types.get(item)
             && self.native[sig.index()].is_some()
         {
-            let lowered = self.call_signature(sig, self.source.tracks_caller(def))?;
-            self.import_signatures.entry(def).or_insert(lowered);
+            let tracked = self.source.tracks_caller(def);
+            let untracked = self.signature(sig)?;
+            let procedure = if tracked {
+                self.call_signature(sig, true)?
+            } else {
+                untracked
+            };
+            self.publish_import_boundary(def, procedure, tracked.then_some(untracked))?;
         }
         Ok(())
     }
@@ -2107,13 +2196,7 @@ impl Lower<'_> {
                 return Ok(self.values[input.index()]);
             }
             Rvalue::Reify(input) | Rvalue::Cast(Cast::FunctionPointer, input) => {
-                if let Some(def) = self.source.callable_in(body.def, value_type(input)) {
-                    let target = self.addressable_callable(def)?;
-                    self.record_import_callable_type(target, value_type(input))?;
-                    build.addr(target)
-                } else {
-                    self.operand(input)?
-                }
+                self.reify_callable(body, input, value_type(input), build)?
             }
             Rvalue::Unary(op, input, literal) => {
                 if ty.0.wide_float() {
@@ -2169,14 +2252,7 @@ impl Lower<'_> {
                 return Ok(self.cast_raw_pointer(value_type(input), value.ty, input, id, build)?);
             }
             Rvalue::Cast(kind @ (Cast::FunctionToInteger | Cast::FunctionToPointer), input) => {
-                let pointer =
-                    if let Some(def) = self.source.callable_in(body.def, value_type(input)) {
-                        let target = self.addressable_callable(def)?;
-                        self.record_import_callable_type(target, value_type(input))?;
-                        build.addr(target)
-                    } else {
-                        self.operand(input)?
-                    };
+                let pointer = self.reify_callable(body, input, value_type(input), build)?;
                 if matches!(kind, Cast::FunctionToInteger) {
                     build.scalar_cast(Cast::PointerToInteger, ty, (Ty::Ptr, false), pointer)
                 } else {
@@ -2250,7 +2326,7 @@ impl Lower<'_> {
             }
             self.program.signature([], Ty::I64, false)?
         };
-        self.program.procedures.push(Procedure {
+        self.program.push_procedure(Procedure {
             symbol: Symbol::Entry,
             signature,
             body: Some(build.body),

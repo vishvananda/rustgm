@@ -1551,17 +1551,26 @@ impl Types {
         }
     }
 
-    pub(super) fn callable_leaf(&self, mut ty: TypeId) -> TypeId {
-        loop {
+    pub(super) fn callable_layers(&self, mut ty: TypeId) -> (TypeId, u32) {
+        let mut layers = 0u32;
+        for _ in 0..128 {
             ty = match self.get(ty) {
-                Shape::Reference(_, _, referent) => referent,
+                Shape::Reference(_, _, referent) => {
+                    layers += 1;
+                    referent
+                }
                 Shape::Opaque(..) => match self.revealed(ty) {
-                    Some(hidden) => hidden,
-                    None => return ty,
+                    Some(hidden) if hidden != ty => hidden,
+                    _ => break,
                 },
-                _ => return ty,
+                _ => break,
             };
         }
+        (ty, layers)
+    }
+
+    pub(super) fn callable_leaf(&self, ty: TypeId) -> TypeId {
+        self.callable_layers(ty).0
     }
 
     pub(super) fn callable_storage(&self, ty: TypeId) -> TypeId {

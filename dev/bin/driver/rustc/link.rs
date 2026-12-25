@@ -9,6 +9,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::Error;
 use super::sysroot::Sysroot;
@@ -143,9 +144,76 @@ fn check_status(
     )))
 }
 
+/// Shared fallback that redefines CPPGM's C++ personality symbols to Rust's
+/// in an ELF relocatable object file on disk.
+pub(super) fn objcopy_redefine_personality(path: &Path) -> Result<(), Error> {
+    use personality::{CPP, RUST, cell};
+    let mut command = Process::new("objcopy");
+    command
+        .args([
+            "--redefine-sym".into(),
+            format!("{CPP}={RUST}"),
+            "--redefine-sym".into(),
+            format!("{}={}", cell(CPP), cell(RUST)),
+        ])
+        .arg(path);
+    run(command, "binding the unwind personality")
+}
+
+/// Shared in-memory unwind personality binder with the single `objcopy`
+/// fallback for non-standard ELF layouts. Used by direct, parallel, and
+/// worker CGU paths alike.
+pub(super) fn bind_object_bytes(bytes: Vec<u8>, bind_personality: bool) -> Result<Vec<u8>, Error> {
+    static COUNTER: AtomicUsize = AtomicUsize::new(0);
+    if !bind_personality {
+        return Ok(bytes);
+    }
+    if let Some(native) = personality::Object::bind(&bytes) {
+        let mut out = Vec::with_capacity(bytes.len());
+        native
+            .write(&mut out)
+            .map_err(|error| Error::io("binding unwind personality", &error))?;
+        return Ok(out);
+    }
+    let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let temp = std::env::temp_dir().join(format!("rustgm-bind-{}-{unique}.o", std::process::id()));
+    std::fs::write(&temp, &bytes)
+        .map_err(|error| Error::io(format_args!("writing {}", temp.display()), &error))?;
+    let bound = objcopy_redefine_personality(&temp).and_then(|()| {
+        std::fs::read(&temp)
+            .map_err(|error| Error::io(format_args!("reading {}", temp.display()), &error))
+    });
+    let _ = std::fs::remove_file(&temp);
+    bound
+}
+
 /// Worker subprocess entry point for compiling one serialized CGU packet.
 pub(super) fn compile_cgu_worker(spec: &OsStr, files: &dyn SourceFiles) -> Result<(), Error> {
     cgu::worker(spec, files)
+}
+
+fn select_writer(
+    backend: &mut Option<Box<dyn crate::backend::Backend>>,
+    requested_cgus: usize,
+    level: u32,
+    installing: bool,
+    total_funcs: usize,
+    total_insts: usize,
+) -> Result<names::ObjectWriter, Failure> {
+    let target_cgus =
+        names::ObjectWriter::choose_cgu_count(requested_cgus, level, total_funcs, total_insts);
+    if target_cgus > 1 {
+        return Ok(names::ObjectWriter::recording());
+    }
+    let live = backend
+        .take()
+        .ok_or_else(|| Failure::Write("object", std::io::Error::other("missing object backend")))?;
+    let mut direct =
+        names::ObjectWriter::new(Ok(live)).map_err(|error| Failure::Write("object", error))?;
+    if installing {
+        direct.allow_allocator_override();
+    }
+    Ok(direct)
 }
 
 /// Compile the session to one or more relocatable objects at/beside `object`.
@@ -174,99 +242,113 @@ pub(super) fn object(
         invocation.source_graph.libraries.export,
         crate::driver::library::Export::Sysroot(_)
     );
-    let (requested_cgus, explicit_cgu) = if installing {
-        (1, false)
+    let requested_cgus = if installing {
+        1
     } else {
         cgu::resolve_count(codegen_units, level)
     };
     let mut built = match files.open_backend() {
-        Ok(backend) if requested_cgus > 1 => {
-            let mut writer = names::ObjectWriter::recording();
+        Ok(backend) => {
+            let mut backend = Some(backend);
+            let mut writer: Option<names::ObjectWriter> = None;
+            let mut total_funcs = 0usize;
+            let mut total_insts = 0usize;
             let mut built = invocation
                 .compile_source_graph(files, |program, identity| {
                     record(&program, identity);
-                    writer
+                    let (funcs, insts) = program.defined_procedure_counts();
+                    total_funcs += funcs;
+                    total_insts += insts;
+                    let active = match &mut writer {
+                        Some(active) => active,
+                        None => writer.insert(select_writer(
+                            &mut backend,
+                            requested_cgus,
+                            level,
+                            installing,
+                            total_funcs,
+                            total_insts,
+                        )?),
+                    };
+                    active
                         .write_unit(program, identity)
                         .map_err(|error| Failure::Write("object", error))
                 })
                 .map_err(Error::Compile)?;
             let bind_personality = built.links.rust_personality();
-            let mut bound_in_parallel = false;
-            let raw_objects = writer
-                .finish_split(
-                    backend,
+            let writing = |error| Error::io(format_args!("writing {}", object.display()), &error);
+            let mut writer = match writer {
+                Some(writer) => writer,
+                None => select_writer(&mut backend, 1, level, installing, 0, 0)
+                    .map_err(Error::Compile)?,
+            };
+            if writer.is_recording() {
+                let live = backend
+                    .take()
+                    .ok_or_else(|| write_error(std::io::Error::other("missing object backend")))?;
+                let target_cgus = names::ObjectWriter::choose_cgu_count(
                     requested_cgus,
                     level,
-                    crate::backend::SectionLayout::PerSymbol,
-                    explicit_cgu,
-                    |remote, local| {
-                        bound_in_parallel = true;
-                        cgu::compile_parallel(&remote, local, level, bind_personality)
-                    },
-                )
-                .map_err(write_error)?;
-            let objects = if bound_in_parallel {
-                raw_objects
-            } else {
-                raw_objects
-                    .into_iter()
-                    .map(|raw| cgu::bind_object(raw, bind_personality))
-                    .collect::<Result<Vec<_>, Error>>()?
-            };
-            let writing = |error| Error::io(format_args!("writing {}", object.display()), &error);
-            if let Some(library) = &mut built.library {
-                library.objects = objects;
-                let mut paths = Vec::new();
-                if shared {
-                    write_object_files(object, &library.objects, &mut paths).map_err(writing)?;
+                    total_funcs,
+                    total_insts,
+                );
+                let mut bound_in_scheduler = false;
+                let raw_objects = writer
+                    .finish_split(
+                        live,
+                        target_cgus,
+                        level,
+                        crate::backend::SectionLayout::PerSymbol,
+                        |cgu_count, encode_cgu, compile_local, compile_first| {
+                            bound_in_scheduler = true;
+                            cgu::compile_parallel(
+                                cgu_count,
+                                encode_cgu,
+                                compile_local,
+                                compile_first,
+                                files,
+                                level,
+                                bind_personality,
+                            )
+                        },
+                    )
+                    .map_err(write_error)?;
+                let objects = if bound_in_scheduler {
+                    raw_objects
+                } else {
+                    raw_objects
+                        .into_iter()
+                        .map(|raw| bind_object_bytes(raw, bind_personality))
+                        .collect::<Result<Vec<_>, Error>>()?
+                };
+                if let Some(library) = &mut built.library {
+                    library.objects = objects;
+                    let mut paths = Vec::new();
+                    if shared {
+                        write_object_files(object, &library.objects, &mut paths)
+                            .map_err(writing)?;
+                    }
+                    return Ok((built, paths));
                 }
+                let mut paths = Vec::with_capacity(objects.len());
+                write_object_files(object, &objects, &mut paths).map_err(writing)?;
                 return Ok((built, paths));
-            }
-            let mut paths = Vec::with_capacity(objects.len());
-            write_object_files(object, &objects, &mut paths).map_err(writing)?;
-            return Ok((built, paths));
-        }
-        Ok(backend) => {
-            let mut writer = names::ObjectWriter::new(Ok(backend)).map_err(write_error)?;
-            let mut built = invocation
-                .compile_source_graph(files, |program, identity| {
-                    record(&program, identity);
-                    writer
-                        .write_unit(program, identity)
-                        .map_err(|error| Failure::Write("object", error))
-                })
-                .map_err(Error::Compile)?;
-            if installing {
-                writer.allow_allocator_override();
             }
             let bytes = writer
                 .finish(level, crate::backend::SectionLayout::PerSymbol)
                 .map_err(write_error)?;
-            let native = if built.links.rust_personality() {
-                personality::Object::bind(bytes)
-            } else {
-                Some(personality::Object::plain(bytes))
-            };
-            let writing = |error| Error::io(format_args!("writing {}", object.display()), &error);
-            if let Some(native) = native {
-                if let Some(library) = &mut built.library {
-                    // The archive writer consumes these bytes directly.
-                    let mut buf = Vec::with_capacity(bytes.len());
-                    native.write(&mut buf).map_err(writing)?;
-                    let mut paths = Vec::new();
-                    if shared {
-                        std::fs::write(object, &buf).map_err(writing)?;
-                        paths.push(object.to_owned());
-                    }
-                    library.objects = vec![buf];
-                    return Ok((built, paths));
+            let bound = bind_object_bytes(bytes.to_vec(), bind_personality)?;
+            if let Some(library) = &mut built.library {
+                let mut paths = Vec::new();
+                if shared {
+                    std::fs::write(object, &bound).map_err(writing)?;
+                    paths.push(object.to_owned());
                 }
-                let out = File::create(object).map_err(writing)?;
-                native.write(out).map_err(writing)?;
-                return Ok((built, vec![object.to_owned()]));
+                library.objects = vec![bound];
+                return Ok((built, paths));
             }
-            std::fs::write(object, bytes).map_err(writing)?;
-            built
+            std::fs::write(object, &bound).map_err(writing)?;
+            return Ok((built, vec![object.to_owned()]));
         }
         Err(bridge) => {
             let Some(cppgm) = sysroot.text_backend() else {
@@ -308,19 +390,7 @@ pub(super) fn object(
         }
     };
     if built.links.rust_personality() {
-        // The pinned CPPGM writes GCC-compatible tables that name its C++
-        // personality; bind them, and their COMDAT cell, to Rust's.
-        use personality::{CPP, RUST, cell};
-        let mut command = Process::new("objcopy");
-        command
-            .args([
-                "--redefine-sym".into(),
-                format!("{CPP}={RUST}"),
-                "--redefine-sym".into(),
-                format!("{}={}", cell(CPP), cell(RUST)),
-            ])
-            .arg(object);
-        run(command, "binding the unwind personality")?;
+        objcopy_redefine_personality(object)?;
     }
     if let Some(library) = &mut built.library {
         let bytes =

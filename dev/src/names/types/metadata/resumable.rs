@@ -3,7 +3,7 @@ use super::{
     NodeLink, Shape, Site, TypeId, TypedCrate, WireResult, instances, store,
 };
 use crate::fasthash::HashSet;
-use crate::names::metadata::{BodyFlavor, BodyOwner};
+use crate::names::metadata::{BodyFlavor, BodyOwner, MetadataCapabilities};
 use crate::names::source_bindings::Role;
 use crate::names::types::FactResult;
 use crate::source::Missing;
@@ -71,7 +71,7 @@ impl TypedCrate {
         def: DefId,
         exports: &mut GeneratedBlockExports,
     ) -> FactResult<()> {
-        if !(graph.source_options.bodies.generated || graph.compact_layout())
+        if !MetadataCapabilities::from_options(&graph.source_options).resumable_bodies
             || self.async_closures.is_none()
         {
             return Ok(());
@@ -182,6 +182,8 @@ impl TypedCrate {
         {
             return HashSet::default();
         }
+        let resumable_bodies =
+            MetadataCapabilities::from_options(&graph.source_options).resumable_bodies;
         let mut callers = HashMap::<DefId, Vec<DefId>>::default();
         let mut pending = Vec::new();
         for body in self.functions.iter().chain(&self.closures) {
@@ -190,8 +192,7 @@ impl TypedCrate {
                     continue;
                 };
                 if Some(callee) == helper
-                    || !(graph.source_options.bodies.generated || graph.compact_layout())
-                        && self.async_function(callee).is_some()
+                    || !resumable_bodies && self.async_function(callee).is_some()
                 {
                     pending.push(body.def);
                 } else if self.function_body(callee).is_some() {
@@ -237,7 +238,7 @@ impl TypedCrate {
         graph: &Graph,
     ) -> FactResult<GeneratedBlockExports> {
         let mut exports = GeneratedBlockExports::default();
-        if !(graph.source_options.bodies.generated || graph.compact_layout()) {
+        if !MetadataCapabilities::from_options(&graph.source_options).resumable_bodies {
             return Ok(exports);
         }
         let owners: HashMap<_, _> = self

@@ -12,35 +12,57 @@
 //! - Any remaining `binding=internal` function or global referenced from another
 //!   CGU is promoted once to `binding=default` with `visibility=hidden` and keeps
 //!   its full crate-unique symbol name.
+//!
+//! Partitioning distributes symbols once into per-CGU owner lists and remaps
+//! only touched IDs per CGU so work scales with `O(V + E)` rather than
+//! `units × symbols`.
 use std::collections::VecDeque;
 use std::io;
+use std::ops::Range;
 
 use crate::backend as abi;
+use crate::fasthash::{HashMap, HashSet};
 
+use super::codes::{
+    BINDING_DEFAULT, BINDING_INTERNAL, CALL_SIGNATURE, DATA_ADDRESS, DATA_UNALIGNED_ADDRESS,
+    FACT_COLD, FACT_FORCE_INLINE, FACT_INLINE_HINT, FACT_LINKAGE, FACT_NO_INLINE, FACT_ROLE,
+    FACT_VISIBILITY, OP_ASM, OP_CALL, VALUE_SYMBOL, VISIBILITY_HIDDEN,
+};
 use super::sink::{BodySpec, FunctionRecord, GlobalRecord, RecordedModule, clone_data, clone_fact};
 
-const OP_CALL: u8 = 21;
-const OP_ASM: u8 = 24;
-const CALL_SIGNATURE_FLAG: u8 = 2;
-const VALUE_SYMBOL: u8 = 3;
-const DATA_ADDRESS: u32 = 1;
-const DATA_UNALIGNED_ADDRESS: u32 = 3;
-
-const BINDING_DEFAULT: u32 = 0;
-const BINDING_INTERNAL: u32 = 1;
-const KEY_ROLE: u32 = 10;
-const KEY_LINKAGE: u32 = 11;
-const KEY_FORCE_INLINE: u32 = 18;
-const KEY_INLINE_HINT: u32 = 19;
-const KEY_NO_INLINE: u32 = 20;
-const KEY_COLD: u32 = 22;
-const KEY_VISIBILITY: u32 = 33;
-const VISIBILITY_HIDDEN: u32 = 2;
-
-const AUTO_MIN_INSTS: usize = 6_000;
-const AUTO_MIN_FUNCS: usize = 64;
-const AUTO_TARGET_INSTS_PER_CGU: usize = 4_500;
+const MIN_SPLIT_INSTS: usize = 6_000;
+const MIN_SPLIT_FUNCS: usize = 64;
+const TARGET_INSTS_PER_CGU: usize = 4_500;
+const MAX_PARTITION_CGUS: usize = 8;
 const MAX_CLONE_DEPTH: usize = 4;
+
+const BIT_FORCE_INLINE: u8 = 1;
+const BIT_INLINE_HINT: u8 = 2;
+const BIT_NO_INLINE: u8 = 4;
+const BIT_COLD: u8 = 8;
+
+/// Choose the deterministic CGU partition count solely from explicit
+/// `-C codegen-units=N`, optimization level, and program counts.
+/// Host CPU count (`available_parallelism`) must never enter this decision.
+pub(super) fn choose_cgu_count(
+    requested_cgus: usize,
+    opt_level: u32,
+    defined_funcs: usize,
+    total_insts: usize,
+) -> usize {
+    if opt_level == 0
+        || requested_cgus <= 1
+        || defined_funcs < MIN_SPLIT_FUNCS
+        || total_insts < MIN_SPLIT_INSTS
+    {
+        return 1;
+    }
+    let cap = requested_cgus.min(MAX_PARTITION_CGUS);
+    total_insts
+        .div_ceil(TARGET_INSTS_PER_CGU)
+        .clamp(1, cap)
+        .min(defined_funcs)
+}
 
 struct Analysis {
     sym_count: usize,
@@ -48,8 +70,11 @@ struct Analysis {
     decl_func: Vec<Option<usize>>,
     def_global: Vec<Option<usize>>,
     decl_global: Vec<Option<usize>>,
+    def_globals: Vec<u32>,
     body_of: Vec<Option<usize>>,
-    has_object_name: Vec<bool>,
+    object_name_of: Vec<Option<usize>>,
+    sorted_facts: Vec<(u32, u32, u32)>,
+    fact_ranges: Vec<Range<usize>>,
     fact_bits: Vec<u8>,
     c_linkage: Vec<bool>,
     is_entry: Vec<bool>,
@@ -57,14 +82,8 @@ struct Analysis {
     direct_callees: Vec<Vec<u32>>,
     all_sym_refs: Vec<Vec<u32>>,
     func_weights: Vec<usize>,
-    total_insts: usize,
     total_weight: usize,
 }
-
-const BIT_FORCE_INLINE: u8 = 1;
-const BIT_INLINE_HINT: u8 = 2;
-const BIT_NO_INLINE: u8 = 4;
-const BIT_COLD: u8 = 8;
 
 impl Analysis {
     fn build(module: &RecordedModule) -> Self {
@@ -81,44 +100,66 @@ impl Analysis {
         }
         let mut def_global = vec![None; sym_count];
         let mut decl_global = vec![None; sym_count];
+        let mut def_globals = Vec::new();
         for (i, global) in module.globals.iter().enumerate() {
             let s = global.symbol as usize;
             if global.imported {
                 decl_global[s] = Some(i);
             } else {
                 def_global[s] = Some(i);
+                def_globals.push(global.symbol);
             }
         }
         let mut body_of = vec![None; sym_count];
         for (i, &(sym, _)) in module.bodies.iter().enumerate() {
             body_of[sym as usize] = Some(i);
         }
-        let mut has_object_name = vec![false; sym_count];
-        for &(sym, _) in &module.object_names {
-            has_object_name[sym as usize] = true;
+        let mut object_name_of = vec![None; sym_count];
+        for (i, &(sym, _)) in module.object_names.iter().enumerate() {
+            object_name_of[sym as usize] = Some(i);
         }
+
+        // Index facts by symbol in one linear counting pass so CGU assembly
+        // visits only facts belonging to touched symbols.
+        let mut fact_counts = vec![0usize; sym_count];
         let mut fact_bits = vec![0u8; sym_count];
         let mut c_linkage = vec![false; sym_count];
         let mut is_entry = vec![false; sym_count];
         for &(sym, key, val) in &module.facts {
             let s = sym as usize;
+            fact_counts[s] += 1;
             if val != 0 {
                 match key {
-                    KEY_ROLE => is_entry[s] = true,
-                    KEY_LINKAGE => c_linkage[s] = true,
-                    KEY_FORCE_INLINE => fact_bits[s] |= BIT_FORCE_INLINE,
-                    KEY_INLINE_HINT => fact_bits[s] |= BIT_INLINE_HINT,
-                    KEY_NO_INLINE => fact_bits[s] |= BIT_NO_INLINE,
-                    KEY_COLD => fact_bits[s] |= BIT_COLD,
+                    FACT_ROLE => is_entry[s] = true,
+                    FACT_LINKAGE => c_linkage[s] = true,
+                    FACT_FORCE_INLINE => fact_bits[s] |= BIT_FORCE_INLINE,
+                    FACT_INLINE_HINT => fact_bits[s] |= BIT_INLINE_HINT,
+                    FACT_NO_INLINE => fact_bits[s] |= BIT_NO_INLINE,
+                    FACT_COLD => fact_bits[s] |= BIT_COLD,
                     _ => {}
                 }
             }
         }
+        let mut fact_ranges = Vec::with_capacity(sym_count);
+        let mut fact_cursors = Vec::with_capacity(sym_count);
+        let mut offset = 0usize;
+        for count in fact_counts {
+            fact_ranges.push(offset..offset + count);
+            fact_cursors.push(offset);
+            offset += count;
+        }
+        let mut sorted_facts = vec![(0, 0, 0); module.facts.len()];
+        for &fact in &module.facts {
+            let s = fact.0 as usize;
+            let pos = fact_cursors[s];
+            sorted_facts[pos] = fact;
+            fact_cursors[s] = pos + 1;
+        }
 
         let mut address_taken = vec![false; sym_count];
-        for global in &module.globals {
-            if !global.imported {
-                for item in &global.data {
+        for &sym in &def_globals {
+            if let Some(gi) = def_global[sym as usize] {
+                for item in &module.globals[gi].data {
                     if matches!(item.kind, DATA_ADDRESS | DATA_UNALIGNED_ADDRESS) {
                         address_taken[item.symbol as usize] = true;
                     }
@@ -129,12 +170,10 @@ impl Analysis {
         let mut direct_callees = vec![Vec::new(); module.bodies.len()];
         let mut all_sym_refs = vec![Vec::new(); module.bodies.len()];
         let mut func_weights = vec![0usize; module.bodies.len()];
-        let mut total_insts = 0usize;
         let mut total_weight = 0usize;
 
         for (bi, (_, body)) in module.bodies.iter().enumerate() {
             let inst_len = body.instructions.len();
-            total_insts += inst_len;
             // Weight large functions superlinearly because optimization passes
             // scale superlinearly with body size, preventing two huge functions
             // from clustering into the same CGU.
@@ -180,8 +219,11 @@ impl Analysis {
             decl_func,
             def_global,
             decl_global,
+            def_globals,
             body_of,
-            has_object_name,
+            object_name_of,
+            sorted_facts,
+            fact_ranges,
             fact_bits,
             c_linkage,
             is_entry,
@@ -189,7 +231,6 @@ impl Analysis {
             direct_callees,
             all_sym_refs,
             func_weights,
-            total_insts,
             total_weight,
         }
     }
@@ -205,7 +246,7 @@ impl Analysis {
         if module.functions[fi].binding != BINDING_INTERNAL
             || self.address_taken[s]
             || self.is_entry[s]
-            || self.has_object_name[s]
+            || self.object_name_of[s].is_some()
             || (self.fact_bits[s] & (BIT_NO_INLINE | BIT_COLD)) != 0
         {
             return false;
@@ -223,69 +264,186 @@ impl Analysis {
     }
 }
 
-/// Partition `module` into `1..=requested_cgus` self-contained CGU modules.
-/// Returns `None` when the module should stay single-CGU without repacking.
-pub(super) fn partition(
-    module: &RecordedModule,
-    requested_cgus: usize,
-    opt_level: u32,
-    explicit_cgu: bool,
-) -> io::Result<Option<Vec<RecordedModule>>> {
-    if requested_cgus <= 1 {
-        return Ok(None);
-    }
-    let analysis = Analysis::build(module);
-    let defined_count = module.bodies.len();
-    if defined_count <= 1 {
-        return Ok(None);
-    }
-    let n_cgu = if explicit_cgu {
-        requested_cgus.min(defined_count)
-    } else {
-        if opt_level == 0 || analysis.total_insts < AUTO_MIN_INSTS || defined_count < AUTO_MIN_FUNCS
-        {
+/// Reusable, read-only CGU partition plan over a finalized `RecordedModule`.
+/// Workers build individual CGUs on demand without materializing all partitions
+/// or scanning untouched symbols.
+pub(super) struct Plan<'a> {
+    module: &'a RecordedModule,
+    analysis: Analysis,
+    owner_of: Vec<Option<usize>>,
+    owned_per_cgu: Vec<Vec<u32>>,
+    clones_per_cgu: Vec<Vec<u32>>,
+    cross_refs: Vec<bool>,
+    n_cgu: usize,
+}
+
+impl<'a> Plan<'a> {
+    /// Build a partition plan for `target_cgus` (`<= MAX_PARTITION_CGUS`).
+    /// Returns `None` without constructing `Analysis` when splitting would
+    /// produce only one unit.
+    pub(super) fn build(
+        module: &'a RecordedModule,
+        target_cgus: usize,
+        opt_level: u32,
+    ) -> io::Result<Option<Self>> {
+        let defined_count = module.bodies.len();
+        let n_cgu = target_cgus.min(MAX_PARTITION_CGUS).min(defined_count);
+        if n_cgu <= 1 || defined_count <= 1 {
             return Ok(None);
         }
-        analysis
-            .total_insts
-            .div_ceil(AUTO_TARGET_INSTS_PER_CGU)
-            .clamp(1, requested_cgus)
-            .min(defined_count)
-    };
-    if n_cgu <= 1 {
-        return Ok(None);
-    }
+        let analysis = Analysis::build(module);
+        let live = reachable_defined_funcs(module, &analysis);
+        let small: Vec<bool> = (0..analysis.sym_count)
+            .map(|s| {
+                opt_level > 0
+                    && live[s]
+                    && u32::try_from(s).is_ok_and(|sym| analysis.is_small_cloneable(module, sym))
+            })
+            .collect();
 
-    let live = reachable_defined_funcs(module, &analysis);
-    let small: Vec<bool> = (0..analysis.sym_count)
-        .map(|s| {
-            opt_level > 0
-                && live[s]
-                && u32::try_from(s).is_ok_and(|sym| analysis.is_small_cloneable(module, sym))
-        })
-        .collect();
-
-    let (owner_of, clones_per_cgu) = assign_cgus(module, &analysis, &live, &small, n_cgu);
-    let mut cgus = Vec::with_capacity(n_cgu);
-    let cross_refs = compute_cross_cgu_refs(module, &analysis, &owner_of, &clones_per_cgu);
-    for (s, &is_cross) in cross_refs.iter().enumerate() {
-        if is_cross && analysis.def_func[s].is_some() && owner_of[s].is_none() {
-            return Err(io::Error::other(
-                "cross-CGU function missing canonical owner",
-            ));
+        let CguAssignments {
+            owner_of,
+            owned_per_cgu,
+            clones_per_cgu,
+        } = assign_cgus(module, &analysis, &live, &small, n_cgu);
+        let cross_refs = compute_cross_cgu_refs(module, &analysis, &owned_per_cgu, &clones_per_cgu);
+        for (s, &is_cross) in cross_refs.iter().enumerate() {
+            if is_cross && analysis.def_func[s].is_some() && owner_of[s].is_none() {
+                return Err(io::Error::other(
+                    "cross-CGU function missing canonical owner",
+                ));
+            }
         }
-    }
-    for (cgu_idx, clones) in clones_per_cgu.iter().enumerate() {
-        cgus.push(build_cgu(
+        Ok(Some(Self {
             module,
-            &analysis,
-            cgu_idx,
-            &owner_of,
-            clones,
-            &cross_refs,
-        )?);
+            analysis,
+            owner_of,
+            owned_per_cgu,
+            clones_per_cgu,
+            cross_refs,
+            n_cgu,
+        }))
     }
-    Ok(Some(cgus))
+
+    pub(super) fn cgu_count(&self) -> usize {
+        self.n_cgu
+    }
+
+    /// Assemble one self-contained `RecordedModule` for `cgu_idx`, touching
+    /// only symbols, boundaries, assemblies, facts, and object names referenced
+    /// by this unit.
+    pub(super) fn build_cgu(&self, cgu_idx: usize) -> io::Result<RecordedModule> {
+        let owned = &self.owned_per_cgu[cgu_idx];
+        let clones = &self.clones_per_cgu[cgu_idx];
+        let needs = collect_cgu_needs(self.module, &self.analysis, cgu_idx, owned, clones)?;
+
+        let mut out = RecordedModule::default();
+        out.symbols.reserve(needs.syms.len());
+        let mut sym_remap =
+            HashMap::with_capacity_and_hasher(needs.syms.len(), crate::fasthash::Build);
+        for &sym in &needs.syms {
+            let s = sym as usize;
+            let local_id = abi::count(out.symbols.len())?;
+            let is_owned = self.owner_of[s] == Some(cgu_idx);
+            let is_cloned = needs.cloned_set.contains(&sym);
+            let is_local_only = if is_cloned {
+                true
+            } else if is_owned {
+                self.analysis.def_func[s]
+                    .is_some_and(|fi| self.module.functions[fi].binding == BINDING_INTERNAL)
+                    && !self.cross_refs[s]
+            } else if cgu_idx == 0 {
+                self.analysis.def_global[s]
+                    .is_some_and(|gi| self.module.globals[gi].binding == BINDING_INTERNAL)
+                    && !self.cross_refs[s]
+            } else {
+                false
+            };
+            let orig = &self.module.symbols[s];
+            let name = if is_local_only
+                && self.analysis.object_name_of[s].is_none()
+                && orig.starts_with("rgc$")
+            {
+                format!("rg.elf.L{cgu_idx}.{local_id}")
+            } else {
+                orig.clone()
+            };
+            sym_remap.insert(sym, out.push_symbol_direct(name)?);
+        }
+
+        out.boundaries.reserve(needs.sigs.len());
+        let mut sig_remap =
+            HashMap::with_capacity_and_hasher(needs.sigs.len(), crate::fasthash::Build);
+        for &sig in &needs.sigs {
+            let local_id = abi::count(out.boundaries.len())?;
+            out.boundaries
+                .push(self.module.boundaries[sig as usize].clone());
+            sig_remap.insert(sig, local_id);
+        }
+
+        out.assemblies.reserve(needs.asms.len());
+        let mut asm_remap =
+            HashMap::with_capacity_and_hasher(needs.asms.len(), crate::fasthash::Build);
+        for &asm in &needs.asms {
+            let local_id = abi::count(out.assemblies.len())?;
+            out.assemblies
+                .push(self.module.assemblies[asm as usize].clone());
+            asm_remap.insert(asm, local_id);
+        }
+
+        emit_cgu_globals(
+            self.module,
+            &self.analysis,
+            cgu_idx,
+            &needs.syms,
+            &self.cross_refs,
+            &sym_remap,
+            &mut out,
+        )?;
+        emit_cgu_functions(
+            self.module,
+            &self.analysis,
+            cgu_idx,
+            &self.owner_of,
+            &needs,
+            &self.cross_refs,
+            &sym_remap,
+            &sig_remap,
+            &mut out,
+        )?;
+
+        for &sym in &needs.syms {
+            let s = sym as usize;
+            let local_sym = sym_remap[&sym];
+            let is_owned = self.owner_of[s] == Some(cgu_idx);
+            let is_cloned = needs.cloned_set.contains(&sym);
+            let defined_here =
+                is_owned || is_cloned || (cgu_idx == 0 && self.analysis.def_global[s].is_some());
+            let range = self.analysis.fact_ranges[s].clone();
+            for &(_, key, val) in &self.analysis.sorted_facts[range] {
+                if defined_here || (key == FACT_LINKAGE && self.analysis.c_linkage[s]) {
+                    out.facts.push((local_sym, key, val));
+                }
+            }
+            if let Some(idx) = self.analysis.object_name_of[s] {
+                out.object_names
+                    .push((local_sym, self.module.object_names[idx].1.clone()));
+            }
+            if (is_owned || is_cloned)
+                && let Some(bi) = self.analysis.body_of[s]
+            {
+                let remapped = remap_body(
+                    &self.module.bodies[bi].1,
+                    &sym_remap,
+                    &sig_remap,
+                    &asm_remap,
+                )?;
+                out.bodies.push((local_sym, remapped));
+            }
+        }
+
+        Ok(out)
+    }
 }
 
 fn reachable_defined_funcs(module: &RecordedModule, analysis: &Analysis) -> Vec<bool> {
@@ -299,7 +457,7 @@ fn reachable_defined_funcs(module: &RecordedModule, analysis: &Analysis) -> Vec<
         if !live[s]
             && (func.binding != BINDING_INTERNAL
                 || analysis.is_entry[s]
-                || analysis.has_object_name[s]
+                || analysis.object_name_of[s].is_some()
                 || analysis.address_taken[s])
         {
             live[s] = true;
@@ -321,13 +479,19 @@ fn reachable_defined_funcs(module: &RecordedModule, analysis: &Analysis) -> Vec<
     live
 }
 
+struct CguAssignments {
+    owner_of: Vec<Option<usize>>,
+    owned_per_cgu: Vec<Vec<u32>>,
+    clones_per_cgu: Vec<Vec<u32>>,
+}
+
 fn assign_cgus(
     module: &RecordedModule,
     analysis: &Analysis,
     live: &[bool],
     small: &[bool],
     n_cgu: usize,
-) -> (Vec<Option<usize>>, Vec<Vec<u32>>) {
+) -> CguAssignments {
     // Cluster single-caller non-address-taken internal non-small functions with their caller.
     let mut caller_count = vec![0u32; analysis.sym_count];
     let mut unique_caller = vec![u32::MAX; analysis.sym_count];
@@ -359,7 +523,7 @@ fn assign_cgus(
             && func.binding == BINDING_INTERNAL
             && !analysis.address_taken[s]
             && !analysis.is_entry[s]
-            && !analysis.has_object_name[s]
+            && analysis.object_name_of[s].is_none()
             && caller_count[s] == 1
         {
             let p = unique_caller[s];
@@ -400,8 +564,8 @@ fn assign_cgus(
     }
 
     let mut owner_of: Vec<Option<usize>> = vec![None; analysis.sym_count];
+    let mut owned_per_cgu: Vec<Vec<u32>> = vec![Vec::new(); n_cgu];
     let mut cgu_loads = vec![0usize; n_cgu];
-    // Account for CGU 0's globals/vtables.
     cgu_loads[0] = module.globals.len();
 
     let mut roots: Vec<(usize, u32)> = Vec::new();
@@ -415,6 +579,7 @@ fn assign_cgus(
         if members.iter().any(|&m| analysis.is_entry[m as usize]) {
             for &m in members {
                 owner_of[m as usize] = Some(0);
+                owned_per_cgu[0].push(m);
             }
             cgu_loads[0] += cluster_weight[s];
         } else {
@@ -431,38 +596,41 @@ fn assign_cgus(
             .map_or(0, |(idx, _)| idx);
         for &m in &cluster_members[root as usize] {
             owner_of[m as usize] = Some(best);
+            owned_per_cgu[best].push(m);
         }
         cgu_loads[best] += weight;
     }
 
-    let mut clones_per_cgu = place_small_clones(module, analysis, small, n_cgu, &owner_of);
+    let mut clones_per_cgu = place_small_clones(module, analysis, small, &owned_per_cgu);
     ensure_external_owners(
         analysis,
-        n_cgu,
         &mut owner_of,
+        &mut owned_per_cgu,
         &mut clones_per_cgu,
         &mut cgu_loads,
     );
-    (owner_of, clones_per_cgu)
+    CguAssignments {
+        owner_of,
+        owned_per_cgu,
+        clones_per_cgu,
+    }
 }
 
 fn place_small_clones(
     module: &RecordedModule,
     analysis: &Analysis,
     small: &[bool],
-    n_cgu: usize,
-    owner_of: &[Option<usize>],
+    owned_per_cgu: &[Vec<u32>],
 ) -> Vec<Vec<u32>> {
-    let mut clones_per_cgu: Vec<Vec<u32>> = vec![Vec::new(); n_cgu];
-    let mut cloned_in: Vec<Vec<bool>> = vec![vec![false; analysis.sym_count]; n_cgu];
+    let mut clones_per_cgu: Vec<Vec<u32>> = vec![Vec::new(); owned_per_cgu.len()];
+    let mut cloned_stamp = vec![0u32; analysis.sym_count];
 
-    for (cgu_idx, clones) in clones_per_cgu.iter_mut().enumerate() {
+    for (cgu_idx, (owned, clones)) in owned_per_cgu.iter().zip(&mut clones_per_cgu).enumerate() {
+        let stamp = u32::try_from(cgu_idx + 1).unwrap_or(u32::MAX);
         let mut queue = VecDeque::new();
         let mut own_insts = 0usize;
-        for (s, owner) in owner_of.iter().enumerate() {
-            if *owner == Some(cgu_idx)
-                && let Some(bi) = analysis.body_of[s]
-            {
+        for &sym in owned {
+            if let Some(bi) = analysis.body_of[sym as usize] {
                 own_insts += module.bodies[bi].1.instructions.len();
                 for &callee in &analysis.direct_callees[bi] {
                     if small[callee as usize] {
@@ -475,7 +643,7 @@ fn place_small_clones(
         let mut spent = 0usize;
         while let Some((sym, depth)) = queue.pop_front() {
             let s = sym as usize;
-            if cloned_in[cgu_idx][s] {
+            if cloned_stamp[s] == stamp {
                 continue;
             }
             let Some(bi) = analysis.body_of[s] else {
@@ -485,11 +653,11 @@ fn place_small_clones(
             if depth > MAX_CLONE_DEPTH || spent + insts > budget {
                 continue;
             }
-            cloned_in[cgu_idx][s] = true;
+            cloned_stamp[s] = stamp;
             clones.push(sym);
             spent += insts;
             for &callee in &analysis.direct_callees[bi] {
-                if small[callee as usize] && !cloned_in[cgu_idx][callee as usize] {
+                if small[callee as usize] && cloned_stamp[callee as usize] != stamp {
                     queue.push_back((callee, depth + 1));
                 }
             }
@@ -504,39 +672,37 @@ fn place_small_clones(
 /// unowned callees of that promoted owner must likewise receive owners.
 fn ensure_external_owners(
     analysis: &Analysis,
-    n_cgu: usize,
     owner_of: &mut [Option<usize>],
+    owned_per_cgu: &mut [Vec<u32>],
     clones_per_cgu: &mut [Vec<u32>],
     cgu_loads: &mut [usize],
 ) {
-    let mut cloned_in: Vec<Vec<bool>> = vec![vec![false; analysis.sym_count]; n_cgu];
+    let mut first_cloner: Vec<Option<usize>> = vec![None; analysis.sym_count];
     for (cgu_idx, clones) in clones_per_cgu.iter().enumerate() {
         for &sym in clones {
-            cloned_in[cgu_idx][sym as usize] = true;
+            if first_cloner[sym as usize].is_none() {
+                first_cloner[sym as usize] = Some(cgu_idx);
+            }
         }
     }
 
+    let mut local_stamp = vec![0u32; analysis.sym_count];
     let mut work = Vec::new();
-    for (cgu_idx, clones) in clones_per_cgu.iter().enumerate() {
-        let mut local_defs = vec![false; analysis.sym_count];
-        for (s, owner) in owner_of.iter().enumerate() {
-            if *owner == Some(cgu_idx) {
-                local_defs[s] = true;
-            }
+    for (cgu_idx, (owned, clones)) in owned_per_cgu.iter().zip(clones_per_cgu.iter()).enumerate() {
+        let stamp = u32::try_from(cgu_idx + 1).unwrap_or(u32::MAX);
+        for &sym in owned.iter().chain(clones) {
+            local_stamp[sym as usize] = stamp;
         }
-        for &cloned in clones {
-            local_defs[cloned as usize] = true;
-        }
-        for (s, &is_local) in local_defs.iter().enumerate() {
-            if !is_local {
-                continue;
-            }
-            let Some(bi) = analysis.body_of[s] else {
+        for &sym in owned.iter().chain(clones) {
+            let Some(bi) = analysis.body_of[sym as usize] else {
                 continue;
             };
             for &target in &analysis.all_sym_refs[bi] {
                 let t = target as usize;
-                if analysis.def_func[t].is_some() && !local_defs[t] && owner_of[t].is_none() {
+                if analysis.def_func[t].is_some()
+                    && local_stamp[t] != stamp
+                    && owner_of[t].is_none()
+                {
                     work.push(target);
                 }
             }
@@ -548,23 +714,26 @@ fn ensure_external_owners(
         if owner_of[s].is_some() {
             continue;
         }
-        let best = (0..n_cgu)
-            .find(|&cgu| cloned_in[cgu][s])
-            .unwrap_or_else(|| {
-                cgu_loads
-                    .iter()
-                    .enumerate()
-                    .min_by_key(|&(idx, &load)| (load, idx))
-                    .map_or(0, |(idx, _)| idx)
-            });
+        let best = first_cloner[s].unwrap_or_else(|| {
+            cgu_loads
+                .iter()
+                .enumerate()
+                .min_by_key(|&(idx, &load)| (load, idx))
+                .map_or(0, |(idx, _)| idx)
+        });
         owner_of[s] = Some(best);
-        clones_per_cgu[best].retain(|&x| x != sym);
-        cloned_in[best][s] = false;
+        owned_per_cgu[best].push(sym);
+        if let Ok(pos) = clones_per_cgu[best].binary_search(&sym) {
+            clones_per_cgu[best].remove(pos);
+        }
         if let Some(bi) = analysis.body_of[s] {
             cgu_loads[best] += analysis.func_weights[bi];
             for &target in &analysis.all_sym_refs[bi] {
                 let t = target as usize;
-                if analysis.def_func[t].is_some() && owner_of[t].is_none() && !cloned_in[best][t] {
+                if analysis.def_func[t].is_some()
+                    && owner_of[t].is_none()
+                    && clones_per_cgu[best].binary_search(&target).is_err()
+                {
                     work.push(target);
                 }
             }
@@ -572,40 +741,34 @@ fn ensure_external_owners(
     }
 }
 
-/// For every symbol, whether any CGU other than its canonical owner references it
-/// without having its own local clone.
+/// For every symbol, whether any CGU other than its canonical owner references
+/// it without having its own local clone. Visits only per-CGU owner and clone
+/// lists using a single generation-stamped marker array.
 fn compute_cross_cgu_refs(
     module: &RecordedModule,
     analysis: &Analysis,
-    owner_of: &[Option<usize>],
+    owned_per_cgu: &[Vec<u32>],
     clones_per_cgu: &[Vec<u32>],
 ) -> Vec<bool> {
     let mut cross = vec![false; analysis.sym_count];
-    for (cgu_idx, clones) in clones_per_cgu.iter().enumerate() {
-        let mut local_defs = vec![false; analysis.sym_count];
+    let mut local_stamp = vec![0u32; analysis.sym_count];
+    for (cgu_idx, (owned, clones)) in owned_per_cgu.iter().zip(clones_per_cgu).enumerate() {
+        let stamp = u32::try_from(cgu_idx + 1).unwrap_or(u32::MAX);
         if cgu_idx == 0 {
-            for (s, global) in analysis.def_global.iter().enumerate() {
-                if global.is_some() {
-                    local_defs[s] = true;
-                }
+            for &sym in &analysis.def_globals {
+                local_stamp[sym as usize] = stamp;
             }
         }
-        for (s, owner) in owner_of.iter().enumerate() {
-            if *owner == Some(cgu_idx) {
-                local_defs[s] = true;
-            }
-        }
-        for &cloned in clones {
-            local_defs[cloned as usize] = true;
+        for &sym in owned.iter().chain(clones) {
+            local_stamp[sym as usize] = stamp;
         }
 
-        // Check every reference emitted by CGU `cgu_idx`.
         if cgu_idx == 0 {
-            for global in &module.globals {
-                if !global.imported {
-                    for item in &global.data {
+            for &sym in &analysis.def_globals {
+                if let Some(gi) = analysis.def_global[sym as usize] {
+                    for item in &module.globals[gi].data {
                         if matches!(item.kind, DATA_ADDRESS | DATA_UNALIGNED_ADDRESS)
-                            && !local_defs[item.symbol as usize]
+                            && local_stamp[item.symbol as usize] != stamp
                         {
                             cross[item.symbol as usize] = true;
                         }
@@ -613,15 +776,12 @@ fn compute_cross_cgu_refs(
                 }
             }
         }
-        for (s, &is_local) in local_defs.iter().enumerate() {
-            if !is_local {
-                continue;
-            }
-            let Some(bi) = analysis.body_of[s] else {
+        for &sym in owned.iter().chain(clones) {
+            let Some(bi) = analysis.body_of[sym as usize] else {
                 continue;
             };
             for &target in &analysis.all_sym_refs[bi] {
-                if !local_defs[target as usize] {
+                if local_stamp[target as usize] != stamp {
                     cross[target as usize] = true;
                 }
             }
@@ -631,83 +791,76 @@ fn compute_cross_cgu_refs(
 }
 
 struct CguNeeds {
-    is_owned_func: Vec<bool>,
-    is_cloned_func: Vec<bool>,
-    syms: Vec<bool>,
-    sigs: Vec<bool>,
-    asms: Vec<bool>,
+    cloned_set: HashSet<u32>,
+    syms: Vec<u32>,
+    sigs: Vec<u32>,
+    asms: Vec<u32>,
 }
 
 fn collect_cgu_needs(
     module: &RecordedModule,
     analysis: &Analysis,
     cgu_idx: usize,
-    owner_of: &[Option<usize>],
+    owned: &[u32],
     clones: &[u32],
 ) -> io::Result<CguNeeds> {
-    let mut is_owned_func = vec![false; analysis.sym_count];
-    let mut is_cloned_func = vec![false; analysis.sym_count];
-    for (s, owner) in owner_of.iter().enumerate() {
-        if *owner == Some(cgu_idx) {
-            is_owned_func[s] = true;
-        }
-    }
-    for &sym in clones {
-        is_cloned_func[sym as usize] = true;
-    }
+    let mut cloned_set = HashSet::with_capacity_and_hasher(clones.len(), crate::fasthash::Build);
+    cloned_set.extend(clones.iter().copied());
 
-    let mut syms = vec![false; analysis.sym_count];
-    let mut sigs = vec![false; module.boundaries.len()];
-    let mut asms = vec![false; module.assemblies.len()];
+    let mut sym_set = HashSet::default();
+    let mut sig_set = HashSet::default();
+    let mut asm_set = HashSet::default();
 
     if cgu_idx == 0 {
-        for global in &module.globals {
-            if !global.imported {
-                syms[global.symbol as usize] = true;
-                for item in &global.data {
+        for &sym in &analysis.def_globals {
+            sym_set.insert(sym);
+            if let Some(gi) = analysis.def_global[sym as usize] {
+                for item in &module.globals[gi].data {
                     if matches!(item.kind, DATA_ADDRESS | DATA_UNALIGNED_ADDRESS) {
-                        syms[item.symbol as usize] = true;
+                        sym_set.insert(item.symbol);
                     }
                 }
             }
         }
     }
-    for s in 0..analysis.sym_count {
-        if !is_owned_func[s] && !is_cloned_func[s] {
-            continue;
-        }
-        syms[s] = true;
+    for &sym in owned.iter().chain(clones) {
+        let s = sym as usize;
+        sym_set.insert(sym);
         if let Some(fi) = analysis.def_func[s] {
-            sigs[module.functions[fi].signature as usize] = true;
+            sig_set.insert(module.functions[fi].signature);
         }
         if let Some(bi) = analysis.body_of[s] {
             for &target in &analysis.all_sym_refs[bi] {
-                syms[target as usize] = true;
+                sym_set.insert(target);
             }
             for inst in &module.bodies[bi].1.instructions {
-                if inst.op == OP_CALL && (inst.flags & CALL_SIGNATURE_FLAG) != 0 {
-                    let sig = usize::try_from(inst.immediate)
+                if inst.op == OP_CALL && (inst.flags & CALL_SIGNATURE) != 0 {
+                    let sig = u32::try_from(inst.immediate)
                         .map_err(|_| io::Error::other("invalid call signature id"))?;
-                    sigs[sig] = true;
+                    sig_set.insert(sig);
                 } else if inst.op == OP_ASM {
-                    let asm = usize::try_from(inst.immediate)
+                    let asm = u32::try_from(inst.immediate)
                         .map_err(|_| io::Error::other("invalid assembly id"))?;
-                    asms[asm] = true;
+                    asm_set.insert(asm);
                 }
             }
         }
     }
-    for (s, &needed) in syms.iter().enumerate() {
-        if !needed || is_owned_func[s] || is_cloned_func[s] {
-            continue;
-        }
+    let mut syms: Vec<u32> = sym_set.into_iter().collect();
+    syms.sort_unstable();
+    for &sym in &syms {
+        let s = sym as usize;
         if let Some(fi) = analysis.def_func[s].or(analysis.decl_func[s]) {
-            sigs[module.functions[fi].signature as usize] = true;
+            sig_set.insert(module.functions[fi].signature);
         }
     }
+    let mut sigs: Vec<u32> = sig_set.into_iter().collect();
+    sigs.sort_unstable();
+    let mut asms: Vec<u32> = asm_set.into_iter().collect();
+    asms.sort_unstable();
+
     Ok(CguNeeds {
-        is_owned_func,
-        is_cloned_func,
+        cloned_set,
         syms,
         sigs,
         asms,
@@ -718,16 +871,14 @@ fn emit_cgu_globals(
     module: &RecordedModule,
     analysis: &Analysis,
     cgu_idx: usize,
-    needs: &CguNeeds,
+    syms: &[u32],
     cross_refs: &[bool],
-    sym_remap: &[u32],
+    sym_remap: &HashMap<u32, u32>,
     out: &mut RecordedModule,
-) {
-    for (s, &needed) in needs.syms.iter().enumerate() {
-        if !needed {
-            continue;
-        }
-        let local_sym = sym_remap[s];
+) -> io::Result<()> {
+    for &sym in syms {
+        let s = sym as usize;
+        let local_sym = sym_remap[&sym];
         if cgu_idx == 0
             && let Some(gi) = analysis.def_global[s]
         {
@@ -738,17 +889,16 @@ fn emit_cgu_globals(
             } else {
                 global.binding
             };
-            let data = global
-                .data
-                .iter()
-                .map(|item| {
-                    let mut copy = clone_data(item);
-                    if matches!(copy.kind, DATA_ADDRESS | DATA_UNALIGNED_ADDRESS) {
-                        copy.symbol = sym_remap[copy.symbol as usize];
-                    }
-                    copy
-                })
-                .collect();
+            let mut data = Vec::with_capacity(global.data.len());
+            for item in &global.data {
+                let mut copy = clone_data(item);
+                if matches!(copy.kind, DATA_ADDRESS | DATA_UNALIGNED_ADDRESS) {
+                    copy.symbol = *sym_remap
+                        .get(&copy.symbol)
+                        .ok_or_else(|| io::Error::other("missing remapped data symbol"))?;
+                }
+                data.push(copy);
+            }
             out.globals.push(GlobalRecord {
                 symbol: local_sym,
                 ty: global.ty,
@@ -759,7 +909,7 @@ fn emit_cgu_globals(
             });
             if promoted {
                 out.facts
-                    .push((local_sym, KEY_VISIBILITY, VISIBILITY_HIDDEN));
+                    .push((local_sym, FACT_VISIBILITY, VISIBILITY_HIDDEN));
             }
         } else if let Some(gi) = analysis.def_global[s] {
             let global = &module.globals[gi];
@@ -773,7 +923,7 @@ fn emit_cgu_globals(
             });
             if global.binding == BINDING_INTERNAL {
                 out.facts
-                    .push((local_sym, KEY_VISIBILITY, VISIBILITY_HIDDEN));
+                    .push((local_sym, FACT_VISIBILITY, VISIBILITY_HIDDEN));
             }
         } else if let Some(gi) = analysis.decl_global[s] {
             let global = &module.globals[gi];
@@ -787,182 +937,116 @@ fn emit_cgu_globals(
             });
         }
     }
+    Ok(())
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "CGU emission passes read-only partition plan slices alongside the target module"
+)]
 fn emit_cgu_functions(
     module: &RecordedModule,
     analysis: &Analysis,
+    cgu_idx: usize,
+    owner_of: &[Option<usize>],
     needs: &CguNeeds,
     cross_refs: &[bool],
-    sym_remap: &[u32],
-    sig_remap: &[u32],
+    sym_remap: &HashMap<u32, u32>,
+    sig_remap: &HashMap<u32, u32>,
     out: &mut RecordedModule,
-) {
-    for (s, &needed) in needs.syms.iter().enumerate() {
-        if !needed {
-            continue;
-        }
-        let local_sym = sym_remap[s];
-        if needs.is_owned_func[s] || needs.is_cloned_func[s] {
+) -> io::Result<()> {
+    for &sym in &needs.syms {
+        let s = sym as usize;
+        let local_sym = sym_remap[&sym];
+        let is_owned = owner_of[s] == Some(cgu_idx);
+        let is_cloned = needs.cloned_set.contains(&sym);
+        if is_owned || is_cloned {
             let Some(fi) = analysis.def_func[s] else {
                 continue;
             };
             let func = &module.functions[fi];
-            let promoted =
-                needs.is_owned_func[s] && func.binding == BINDING_INTERNAL && cross_refs[s];
-            let binding = if needs.is_cloned_func[s] {
+            let promoted = is_owned && func.binding == BINDING_INTERNAL && cross_refs[s];
+            let binding = if is_cloned {
                 BINDING_INTERNAL
             } else if promoted {
                 BINDING_DEFAULT
             } else {
                 func.binding
             };
+            let signature = *sig_remap
+                .get(&func.signature)
+                .ok_or_else(|| io::Error::other("missing remapped function signature"))?;
             out.functions.push(FunctionRecord {
                 symbol: local_sym,
-                signature: sig_remap[func.signature as usize],
+                signature,
                 binding,
                 defined: true,
             });
             if promoted {
                 out.facts
-                    .push((local_sym, KEY_VISIBILITY, VISIBILITY_HIDDEN));
+                    .push((local_sym, FACT_VISIBILITY, VISIBILITY_HIDDEN));
             }
         } else if let Some(fi) = analysis.def_func[s] {
             let func = &module.functions[fi];
+            let signature = *sig_remap
+                .get(&func.signature)
+                .ok_or_else(|| io::Error::other("missing remapped external signature"))?;
             out.functions.push(FunctionRecord {
                 symbol: local_sym,
-                signature: sig_remap[func.signature as usize],
+                signature,
                 binding: BINDING_DEFAULT,
                 defined: false,
             });
             if func.binding == BINDING_INTERNAL {
                 out.facts
-                    .push((local_sym, KEY_VISIBILITY, VISIBILITY_HIDDEN));
+                    .push((local_sym, FACT_VISIBILITY, VISIBILITY_HIDDEN));
             }
         } else if let Some(fi) = analysis.decl_func[s] {
             let func = &module.functions[fi];
+            let signature = *sig_remap
+                .get(&func.signature)
+                .ok_or_else(|| io::Error::other("missing remapped declared signature"))?;
             out.functions.push(FunctionRecord {
                 symbol: local_sym,
-                signature: sig_remap[func.signature as usize],
+                signature,
                 binding: func.binding,
                 defined: false,
             });
         }
     }
-}
-
-fn build_cgu(
-    module: &RecordedModule,
-    analysis: &Analysis,
-    cgu_idx: usize,
-    owner_of: &[Option<usize>],
-    clones: &[u32],
-    cross_refs: &[bool],
-) -> io::Result<RecordedModule> {
-    let needs = collect_cgu_needs(module, analysis, cgu_idx, owner_of, clones)?;
-    let mut out = RecordedModule::default();
-    let mut sym_remap = vec![u32::MAX; analysis.sym_count];
-    for (s, &needed) in needs.syms.iter().enumerate() {
-        if !needed {
-            continue;
-        }
-        let local_id = abi::count(out.symbols.len())?;
-        let is_local_only = if needs.is_cloned_func[s] {
-            true
-        } else if needs.is_owned_func[s] {
-            analysis.def_func[s].is_some_and(|fi| module.functions[fi].binding == BINDING_INTERNAL)
-                && !cross_refs[s]
-        } else if cgu_idx == 0 {
-            analysis.def_global[s].is_some_and(|gi| module.globals[gi].binding == BINDING_INTERNAL)
-                && !cross_refs[s]
-        } else {
-            false
-        };
-        let orig = &module.symbols[s];
-        let name = if is_local_only && !analysis.has_object_name[s] && orig.starts_with("rgc$") {
-            format!("rg.elf.L{cgu_idx}.{local_id}")
-        } else {
-            orig.clone()
-        };
-        sym_remap[s] = out.push_symbol_direct(name)?;
-    }
-
-    let mut sig_remap = vec![u32::MAX; module.boundaries.len()];
-    for (i, &needed) in needs.sigs.iter().enumerate() {
-        if needed {
-            sig_remap[i] = abi::count(out.boundaries.len())?;
-            out.boundaries.push(module.boundaries[i].clone());
-        }
-    }
-    let mut asm_remap = vec![u32::MAX; module.assemblies.len()];
-    for (i, &needed) in needs.asms.iter().enumerate() {
-        if needed {
-            asm_remap[i] = abi::count(out.assemblies.len())?;
-            out.assemblies.push(module.assemblies[i].clone());
-        }
-    }
-
-    emit_cgu_globals(
-        module, analysis, cgu_idx, &needs, cross_refs, &sym_remap, &mut out,
-    );
-    emit_cgu_functions(
-        module, analysis, &needs, cross_refs, &sym_remap, &sig_remap, &mut out,
-    );
-
-    for &(sym, key, val) in &module.facts {
-        let s = sym as usize;
-        if !needs.syms[s] {
-            continue;
-        }
-        let defined_here = needs.is_owned_func[s]
-            || needs.is_cloned_func[s]
-            || (cgu_idx == 0 && analysis.def_global[s].is_some());
-        if defined_here || (key == KEY_LINKAGE && analysis.c_linkage[s]) {
-            out.facts.push((sym_remap[s], key, val));
-        }
-    }
-    for (sym, name) in &module.object_names {
-        let s = *sym as usize;
-        if needs.syms[s] {
-            out.object_names.push((sym_remap[s], name.clone()));
-        }
-    }
-    for (s, &needed) in needs.syms.iter().enumerate() {
-        if !needed || (!needs.is_owned_func[s] && !needs.is_cloned_func[s]) {
-            continue;
-        }
-        let Some(bi) = analysis.body_of[s] else {
-            continue;
-        };
-        let remapped = remap_body(&module.bodies[bi].1, &sym_remap, &sig_remap, &asm_remap)?;
-        out.bodies.push((sym_remap[s], remapped));
-    }
-
-    Ok(out)
+    Ok(())
 }
 
 fn remap_body(
     body: &BodySpec,
-    sym_remap: &[u32],
-    sig_remap: &[u32],
-    asm_remap: &[u32],
+    sym_remap: &HashMap<u32, u32>,
+    sig_remap: &HashMap<u32, u32>,
+    asm_remap: &HashMap<u32, u32>,
 ) -> io::Result<BodySpec> {
     let mut instructions = Vec::with_capacity(body.instructions.len());
     for inst in &body.instructions {
         let mut copy = *inst;
         for val in &mut copy.ops {
             if val.kind == VALUE_SYMBOL {
-                val.index = sym_remap[val.index as usize];
+                val.index = *sym_remap
+                    .get(&val.index)
+                    .ok_or_else(|| io::Error::other("missing remapped operand symbol"))?;
             }
         }
-        if copy.op == OP_CALL && (copy.flags & CALL_SIGNATURE_FLAG) != 0 {
-            let old = usize::try_from(copy.immediate)
+        if copy.op == OP_CALL && (copy.flags & CALL_SIGNATURE) != 0 {
+            let old = u32::try_from(copy.immediate)
                 .map_err(|_| io::Error::other("invalid call signature id"))?;
-            copy.immediate = i64::from(sig_remap[old]);
+            let mapped = *sig_remap
+                .get(&old)
+                .ok_or_else(|| io::Error::other("missing remapped call signature"))?;
+            copy.immediate = i64::from(mapped);
         } else if copy.op == OP_ASM {
-            let old = usize::try_from(copy.immediate)
+            let old = u32::try_from(copy.immediate)
                 .map_err(|_| io::Error::other("invalid assembly id"))?;
-            copy.immediate = i64::from(asm_remap[old]);
+            let mapped = *asm_remap
+                .get(&old)
+                .ok_or_else(|| io::Error::other("missing remapped assembly id"))?;
+            copy.immediate = i64::from(mapped);
         }
         instructions.push(copy);
     }
@@ -970,7 +1054,9 @@ fn remap_body(
     for val in &body.operands {
         let mut copy = *val;
         if copy.kind == VALUE_SYMBOL {
-            copy.index = sym_remap[copy.index as usize];
+            copy.index = *sym_remap
+                .get(&copy.index)
+                .ok_or_else(|| io::Error::other("missing remapped extra operand symbol"))?;
         }
         operands.push(copy);
     }
@@ -990,6 +1076,21 @@ mod tests {
     use super::super::sink::{BoundaryRecord, BoundarySpec};
     use super::*;
 
+    fn partition_all(
+        module: &RecordedModule,
+        target_cgus: usize,
+        opt_level: u32,
+    ) -> io::Result<Option<Vec<RecordedModule>>> {
+        let Some(plan) = Plan::build(module, target_cgus, opt_level)? else {
+            return Ok(None);
+        };
+        let mut cgus = Vec::with_capacity(plan.cgu_count());
+        for idx in 0..plan.cgu_count() {
+            cgus.push(plan.build_cgu(idx)?);
+        }
+        Ok(Some(cgus))
+    }
+
     fn call_body(callee: u32, extra_nops: usize) -> BodySpec {
         let mut instructions = Vec::with_capacity(extra_nops + 2);
         for _ in 0..extra_nops {
@@ -1008,6 +1109,17 @@ mod tests {
             temps: 1,
             ..BodySpec::default()
         }
+    }
+
+    #[test]
+    fn choose_cgu_count_caps_and_respects_thresholds() {
+        assert_eq!(choose_cgu_count(1, 3, 200, 50_000), 1);
+        assert_eq!(choose_cgu_count(16, 0, 200, 50_000), 1);
+        assert_eq!(choose_cgu_count(16, 3, 63, 50_000), 1);
+        assert_eq!(choose_cgu_count(16, 3, 200, 5_999), 1);
+        assert_eq!(choose_cgu_count(16, 3, 64, 6_000), 2);
+        assert_eq!(choose_cgu_count(256, 3, 500, 100_000), MAX_PARTITION_CGUS);
+        assert_eq!(choose_cgu_count(3, 3, 500, 100_000), 3);
     }
 
     #[test]
@@ -1058,9 +1170,9 @@ mod tests {
             });
             m.bodies.push((sym, body));
         }
-        m.facts.push((small, KEY_INLINE_HINT, 1));
+        m.facts.push((small, FACT_INLINE_HINT, 1));
 
-        let cgus = partition(&m, 2, 3, true)?.ok_or_else(|| io::Error::other("expected 2 cgus"))?;
+        let cgus = partition_all(&m, 2, 3)?.ok_or_else(|| io::Error::other("expected 2 cgus"))?;
         assert_eq!(cgus.len(), 2);
 
         // `big_shared` must be defined once with binding=0 + visibility=hidden,
@@ -1077,7 +1189,7 @@ mod tests {
                         assert_eq!(func.binding, BINDING_DEFAULT);
                         assert!(cgu.facts.contains(&(
                             func.symbol,
-                            KEY_VISIBILITY,
+                            FACT_VISIBILITY,
                             VISIBILITY_HIDDEN
                         )));
                     } else {
@@ -1129,7 +1241,7 @@ mod tests {
                 defined: true,
             });
             m.bodies.push((chain[i], body));
-            m.facts.push((chain[i], KEY_INLINE_HINT, 1));
+            m.facts.push((chain[i], FACT_INLINE_HINT, 1));
         }
         for ext in [ext_a, ext_b] {
             m.functions.push(FunctionRecord {
@@ -1141,7 +1253,7 @@ mod tests {
             m.bodies.push((ext, call_body(chain[0], 40)));
         }
 
-        let cgus = partition(&m, 2, 3, true)?.ok_or_else(|| io::Error::other("expected 2 cgus"))?;
+        let cgus = partition_all(&m, 2, 3)?.ok_or_else(|| io::Error::other("expected 2 cgus"))?;
         assert_eq!(cgus.len(), 2);
         // Every non-local declared symbol in either CGU must have a matching
         // external definition in the other CGU.

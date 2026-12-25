@@ -611,8 +611,9 @@ impl Lower<'_> {
             let next = output_index(self.program.callable_target_names.len())?;
             self.program.callable_target_names.insert(symbol, next);
             let callee = if let Some(def) = target.callee {
+                let raw = self.demand_rust(self.address_owner(def))?;
+                self.record_import_untracked_signature(raw, inner)?;
                 let def = self.addressable_callable(def)?;
-                self.record_import_signature(def, inner);
                 Callee::Direct(Symbol::Rust(def))
             } else {
                 let mut pointer = Operand::parameter(receiver);
@@ -699,8 +700,9 @@ impl Lower<'_> {
                 Some(Operand::parameter(index))
             }
         });
+        let raw = self.demand_rust(self.address_owner(target))?;
+        self.record_import_untracked_signature(raw, inner)?;
         let target = self.addressable_callable(target)?;
-        self.record_import_signature(target, inner);
         let target = Callee::Direct(Symbol::Rust(target));
         let value = build.call(target, inner, result, args);
         build.end(if never {
@@ -728,7 +730,7 @@ impl Lower<'_> {
             Scalar(Operand),
         }
         let def = self.demand_rust(target.callee.ok_or(Missing("callable target"))?)?;
-        self.record_import_signature(def, signature);
+        self.record_import_signature(def, signature, None)?;
         let Shape::Function {
             parameters, result, ..
         } = self.source.types.get(target.signature)
