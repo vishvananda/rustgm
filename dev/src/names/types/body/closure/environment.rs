@@ -189,7 +189,7 @@ pub(super) struct CaptureInputs {
     /// Number of ordinary signature holes before the storage holes.
     pub(super) signature: usize,
     id: ClosureId,
-    fields: Vec<usize>,
+    fields: Vec<(usize, super::settled::CaptureProofTemplate)>,
 }
 
 struct PendingEnvironment {
@@ -2515,16 +2515,12 @@ impl Body<'_, '_> {
         &mut self,
         id: ClosureId,
         state: &mut super::State,
-    ) -> Result<Option<CaptureInputs>> {
+    ) -> Option<CaptureInputs> {
         let super::State::Deferred(child) = state else {
-            return Ok(None);
+            return None;
         };
-        let Some(pending) = self.scratch.pending_environments.as_mut() else {
-            return Ok(None);
-        };
-        let Some(env) = pending.formed.last_mut() else {
-            return Ok(None);
-        };
+        let pending = self.scratch.pending_environments.as_mut()?;
+        let env = pending.formed.last_mut()?;
         if env.id != id
             || env.unmapped.is_empty()
             || env.creator.is_some()
@@ -2535,20 +2531,17 @@ impl Body<'_, '_> {
                 .iter()
                 .any(|&term| self.scratch.terms.variable_class(term) != Some(Class::Any))
         {
-            return Ok(None);
+            return None;
         }
         // An ordinary signature hole and a storage hole belong to
         // different binders. Keep both only when the input of a pending
         // projection can settle the stored type at the first invocation.
         let signature = child.open_components.len();
         if signature != 0 {
-            let Some(work) = child
+            let work = child
                 .scratch
                 .full()
-                .and_then(|s| s.local_projections.pending.as_deref())
-            else {
-                return Ok(None);
-            };
+                .and_then(|s| s.local_projections.pending.as_deref())?;
             let terms = &self.scratch.terms;
             if !env.unmapped.iter().all(|&term| {
                 work.captured_projection(terms, term)
@@ -2559,16 +2552,20 @@ impl Body<'_, '_> {
                             .any(|&input| terms.find_root(input) == terms.find_root(goal.subject))
                     })
             }) {
-                return Ok(None);
+                return None;
             }
         }
         let mut fields = Vec::new();
+        let is_hole = |root: Term| {
+            env.unmapped
+                .iter()
+                .chain(&child.open_components)
+                .any(|&term| self.scratch.terms.find_root(term) == root)
+        };
         for (index, field) in env.environment.fields.iter().enumerate() {
             if field.proof_ty.concrete().is_some() {
                 continue;
             }
-            // An already imported borrow has child indices. Keep those
-            // distinct from the creator's late names.
             let types = &self.checker.typed.types;
             if field.owned
                 || !field.path.is_empty()
@@ -2577,15 +2574,17 @@ impl Body<'_, '_> {
                     self.scratch.terms.shape(types, field.storage),
                     Some(Shape::Reference(..))
                 )
-                || self
-                    .scratch
-                    .terms
-                    .has_free_bound_regions(types, field.proof_ty)
-                    .map_err(|failure| self.checker.error(env.source, failure.message()))?
             {
-                return Ok(None);
+                return None;
             }
-            fields.push(index);
+            let template = super::settled::CaptureProofTemplate::from_term(
+                types,
+                &self.scratch.terms,
+                field.proof_ty,
+                &is_hole,
+                64,
+            )?;
+            fields.push((index, template));
         }
         if signature != 0 {
             pending
@@ -2596,31 +2595,38 @@ impl Body<'_, '_> {
         } else {
             child.open_components = std::mem::take(&mut env.unmapped);
         }
-        Ok(Some(CaptureInputs {
+        Some(CaptureInputs {
             signature,
             id,
             fields,
-        }))
+        })
     }
 
     pub(super) fn import_capture_proofs(
         &mut self,
         capture: &CaptureInputs,
-        map: &impl Fn(Region, u32) -> Region,
+        translated: &impl Fn(Term) -> Option<TypeId>,
     ) -> Result<()> {
-        let typed = &mut self.checker.typed;
-        let env = typed
+        let mut materialized = Vec::with_capacity(capture.fields.len());
+        for (index, template) in &capture.fields {
+            let ty = template
+                .materialize(
+                    &mut self.checker.typed.types,
+                    &mut self.scratch.terms,
+                    translated,
+                )
+                .map_err(|failure| self.checker.error(self.regions.root, failure.message()))?;
+            materialized.push((*index, ty));
+        }
+        let env = self
+            .checker
+            .typed
             .closure_environments
             .as_mut()
             .and_then(|envs| envs.get_mut(&capture.id))
             .ok_or(Missing("settled capture environment"))?;
-        self.scratch.substitutions.reset();
-        for &index in &capture.fields {
-            let field = &mut env.fields[index];
-            field.proof_ty =
-                self.scratch
-                    .substitutions
-                    .rewrite(&mut typed.types, field.proof_ty, 0, map);
+        for (index, ty) in materialized {
+            env.fields[index].proof_ty = ty;
         }
         Ok(())
     }

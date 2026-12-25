@@ -2310,8 +2310,8 @@ impl Body<'_, '_> {
             && self.shape(expected).1.is_none()
             && match self.shape(result).1 {
                 Some(Shape::Reference(false, region, _)) if region != Region::Erased => true,
-                Some(shape @ Shape::Aggregate(_, _, _, List::EMPTY)) => {
-                    self.nominal_arm_can_shorten(result, shape)
+                Some(shape @ Shape::Aggregate(..)) => {
+                    self.nominal_output_can_shorten(result, shape)
                 }
                 Some(shape @ Shape::Tuple(fields)) => {
                     self.joins_tuple_storage(result, Some(shape))
@@ -2343,7 +2343,19 @@ impl Body<'_, '_> {
                     Some(self.fresh_reference_join(source, reference))
                 }
             } else if matches!(shape, Some(Shape::Aggregate(..))) {
-                self.fresh_nominal_local(source, actual)?
+                match self.fresh_nominal_local(source, actual)? {
+                    Some(view) => Some(view),
+                    None => actual
+                        .concrete()
+                        .filter(|&ty| self.checker.typed.types.has_regions(ty))
+                        .map(|ty| self.fresh_operand_regions(source, ty))
+                        .transpose()?
+                        .filter(|&fresh| Term::from(fresh) != actual)
+                        .map(|fresh| {
+                            self.require_predicate(source, Predicate::WellFormed(fresh));
+                            fresh.into()
+                        }),
+                }
             } else if self.joins_tuple_storage(actual, shape) {
                 self.fresh_tuple_storage(source, actual)?
             } else {
@@ -2397,6 +2409,39 @@ impl Body<'_, '_> {
         }
         self.unify(result, expected, source)?;
         Ok(signature)
+    }
+
+    fn nominal_output_can_shorten(&self, term: Term, shape: Shape<Term>) -> bool {
+        use declarations::generics::Argument;
+        let Shape::Aggregate(owner, _, regions, args) = shape else {
+            return false;
+        };
+        let crate_data = &self.checker.typed;
+        let Some(nominal) = crate_data.contracts.nominals.get(&owner) else {
+            return false;
+        };
+        let types = &crate_data.types;
+        let terms = &self.scratch.terms;
+        types
+            .region_lists
+            .get(regions)
+            .iter()
+            .enumerate()
+            .any(|(i, &region)| region == Region::Static && nominal.covariant_lifetime(i))
+            || terms
+                .item_arguments(types, term, args)
+                .iter()
+                .enumerate()
+                .any(|(i, &arg)| {
+                    matches!(
+                        arg,
+                        Argument::Type(arg)
+                            if matches!(
+                                terms.shape(types, terms.find_root(arg)),
+                                Some(Shape::Reference(_, Region::Static, _))
+                            )
+                    ) && nominal.covariant_argument(i)
+                })
     }
 
     fn tuple_has_shared_reference(&self, term: Term, fields: List) -> bool {

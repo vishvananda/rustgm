@@ -19,15 +19,22 @@ impl Body<'_, '_> {
         let (left, from_shape) = self.shape(from.referent);
         let (right, to_shape) = self.shape(to.referent);
         let same_referent = left == right;
-        if !same_referent
-            && !self.scratch.terms.is_deferred_object(right)
-            && !matches!(
+        let unsize_eligible = same_referent
+            || self.scratch.terms.is_deferred_object(right)
+            || matches!(
                 (from_shape, to_shape),
                 (Some(Shape::Slice(_)), Some(Shape::Slice(_)))
             )
-            && !can_widen_storage(from_shape, to_shape)
-            && !abstract_storage(from_shape, to_shape)
-        {
+            || can_widen_storage(from_shape, to_shape)
+            || abstract_storage(from_shape, to_shape);
+        let numeric_to_concrete =
+            right.concrete().is_some() && self.term_has_numeric_variable(left) != Some(false);
+        let coercion_eligible = !unsize_eligible
+            && (from_shape.is_some()
+                || self.scratch.terms.variable_class(left) == Some(super::Class::Any))
+            && !numeric_to_concrete
+            && !self.coercion_shapes_conflict(left, right, site)?;
+        if !unsize_eligible && !coercion_eligible {
             return Err(self.checker.error(site, "operation requires a scalar type"));
         }
         if to.mutable && !from.mutable {
@@ -40,14 +47,35 @@ impl Body<'_, '_> {
         // Two applications of the same struct can differ only in
         // their lifetimes. The ordinary reborrow checks those nested
         // regions, including invariance through a mutable reference.
-        // Relating an open referent to the cast target can determine the
-        // source of a generic conversion. An identity needs no adjustment.
+        // Relating an open referent (or open non-numeric compound shape) to
+        // the cast target can determine the source of a generic conversion.
+        // An identity needs no adjustment.
         if !same_referent
             && !relation.unsize
             && !relation.nested_regions
             && self.scratch.terms.find_root(left) != self.scratch.terms.find_root(right)
         {
-            return Err(self.checker.error(site, "incompatible types"));
+            let resolved_same = !numeric_to_concrete
+                && self
+                    .scratch
+                    .terms
+                    .finish_known(&mut self.checker.typed.types, left)
+                    .map_err(|failure| self.checker.error(site, failure.message()))?
+                    .zip(
+                        self.scratch
+                            .terms
+                            .finish_known(&mut self.checker.typed.types, right)
+                            .map_err(|failure| self.checker.error(site, failure.message()))?,
+                    )
+                    .is_some_and(|(l, r)| l == r);
+            // A non-numeric coercion between two open compound terms (such as
+            // `&(u8, ?T) as &(u8, ?U)`) has already been structurally unified
+            // by `relate_referents` even though both sides keep distinct
+            // `Entry::Shape` roots until finalization.
+            let both_open_compound = left.concrete().is_none() && right.concrete().is_none();
+            if !(resolved_same || coercion_eligible && both_open_compound) {
+                return Err(self.checker.error(site, "incompatible types"));
+            }
         }
         self.record_reborrow(
             operand,

@@ -19,7 +19,7 @@ mod operators;
 mod ordering_checks;
 mod result_inference;
 pub(super) use assumed::BoundCallWork;
-pub(super) use operators::{PlaceCall, PlaceDemand};
+pub(super) use operators::{DeferredNumericOperands, PlaceCall, PlaceDemand};
 
 struct CallArgumentHints<'a> {
     expected_inputs: &'a [(Term, TypeId)],

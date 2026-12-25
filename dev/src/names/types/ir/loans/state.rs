@@ -139,6 +139,9 @@ pub(super) struct State {
     coexistence: Coexistence,
     candidates: Vec<Candidate>,
     forwarded: Vec<u32>,
+    relayed_by_root: HashMap<Root, std::ops::Range<usize>>,
+    relayed_loans: Vec<u32>,
+    reborrow_fallback: Vec<(u32, u32, Location)>,
     activations: HashMap<ValueId, Vec<u32>>,
     masks: Vec<Masks>,
     loan_words: Vec<LoanWord>,
@@ -229,6 +232,17 @@ impl State {
         self.provenance
             .build(cx, points, places, budget)
             .map_err(|msg| proof.error(cx.body.source, msg))?;
+        places
+            .prepare_place_index(budget)
+            .map_err(|msg| proof.error(cx.body.source, msg))?;
+        index_relayed_loans(
+            &self.provenance,
+            places,
+            &mut self.relayed_by_root,
+            &mut self.relayed_loans,
+            budget,
+        )
+        .map_err(|msg| proof.error(cx.body.source, msg))?;
         self.storage_ends.clear();
         for (&value, end) in &cx.model.temporary_ends {
             if !points.reached[end.block.index()] {
@@ -267,6 +281,9 @@ impl State {
             coexistence: &mut self.coexistence,
             candidates: &mut self.candidates,
             forwarded: &mut self.forwarded,
+            relayed_by_root: &self.relayed_by_root,
+            relayed_loans: &self.relayed_loans,
+            reborrow_fallback: &mut self.reborrow_fallback,
             storage_ends: &[],
             expired_temporary: None,
         };
@@ -335,6 +352,50 @@ impl State {
             .sort_unstable_by_key(|&(point, word, _, _)| (point, word));
         Ok(())
     }
+}
+
+fn index_relayed_loans(
+    provenance: &Provenance,
+    places: &Places,
+    relayed_by_root: &mut HashMap<Root, std::ops::Range<usize>>,
+    relayed_loans: &mut Vec<u32>,
+    budget: &mut Budget,
+) -> Check<()> {
+    relayed_by_root.clear();
+    relayed_loans.clear();
+    let mut pairs = Vec::new();
+    for loan in 0..places.loans.len() {
+        let loan = super::super::table_index(loan)?;
+        let origins = provenance.loan(loan);
+        if let Some(first) = origins.first()
+            && places[first.path].dereference
+        {
+            let root = places[first.path].root;
+            budget.charge(origins.len())?;
+            if origins
+                .iter()
+                .all(|origin| places.through_root(origin.path, root))
+            {
+                pairs.push((root, loan));
+            }
+        }
+    }
+    pairs.sort_unstable();
+    relayed_loans.reserve(pairs.len());
+    let mut start = 0;
+    while start < pairs.len() {
+        let root = pairs[start].0;
+        let mut end = start + 1;
+        while end < pairs.len() && pairs[end].0 == root {
+            end += 1;
+        }
+        relayed_by_root.insert(root, start..end);
+        for &(_, loan) in &pairs[start..end] {
+            relayed_loans.push(loan);
+        }
+        start = end;
+    }
+    Ok(())
 }
 
 // Follow only the lifetime requirements that could keep this loan alive.
@@ -408,6 +469,9 @@ struct Transfer<'a, 'b> {
     coexistence: &'b mut Coexistence,
     candidates: &'b mut Vec<Candidate>,
     forwarded: &'b mut Vec<u32>,
+    relayed_by_root: &'a HashMap<Root, std::ops::Range<usize>>,
+    relayed_loans: &'a [u32],
+    reborrow_fallback: &'b mut Vec<(u32, u32, Location)>,
     storage_ends: &'a [(u32, ValueId)],
     expired_temporary: Option<(ValueId, u32)>,
 }
@@ -573,12 +637,24 @@ impl Transfer<'_, '_> {
             && self.places.has_indirection_from(self.places[slot].root)
         {
             self.forward_slot_loans(slot, value)?;
+            clear_loans(row, self.forwarded.iter().copied(), self.budget)?;
             let places = &self.places;
-            let forwarded = &self.forwarded;
-            retain(row, self.budget, |loan| {
-                forwarded.binary_search(&loan).is_err()
-                    && !places.through_place(places.loans[loan as usize].path, slot)
-            })?;
+            let slot_derefs = places[slot].deref_count;
+            let candidates = places.indirection_loans_under(slot);
+            self.budget.charge(1)?;
+            let mut any_empty = false;
+            for &(_, loan) in candidates {
+                self.budget.charge(1)?;
+                let path = places.loans[loan as usize].path;
+                if places[path].deref_count > slot_derefs
+                    && places.through_place(path, slot, self.budget)?
+                {
+                    any_empty |= clear_loan_bit(row, loan);
+                }
+            }
+            if any_empty {
+                row.retain(|word| word.live != 0);
+            }
         }
         if let Instruction::Eval(value) = instruction {
             let places = &self.places;
@@ -590,34 +666,49 @@ impl Transfer<'_, '_> {
             // reaches that storage, so a loan through the previous reference
             // ends even though its origin is the promoted temporary.
             let promoted = matches!(kind, Rvalue::Borrow(place, _) if self.cx.promoted(place));
-            if matches!(kind, Rvalue::Call { .. } | Rvalue::Borrow(..))
-                && places.has_indirection_from(root)
-                && match kind {
-                    Rvalue::Borrow(place, _) => {
-                        promoted || places.existing(place).is_some_and(|id| places[id].raw)
+            if !row.is_empty() && places.has_indirection_from(root) {
+                if matches!(kind, Rvalue::Call { .. } | Rvalue::Borrow(..))
+                    && match kind {
+                        Rvalue::Borrow(place, _) => {
+                            promoted || places.existing(place).is_some_and(|id| places[id].raw)
+                        }
+                        _ => true,
                     }
-                    _ => true,
+                {
+                    if promoted {
+                        clear_loans(
+                            row,
+                            places
+                                .indirection_loans_for_root(root)
+                                .iter()
+                                .map(|&(_, loan)| loan),
+                            self.budget,
+                        )?;
+                    } else {
+                        let direct = places.indirection_loans_for_root(root).iter().filter_map(
+                            |&(_, loan)| self.provenance.loan(loan).is_empty().then_some(loan),
+                        );
+                        let relayed = self
+                            .relayed_by_root
+                            .get(&root)
+                            .map_or(&[][..], |range| &self.relayed_loans[range.clone()])
+                            .iter()
+                            .copied();
+                        clear_loans(row, direct.chain(relayed), self.budget)?;
+                    }
+                } else if matches!(kind, Rvalue::Borrow(..)) {
+                    // A reborrow through the reference produced here on a
+                    // previous visit is through a temporary that this visit
+                    // replaces. The loans that produced it remain.
+                    clear_loans(
+                        row,
+                        places
+                            .indirection_loans_for_root(root)
+                            .iter()
+                            .map(|&(_, loan)| loan),
+                        self.budget,
+                    )?;
                 }
-            {
-                retain(row, self.budget, |loan| {
-                    let origins = self.provenance.loan(loan);
-                    if promoted || origins.is_empty() {
-                        return !places.through_root(places.loans[loan as usize].path, root);
-                    }
-                    // A pattern or a local can relay the reference. Retire
-                    // its reborrow only if every origin is the replaced
-                    // result, even when the immediate path is a local.
-                    origins
-                        .iter()
-                        .any(|origin| !places.through_root(origin.path, root))
-                })?;
-            } else if matches!(kind, Rvalue::Borrow(..)) && places.has_indirection_from(root) {
-                // A reborrow through the reference produced here on a
-                // previous visit is through a temporary that this visit
-                // replaces. The loans that produced it remain.
-                retain(row, self.budget, |loan| {
-                    !places.through_root(places.loans[loan as usize].path, root)
-                })?;
             }
             for loan in places.generated(value)? {
                 let index = loan / 64;
@@ -674,10 +765,11 @@ impl Transfer<'_, '_> {
             let mut derived = false;
             for ancestor in self.provenance.ancestors(candidate) {
                 self.budget.charge(1)?;
-                if self
-                    .places
-                    .through_place(self.places.loans[ancestor as usize].path, slot)
-                {
+                if self.places.through_place(
+                    self.places.loans[ancestor as usize].path,
+                    slot,
+                    self.budget,
+                )? {
                     derived = true;
                     break;
                 }
@@ -1258,7 +1350,7 @@ impl Transfer<'_, '_> {
                                     row,
                                     (self.points, self.regions, self.drop_facts),
                                     (self.places, self.provenance),
-                                    self.coexistence,
+                                    (self.coexistence, self.reborrow_fallback),
                                     (candidate, activating),
                                     (location, other_at),
                                     self.budget,
@@ -1430,53 +1522,92 @@ impl Transfer<'_, '_> {
     }
 }
 
+// A reborrow or activation can use a reference through a temporary.
+// Find the original borrow through the local on this straight line first;
+// if none matches on a straight line, fall back to any live ancestor whose
+// loan does not survive to `generation`.
 fn reborrow_read(
     row: &[Word],
     (points, regions, drop_facts): (&Points, &Regions, &DropFacts),
     (places, provenance): (&Places, &Provenance),
-    coexistence: &mut Coexistence,
+    (coexistence, fallback): (&mut Coexistence, &mut Vec<(u32, u32, Location)>),
     (candidate, activating): (Candidate, Option<u32>),
     (access, generation): (Location, Location),
     budget: &mut Budget,
 ) -> Check<Option<Location>> {
-    if let Some(read) = provenance.reborrow_read(
-        points,
-        places,
-        (candidate, activating),
-        (access, generation),
-        budget,
-    )? {
-        return Ok(Some(read));
-    }
+    use std::cmp::Ordering;
     let root = places[candidate.path].root;
+    fallback.clear();
+    let order = |left, right| points.straight_line_order(left, right);
     for parent in activating
         .into_iter()
         .chain(provenance.ancestors(candidate))
     {
         budget.charge(1)?;
         let loan = places.loans[parent as usize];
-        if places[loan.path].root != root
-            || !row
-                .binary_search_by_key(&(parent / 64), |word| word.index)
-                .is_ok_and(|index| row[index].live & (1 << (parent % 64)) != 0)
-        {
+        if places[loan.path].root != root {
             continue;
         }
         let read = provenance
             .generation(&loan)
             .ok_or("missing loan generation")?;
+        if order(read, access).is_some_and(Ordering::is_le)
+            && !(order(read, generation).is_some_and(Ordering::is_le)
+                && order(generation, access) == Some(Ordering::Less))
+        {
+            return Ok(Some(read));
+        }
+        if row
+            .binary_search_by_key(&(parent / 64), |word| word.index)
+            .is_ok_and(|index| row[index].live & (1 << (parent % 64)) != 0)
+        {
+            fallback.push((parent, loan.region, read));
+        }
+    }
+    for &(parent, region, read) in fallback.iter() {
         if !coexistence.survives_to(
             points,
             regions,
             drop_facts,
             (read, generation),
-            (parent, loan.region),
+            (parent, region),
             budget,
         )? {
             return Ok(Some(read));
         }
     }
     Ok(None)
+}
+
+fn clear_loan_bit(row: &mut [Word], loan: u32) -> bool {
+    let index = loan / 64;
+    let bit = 1 << (loan % 64);
+    let Ok(word) = row.binary_search_by_key(&index, |word| word.index) else {
+        return false;
+    };
+    let entry = &mut row[word];
+    entry.live &= !bit;
+    entry.activated &= entry.live;
+    entry.live == 0
+}
+
+fn clear_loans(
+    row: &mut Vec<Word>,
+    loans: impl Iterator<Item = u32>,
+    budget: &mut Budget,
+) -> Check<()> {
+    if row.is_empty() {
+        return Ok(());
+    }
+    let mut any_empty = false;
+    for loan in loans {
+        budget.charge(1)?;
+        any_empty |= clear_loan_bit(row, loan);
+    }
+    if any_empty {
+        row.retain(|word| word.live != 0);
+    }
+    Ok(())
 }
 
 fn ids(word: u32, mut bits: u64) -> impl Iterator<Item = u32> {
@@ -1488,10 +1619,6 @@ fn ids(word: u32, mut bits: u64) -> impl Iterator<Item = u32> {
         bits &= bits - 1;
         Some(word * 64 + bit)
     })
-}
-
-fn retain(row: &mut Vec<Word>, budget: &mut Budget, keep: impl FnMut(u32) -> bool) -> Check<()> {
-    filter_bits(row, budget, |word| word.live, keep)
 }
 
 fn filter_bits(

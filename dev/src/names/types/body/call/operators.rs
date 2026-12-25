@@ -1,11 +1,59 @@
 use super::{
-    Adjustment, Argument, BinaryOp, Body, Class, DefId, DerefStep, Missing, NodeLink, Operation,
-    PendingOp, Predicate, Primitive, Reference, Region, RegionCoercion, RegionOrigin, Result,
-    Shape, Site, Syntax, Term, UNIT, UnaryOp, Value, closure, declarations, methods, store,
+    Adjustment, Argument, BinaryOp, Body, Class, DefId, DerefStep, HashMap, Missing, NodeLink,
+    Operation, PendingOp, Predicate, Primitive, Reference, Region, RegionCoercion, RegionOrigin,
+    Result, Shape, Site, Syntax, Term, UNIT, UnaryOp, Value, closure, declarations, methods, store,
 };
 use crate::names::external::Operator;
 use crate::names::source_bindings::Role;
 use declarations::traits::{Goal, GoalOrigin, Outcome};
+
+// Operator inputs shared with an enclosing closure call. Comparisons
+// have a fixed boolean result and need only the input equation.
+type NumericOperand = (Site, DefId, Term, Term, Option<(Term, bool, DefId)>);
+
+fn is_same_width_assign(op: BinaryOp) -> bool {
+    matches!(
+        op,
+        BinaryOp::AddAssign
+            | BinaryOp::SubAssign
+            | BinaryOp::MulAssign
+            | BinaryOp::DivAssign
+            | BinaryOp::RemAssign
+            | BinaryOp::AndAssign
+            | BinaryOp::OrAssign
+            | BinaryOp::XorAssign
+    )
+}
+
+#[derive(Default)]
+pub(in crate::names::types::body) struct DeferredNumericOperands {
+    entries: Vec<Option<(u32, NumericOperand)>>,
+    token_to_slot: HashMap<u32, usize>,
+    active: usize,
+    ready_tokens: Vec<u32>,
+    unclaimed_tokens: Vec<u32>,
+    active_slots: Vec<usize>,
+    deps: Vec<super::terms::Dependency>,
+}
+
+impl DeferredNumericOperands {
+    pub(in crate::names::types::body) fn is_empty(&self) -> bool {
+        self.active == 0
+    }
+
+    fn push(&mut self, token: u32, entry: NumericOperand) {
+        let slot = self.entries.len();
+        self.entries.push(Some((token, entry)));
+        self.token_to_slot.insert(token, slot);
+        self.active += 1;
+    }
+
+    pub(in crate::names::types::body) fn extend_from(&mut self, other: Self) {
+        for (token, entry) in other.entries.into_iter().flatten() {
+            self.push(token, entry);
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::names::types::body) enum PlaceDemand {
@@ -162,19 +210,7 @@ impl Body<'_, '_> {
                 )
             );
         let same_width_assign = source.is_some()
-            && matches!(
-                operator,
-                Operator::Binary(
-                    BinaryOp::AddAssign
-                        | BinaryOp::SubAssign
-                        | BinaryOp::MulAssign
-                        | BinaryOp::DivAssign
-                        | BinaryOp::RemAssign
-                        | BinaryOp::AndAssign
-                        | BinaryOp::OrAssign
-                        | BinaryOp::XorAssign
-                )
-            );
+            && matches!(operator, Operator::Binary(op) if is_same_width_assign(op));
         let assign = matches!(operator, Operator::Binary(op) if op.precedence() == crate::operator::ASSIGNMENT);
         if source.is_some()
             && (shift || same_width || assign)
@@ -185,13 +221,13 @@ impl Body<'_, '_> {
         {
             // The first call of |index| stride * index may supply an
             // unsuffixed literal. Keep the operand open for overloads.
-            self.scratch.deferred_numeric_operands.ensure().push((
+            self.defer_numeric_operand(
                 site,
                 definition,
                 subject.term,
                 other,
                 (!assign).then_some((result, shift, method)),
-            ));
+            )?;
         }
         if (shift || same_width || same_width_assign)
             && (same_width_assign || self.shape(result).1.is_none())
@@ -223,8 +259,41 @@ impl Body<'_, '_> {
         }))
     }
 
+    pub(in crate::names::types::body) fn defer_numeric_operand(
+        &mut self,
+        site: Site,
+        definition: DefId,
+        subject: Term,
+        other: Term,
+        output: Option<(Term, bool, DefId)>,
+    ) -> Result<()> {
+        let token = self.scratch.terms.alloc_numeric_token();
+        let pending = self.scratch.deferred_numeric_operands.ensure();
+        pending.deps.clear();
+        self.scratch
+            .terms
+            .dependencies(
+                &self.checker.typed.types,
+                [Argument::Type(subject), Argument::Type(other)].into_iter(),
+                &mut pending.deps,
+            )
+            .map_err(|failure| self.checker.error(site, failure.message()))?;
+        let mut subscribed = false;
+        for &dep in &pending.deps {
+            if matches!(dep, super::terms::Dependency::Type(_)) {
+                self.scratch.terms.observe_numeric(dep, token);
+                subscribed = true;
+            }
+        }
+        if !subscribed {
+            self.scratch.terms.mark_numeric_ready(token);
+        }
+        pending.push(token, (site, definition, subject, other, output));
+        Ok(())
+    }
+
     pub(in crate::names::types::body) fn infer_numeric_operands(&mut self) -> Result<()> {
-        self.resolve_numeric_operands(true)?;
+        self.finalize_numeric_operands()?;
         if self.checker.for_lowir && self.has_deferred_numeric_closure() {
             self.advance_child_calls()?;
             self.advance_callable_traits()?;
@@ -233,113 +302,168 @@ impl Body<'_, '_> {
     }
 
     pub(in crate::names::types::body) fn advance_numeric_operands(&mut self) -> Result<()> {
-        if self
-            .scratch
-            .deferred_numeric_operands
-            .get()
-            .is_some_and(|pending| !pending.is_empty())
+        if !self.scratch.terms.has_ready_numeric()
+            || self
+                .scratch
+                .deferred_numeric_operands
+                .get()
+                .is_none_or(DeferredNumericOperands::is_empty)
         {
-            self.resolve_numeric_operands(false)?;
+            return Ok(());
+        }
+        let Some(mut pending) = self.scratch.deferred_numeric_operands.take() else {
+            return Ok(());
+        };
+        let result = self.advance_ready_numeric_operands(&mut pending);
+        if !pending.is_empty() {
+            self.scratch.deferred_numeric_operands.restore(pending);
+        }
+        result
+    }
+
+    fn advance_ready_numeric_operands(
+        &mut self,
+        pending: &mut DeferredNumericOperands,
+    ) -> Result<()> {
+        pending.unclaimed_tokens.clear();
+        while self.scratch.terms.has_ready_numeric() {
+            self.scratch
+                .terms
+                .take_ready_numeric(&mut pending.ready_tokens);
+            pending.active_slots.clear();
+            for token in pending.ready_tokens.drain(..) {
+                if let Some(&slot) = pending.token_to_slot.get(&token) {
+                    if pending.entries[slot].is_some() {
+                        pending.active_slots.push(slot);
+                    }
+                } else {
+                    pending.unclaimed_tokens.push(token);
+                }
+            }
+            if pending.active_slots.is_empty() {
+                break;
+            }
+            pending.active_slots.sort_unstable();
+            pending.active_slots.dedup();
+            let mut progressed = false;
+            for index in 0..pending.active_slots.len() {
+                let slot = pending.active_slots[index];
+                let Some((token, entry)) = pending.entries[slot] else {
+                    continue;
+                };
+                if self.try_resolve_numeric_operand(entry)? {
+                    pending.entries[slot] = None;
+                    pending.active -= 1;
+                    progressed = true;
+                } else {
+                    let (site, _, subject, other, _) = entry;
+                    pending.deps.clear();
+                    self.scratch
+                        .terms
+                        .dependencies(
+                            &self.checker.typed.types,
+                            [Argument::Type(subject), Argument::Type(other)].into_iter(),
+                            &mut pending.deps,
+                        )
+                        .map_err(|failure| self.checker.error(site, failure.message()))?;
+                    for &dep in &pending.deps {
+                        if matches!(dep, super::terms::Dependency::Type(_)) {
+                            self.scratch.terms.observe_numeric(dep, token);
+                        }
+                    }
+                }
+            }
+            if !progressed {
+                break;
+            }
+        }
+        for token in pending.unclaimed_tokens.drain(..) {
+            self.scratch.terms.requeue_numeric_ready(token);
         }
         Ok(())
     }
 
-    fn resolve_numeric_operands(&mut self, finalizing: bool) -> Result<()> {
+    fn finalize_numeric_operands(&mut self) -> Result<()> {
         let Some(mut pending) = self.scratch.deferred_numeric_operands.take() else {
             return Ok(());
         };
-        let mut remaining = Vec::new();
-        loop {
-            let mut progressed = false;
-            for entry @ (site, definition, subject, other, output) in pending.drain(..) {
-                if finalizing {
-                    let terms = &self.scratch.terms;
-                    if [subject, other].into_iter().any(|operand| {
-                        matches!(
-                            terms.variable_class(terms.find_root(operand)),
-                            Some(Class::Integer | Class::Float)
-                        )
-                    }) {
-                        // A literal can rule out overloads involving a local type.
-                        // The closure still has to prove its dispatch obligation.
-                        let goal = Goal {
-                            definition,
-                            subject,
-                            lifetimes: store::List::EMPTY,
-                            arguments: vec![Argument::Type(other)],
-                            assumption_only: false,
-                            origin: None,
-                        };
-                        self.prove_body_trait(site, &goal)?;
-                    }
-                }
-                // A caller may immediately use the closure's result in
-                // another operation. Primitive arithmetic and shifts return
-                // the left operand's type, including for unequal shift widths.
-                let Some((output, shift, method)) = output else {
-                    if let Syntax::Binary(op, ..) = self.checker.syntax(site)
-                        && matches!(
-                            op.kind,
-                            BinaryOp::AddAssign
-                                | BinaryOp::SubAssign
-                                | BinaryOp::MulAssign
-                                | BinaryOp::DivAssign
-                                | BinaryOp::RemAssign
-                                | BinaryOp::AndAssign
-                                | BinaryOp::OrAssign
-                                | BinaryOp::XorAssign
-                        )
-                        && let Some(left) = self.numeric_operator_operand(subject)
-                        && let Some(right) = self.numeric_operator_operand(other)
-                    {
-                        self.unify(left, right, site)?;
-                        progressed = true;
-                    } else if !finalizing {
-                        remaining.push(entry);
-                    }
-                    continue;
+        for entry in pending.entries.drain(..).flatten() {
+            let (_, operand @ (site, definition, subject, other, _)) = entry;
+            let terms = &self.scratch.terms;
+            if [subject, other].into_iter().any(|item| {
+                matches!(
+                    terms.variable_class(terms.find_root(item)),
+                    Some(Class::Integer | Class::Float)
+                )
+            }) {
+                // A literal can rule out overloads involving a local type.
+                // The closure still has to prove its dispatch obligation.
+                let goal = Goal {
+                    definition,
+                    subject,
+                    lifetimes: store::List::EMPTY,
+                    arguments: vec![Argument::Type(other)],
+                    assumption_only: false,
+                    origin: None,
                 };
-                if let Some(left) = self.numeric_operator_operand(subject)
-                    && let Some(right) = self.numeric_operator_operand(other)
-                {
-                    if !shift {
-                        self.unify(left, right, site)?;
-                    }
-                    self.unify(output, left, site)?;
-                    progressed = true;
-                } else if self.shape(output).1.is_none()
-                    && let Some(Shape::Item(_, signature, ..)) = self.checker.typed.definitions
-                        [method.index()]
-                    .map(|ty| self.checker.typed.types.get(ty))
-                    && let Shape::Function { result, .. } = self.checker.typed.types.get(signature)
-                    && let Shape::Projection(member, ..) = self.checker.typed.types.get(result)
-                    && let Some(lhs) = self.known_method_subject(site, subject)?
-                    && let Some(rhs) = self.known_method_subject(site, other)?
-                {
-                    // An overload need not return either operand. Use the
-                    // selected implementation's associated type once the
-                    // caller has supplied both inputs.
-                    let types = &mut self.checker.typed.types;
-                    let inputs = types.arguments.intern(&[Argument::Type(rhs.into())]);
-                    let projection =
-                        types.intern(Shape::Projection(member, lhs, store::List::EMPTY, inputs));
-                    let result = self.normalize_required_type(site, projection)?;
-                    self.unify(output, result.into(), site)?;
-                    progressed = true;
-                } else if !finalizing {
-                    remaining.push(entry);
-                }
+                self.prove_body_trait(site, &goal)?;
             }
-            if finalizing || !progressed || remaining.is_empty() {
-                break;
-            }
-            std::mem::swap(&mut *pending, &mut remaining);
+            let _ = self.try_resolve_numeric_operand(operand)?;
         }
-        if !remaining.is_empty() {
-            *pending = remaining;
-            self.scratch.deferred_numeric_operands.restore(pending);
+        if !self.scratch.closure_body {
+            self.scratch.terms.clear_numeric_observers();
         }
         Ok(())
+    }
+
+    fn try_resolve_numeric_operand(
+        &mut self,
+        (site, _, subject, other, output): NumericOperand,
+    ) -> Result<bool> {
+        // A caller may immediately use the closure's result in
+        // another operation. Primitive arithmetic and shifts return
+        // the left operand's type, including for unequal shift widths.
+        let Some((output, shift, method)) = output else {
+            if let Syntax::Binary(op, ..) = self.checker.syntax(site)
+                && is_same_width_assign(op.kind)
+                && let Some(left) = self.numeric_operator_operand(subject)
+                && let Some(right) = self.numeric_operator_operand(other)
+            {
+                self.unify(left, right, site)?;
+                return Ok(true);
+            }
+            return Ok(false);
+        };
+        if let Some(left) = self.numeric_operator_operand(subject)
+            && let Some(right) = self.numeric_operator_operand(other)
+        {
+            if !shift {
+                self.unify(left, right, site)?;
+            }
+            self.unify(output, left, site)?;
+            return Ok(true);
+        }
+        if self.shape(output).1.is_none()
+            && let Some(Shape::Item(_, signature, ..)) = self.checker.typed.definitions
+                [method.index()]
+            .map(|ty| self.checker.typed.types.get(ty))
+            && let Shape::Function { result, .. } = self.checker.typed.types.get(signature)
+            && let Shape::Projection(member, ..) = self.checker.typed.types.get(result)
+            && let Some(lhs) = self.known_method_subject(site, subject)?
+            && let Some(rhs) = self.known_method_subject(site, other)?
+        {
+            // An overload need not return either operand. Use the
+            // selected implementation's associated type once the
+            // caller has supplied both inputs.
+            let types = &mut self.checker.typed.types;
+            let inputs = types.arguments.intern(&[Argument::Type(rhs.into())]);
+            let projection =
+                types.intern(Shape::Projection(member, lhs, store::List::EMPTY, inputs));
+            let result = self.normalize_required_type(site, projection)?;
+            self.unify(output, result.into(), site)?;
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     fn retain_scalar_operator_item(
@@ -430,7 +554,11 @@ impl Body<'_, '_> {
             if !matches!(outcome, Outcome::Partial) || self.shape(expected).1.is_none() {
                 break;
             }
+            let before = self.scratch.terms.binding_revision();
             outcome = self.prove_body_trait(site, &goal)?;
+            if self.scratch.terms.binding_revision() == before {
+                break;
+            }
         }
         let proved = matches!(outcome, Outcome::Proven(_));
         Ok((proved && self.shape(expected).1.is_some()).then_some(expected))

@@ -297,6 +297,8 @@ pub(super) struct Terms {
     pub(super) never_fallback: TypeId,
     journal: OnDemand<Journal>,
     observers: Option<Box<watch::Observers>>,
+    numeric_observers: Option<Box<watch::NumericObservers>>,
+    binding_revision: u64,
     frame: settled::Frame,
     objects: OnDemand<objects::ObjectTable>,
 }
@@ -325,6 +327,8 @@ impl Default for Terms {
             never_fallback: NEVER,
             journal: OnDemand::default(),
             observers: None,
+            numeric_observers: None,
+            binding_revision: 0,
             frame: settled::Frame::default(),
             objects: OnDemand::default(),
         }
@@ -347,7 +351,13 @@ impl Terms {
         self.compared.clear();
         self.budget = 8_000_000;
         self.frame = settled::Frame::default();
+        self.binding_revision = 0;
+        self.numeric_observers = None;
         self.stop_observing();
+    }
+
+    pub(in crate::names::types) fn binding_revision(&self) -> u64 {
+        self.binding_revision
     }
 
     pub(super) fn const_variable(&mut self) -> u32 {

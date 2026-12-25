@@ -884,7 +884,7 @@ impl Body<'_, '_> {
             // These variables belong to the shared inference table. A call
             // outside the closure can give one operand a numeric class.
             if let Some(pending) = self.scratch.deferred_numeric_operands.get_mut() {
-                pending.extend(*operands);
+                pending.extend_from(*operands);
             } else {
                 self.scratch.deferred_numeric_operands.restore(operands);
             }
@@ -1054,7 +1054,7 @@ impl Body<'_, '_> {
             shared,
             matches!(state, State::Deferred(_)),
         );
-        self.record_creator((id, public), state, captures, &signature.context_holes)?;
+        self.record_creator((id, public), state, captures, &signature.context_holes);
         Ok(public)
     }
 
@@ -2152,6 +2152,7 @@ impl Checker<'_> {
         let mut late_inputs = owner.late_closure_inputs.take();
         let mut spare = owner.closure_spare.take();
         let mut inherited_holes = Vec::new();
+        let mut forwarded = settled::ForwardedRequirements::default();
         let contract_owner = owner.closure_contract_owner;
         for child in owner.pending_closures.drain(..) {
             let inputs = late_inputs
@@ -2165,15 +2166,17 @@ impl Checker<'_> {
                 contract_owner,
                 &mut spare,
                 &mut inherited_holes,
+                &mut forwarded,
             )?;
         }
+        forwarded.publish(&mut self.typed.regions);
         owner.closure_spare = spare;
         self.prepare_applications()
     }
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "closure resumption passes shared scratch state alongside inherited settled holes"
+        reason = "closure resumption passes shared scratch state alongside inherited settled holes and forwarded requirements"
     )]
     fn finish_closure(
         &mut self,
@@ -2184,6 +2187,7 @@ impl Checker<'_> {
         contract_owner: Option<DefId>,
         spare: &mut Option<Box<BodyScratch>>,
         inherited_holes: &mut Vec<Term>,
+        forwarded: &mut settled::ForwardedRequirements,
     ) -> Result<()> {
         let Pending {
             id,
@@ -2224,9 +2228,10 @@ impl Checker<'_> {
                 late_inputs,
                 spare,
                 inherited_holes,
+                forwarded,
             )?,
         };
-        let child_regions_start = self.typed.regions.len();
+        let child_end = (self.typed.regions.len(), self.typed.contracts.uses.len());
         let saved_holes = inherited_holes.len();
         if let Some(resumed) = &resumed
             && let Some(settled) = &resumed.settled
@@ -2368,6 +2373,7 @@ impl Checker<'_> {
                     contract_owner,
                     spare,
                     inherited_holes,
+                    forwarded,
                 )?;
             }
             Ok(())
@@ -2382,7 +2388,8 @@ impl Checker<'_> {
                     settled,
                     creator,
                     published,
-                    child_regions_start,
+                    child_end,
+                    forwarded,
                 )
             } else {
                 Ok(())
@@ -2440,6 +2447,10 @@ impl Checker<'_> {
         source
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "resuming a parked closure threads shared scratch, inherited holes, and forwarded requirements"
+    )]
     fn resume_closure(
         &mut self,
         (id, source): (ClosureId, Site),
@@ -2448,6 +2459,7 @@ impl Checker<'_> {
         late_inputs: Option<&HashSet<Region>>,
         spare: &mut Option<Box<BodyScratch>>,
         inherited_holes: &[Term],
+        forwarded: &mut settled::ForwardedRequirements,
     ) -> Result<(Checked, Option<ResumedSettled>)> {
         let Deferred {
             module,
@@ -2542,7 +2554,13 @@ impl Checker<'_> {
             }
         }
         if let (Some(settled), Some(creator)) = (&settled, &creator) {
-            body.forward_settled_requirements((id, source), settled, creator, published)?;
+            body.forward_settled_requirements(
+                (id, source),
+                settled,
+                creator,
+                published,
+                forwarded,
+            )?;
         }
         let has_deferred_children = body
             .scratch

@@ -11,6 +11,7 @@ use super::{
 pub(in crate::names::types) struct OutputSources {
     proof: Proof,
     predecessors: solve::Predecessors,
+    parameter_types: Option<HashMap<u32, TypeId>>,
     pending: Vec<(Term, Term, u8)>,
     work: usize,
 }
@@ -42,6 +43,7 @@ impl OutputSources {
         Self {
             proof,
             predecessors: solve::Predecessors::default(),
+            parameter_types: None,
             pending: Vec::new(),
             work: LIMIT,
         }
@@ -201,16 +203,18 @@ impl OutputSources {
             .relate_regions(origin, target, false, false, site);
     }
 
-    fn parameter_types(&self, typed: &TypedCrate) -> HashMap<u32, TypeId> {
-        self.proof
-            .type_parameters
-            .iter()
-            .filter_map(|(&def, &node)| {
-                let ty = typed.definitions[def.index()]?;
-                matches!(typed.types.get(ty), Shape::Parameter(id, _) if id == def)
-                    .then_some((node, ty))
-            })
-            .collect()
+    fn take_parameter_types(&mut self, typed: &TypedCrate) -> HashMap<u32, TypeId> {
+        self.parameter_types.take().unwrap_or_else(|| {
+            self.proof
+                .type_parameters
+                .iter()
+                .filter_map(|(&def, &node)| {
+                    let ty = typed.definitions[def.index()]?;
+                    matches!(typed.types.get(ty), Shape::Parameter(id, _) if id == def)
+                        .then_some((node, ty))
+                })
+                .collect()
+        })
     }
 
     // A nested call can require an environment containing T to outlive
@@ -226,7 +230,8 @@ impl OutputSources {
         if inputs.is_empty() || self.proof.type_parameters.is_empty() {
             return true;
         }
-        let parameters = self.parameter_types(typed);
+        let parameters = self.take_parameter_types(typed);
+        let mut complete = true;
         for index in inputs {
             if !self.predecessors.has_incoming(index + 2) {
                 continue;
@@ -241,10 +246,12 @@ impl OutputSources {
                     }
                 },
             ) {
-                return false;
+                complete = false;
+                break;
             }
         }
-        true
+        self.parameter_types = Some(parameters);
+        complete
     }
 
     pub(in crate::names::types) fn visit_region_parameters(
@@ -256,8 +263,8 @@ impl OutputSources {
         if self.proof.type_parameters.is_empty() {
             return true;
         }
-        let parameters = self.parameter_types(typed);
-        self.visit_sources(
+        let parameters = self.take_parameter_types(typed);
+        let complete = self.visit_sources(
             target,
             |region| region == target || matches!(region, Region::Pending(_)),
             |node| {
@@ -265,7 +272,9 @@ impl OutputSources {
                     parameter(ty);
                 }
             },
-        )
+        );
+        self.parameter_types = Some(parameters);
+        complete
     }
 
     pub(in crate::names::types) fn visit_input_bounds(
@@ -282,10 +291,11 @@ impl OutputSources {
             return true;
         }
         let first = inputs.start + 2;
-        let parameters = self.parameter_types(typed);
+        let parameters = self.take_parameter_types(typed);
         let mut implied = crate::fasthash::HashSet::default();
         let mut premises = solve::Predecessors::default();
         premises.load(self.proof.nodes.len(), &self.proof.assumptions);
+        let mut complete = true;
         for target in inputs.map(|slot| slot + 2) {
             if !self.predecessors.has_incoming(target) || !premises.has_incoming(target) {
                 continue;
@@ -306,7 +316,8 @@ impl OutputSources {
                 })
                 .is_err()
             {
-                return false;
+                complete = false;
+                break;
             }
             if let Some(upper_bound) = upper_bound.filter(|_| !ambiguous) {
                 let bound = |node| Region::Bound {
@@ -328,11 +339,13 @@ impl OutputSources {
                         }
                     },
                 ) {
-                    return false;
+                    complete = false;
+                    break;
                 }
             }
         }
-        true
+        self.parameter_types = Some(parameters);
+        complete
     }
 
     pub(in crate::names::types) fn provenance(

@@ -36,14 +36,22 @@ impl Step {
     }
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum SlotKind {
+    Exclusive,
+    Other,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Path {
     pub(super) root: Root,
     pub(super) projection: Option<(PathId, Step)>,
     pub(super) shared: bool,
     depth: u32,
+    pub(super) deref_count: u32,
     pub(super) dereference: bool,
     pub(super) raw: bool,
+    slot_kind: SlotKind,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -78,6 +86,10 @@ pub(super) struct Places {
     alias_work: Vec<PathId>,
     alias_steps: Vec<Step>,
     alias_seen: HashSet<PathId>,
+    tin: Vec<u32>,
+    tout: Vec<u32>,
+    root_indirection_loans: HashMap<Root, Range<usize>>,
+    indirection_loans: Vec<(u32, u32)>,
 }
 
 impl Places {
@@ -99,6 +111,10 @@ impl Places {
         self.borrowed.clear();
         self.capture_paths.clear();
         self.through.clear();
+        self.tin.clear();
+        self.tout.clear();
+        self.root_indirection_loans.clear();
+        self.indirection_loans.clear();
         for projection in &model.projections[body.projections.indices()] {
             budget.charge(1)?;
             let step = match projection.kind {
@@ -370,8 +386,14 @@ impl Places {
                 projection: None,
                 shared: false,
                 depth: 0,
+                deref_count: 0,
                 dereference: false,
                 raw: false,
+                slot_kind: if matches!(root, Root::Local(_)) {
+                    SlotKind::Exclusive
+                } else {
+                    SlotKind::Other
+                },
             });
             id
         })
@@ -387,8 +409,16 @@ impl Places {
                 _ => base.shared || step == Step::Deref(false),
             },
             depth: base.depth + 1,
+            deref_count: base.deref_count + u32::from(step.dereference()),
             dereference: base.dereference || step.dereference(),
             raw: base.raw || matches!(step, Step::RawDeref(_)),
+            slot_kind: if base.slot_kind == SlotKind::Exclusive
+                && matches!(step, Step::Field(_) | Step::Tuple(_) | Step::Deref(true))
+            {
+                SlotKind::Exclusive
+            } else {
+                SlotKind::Other
+            },
         };
         *self.children.entry((parent, step)).or_insert_with(|| {
             let id = PathId::new(self.paths.len());
@@ -424,37 +454,138 @@ impl Places {
         })
     }
 
+    pub(super) fn prepare_place_index(&mut self, budget: &mut Budget) -> Check<()> {
+        let count = self.paths.len();
+        budget.charge(count + self.loans.len())?;
+        self.tin.clear();
+        self.tout.clear();
+        self.tin.resize(count, 0);
+        self.tout.resize(count, 0);
+        let mut child_counts = vec![0u32; count];
+        let mut roots = Vec::new();
+        for (index, path) in self.paths.iter().enumerate() {
+            if let Some((parent, _)) = path.projection {
+                child_counts[parent.index()] += 1;
+            } else {
+                roots.push(table_index(index)?);
+            }
+        }
+        let mut offsets = vec![0usize; count + 1];
+        for index in 0..count {
+            offsets[index + 1] = offsets[index] + child_counts[index] as usize;
+        }
+        let mut children = vec![0u32; offsets[count]];
+        let mut cursor = offsets[..count].to_vec();
+        for (index, path) in self.paths.iter().enumerate() {
+            if let Some((parent, _)) = path.projection {
+                let slot = &mut cursor[parent.index()];
+                children[*slot] = table_index(index)?;
+                *slot += 1;
+            }
+        }
+        let mut stack = Vec::with_capacity(roots.len().max(16));
+        let mut timer = 0u32;
+        for root in roots {
+            stack.push((root, false));
+            while let Some((node, exiting)) = stack.pop() {
+                let idx = node as usize;
+                if exiting {
+                    self.tout[idx] = timer - 1;
+                } else {
+                    self.tin[idx] = timer;
+                    timer += 1;
+                    stack.push((node, true));
+                    for &child in children[offsets[idx]..offsets[idx + 1]].iter().rev() {
+                        stack.push((child, false));
+                    }
+                }
+            }
+        }
+        self.root_indirection_loans.clear();
+        self.indirection_loans.clear();
+        let mut by_root = Vec::new();
+        for (loan, entry) in self.loans.iter().enumerate() {
+            let path = self.paths[entry.path.index()];
+            if path.dereference {
+                by_root.push((path.root, self.tin[entry.path.index()], table_index(loan)?));
+            }
+        }
+        by_root.sort_unstable();
+        self.indirection_loans.reserve(by_root.len());
+        let mut start = 0;
+        while start < by_root.len() {
+            let root = by_root[start].0;
+            let mut end = start + 1;
+            while end < by_root.len() && by_root[end].0 == root {
+                end += 1;
+            }
+            self.root_indirection_loans.insert(root, start..end);
+            for &(_, tin, loan) in &by_root[start..end] {
+                self.indirection_loans.push((tin, loan));
+            }
+            start = end;
+        }
+        Ok(())
+    }
+
+    pub(super) fn indirection_loans_for_root(&self, root: Root) -> &[(u32, u32)] {
+        self.root_indirection_loans
+            .get(&root)
+            .map_or(&[], |range| &self.indirection_loans[range.clone()])
+    }
+
+    pub(super) fn indirection_loans_under(&self, prefix: PathId) -> &[(u32, u32)] {
+        let target = &self[prefix];
+        let slice = self.indirection_loans_for_root(target.root);
+        if target.depth == 0 || prefix.index() >= self.tin.len() {
+            return slice;
+        }
+        let start_tin = self.tin[prefix.index()];
+        let end_tin = self.tout[prefix.index()];
+        let lo = slice.partition_point(|&(tin, _)| tin <= start_tin);
+        let hi = lo + slice[lo..].partition_point(|&(tin, _)| tin <= end_tin);
+        &slice[lo..hi]
+    }
+
     pub(super) fn through_root(&self, path: PathId, root: Root) -> bool {
         self[path].root == root && self[path].dereference
     }
 
-    pub(super) fn exclusive_slot(&self, mut path: PathId) -> bool {
-        while let Some((parent, step)) = self[path].projection {
-            if !matches!(step, Step::Field(_) | Step::Tuple(_) | Step::Deref(true)) {
-                return false;
-            }
-            path = parent;
-        }
-        matches!(self[path].root, Root::Local(_))
+    pub(super) fn exclusive_slot(&self, path: PathId) -> bool {
+        self[path].slot_kind == SlotKind::Exclusive
     }
 
-    pub(super) fn through_place(&self, mut path: PathId, prefix: PathId) -> bool {
+    pub(super) fn through_place(
+        &self,
+        mut path: PathId,
+        prefix: PathId,
+        budget: &mut Budget,
+    ) -> Check<bool> {
         let target = &self[prefix];
         if target.depth == 0 {
-            return self.through_root(path, target.root);
+            return Ok(self.through_root(path, target.root));
         }
-        if self[path].root != target.root || self[path].depth <= target.depth {
-            return false;
+        let candidate = &self[path];
+        if candidate.root != target.root || candidate.deref_count <= target.deref_count {
+            return Ok(false);
+        }
+        if path.index() < self.tin.len() && prefix.index() < self.tin.len() {
+            let tin = self.tin[path.index()];
+            return Ok(self.tin[prefix.index()] < tin && tin <= self.tout[prefix.index()]);
+        }
+        if candidate.depth <= target.depth {
+            return Ok(false);
         }
         let mut dereferenced = false;
         while self[path].depth > target.depth {
+            budget.charge(1)?;
             let Some((parent, step)) = self[path].projection else {
-                return false;
+                return Ok(false);
             };
             dereferenced |= step.dereference();
             path = parent;
         }
-        dereferenced && path == prefix
+        Ok(dereferenced && path == prefix)
     }
 
     pub(super) fn opaque_result(&mut self, value: ValueId) -> PathId {

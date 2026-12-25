@@ -158,78 +158,12 @@ impl Body<'_, '_> {
             self.coerce_reference_target((operand, site), actual, (target, to), (root, depth))?;
         let from = Reference::from_shape(from).ok_or(Missing("reference shape"))?;
         let to = Reference::from_shape(to).ok_or(Missing("reference shape"))?;
-        self.checked_reference_cast(site, operand, (root, from), (target, to))?;
+        self.reference_cast(site, operand, (root, from), (target, to))?;
         Ok(PendingOp::Known(Operation::Cast(
             Cast::ReferenceUnsize,
             root,
             target,
         )))
-    }
-
-    fn checked_reference_cast(
-        &mut self,
-        site: Site,
-        operand: Site,
-        (actual, from): (Term, Reference),
-        (expected, to): (Term, Reference),
-    ) -> Result<()> {
-        self.complete_object_referents(from.referent, to.referent, site)?;
-        let (left, from_shape) = self.shape(from.referent);
-        let (right, to_shape) = self.shape(to.referent);
-        let handled_by_unsize = left == right
-            || self.scratch.terms.is_deferred_object(right)
-            || matches!(to_shape, Some(Shape::Object(..)))
-            || matches!(
-                (from_shape, to_shape),
-                (
-                    Some(Shape::Slice(_) | Shape::Array(..) | Shape::DependentArray(..)),
-                    Some(Shape::Slice(_)),
-                ) | (Some(Shape::Aggregate(..)), Some(Shape::Aggregate(..)))
-            )
-            || [from_shape, to_shape]
-                .into_iter()
-                .any(|shape| matches!(shape, Some(Shape::Parameter(..) | Shape::Projection(..))));
-        let numeric_to_concrete =
-            right.concrete().is_some() && self.term_has_numeric_variable(left);
-        if !handled_by_unsize
-            && from_shape.is_some()
-            && !numeric_to_concrete
-            && !self.coercion_shapes_conflict(left, right, site)?
-        {
-            if to.mutable && !from.mutable {
-                return Err(self.checker.error(
-                    site,
-                    "cannot coerce a shared reference to a mutable reference",
-                ));
-            }
-            let relation = self.relate_referents(from, to, site)?;
-            self.record_reborrow(
-                operand,
-                (actual, from),
-                (expected, to),
-                relation,
-                super::ReborrowTarget::ExplicitCast,
-            )?;
-            if to.mutable
-                && self.reborrow_source(self.regions.root) == site
-                && self
-                    .return_type
-                    .is_some_and(|result| self.shape(result).0 == self.shape(expected).0)
-            {
-                self.record_reborrow(
-                    site,
-                    (expected, to),
-                    (expected, to),
-                    super::ReferenceRelation {
-                        nested_regions: false,
-                        unsize: false,
-                    },
-                    super::ReborrowTarget::ReturnedCast,
-                )?;
-            }
-            return Ok(());
-        }
-        self.reference_cast(site, operand, (actual, from), (expected, to))
     }
 
     fn cast_item_pointer(
@@ -373,7 +307,7 @@ impl Body<'_, '_> {
                 ) => (element, target),
                 _ => (from, to),
             };
-            if (!self.term_has_numeric_variable(left)
+            if (self.term_has_numeric_variable(left) == Some(false)
                 || self.scratch.terms.find_root(right).concrete().is_none())
                 && !self.coercion_shapes_conflict(left, right, site)?
             {
@@ -402,7 +336,7 @@ impl Body<'_, '_> {
                 Some(Shape::Array(element, _) | Shape::DependentArray(element, _)),
                 Some(Shape::Slice(target)),
             ) => {
-                if !self.term_has_numeric_variable(element)
+                if self.term_has_numeric_variable(element) == Some(false)
                     && !self.coercion_shapes_conflict(element, target, site)?
                 {
                     self.relate(element, target, Relation::Coerce, site)?;
@@ -416,7 +350,7 @@ impl Body<'_, '_> {
                     )
                     && self.pointer_metadata(to, site)? == super::raw_pointer::Metadata::Thin =>
             {
-                if !self.term_has_numeric_variable(element)
+                if self.term_has_numeric_variable(element) == Some(false)
                     && !self.coercion_shapes_conflict(element, to, site)?
                 {
                     self.relate(element, to, Relation::Coerce, site)?;
@@ -424,13 +358,13 @@ impl Body<'_, '_> {
             }
             (Some(Shape::Aggregate(_, a, ..)), Some(Shape::Aggregate(_, b, ..)))
                 if a == b
-                    && !self.term_has_numeric_variable(from)
+                    && self.term_has_numeric_variable(from) == Some(false)
                     && self.coercion_shapes_conflict(from, to, site)? =>
             {
                 let _ = self.relate_storage_unsizing(from, to, site)?;
             }
             _ => {
-                if !self.term_has_numeric_variable(from)
+                if self.term_has_numeric_variable(from) == Some(false)
                     && !self.coercion_shapes_conflict(from, to, site)?
                 {
                     self.relate(from, to, Relation::Coerce, site)?;
@@ -440,28 +374,67 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    fn term_has_numeric_variable(&self, term: Term) -> bool {
+    /// Whether `term` contains an unresolved integer or float variable.
+    /// Returns `None` if traversal exhausts its step budget so callers treat
+    /// unknown graphs conservatively.
+    pub(super) fn term_has_numeric_variable(&self, term: Term) -> Option<bool> {
         use super::declarations::generics::Argument;
         let types = &self.checker.typed.types;
         let terms = &self.scratch.terms;
-        let mut stack = vec![term];
-        let mut remaining = 256u32;
-        while let Some(current) = stack.pop() {
-            if remaining == 0 {
-                return false;
-            }
-            remaining -= 1;
-            let root = terms.find_root(current);
+        let root = terms.find_root(term);
+        if root.concrete().is_some() {
+            return Some(false);
+        }
+        if matches!(
+            terms.variable_class(root),
+            Some(super::Class::Integer | super::Class::Float)
+        ) {
+            return Some(true);
+        }
+        let mut queue = std::collections::VecDeque::new();
+        let mut seen = super::HashSet::default();
+        queue.push_back(root);
+        seen.insert(root);
+        let mut remaining = 4096u32;
+        let enqueue = |child: Term,
+                       queue: &mut std::collections::VecDeque<Term>,
+                       seen: &mut super::HashSet<Term>|
+         -> Option<bool> {
+            let root = terms.find_root(child);
             if root.concrete().is_some() {
-                continue;
+                return None;
             }
             if matches!(
                 terms.variable_class(root),
                 Some(super::Class::Integer | super::Class::Float)
             ) {
-                return true;
+                return Some(true);
             }
-            match terms.shape(types, root) {
+            if seen.insert(root) {
+                queue.push_back(root);
+            }
+            None
+        };
+        while let Some(current) = queue.pop_front() {
+            remaining = remaining.checked_sub(1)?;
+            if let Some(bounds) = terms.object_bound_terms(types, current) {
+                for (bound, arguments) in bounds {
+                    if let Some(result) = bound.result()
+                        && let Some(found) = enqueue(result, &mut queue, &mut seen)
+                    {
+                        return Some(found);
+                    }
+                    for &arg in arguments {
+                        if let Argument::Type(ty) = arg
+                            && let Some(found) = enqueue(ty, &mut queue, &mut seen)
+                        {
+                            return Some(found);
+                        }
+                    }
+                }
+                continue;
+            }
+            match terms.shape(types, current) {
                 Some(
                     Shape::Array(child, _)
                     | Shape::DependentArray(child, _)
@@ -469,10 +442,20 @@ impl Body<'_, '_> {
                     | Shape::Pointer(_, child)
                     | Shape::Reference(_, _, child)
                     | Shape::Pattern(child, _),
-                ) => stack.push(child),
+                ) => {
+                    if let Some(found) = enqueue(child, &mut queue, &mut seen) {
+                        return Some(found);
+                    }
+                }
                 Some(Shape::Tuple(fields)) => {
-                    for index in 0..terms.list_len(types, root, fields) {
-                        stack.push(terms.list_child(types, root, fields, index));
+                    for index in 0..terms.list_len(types, current, fields) {
+                        if let Some(found) = enqueue(
+                            terms.list_child(types, current, fields, index),
+                            &mut queue,
+                            &mut seen,
+                        ) {
+                            return Some(found);
+                        }
                     }
                 }
                 Some(
@@ -481,36 +464,53 @@ impl Body<'_, '_> {
                     | Shape::Future(_, _, args)
                     | Shape::Item(_, _, args, _),
                 ) => {
-                    for &arg in terms.item_arguments(types, root, args) {
-                        if let Argument::Type(ty) = arg {
-                            stack.push(ty);
+                    for &arg in terms.item_arguments(types, current, args) {
+                        if let Argument::Type(ty) = arg
+                            && let Some(found) = enqueue(ty, &mut queue, &mut seen)
+                        {
+                            return Some(found);
                         }
                     }
                 }
                 Some(Shape::Projection(_, subject, _, args)) => {
-                    stack.push(subject);
-                    for &arg in terms.item_arguments(types, root, args) {
-                        if let Argument::Type(ty) = arg {
-                            stack.push(ty);
+                    if let Some(found) = enqueue(subject, &mut queue, &mut seen) {
+                        return Some(found);
+                    }
+                    for &arg in terms.item_arguments(types, current, args) {
+                        if let Argument::Type(ty) = arg
+                            && let Some(found) = enqueue(ty, &mut queue, &mut seen)
+                        {
+                            return Some(found);
                         }
                     }
                 }
                 Some(Shape::Function {
                     parameters, result, ..
                 }) => {
-                    stack.push(result);
-                    for index in 0..terms.list_len(types, root, parameters) {
-                        stack.push(terms.list_child(types, root, parameters, index));
+                    if let Some(found) = enqueue(result, &mut queue, &mut seen) {
+                        return Some(found);
+                    }
+                    for index in 0..terms.list_len(types, current, parameters) {
+                        if let Some(found) = enqueue(
+                            terms.list_child(types, current, parameters, index),
+                            &mut queue,
+                            &mut seen,
+                        ) {
+                            return Some(found);
+                        }
                     }
                 }
                 Some(Shape::Closure(_, sig, _, env)) => {
-                    stack.push(sig);
-                    stack.push(env);
+                    if let Some(found) = enqueue(sig, &mut queue, &mut seen)
+                        .or_else(|| enqueue(env, &mut queue, &mut seen))
+                    {
+                        return Some(found);
+                    }
                 }
                 _ => {}
             }
         }
-        false
+        Some(false)
     }
 
     fn pointer_cast(&mut self, site: Site, signature: Term, target: Term) -> Result<()> {
@@ -605,7 +605,7 @@ impl Body<'_, '_> {
                     .ok_or(Missing("reference shape"))?;
                 let to = Reference::from_shape(self.shape(target.into()).1)
                     .ok_or(Missing("reference shape"))?;
-                self.checked_reference_cast(
+                self.reference_cast(
                     site,
                     site.child(operand),
                     (source.into(), from),
