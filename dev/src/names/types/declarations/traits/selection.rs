@@ -328,7 +328,7 @@ fn spend_compare_step(work: &mut Option<&mut usize>) -> std::result::Result<(), 
     Ok(())
 }
 
-fn is_open_constructor<T>(shape: Shape<T>) -> bool {
+fn is_open_constructor<T>(shape: &Shape<T>) -> bool {
     matches!(
         shape,
         Shape::Parameter(..) | Shape::Projection(..) | Shape::Opaque(..) | Shape::Pattern(..)
@@ -430,7 +430,7 @@ fn types_may_unify<L: TypeView, R: TypeView>(
     else {
         return Ok(true);
     };
-    if is_open_constructor(left_shape) || is_open_constructor(right_shape) {
+    if is_open_constructor(&left_shape) || is_open_constructor(&right_shape) {
         return Ok(true);
     }
     let next = depth - 1;
@@ -442,15 +442,13 @@ fn types_may_unify<L: TypeView, R: TypeView>(
         | (Shape::Pointer(m1, i1), Shape::Pointer(m2, i2)) => {
             Ok(m1 == m2 && types_may_unify(types, (left_view, right_view), (i1, i2), next, work)?)
         }
-        (Shape::Slice(e1), Shape::Slice(e2)) => {
+        (Shape::Slice(e1), Shape::Slice(e2))
+        | (Shape::Array(e1, _) | Shape::DependentArray(e1, _), Shape::DependentArray(e2, _))
+        | (Shape::DependentArray(e1, _), Shape::Array(e2, _)) => {
             types_may_unify(types, (left_view, right_view), (e1, e2), next, work)
         }
         (Shape::Array(e1, n1), Shape::Array(e2, n2)) => {
             Ok(n1 == n2 && types_may_unify(types, (left_view, right_view), (e1, e2), next, work)?)
-        }
-        (Shape::Array(e1, _) | Shape::DependentArray(e1, _), Shape::DependentArray(e2, _))
-        | (Shape::DependentArray(e1, _), Shape::Array(e2, _)) => {
-            types_may_unify(types, (left_view, right_view), (e1, e2), next, work)
         }
         (Shape::Tuple(l1), Shape::Tuple(l2)) => list_may_unify(
             types,
@@ -460,7 +458,8 @@ fn types_may_unify<L: TypeView, R: TypeView>(
             next,
             work,
         ),
-        (Shape::Aggregate(d1, _, _, a1), Shape::Aggregate(d2, _, _, a2)) => Ok(d1 == d2
+        (Shape::Aggregate(d1, _, _, a1), Shape::Aggregate(d2, _, _, a2))
+        | (Shape::Coroutine(d1, a1), Shape::Coroutine(d2, a2)) => Ok(d1 == d2
             && applied_args_may_unify(
                 types,
                 (left_view, right_view),
@@ -502,15 +501,6 @@ fn types_may_unify<L: TypeView, R: TypeView>(
             Ok(types.object_principal(b1) == types.object_principal(b2))
         }
         (Shape::Future(id1, _, a1), Shape::Future(id2, _, a2)) => Ok(id1 == id2
-            && applied_args_may_unify(
-                types,
-                (left_view, right_view),
-                (left, a1),
-                (right, a2),
-                next,
-                work,
-            )?),
-        (Shape::Coroutine(d1, a1), Shape::Coroutine(d2, a2)) => Ok(d1 == d2
             && applied_args_may_unify(
                 types,
                 (left_view, right_view),
@@ -1727,8 +1717,10 @@ mod header_filter_tests {
         let left_items = vec![u8_ty; 64];
         let mut right_items = vec![u8_ty; 64];
         right_items[63] = u16_ty;
-        let left_tup = types.intern(Shape::Tuple(types.lists.intern(&left_items)));
-        let right_tup = types.intern(Shape::Tuple(types.lists.intern(&right_items)));
+        let left_list = types.lists.intern(&left_items);
+        let left_tup = types.intern(Shape::Tuple(left_list));
+        let right_list = types.lists.intern(&right_items);
+        let right_tup = types.intern(Shape::Tuple(right_list));
         let mut w = 0;
         assert_eq!(
             static_headers_compatible(

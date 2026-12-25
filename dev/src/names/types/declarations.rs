@@ -2130,7 +2130,8 @@ impl<'a, 'g> Annotation<'a, 'g> {
             bounds,
             subject,
             (subject_binder, subject_lifetime),
-            (template, None),
+            template,
+            None,
         )
     }
 
@@ -2140,7 +2141,8 @@ impl<'a, 'g> Annotation<'a, 'g> {
         bounds: Children,
         subject: Predicate,
         (subject_binder, subject_lifetime): (bool, bool),
-        (template, opaque): (Option<(DefId, TypeId)>, Option<(store::OpaqueId, bool)>),
+        template: Option<(DefId, TypeId)>,
+        opaque: Option<(store::OpaqueId, bool)>,
     ) -> Result<()> {
         let first = self.predicates.len();
         let elide_output = opaque.is_some_and(|(_, elide)| elide);

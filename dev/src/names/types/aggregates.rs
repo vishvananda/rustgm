@@ -10,9 +10,9 @@ use super::declarations::generics::Argument;
 use super::store::{List, Primitive, Shape};
 use super::terms::{Term, Terms};
 use super::{
-    Checker, Children, DefId, FileId, Graph, HashMap, HashSet, Missing, Namespace, NodeId,
-    NonZeroU32, Region, Result, Site, Syntax, TypeId, TypedCrate, Types, equality, instances,
-    layout, regions, store,
+    Checker, Children, DefId, FileId, Graph, HashMap, Missing, Namespace, NodeId, NonZeroU32,
+    Region, Result, Site, Syntax, TypeId, TypedCrate, Types, equality, instances, layout, regions,
+    store,
 };
 use crate::names::{Access, Kind};
 

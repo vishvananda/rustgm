@@ -845,7 +845,8 @@ impl Annotation<'_, '_> {
             bounds,
             Predicate::Type(opaque, Region::Static),
             (false, false),
-            (None, Some((id, elide_output))),
+            None,
+            Some((id, elide_output)),
         )?;
         self.opaque_result_frame = opaque_frame;
         let clauses = self.predicates.split_off(first).into_boxed_slice();
@@ -902,7 +903,7 @@ impl Annotation<'_, '_> {
     pub(super) fn try_lower_elided_opaque_bound(
         &mut self,
         bound: Site,
-        (relaxed, name, constant): (bool, NodeId, crate::syntax::BoundConst),
+        (relaxed, name, constant): (bool, crate::syntax::NodeId, crate::syntax::BoundConst),
         subject: Predicate,
         elide_output: bool,
     ) -> Result<bool> {

@@ -2101,7 +2101,10 @@ impl Assumptions {
                             (&group_by_left, &groups),
                             (groups[gid].left, gid),
                             (&mut walk_stack, &mut walk_seen),
-                            (&mut dependents, &mut registered),
+                            &mut EquationDeps {
+                                dependents: &mut dependents,
+                                registered: &mut registered,
+                            },
                         );
                     }
                 }
@@ -2147,16 +2150,18 @@ struct AmbiguousGroup {
     queued: bool,
 }
 
+struct EquationDeps<'a> {
+    dependents: &'a mut HashMap<TypeId, Vec<usize>>,
+    registered: &'a mut HashSet<(TypeId, usize)>,
+}
+
 fn collect_unresolved_equation_deps(
     types: &Types,
     root: TypeId,
     (group_by_left, groups): (&HashMap<TypeId, usize>, &[AmbiguousGroup]),
     (self_left, gid): (TypeId, usize),
     (stack, seen): (&mut Vec<TypeId>, &mut HashSet<TypeId>),
-    (dependents, registered): (
-        &mut HashMap<TypeId, Vec<usize>>,
-        &mut HashSet<(TypeId, usize)>,
-    ),
+    deps: &mut EquationDeps<'_>,
 ) {
     use crate::names::types::store::Child;
     if !types.contains_projection(root) {
@@ -2170,9 +2175,9 @@ fn collect_unresolved_equation_deps(
         if ty != self_left
             && let Some(&dep_gid) = group_by_left.get(&ty)
             && !groups[dep_gid].resolved
-            && registered.insert((ty, gid))
+            && deps.registered.insert((ty, gid))
         {
-            dependents.entry(ty).or_default().push(gid);
+            deps.dependents.entry(ty).or_default().push(gid);
         }
         types.for_each_child(ty, |child| match child {
             Child::Direct(inner) | Child::Pattern(inner) => stack.push(inner),

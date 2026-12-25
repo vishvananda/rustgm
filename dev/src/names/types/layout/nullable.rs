@@ -4,9 +4,11 @@ use crate::names::source_bindings::Role;
 
 use super::super::patterns::ranks;
 use super::super::type_patterns::PatternId;
+use std::num::NonZeroU32;
+
 use super::{
-    Aggregates, Graph, INHABITED, IntType, Layout, Layouts, Nominal, NonZeroU32, Primitive,
-    REFERENCES, Record, Repr, Shape, TypeId, Types, ZERO_FIELDS, align_up, compact, primitive_size,
+    Aggregates, Graph, INHABITED, IntType, Layout, Layouts, Nominal, Primitive, REFERENCES, Record,
+    Repr, Shape, TypeId, Types, ZERO_FIELDS, align_up, compact, primitive_size,
 };
 
 #[derive(Clone, Copy)]

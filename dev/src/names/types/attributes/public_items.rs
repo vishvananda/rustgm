@@ -351,7 +351,7 @@ fn mark_hidden_use_trees(
             file: file_id,
             node,
         });
-        let tree = &file.arena.items.uses[index as usize];
+        let tree = &file.arena.items.use_trees[index as usize];
         if tree.group {
             stack.extend(file.arena.children(tree.children));
         }
