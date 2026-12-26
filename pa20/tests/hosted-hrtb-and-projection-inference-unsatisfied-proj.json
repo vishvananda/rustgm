@@ -4,7 +4,7 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-hrtb-and-projection-inference/main.rs",
-  "source_sha256": "6f056ff9a1506c37c7e5ac6c8f440bd033e77adfe1d29c99adda22fd1fac9b87",
+  "source_sha256": "835adf23f75c09aa74dc96a573af5e2eeb1ec0bdd1a2d895cfd0ef5d08f2d270",
   "cfg": [
     "unsatisfied_proj"
   ],

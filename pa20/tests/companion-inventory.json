@@ -29,7 +29,7 @@
     {
       "id": "hosted-hrtb-and-projection-inference",
       "files": {
-        "tests/spec/hosted-hrtb-and-projection-inference/main.rs": "6f056ff9a1506c37c7e5ac6c8f440bd033e77adfe1d29c99adda22fd1fac9b87"
+        "tests/spec/hosted-hrtb-and-projection-inference/main.rs": "835adf23f75c09aa74dc96a573af5e2eeb1ec0bdd1a2d895cfd0ef5d08f2d270"
       }
     }
   ]

@@ -183,6 +183,41 @@ impl Tag for OuterFut {
     }
 }
 
+// 10. Normalizing an assumed associated-type equality on a projected receiver
+// inside a method signature must lift the caller's lifetime past the method
+// signature binder (serde_core EnumAccess::variant()? -> VariantAccess::unit_variant()).
+trait SubAccess<'de>: Sized {
+    type Error;
+    fn finish(self) -> Result<u32, Self::Error>;
+}
+trait TopAccess<'de>: Sized {
+    type Error;
+    type Sub: SubAccess<'de, Error = Self::Error>;
+    fn open<V: Default>(self) -> Result<(V, Self::Sub), Self::Error>;
+}
+struct SimpleSub(u32);
+impl<'de> SubAccess<'de> for SimpleSub {
+    type Error = &'de str;
+    fn finish(self) -> Result<u32, Self::Error> {
+        Ok(self.0)
+    }
+}
+struct SimpleTop(u32);
+impl<'de> TopAccess<'de> for SimpleTop {
+    type Error = &'de str;
+    type Sub = SimpleSub;
+    fn open<V: Default>(self) -> Result<(V, Self::Sub), Self::Error> {
+        Ok((V::default(), SimpleSub(self.0)))
+    }
+}
+fn open_and_finish<'de, A: TopAccess<'de>>(top: A) -> Result<u32, A::Error>
+where
+    (): Sized,
+{
+    let (_k, sub) = top.open::<()>()?;
+    sub.finish()
+}
+
 #[cfg(unsatisfied_proj)]
 fn bad_stream() -> usize {
     check_u8_stream(&[1u16][..])
@@ -204,9 +239,10 @@ fn main() {
     let flat = Flatten {
         state: ChainPair(OuterFut(3), LeafFut(6)),
     };
+    let top_res = open_and_finish(SimpleTop(11)).unwrap_or(0);
 
     println!(
-        "{} {} {} {} {} {} {} {} {} {}",
+        "{} {} {} {} {} {} {} {} {} {} {}",
         s,
         chosen,
         bytes.len(),
@@ -216,6 +252,7 @@ fn main() {
         line_len,
         buf.len(),
         b,
-        flat.tag()
+        flat.tag(),
+        top_res
     );
 }

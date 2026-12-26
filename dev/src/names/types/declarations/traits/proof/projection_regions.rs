@@ -85,6 +85,40 @@ impl TraitProof {
         })
     }
 
+    // An associated type read from a caller assumption lives outside any
+    // binders entered while normalizing the goal. Shift its free caller
+    // regions into the goal's scope.
+    pub(super) fn assumed_equation_result(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        assumptions: &Assumptions,
+        matched: Application,
+        member: DefId,
+    ) -> Result<Option<TypeId>> {
+        let original = checker.typed.types.intern(matched.projection(member));
+        let result = match assumptions.equation_result(&checker.typed.types, original) {
+            Some(result) => Some(result),
+            None if checker.for_lowir => assumptions
+                .opaque_result_facts(checker, source, matched.subject)?
+                .and_then(|facts| facts.equation_result(&checker.typed.types, original)),
+            None => None,
+        };
+        let Some(result) = result else {
+            return Ok(None);
+        };
+        let binders = self.premise_binders;
+        if binders == 0 || !checker.typed.types.has_regions(result) {
+            return Ok(Some(result));
+        }
+        let scratch = self.projection_regions.get_or_insert_with(Box::default);
+        Ok(Some(scratch.lift_free_regions(
+            &mut checker.typed.types,
+            result,
+            binders,
+        )))
+    }
+
     pub(in crate::names::types::declarations::traits) fn rebase_projection_application(
         &mut self,
         types: &mut Types,

@@ -2911,16 +2911,8 @@ impl TraitProof {
             // equated 'c with 'b. Matching may also have normalized the
             // premise's argument tuple. The equation is keyed by the written
             // premise.
-            let original = checker.typed.types.intern(matched.projection(member));
-            if let Some(result) = assumptions.equation_result(&checker.typed.types, original) {
-                return Ok(Some(result));
-            }
-            // A nested opaque operand can supply that premise without
-            // installing its equations in the caller's assumption table.
-            if checker.for_lowir
-                && let Some(facts) =
-                    assumptions.opaque_result_facts(checker, source, matched.subject)?
-                && let Some(result) = facts.equation_result(&checker.typed.types, original)
+            if let Some(result) =
+                self.assumed_equation_result(checker, source, assumptions, matched, member)?
             {
                 return Ok(Some(result));
             }
