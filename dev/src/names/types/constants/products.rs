@@ -472,7 +472,17 @@ impl Products {
         self.promotion.fields.clear();
         self.promotion.referents.clear();
         self.promotion.pointers.clear();
-        self.promotion.locations.clear();
+        let retained = self
+            .constant
+            .referents
+            .iter()
+            .filter_map(|place| {
+                let origin = place.origin?.get();
+                (origin & TEMPORARY != 0).then_some((origin & !TEMPORARY) as usize)
+            })
+            .max()
+            .unwrap_or(0);
+        self.promotion.locations.truncate(retained);
         self.promotion.text.clear();
     }
 

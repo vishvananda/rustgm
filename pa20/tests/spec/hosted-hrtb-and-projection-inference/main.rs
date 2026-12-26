@@ -128,6 +128,61 @@ fn use_blanket<T: Blanket<Out = i32>>(x: T::Out) -> i32 {
     x + 1
 }
 
+trait MiniFuture {
+    type Item;
+}
+trait IntoMiniFuture {
+    type Future: MiniFuture<Item = Self::Item>;
+    type Item;
+}
+impl<F: MiniFuture> IntoMiniFuture for F {
+    type Future = F;
+    type Item = F::Item;
+}
+trait Tag {
+    fn tag(&self) -> u32;
+}
+struct ChainPair<A, B>(A, B);
+impl<A: Tag, B: Tag> Tag for ChainPair<A, B> {
+    fn tag(&self) -> u32 {
+        self.0.tag() + self.1.tag()
+    }
+}
+struct Flatten<A: MiniFuture>
+where
+    A::Item: IntoMiniFuture,
+{
+    state: ChainPair<A, <A::Item as IntoMiniFuture>::Future>,
+}
+impl<A> Tag for Flatten<A>
+where
+    A: MiniFuture + Tag,
+    A::Item: IntoMiniFuture,
+    <<A as IntoMiniFuture>::Item as IntoMiniFuture>::Future: Tag,
+{
+    fn tag(&self) -> u32 {
+        self.state.tag()
+    }
+}
+struct LeafFut(u32);
+impl MiniFuture for LeafFut {
+    type Item = u32;
+}
+impl Tag for LeafFut {
+    fn tag(&self) -> u32 {
+        self.0
+    }
+}
+struct OuterFut(u32);
+impl MiniFuture for OuterFut {
+    type Item = LeafFut;
+}
+impl Tag for OuterFut {
+    fn tag(&self) -> u32 {
+        self.0
+    }
+}
+
 #[cfg(unsatisfied_proj)]
 fn bad_stream() -> usize {
     check_u8_stream(&[1u16][..])
@@ -146,9 +201,12 @@ fn main() {
     let mut buf = Vec::new();
     buf.resize(4, 0u8);
     let b = use_blanket::<i32>(41);
+    let flat = Flatten {
+        state: ChainPair(OuterFut(3), LeafFut(6)),
+    };
 
     println!(
-        "{} {} {} {} {} {} {} {} {}",
+        "{} {} {} {} {} {} {} {} {} {}",
         s,
         chosen,
         bytes.len(),
@@ -157,6 +215,7 @@ fn main() {
         st2,
         line_len,
         buf.len(),
-        b
+        b,
+        flat.tag()
     );
 }

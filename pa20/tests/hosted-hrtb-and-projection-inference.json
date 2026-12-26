@@ -5,6 +5,6 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-hrtb-and-projection-inference/main.rs",
-  "source_sha256": "aa8d2261525b1add81da988b7f64d2b46a5132221c03837377f19e9c5383a49b",
-  "stdout": "42 2 3 1 7 7 5 4 42\n"
+  "source_sha256": "6f056ff9a1506c37c7e5ac6c8f440bd033e77adfe1d29c99adda22fd1fac9b87",
+  "stdout": "42 2 3 1 7 7 5 4 42 9\n"
 }

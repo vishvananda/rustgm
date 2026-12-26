@@ -1528,28 +1528,17 @@ impl Assumptions {
             return Ok(());
         }
         let types = &checker.typed.types;
-        let has_projected_argument = |arguments| {
-            types.arguments.get(arguments).iter().any(|arg| {
-                matches!(
-                    *arg,
-                    Argument::Type(term)
-                        if term.concrete().is_some_and(|ty| types.contains_projection(ty))
-                )
-            })
-        };
-        let has_projected_premise = self
+        let has_projected_subject = self
             .normalized
             .pending
             .iter()
             .chain(&self.normalized.rigid)
-            .any(|goal| {
-                types.contains_projection(goal.subject) || has_projected_argument(goal.arguments)
-            });
+            .any(|goal| types.contains_projection(goal.subject));
         let has_projected_implied = self.implied.iter().any(|&(_, predicate)| match predicate {
             Predicate::Capability(ty, ..) | Predicate::Type(ty, _) => types.contains_projection(ty),
             _ => false,
         });
-        if !has_projected_premise && !has_projected_implied {
+        if !has_projected_subject && !has_projected_implied {
             return Ok(());
         }
         let mut walk = ConcreteProjectionWalk::default();
@@ -1558,7 +1547,6 @@ impl Assumptions {
         let mut pending_roots = Vec::new();
         let mut rigid_roots = Vec::new();
         let mut implied_roots = Vec::new();
-        let mut argument_types = Vec::new();
         let mut add_root = |ty: TypeId| -> usize {
             *root_index.entry(ty).or_insert_with(|| {
                 let index = roots.len();
@@ -1579,18 +1567,6 @@ impl Assumptions {
                 if walk.collect(self, checker, source, goal.subject)? {
                     target.push((index, add_root(goal.subject)));
                 }
-                if goal.arguments != List::EMPTY {
-                    argument_types.clear();
-                    let types = &checker.typed.types;
-                    types.for_each_type_argument(goal.arguments, |ty| {
-                        if types.contains_projection(ty) {
-                            argument_types.push(ty);
-                        }
-                    });
-                    for &ty in &argument_types {
-                        let _ = walk.collect(self, checker, source, ty)?;
-                    }
-                }
             }
         }
         for (index, &(_, predicate)) in self.implied.iter().enumerate() {
@@ -1600,11 +1576,7 @@ impl Assumptions {
                 implied_roots.push((index, add_root(ty)));
             }
         }
-        if pending_roots.is_empty()
-            && rigid_roots.is_empty()
-            && implied_roots.is_empty()
-            && walk.depth_zero.is_empty()
-        {
+        if pending_roots.is_empty() && rigid_roots.is_empty() && implied_roots.is_empty() {
             return Ok(());
         }
         let depth_zero_indices: Vec<(TypeId, usize)> = walk
@@ -1635,12 +1607,10 @@ impl Assumptions {
             }
             return Ok(());
         }
-        let mut recorded_equations = false;
         for (written, slot) in depth_zero_indices {
             let result = roots[slot];
             if written != result {
                 self.record_equation(written, result);
-                recorded_equations = true;
             }
         }
         let mut changed_goals = Vec::new();
@@ -1648,9 +1618,6 @@ impl Assumptions {
         self.take_changed_premises(&rigid_roots, &roots, &mut changed_goals, false);
         for (goal, subject) in changed_goals {
             self.replace_concrete_premise(&checker.typed.types, goal, subject);
-        }
-        if recorded_equations {
-            self.normalize_premises(checker, source)?;
         }
         for (index, slot) in implied_roots {
             let (site, predicate) = self.implied[index];
