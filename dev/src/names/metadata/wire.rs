@@ -3,7 +3,7 @@ use std::ops::Range;
 pub(super) const MAGIC: &[u8] = b"RustGM-x64-v1";
 pub(super) const VERSION: u16 = 25;
 pub(super) const INDEXED_VERSION: u16 = 27;
-pub(super) const GENERATED_VERSION: u16 = 17;
+pub(super) const GENERATED_VERSION: u16 = 16;
 pub(super) const GENERATED_SCHEMA: &[u8; 4] = b"GBF1";
 pub(super) const CAP_RESUMABLE_BODIES: u8 = 1;
 
