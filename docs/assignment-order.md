@@ -9,6 +9,7 @@ student repository tag and its corresponding RustGM source tag together.
 | v1 | assignments-v1 | PA37, the original self-hosting milestone |
 | v2 | assignments-v2 | PA45, complete frontend acceptance with native grading |
 | v3 | assignments-v3 | PA46, Cargo builds |
+| v4 | assignments-v4 | PA46, Cargo builds and ecosystem correctness |
 
 ## Moving a compiler forward
 
