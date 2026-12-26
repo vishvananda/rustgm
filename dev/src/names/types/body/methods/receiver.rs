@@ -1,8 +1,8 @@
 use super::{
     Argument, Body, DefId, DerefStep, IntType, LexicalSelection, List, MethodSelection, Missing,
     Predicate, Primitive, ReceiverInspection, ReceiverLayer, ReceiverLifetimes, ReceiverLookups,
-    Region, Result, SelectedReceiver, Shape, Site, Syntax, Term, Value, declarations,
-    split_arguments, store,
+    Region, RegionOrigin, Result, SelectedReceiver, Shape, Site, Syntax, Term, TypeId, Value,
+    declarations, split_arguments, store,
 };
 use crate::names::source_bindings::Role;
 use declarations::receivers::receiver_step;
@@ -830,5 +830,67 @@ impl Body<'_, '_> {
             );
         }
         Ok(decl.element)
+    }
+
+    pub(super) fn object_trait_receiver_input(
+        &mut self,
+        source: Site,
+        declaration: DefId,
+        ty: TypeId,
+    ) -> Option<Term> {
+        let types = &self.checker.typed.types;
+        match types.get(ty) {
+            Shape::Reference(true, _, referent)
+                if matches!(types.get(referent), Shape::Object(..)) =>
+            {
+                // `&mut T` is invariant in `T`; keep the trait object's own
+                // lifetimes intact while allowing the outer borrow to shorten.
+                let region = self.region_var(source, RegionOrigin::Annotation);
+                Some(
+                    self.checker
+                        .typed
+                        .types
+                        .intern(Shape::Reference(true, region, referent))
+                        .into(),
+                )
+            }
+            Shape::Aggregate(_, _, List::EMPTY, arguments) => {
+                let trait_def = self
+                    .checker
+                    .typed
+                    .traits
+                    .method_traits
+                    .get(&declaration)
+                    .map(|&(trait_def, _)| trait_def)?;
+                let has_trait_lifetimes = self
+                    .checker
+                    .typed
+                    .contracts
+                    .arities
+                    .get(&trait_def)
+                    .is_some_and(|&arity| arity != 0);
+                if !has_trait_lifetimes {
+                    return None;
+                }
+                let has_assumed_object = types.arguments.get(arguments).iter().any(|&argument| {
+                    let Argument::Type(input) = argument else {
+                        return false;
+                    };
+                    let Some(inner) = input.concrete() else {
+                        return false;
+                    };
+                    matches!(types.get(inner), Shape::Object(_, bounds)
+                        if types.object_principal(bounds) == Some(trait_def))
+                        && !self
+                            .scratch
+                            .trait_work
+                            .assumptions
+                            .for_subject(inner)
+                            .is_empty()
+                });
+                has_assumed_object.then_some(ty.into())
+            }
+            _ => None,
+        }
     }
 }

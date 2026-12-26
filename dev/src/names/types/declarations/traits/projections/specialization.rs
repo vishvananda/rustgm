@@ -1,8 +1,18 @@
 use super::{
-    Application, Assumptions, Checker, DefId, DeferredProjection, Evidence, Goal, HashSet, List,
-    NonZeroU32, Region, Relation, Result, Shape, Site, Substitute, Terms, TypeId, regions,
+    Application, Argument, Assumptions, Checker, DefId, DeferredProjection, Evidence, Goal,
+    HashSet, List, NonZeroU32, Region, Relation, Result, Shape, Site, Substitute, Term, Terms,
+    TypeId, regions,
 };
-use crate::names::types::store::Child;
+use crate::names::types::declarations::opaque::HiddenSubstitution;
+use crate::names::types::declarations::traits::OpaqueOverrideMode;
+use crate::names::types::store::{Child, OpaqueId};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StorageNormalization {
+    Invariant,
+    Source,
+    Executable,
+}
 
 #[derive(Default)]
 pub(super) struct CallableAliasWork {
@@ -156,14 +166,22 @@ impl Checker<'_> {
             let projection =
                 self.resolve_storage_projection(site, terms, member, goal, family.as_deref())?;
             let selected = self
-                .executable_projection(site, projection, member, goal)?
+                .executable_projection_storage(site, projection, (member, goal), (0, true))?
                 .ok_or_else(|| {
                     self.error(
                         site,
                         "associated type requires an unambiguous validated implementation",
                     )
                 })?;
-            let selected = self.normalize_projected_storage(site, selected)?;
+            let selected =
+                self.normalize_storage(site, selected, 0, StorageNormalization::Executable)?;
+            if self.typed.types.contains_opaque(projection)
+                && !self.typed.types.contains_projection(selected)
+            {
+                self.typed
+                    .types
+                    .reveal_projection_storage(projection, selected);
+            }
             terms
                 .relate(
                     &self.typed.types,
@@ -182,7 +200,12 @@ impl Checker<'_> {
         site: Site,
         ty: TypeId,
     ) -> Result<TypeId> {
-        self.normalize_storage(site, ty, 0, false)
+        let mode = if self.typed.template_type_count != 0 {
+            StorageNormalization::Executable
+        } else {
+            StorageNormalization::Source
+        };
+        self.normalize_storage(site, ty, 0, mode)
     }
 
     pub(in crate::names::types) fn normalize_invariant_storage(
@@ -190,7 +213,7 @@ impl Checker<'_> {
         site: Site,
         ty: TypeId,
     ) -> Result<TypeId> {
-        self.normalize_storage(site, ty, 0, true)
+        self.normalize_storage(site, ty, 0, StorageNormalization::Invariant)
     }
 
     fn normalize_storage(
@@ -198,7 +221,7 @@ impl Checker<'_> {
         site: Site,
         ty: TypeId,
         depth: u32,
-        invariant: bool,
+        mode: StorageNormalization,
     ) -> Result<TypeId> {
         if !self.typed.types.contains_projection(ty) {
             return Ok(ty);
@@ -213,9 +236,11 @@ impl Checker<'_> {
                 entry.insert(None);
             }
         }
-        if depth == 64 {
+        if depth >= 64 {
             return Err(self.error(site, "associated type normalization work budget exhausted"));
         }
+        let invariant = mode == StorageNormalization::Invariant;
+        let reveal_opaques = mode == StorageNormalization::Executable;
         let mut terms = Terms::default();
         let mut pending = Vec::new();
         let root = Substitute::new(&mut self.typed.types, &mut terms, self.graph, site, |_| {
@@ -250,7 +275,12 @@ impl Checker<'_> {
             let selected = if let Some(storage) = self.typed.types.revealed(projection) {
                 Some(storage)
             } else if application.has_concrete_inputs(&self.typed.types) {
-                self.executable_projection(site, projection, request.member, application)?
+                self.executable_projection_storage(
+                    site,
+                    projection,
+                    (request.member, application),
+                    (depth, reveal_opaques),
+                )?
             } else if invariant
                 && !self.typed.types.has_regions(projection)
                 && self.family(request.member).is_none()
@@ -260,7 +290,18 @@ impl Checker<'_> {
                 None
             };
             let result = match selected {
-                Some(selected) => self.normalize_storage(site, selected, depth + 1, invariant)?,
+                Some(selected) => {
+                    let normalized = self.normalize_storage(site, selected, depth + 1, mode)?;
+                    if reveal_opaques
+                        && self.typed.types.contains_opaque(projection)
+                        && !self.typed.types.contains_projection(normalized)
+                    {
+                        self.typed
+                            .types
+                            .reveal_projection_storage(projection, normalized);
+                    }
+                    normalized
+                }
                 None => projection,
             };
             terms
@@ -280,6 +321,7 @@ impl Checker<'_> {
         let storage = &mut self.typed.traits.results_mut()?.projections.storage_types;
         if complete {
             storage.insert(ty, Some(result));
+            self.typed.types.publication_revision += 1;
         } else {
             storage.remove(&ty);
         }
@@ -339,14 +381,351 @@ impl Checker<'_> {
         result
     }
 
-    pub(super) fn executable_projection(
+    fn executable_projection_storage(
         &mut self,
         site: Site,
         projection: TypeId,
-        member: DefId,
-        goal: Application,
+        (member, goal): (DefId, Application),
+        (depth, reveal_opaques): (u32, bool),
     ) -> Result<Option<TypeId>> {
-        self.selected_projection_view(site, projection, (member, goal), 0)
+        if reveal_opaques && let Some(storage) = self.typed.types.revealed(projection) {
+            return Ok(Some(storage));
+        }
+        if let Some(result) = self.selected_projection_view(site, projection, (member, goal), 0)? {
+            return Ok(Some(result));
+        }
+        if !reveal_opaques {
+            return Ok(None);
+        }
+        self.revealed_opaque_projection(site, projection, (member, goal), depth)
+    }
+
+    fn revealed_opaque_projection(
+        &mut self,
+        site: Site,
+        projection: TypeId,
+        (member, goal): (DefId, Application),
+        depth: u32,
+    ) -> Result<Option<TypeId>> {
+        if depth >= 64 {
+            return Err(self.error(site, "associated type normalization work budget exhausted"));
+        }
+        if !self.goal_has_opaque(goal) {
+            return Ok(None);
+        }
+        // When the projection subject itself is a concrete opaque, peel outer
+        // opaque layers first so nested opaque identities inside a wrapper
+        // stay intact whenever an impl matches the wrapper directly.
+        if matches!(self.typed.types.get(goal.subject), Shape::Opaque(..))
+            && !self.typed.types.has_parameters(goal.subject)
+            && let Some(hidden) = self.reveal_storage_opaque(site, goal.subject, depth + 1)?
+            && hidden != goal.subject
+        {
+            let revealed_goal = Application {
+                subject: hidden,
+                ..goal
+            };
+            let revealed_projection = self.retarget_projection_subject(projection, member, hidden);
+            if let Some(result) = self.selected_projection_view(
+                site,
+                revealed_projection,
+                (member, revealed_goal),
+                0,
+            )? {
+                self.cache_executable_projection(projection, result)?;
+                return Ok(Some(result));
+            }
+            if let Some(result) = self.deep_revealed_opaque_projection(
+                site,
+                revealed_projection,
+                (member, revealed_goal),
+                depth + 1,
+            )? {
+                self.cache_executable_projection(projection, result)?;
+                return Ok(Some(result));
+            }
+            return Ok(None);
+        }
+        if let Some(result) =
+            self.deep_revealed_opaque_projection(site, projection, (member, goal), depth)?
+        {
+            self.cache_executable_projection(projection, result)?;
+            return Ok(Some(result));
+        }
+        Ok(None)
+    }
+
+    fn deep_revealed_opaque_projection(
+        &mut self,
+        site: Site,
+        projection: TypeId,
+        (member, goal): (DefId, Application),
+        depth: u32,
+    ) -> Result<Option<TypeId>> {
+        if depth >= 64 {
+            return Err(self.error(site, "associated type normalization work budget exhausted"));
+        }
+        let mut walk = None;
+        if !self.collect_projection_opaques(site, goal, &mut walk)? {
+            return Ok(None);
+        }
+        let Some(walk) = walk else {
+            return Ok(None);
+        };
+        let mut replacements = Vec::new();
+        for ty in walk.opaques {
+            if self.typed.types.has_parameters(ty) {
+                continue;
+            }
+            if let Some(hidden) = self.reveal_storage_opaque(site, ty, depth + 1)?
+                && hidden != ty
+            {
+                replacements.push((ty, Term::from(hidden)));
+            }
+        }
+        if replacements.is_empty() {
+            return Ok(None);
+        }
+        replacements.sort_unstable_by_key(|&(ty, _)| ty.index());
+        replacements.dedup_by_key(|(ty, _)| ty.index());
+        let mut terms = Terms::default();
+        let mut substitute =
+            Substitute::new(&mut self.typed.types, &mut terms, self.graph, site, |_| {
+                None
+            })
+            .with_defining_opaque_applications(&replacements);
+        let revealed_projection = substitute.apply(projection)?;
+        let revealed_projection = substitute.finish_term(revealed_projection)?;
+        if revealed_projection == projection {
+            return Ok(None);
+        }
+        let (_, revealed_goal) = self.projection_goal(revealed_projection);
+        if let Some(result) =
+            self.selected_projection_view(site, revealed_projection, (member, revealed_goal), 0)?
+        {
+            return Ok(Some(result));
+        }
+        self.revealed_opaque_projection(
+            site,
+            revealed_projection,
+            (member, revealed_goal),
+            depth + 1,
+        )
+    }
+
+    fn reveal_storage_opaque(
+        &mut self,
+        site: Site,
+        opaque: TypeId,
+        depth: u32,
+    ) -> Result<Option<TypeId>> {
+        if depth >= 64 {
+            return Err(self.error(site, "associated type normalization work budget exhausted"));
+        }
+        let mut current = opaque;
+        let mut seen = HashSet::default();
+        while matches!(self.typed.types.get(current), Shape::Opaque(..))
+            && !self.typed.types.has_parameters(current)
+        {
+            if !seen.insert(current) {
+                return Err(self.error(site, "cycle in opaque return types"));
+            }
+            if let Some(revealed) = self.typed.types.revealed(current) {
+                current = revealed;
+                continue;
+            }
+            self.spend_trait_work(site)?;
+            let Some(hidden) = self.storage_opaque_hidden(site, current, depth)? else {
+                break;
+            };
+            let hidden = if self.typed.types.contains_projection(hidden) {
+                self.normalize_storage(site, hidden, depth + 1, StorageNormalization::Executable)?
+            } else {
+                hidden
+            };
+            current = hidden;
+        }
+        Ok((current != opaque).then_some(current))
+    }
+
+    fn storage_opaque_hidden(
+        &mut self,
+        site: Site,
+        opaque: TypeId,
+        depth: u32,
+    ) -> Result<Option<TypeId>> {
+        let Shape::Opaque(id, _, regions, arguments) = self.typed.types.get(opaque) else {
+            return Ok(None);
+        };
+        let Some(returns) = self.typed.opaque_returns.as_ref() else {
+            return Ok(None);
+        };
+        let declaration = returns.get(id);
+        let trait_result = declaration.trait_result;
+        let template = declaration.hidden;
+        let parent = declaration.parent;
+        let mut terms = Terms::default();
+        let mut hidden_sub = HiddenSubstitution::default();
+        if trait_result {
+            return self.storage_opaque_override(
+                site,
+                (opaque, id, regions, arguments),
+                (parent, template, depth),
+                (&mut terms, &mut hidden_sub),
+            );
+        }
+        let Some(template) = template else {
+            return Ok(None);
+        };
+        self.instantiate_hidden_type(
+            site,
+            id,
+            (regions, arguments),
+            template,
+            (&mut terms, &mut hidden_sub),
+            true,
+        )
+        .map(Some)
+    }
+
+    fn storage_opaque_override(
+        &mut self,
+        site: Site,
+        (opaque, id, regions, arguments): (TypeId, OpaqueId, List, List),
+        (parent, template, depth): (Option<DefId>, Option<TypeId>, u32),
+        (terms, scratch): (&mut Terms, &mut HiddenSubstitution),
+    ) -> Result<Option<TypeId>> {
+        let Some(definition) = parent else {
+            return Ok(None);
+        };
+        let own = self.generics.range(id.owner).len();
+        let Some(&Argument::Type(subject)) = self.typed.types.arguments.get(arguments).last()
+        else {
+            return Ok(None);
+        };
+        let mut subject = subject.resolved_type()?;
+        if matches!(self.typed.types.get(subject), Shape::Opaque(..))
+            && !self.typed.types.has_parameters(subject)
+            && let Some(revealed) = self.reveal_storage_opaque(site, subject, depth + 1)?
+        {
+            subject = revealed;
+        }
+        let trait_arguments = {
+            let inputs = self.typed.types.arguments.get(arguments);
+            if inputs.len() <= own {
+                return Ok(None);
+            }
+            let slice = &inputs[own..inputs.len() - 1];
+            if slice.is_empty() {
+                List::EMPTY
+            } else {
+                let slice = slice.to_vec();
+                self.typed.types.arguments.intern(&slice)
+            }
+        };
+        let lifetimes = self.storage_opaque_trait_lifetimes(id, definition, regions);
+        let application = Application {
+            definition,
+            subject,
+            lifetimes,
+            arguments: trait_arguments,
+        };
+        let Some(Evidence::Implemented {
+            implementation,
+            arguments: impl_arguments,
+            lifetimes,
+        }) = self.select_projection_view(site, application, 0)?
+        else {
+            return Ok(None);
+        };
+        if let Some(selected) = self.apply_opaque_override(
+            site,
+            id,
+            opaque.into(),
+            (implementation, impl_arguments, lifetimes),
+            (terms, &mut scratch.substitute, OpaqueOverrideMode::Storage),
+        )? {
+            return Ok(selected.concrete());
+        }
+        if let Some(template) = template
+            && self
+                .typed
+                .traits
+                .dispatched_method(implementation, id.owner)?
+                == id.owner
+        {
+            return self
+                .instantiate_hidden_type(
+                    site,
+                    id,
+                    (regions, arguments),
+                    template,
+                    (terms, scratch),
+                    true,
+                )
+                .map(Some);
+        }
+        Ok(None)
+    }
+
+    fn storage_opaque_trait_lifetimes(
+        &mut self,
+        id: OpaqueId,
+        definition: DefId,
+        regions: List,
+    ) -> List {
+        let Some(identity) = self.typed.traits.identities.get(&definition) else {
+            return List::EMPTY;
+        };
+        let parent_count = self.typed.types.region_lists.get(identity.lifetimes).len();
+        if parent_count == 0 {
+            return List::EMPTY;
+        }
+        let Some(returns) = self.typed.opaque_returns.as_ref() else {
+            return List::EMPTY;
+        };
+        let trait_regions: Vec<_> = returns
+            .get(id)
+            .iter_region_arguments(self.typed.types.region_lists.get(regions))
+            .take(parent_count)
+            .collect();
+        self.typed.types.region_lists.intern(&trait_regions)
+    }
+
+    fn goal_has_opaque(&self, goal: Application) -> bool {
+        let types = &self.typed.types;
+        types.contains_opaque(goal.subject)
+            || types.arguments.get(goal.arguments).iter().any(|argument| {
+                matches!(
+                    *argument,
+                    Argument::Type(ty) if ty.concrete().is_some_and(|id| types.contains_opaque(id))
+                )
+            })
+    }
+
+    fn retarget_projection_subject(
+        &mut self,
+        projection: TypeId,
+        member: DefId,
+        subject: TypeId,
+    ) -> TypeId {
+        let Shape::Projection(_, _, lifetimes, inputs) = self.typed.types.get(projection) else {
+            return projection;
+        };
+        self.typed
+            .types
+            .intern(Shape::Projection(member, subject, lifetimes, inputs))
+    }
+
+    fn cache_executable_projection(&mut self, projection: TypeId, result: TypeId) -> Result<()> {
+        self.typed
+            .traits
+            .results_mut()?
+            .projections
+            .executable_normalized
+            .insert(projection, result);
+        self.typed.types.publication_revision += 1;
+        Ok(())
     }
 
     pub(super) fn selected_projection_view(
@@ -390,6 +769,7 @@ impl Checker<'_> {
                 .projections
                 .executable_normalized
                 .insert(projection, result);
+            self.typed.types.publication_revision += 1;
             return Ok(Some(result));
         }
         // The typed caller has already checked the declaration and its
@@ -432,6 +812,7 @@ impl Checker<'_> {
             .projections
             .executable_normalized
             .insert(projection, result);
+        self.typed.types.publication_revision += 1;
         Ok(Some(result))
     }
 
@@ -543,7 +924,10 @@ impl Checker<'_> {
             };
             types.for_each_child(ty, |child| match child {
                 Child::Direct(inner) | Child::Pattern(inner) => push(inner, &mut walk.pending),
-                Child::Opaque(_) => walk.opaques.push(ty),
+                Child::Opaque(args) => {
+                    walk.opaques.push(ty);
+                    types.for_each_type_argument(args, |inner| push(inner, &mut walk.pending));
+                }
                 Child::Future(args) => {
                     types.for_each_type_argument(args, |inner| push(inner, &mut walk.pending));
                 }

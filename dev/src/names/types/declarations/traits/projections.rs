@@ -118,7 +118,9 @@ mod specialization;
 pub(in crate::names::types::declarations) use contracts::HeaderResultInputs;
 pub(super) use contracts::{EquationOrigin, RecursiveResultHeaders, ResultEquations};
 pub(super) use local::FamilyDemand;
-pub(in crate::names::types) use local::{BodyProjections, LocalProjections, ProjectionProof};
+pub(in crate::names::types) use local::{
+    BodyProjections, LocalProjections, ProjectionPause, ProjectionProof,
+};
 pub(in crate::names::types::declarations) use receivers::SignatureReceivers;
 pub(in crate::names::types::declarations) use shorthand::Shorthand;
 
@@ -448,6 +450,7 @@ impl Checker<'_> {
             .substituted
             .get_or_insert_with(Box::default)
             .insert(parent, result);
+        self.typed.types.publication_revision += 1;
         Ok(result)
     }
 
@@ -467,6 +470,7 @@ impl Checker<'_> {
             .projections
             .normalized
             .insert(projection, result);
+        self.typed.types.publication_revision += 1;
         Ok(())
     }
 
@@ -1000,6 +1004,7 @@ impl Checker<'_> {
         if !self.status.aggregate_properties_ready {
             projections.pending.push((site, goal));
         }
+        self.typed.types.publication_revision += 1;
         Ok(Some((selection, result)))
     }
 

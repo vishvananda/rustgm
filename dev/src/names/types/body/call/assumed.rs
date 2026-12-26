@@ -62,12 +62,46 @@ struct Invocation {
     comparison: Option<store::List>,
 }
 
-pub(super) struct BoundCandidates {
+pub(in crate::names::types::body) struct BoundCandidates {
     first: BoundCallable,
     others: Vec<BoundCallable>,
 }
 
+impl BoundCandidates {
+    pub(in crate::names::types::body) fn signatures(
+        &self,
+    ) -> impl Iterator<Item = Shape<TypeId>> + '_ {
+        std::iter::once(self.first.signature)
+            .chain(self.others.iter().map(|candidate| candidate.signature))
+    }
+}
+
 impl Body<'_, '_> {
+    pub(super) fn call_operand_candidates(
+        &mut self,
+        site: Site,
+        subject: TypeId,
+        shape: Option<Shape<Term>>,
+    ) -> Result<Option<(BoundCandidates, bool)>> {
+        match shape {
+            Some(Shape::Projection(member, ..)) => {
+                self.prepare_local_result_contract(site, subject, member)?;
+                Ok(self
+                    .bound_call_signatures(site, subject)?
+                    .map(|candidates| (candidates, false)))
+            }
+            Some(
+                Shape::Parameter(..) | Shape::Reference(..) | Shape::Opaque(..) | Shape::Object(..),
+            ) => Ok(self
+                .bound_call_signatures(site, subject)?
+                .map(|candidates| (candidates, false))),
+            Some(Shape::Aggregate(..)) if self.checker.graph.has_source_sysroot() => Ok(self
+                .boxed_call_signatures(site, subject.into())?
+                .map(|candidates| (candidates, true))),
+            _ => Ok(None),
+        }
+    }
+
     pub(super) fn boxed_call_signatures(
         &mut self,
         site: Site,
@@ -111,7 +145,7 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn bound_call_signatures(
+    pub(in crate::names::types::body) fn bound_call_signatures(
         &mut self,
         site: Site,
         subject: TypeId,

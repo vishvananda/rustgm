@@ -29,7 +29,8 @@ impl Levels {
             DangerousImplicitAutorefs, DeprecatedInFuture, FfiUnwindCalls, ImplicitProvenanceCasts,
             IneffectiveUnstableTraitImpl, InvalidAtomicOrdering, InvalidNullArguments,
             MissingDebugImplementations, MissingDocs, MultipleSupertraitUpcastable,
-            OverflowingLiterals, Rust2021IncompatibleOrPatterns, StaticMutRefs, UnreachablePub,
+            OverflowingLiterals, Rust2021IncompatibleOrPatterns, SemicolonInExpressionsFromMacros,
+            StaticMutRefs, UnreachablePub,
         };
         let mut levels = Self::ALLOW;
         let mut index = 0;
@@ -57,6 +58,7 @@ impl Levels {
         levels.set(OverflowingLiterals, Level::Deny);
         levels.set(IneffectiveUnstableTraitImpl, Level::Deny);
         levels.set(DangerousImplicitAutorefs, Level::Deny);
+        levels.set(SemicolonInExpressionsFromMacros, Level::Deny);
         levels
     };
 

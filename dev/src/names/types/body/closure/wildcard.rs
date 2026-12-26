@@ -3,8 +3,9 @@ use std::hash::BuildHasher;
 use std::ops::Range;
 
 use super::{
-    AggregateOp, Body, ClosureId, DefId, HashMap, HashSet, Kind, Missing, NonZeroU32, Operation,
-    PendingOp, Region, Result, Scope, Site, Syntax, Term, UNIT, UnaryOp, Value, signature,
+    AggregateOp, Body, ClosureId, DefId, HashMap, HashSet, Kind, List, Missing, NonZeroU32,
+    Operation, PendingOp, Region, Result, Scope, Shape, Site, Syntax, Term, Terms, Types, UNIT,
+    UnaryOp, Value, declarations, signature,
 };
 use crate::arena_index::ArenaIndex;
 
@@ -18,6 +19,147 @@ pub(in crate::names::types::body) struct Lexical<'a> {
     pub(super) signature: &'a Scope,
     pub(super) regions: &'a signature::CapturedRegions,
     pub(super) result_slots: Range<NonZeroU32>,
+}
+
+impl Lexical<'_> {
+    pub(super) fn import_local(
+        &self,
+        def: DefId,
+        types: &mut Types,
+        terms: &mut Terms,
+        substitutions: &mut crate::names::types::regions::substitute::Substituter,
+    ) -> Option<Term> {
+        let term = if let Some(&local) = self.locals.get(&def) {
+            local
+        } else {
+            self.enclosing?
+                .import_local(def, types, terms, substitutions)?
+        };
+        substitutions.reset();
+        Some(self.import_type(types, terms, substitutions, term))
+    }
+
+    fn import_type(
+        &self,
+        types: &mut Types,
+        terms: &mut Terms,
+        substitutions: &mut crate::names::types::regions::substitute::Substituter,
+        term: Term,
+    ) -> Term {
+        let import = |region, depth| self.regions.import(self.signature, region, depth);
+        let term = terms.root(term);
+        if term.concrete().is_none() {
+            // Known reference slots belong to the enclosing body even when
+            // a compound type still contains inference holes. Always clone
+            // non-concrete compound shapes into closure-local terms so that
+            // finalizing the creator does not link them to creator-frame
+            // concrete types before closure resumption translates their holes.
+            let shape = match terms.shape(types, term) {
+                Some(Shape::Reference(mutable, region, referent)) => {
+                    let child = self.import_type(types, terms, substitutions, referent);
+                    Some(Shape::Reference(mutable, import(region, 0), child))
+                }
+                Some(Shape::Pointer(mutable, pointee)) => {
+                    let child = self.import_type(types, terms, substitutions, pointee);
+                    Some(Shape::Pointer(mutable, child))
+                }
+                Some(Shape::Slice(element)) => {
+                    let child = self.import_type(types, terms, substitutions, element);
+                    Some(Shape::Slice(child))
+                }
+                Some(Shape::Array(child, length)) => {
+                    let mapped = self.import_type(types, terms, substitutions, child);
+                    Some(Shape::Array(mapped, length))
+                }
+                Some(Shape::DependentArray(child, length)) => {
+                    let mapped = self.import_type(types, terms, substitutions, child);
+                    Some(Shape::DependentArray(mapped, length))
+                }
+                Some(Shape::Closure(id, signature, arguments, environment)) => {
+                    if let Ok(Some(ty)) = terms.finish_known(types, term) {
+                        return substitutions.rewrite(types, ty, 0, &import).into();
+                    }
+                    // The callable's unresolved signature still belongs to
+                    // its defining scope. Its environment is already a local
+                    // place and carries the enclosing body's storage regions.
+                    let mapped = self.import_type(types, terms, substitutions, environment);
+                    return terms
+                        .defer_structure(Shape::Closure(id, signature, arguments, mapped), &[]);
+                }
+                Some(Shape::Tuple(list)) => {
+                    let count = terms.list_len(types, term, list);
+                    let mut fields = Vec::with_capacity(count);
+                    for index in 0..count {
+                        let child = terms.list_child(types, term, list, index);
+                        fields.push(self.import_type(types, terms, substitutions, child));
+                    }
+                    return terms.structure(types, Shape::Tuple(List::EMPTY), &fields);
+                }
+                Some(Shape::Aggregate(def, index, regions, arguments)) => {
+                    let (lifetimes, arguments) = self.import_applied_arguments(
+                        types,
+                        terms,
+                        substitutions,
+                        regions,
+                        arguments,
+                    );
+                    return terms.nominal(types, def, index, lifetimes, &arguments);
+                }
+                Some(Shape::Opaque(id, flags, regions, arguments)) => {
+                    let (lifetimes, arguments) = self.import_applied_arguments(
+                        types,
+                        terms,
+                        substitutions,
+                        regions,
+                        arguments,
+                    );
+                    return terms.opaque(types, id, flags, lifetimes, &arguments);
+                }
+                Some(Shape::Future(id, regions, arguments)) => {
+                    let (lifetimes, arguments) = self.import_applied_arguments(
+                        types,
+                        terms,
+                        substitutions,
+                        regions,
+                        arguments,
+                    );
+                    return terms.future(types, id, lifetimes, &arguments);
+                }
+                _ => None,
+            };
+            if let Some(shape) = shape {
+                return terms.structure(types, shape, &[]);
+            }
+        }
+        terms
+            .finish_known(types, term)
+            .ok()
+            .flatten()
+            .map_or(term, |ty| {
+                substitutions.rewrite(types, ty, 0, &import).into()
+            })
+    }
+
+    fn import_applied_arguments(
+        &self,
+        types: &mut Types,
+        terms: &mut Terms,
+        substitutions: &mut crate::names::types::regions::substitute::Substituter,
+        regions: List,
+        arguments: List,
+    ) -> (List, Vec<declarations::generics::Argument>) {
+        let mut lifetime_arguments = types.region_lists.get(regions).to_vec();
+        for region in &mut lifetime_arguments {
+            *region = self.regions.import(self.signature, *region, 0);
+        }
+        let mut arguments = terms.deferred_arguments(arguments).to_vec();
+        for argument in &mut arguments {
+            if let declarations::generics::Argument::Type(child) = argument {
+                *child = self.import_type(types, terms, substitutions, *child);
+            }
+        }
+        (types.region_lists.intern(&lifetime_arguments), arguments)
+    }
 }
 
 #[derive(Default)]

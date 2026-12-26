@@ -327,16 +327,29 @@ impl Session<'_> {
     }
 
     pub(super) fn module_path(&self, mut module: ModuleId) -> ExpandResult<String> {
+        let crate_edition = self.graph.edition();
         let mut components = Vec::new();
         while module != ROOT {
             let record = self.graph.modules.get(module);
-            components.push(self.graph.names.get(record.name));
+            let edition = record
+                .declaration
+                .and_then(|site| {
+                    let file = self.graph.modules.file(site.file);
+                    let Syntax::Item(id, _) = file.arena.node(site.node).kind else {
+                        return None;
+                    };
+                    let span = file.arena.items.records[id.0 as usize].name?;
+                    Some(file.source.token_edition(span.start))
+                })
+                .unwrap_or(crate_edition);
+            components.push((self.graph.names.get(record.name), edition));
             module = record.parent.ok_or(Missing("enclosing module"))?;
         }
-        let mut path = self.crate_name.clone();
-        for component in components.into_iter().rev() {
+        let mut path = String::new();
+        push_display_ident(&mut path, &self.crate_name, crate_edition);
+        for (component, edition) in components.into_iter().rev() {
             path.push_str("::");
-            path.push_str(component);
+            push_display_ident(&mut path, component, edition);
         }
         Ok(path)
     }
@@ -980,6 +993,18 @@ impl Session<'_> {
             .components()
             .collect())
     }
+}
+
+/// Format a path segment as `module_path!()` and `--test` descriptors print it
+/// in rustc: prefix `r#` when the identifier is a keyword in `edition` and is a
+/// valid raw identifier.
+pub(super) fn push_display_ident(out: &mut String, name: &str, edition: crate::edition::Edition) {
+    if !matches!(name, "_" | "crate" | "self" | "Self" | "super")
+        && crate::identifier::is_keyword(name, edition)
+    {
+        out.push_str("r#");
+    }
+    out.push_str(name);
 }
 
 pub(super) fn string_arg(file: &load::File, node: NodeId) -> Option<String> {

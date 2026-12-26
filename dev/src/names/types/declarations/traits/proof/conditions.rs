@@ -1,9 +1,9 @@
 use super::super::generics::{rebase_callable_types, substitute::LexicalScopes};
 use super::constraints::Normalization;
 use super::{
-    Argument, Assumptions, CapabilityFailure, Checker, ConditionSite, Conditions, DefId, HashMap,
-    Missing, NonZeroU32, Predicate, PredicateTypeGraph, Region, Result, Shape, Site, Substitute,
-    Terms, TraitProof, TypeId, TypedCrate, Types, regions,
+    Application, Argument, Assumptions, CapabilityFailure, Checker, ConditionSite, Conditions,
+    DefId, HashMap, List, Missing, NonZeroU32, Predicate, PredicateTypeGraph, Region, Result,
+    Shape, Site, Substitute, Terms, TraitProof, TypeId, TypedCrate, Types, regions,
 };
 use crate::names::types::FactResult;
 use crate::names::types::regions::{
@@ -750,6 +750,9 @@ impl TraitProof {
         };
         let initial = if ready {
             match missing(&checker.typed.types, ty) {
+                None if early_unsized_tail(checker, source, assumptions, ty)? => {
+                    Some(regions::Capability::Sized)
+                }
                 None => return Ok(Conditions::Complete),
                 Some(capability) => Some(capability),
             }
@@ -771,6 +774,9 @@ impl TraitProof {
             return Ok(rejected(initial));
         }
         Ok(match missing(&checker.typed.types, normalized) {
+            None if early_unsized_tail(checker, source, assumptions, normalized)? => {
+                rejected(Some(regions::Capability::Sized))
+            }
             None => Conditions::Complete,
             Some(capability) => rejected(Some(capability)),
         })
@@ -841,4 +847,150 @@ impl TraitProof {
         }
         Ok(())
     }
+}
+
+pub(super) fn proves_builtin_sizing(
+    checker: &mut Checker<'_>,
+    source: Site,
+    assumptions: &Assumptions,
+    key: Application,
+) -> Result<bool> {
+    if key.arguments != List::EMPTY || key.lifetimes != List::EMPTY {
+        return Ok(false);
+    }
+    let Some(language) = checker.constant_language.as_deref() else {
+        return Ok(false);
+    };
+    let definition = Some(key.definition);
+    let sized_trait = definition == language.sized;
+    let types = &checker.typed.types;
+    let formed = |require_sized| {
+        (if require_sized {
+            types.sized(key.subject)
+        } else {
+            types.well_formed(key.subject)
+        }) || types.has_parameters(key.subject)
+            && assumptions.implied.iter().any(|&(_, premise)| {
+                matches!(premise, Predicate::Capability(_, capability, _)
+                    if capability.implies(regions::Capability::Sized))
+            })
+            && checker
+                .typed
+                .storage_formation([(key.subject, require_sized)], |ty| {
+                    assumptions.implied.iter().any(|&(_, premise)| {
+                        matches!(premise, Predicate::Capability(subject, capability, _)
+                            if subject == ty && capability.implies(regions::Capability::Sized))
+                    })
+                })
+    };
+    let builtin = if sized_trait {
+        formed(true)
+    } else {
+        // The ordinary Destruct trait holds for every well-formed
+        // type. Const contexts check the qualification separately.
+        (definition == language.pointee_sized
+            || definition == language.destruct
+            || definition == language.meta_sized && !types.foreign_tail(key.subject))
+            && formed(false)
+    };
+    Ok(builtin && !(sized_trait && early_unsized_tail(checker, source, assumptions, key.subject)?))
+}
+
+// Before aggregate properties are computed, every interned nominal starts
+// optimistically marked `SIZED`. Walk struct tails on demand so early
+// capability and `Sized` checks reject blanket `T: Sized` impls on unsized
+// aggregates such as `CStr`, `OsStr`, or `Wrapper<[u8]>`.
+pub(super) fn early_unsized_tail(
+    checker: &mut Checker<'_>,
+    source: Site,
+    assumptions: &Assumptions,
+    mut ty: TypeId,
+) -> Result<bool> {
+    if checker.status.aggregate_properties_ready
+        || !matches!(
+            checker.typed.types.get(ty),
+            Shape::Aggregate(..) | Shape::Tuple(_) | Shape::Pattern(..)
+        )
+    {
+        return Ok(false);
+    }
+    for _ in 0..128 {
+        if assumptions.implied.iter().any(|&(_, predicate)| {
+            matches!(
+                predicate,
+                Predicate::Capability(subject, cap, _)
+                    if subject == ty && cap.implies(regions::Capability::Sized)
+            )
+        }) {
+            return Ok(false);
+        }
+        let types = &checker.typed.types;
+        match types.get(ty) {
+            Shape::Tuple(fields) => {
+                let Some(&last) = types.lists.get(fields).last() else {
+                    return Ok(false);
+                };
+                ty = last;
+            }
+            Shape::Pattern(base, _) => ty = base,
+            Shape::Aggregate(def, nominal, regions, args) => {
+                if !types.sized(ty) {
+                    return Ok(true);
+                }
+                let aggregates = &checker.typed.aggregates;
+                let Some(tail_index) = aggregates.struct_tail(nominal) else {
+                    return Ok(false);
+                };
+                if let Some(tail) = aggregates.applied_field(ty, tail_index).resolved() {
+                    ty = tail;
+                    continue;
+                }
+                let field_before = aggregates.fields[tail_index as usize].ty;
+                let shapes_before = types.shapes.len();
+                let Some(field) = checker.demand_struct_tail(nominal, source)? else {
+                    return Ok(false);
+                };
+                if checker.typed.types.shapes.len() != shapes_before || field_before != field {
+                    checker.typed.types.publication_revision += 1;
+                }
+                let types = &checker.typed.types;
+                if !types.has_parameters(field) {
+                    ty = field;
+                } else if let Shape::Parameter(parameter, _) = types.get(field) {
+                    let applied = types.arguments.get(args);
+                    let Some(Argument::Type(applied)) =
+                        checker.generics.argument(def, applied, parameter)
+                    else {
+                        return Ok(false);
+                    };
+                    let Some(concrete) = applied.concrete() else {
+                        return Ok(false);
+                    };
+                    ty = concrete;
+                } else if types.contains_projection(field) {
+                    return Ok(false);
+                } else {
+                    let region_args = types.region_lists.get(regions).to_vec();
+                    let applied = types.arguments.get(args).to_vec();
+                    let mut terms = Terms::default();
+                    let substituted = super::substitute_type(
+                        checker,
+                        source,
+                        &mut terms,
+                        field,
+                        Some(def),
+                        &region_args,
+                        &applied,
+                    )?;
+                    let Some(concrete) = substituted.concrete() else {
+                        return Ok(false);
+                    };
+                    ty = concrete;
+                }
+            }
+            Shape::Projection(..) => return Ok(false),
+            _ => return Ok(!types.sized(ty)),
+        }
+    }
+    Ok(false)
 }

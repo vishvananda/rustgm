@@ -483,7 +483,7 @@ impl Body<'_, '_> {
         signature: Term,
         facts: &[RegionFact],
         (parameter_end, binders): (usize, u32),
-        owned: &mut Vec<NonZeroU32>,
+        owned: &mut Vec<(NonZeroU32, Option<Region>)>,
     ) -> DeferredInputs {
         let mut exported = DeferredInputs {
             slots: HashMap::default(),
@@ -529,11 +529,20 @@ impl Body<'_, '_> {
                     .map(|index| terms.list_child(types, signature, parameters, index))
                     .collect();
                 let mut input_regions = HashSet::default();
-                let mut nominal_regions = HashSet::default();
+                let mut caller_regions = HashSet::default();
                 for input in inputs {
                     let regions = self.pending_signature_regions(input);
-                    if matches!(self.shape(input).1, Some(Shape::Aggregate(..))) {
-                        nominal_regions.extend(regions.iter().copied());
+                    match self.shape(input).1 {
+                        Some(Shape::Aggregate(..)) => {
+                            caller_regions.extend(regions.iter().copied());
+                        }
+                        Some(Shape::Reference(_, _, referent)) => {
+                            // In `|i: &mut _|` or an inferred `&mut &'a str`, the
+                            // outer borrow is late bound while lifetimes inside the
+                            // referent belong to the caller.
+                            caller_regions.extend(self.pending_signature_regions(referent));
+                        }
+                        _ => {}
                     }
                     input_regions.extend(regions);
                 }
@@ -541,7 +550,7 @@ impl Body<'_, '_> {
                     .pending_signature_regions(result)
                     .into_iter()
                     .collect::<HashSet<_>>();
-                (input_regions, outputs, nominal_regions)
+                (input_regions, outputs, caller_regions)
             });
         for (index, &fact) in facts.iter().enumerate() {
             let RegionFact::Variable {
@@ -568,22 +577,23 @@ impl Body<'_, '_> {
                 .is_some_and(|(inputs, _, _)| inputs.contains(&region));
             if pattern || from_call {
                 // Reference patterns, written parameter annotations, inferred
-                // nominal inputs, and inputs shared with the result keep the
-                // caller's inference slots. Other input-only slots supplied by
-                // calls can open separately.
+                // nominal inputs, borrowed referents, and inputs shared with
+                // the result keep the caller's inference slots. Other
+                // input-only slots supplied by calls can open separately.
                 let caller_inferred = pattern
                     || written_annotation
-                    || call_regions.as_ref().is_some_and(|(_, outputs, nominals)| {
-                        outputs.contains(&region) || nominals.contains(&region)
+                    || call_regions.as_ref().is_some_and(|(_, outputs, caller)| {
+                        outputs.contains(&region) || caller.contains(&region)
                     });
-                let public = if caller_inferred {
-                    self.region_var(source, RegionOrigin::Inference)
+                let (public, creator_origin) = if caller_inferred {
+                    let inferred = self.region_var(source, RegionOrigin::Inference);
+                    (inferred, Some(inferred))
                 } else {
                     let index = exported.binders;
                     exported.binders += 1;
-                    Region::Bound { depth: 0, index }
+                    (Region::Bound { depth: 0, index }, None)
                 };
-                owned.push(input);
+                owned.push((input, creator_origin));
                 exported.slots.insert(region, public);
             }
         }
@@ -1056,8 +1066,8 @@ impl Body<'_, '_> {
         source: Site,
         signature: TypeId,
         witnessed: Option<&HashSet<Region>>,
-        lexical_slots: u32,
-        owned_inputs: &[NonZeroU32],
+        (lexical_slots, owned_inputs): (u32, &[(NonZeroU32, Option<Region>)]),
+        mut creator: Option<&mut super::settled::Creator>,
     ) -> (TypeId, HashMap<Region, u32>) {
         let mut inputs = HashMap::default();
         if witnessed.is_none() && owned_inputs.is_empty() {
@@ -1086,8 +1096,11 @@ impl Body<'_, '_> {
                 {
                     inputs.insert(region, index);
                 } else if let Region::Pending(id) = region {
-                    let owned = owned_inputs.binary_search(&id).is_ok();
-                    if !(owned || witnessed && id >= self.regions.next) {
+                    let owned = owned_inputs
+                        .binary_search_by_key(&id, |&(owned, _)| owned)
+                        .ok()
+                        .map(|index| owned_inputs[index].1);
+                    if !(owned.is_some() || witnessed && id >= self.regions.next) {
                         continue;
                     }
                     inputs.entry(region).or_insert_with(|| {
@@ -1095,7 +1108,12 @@ impl Body<'_, '_> {
                         new_slots += 1;
                         let body = self.regions.root;
                         // Both routes prove the input with its own universal.
-                        let fact = if owned {
+                        let fact = if let Some(creator_origin) = owned {
+                            if let Some(origin) = creator_origin
+                                && let Some(creator) = creator.as_deref_mut()
+                            {
+                                creator.record_origin(slot, origin);
+                            }
                             RegionFact::equality(
                                 body,
                                 source,
@@ -1121,6 +1139,7 @@ impl Body<'_, '_> {
         if new_slots == 0 {
             return (signature, inputs);
         }
+        self.universal_slots = self.universal_slots.max(binders + new_slots);
         let replace = |region, depth| {
             if let Region::Pending(_) = region
                 && let Some(&index) = inputs.get(&region)
@@ -1262,8 +1281,12 @@ impl Body<'_, '_> {
                 if index < binders {
                     continue;
                 }
-                if matches!(origin, RegionOrigin::CallArgument)
-                    && (outputs.contains(&region) || inferred_referents.contains(&region))
+                if matches!(
+                    origin,
+                    RegionOrigin::CallArgument
+                        | RegionOrigin::ResultArgument
+                        | RegionOrigin::Inference
+                ) && (outputs.contains(&region) || inferred_referents.contains(&region))
                 {
                     caller_slots.push(index);
                 }
@@ -1545,13 +1568,18 @@ impl Scope {
     ) -> Result<Option<Term>> {
         let imported = self.imported();
         let Some(term) = hint else { return Ok(None) };
-        if imported == 0 {
-            return Ok(hint);
-        }
         let (term, shape) = body.shape(term);
         let Some(Shape::Function { binders, .. }) = shape else {
             return Ok(hint);
         };
+        // Even with no imported regions, a non-concrete higher-ranked hint
+        // carries caller-frame wrappers (`ShapeWithCallerChild` /
+        // `CallerArgument`) for open holes. Clone its deferred structure into
+        // the closure body's frame so resuming a settled hole does not lift
+        // body-frame binders past the closure's own binder.
+        if imported == 0 && (term.concrete().is_some() || binders == 0) {
+            return Ok(hint);
+        }
         let map = |region, nesting| match region {
             Region::Bound { depth, index } if depth == nesting && index < binders => {
                 Region::Bound {
@@ -1736,7 +1764,7 @@ impl Scope {
     pub(super) fn export_deferred(
         &self,
         body: &mut Body<'_, '_>,
-        source: Site,
+        (id, source): (ClosureId, Site),
         signature: Term,
         (captures, inputs): (&CapturedRegions, &DeferredInputs),
     ) -> Result<(Term, Vec<Term>)> {
@@ -1751,7 +1779,7 @@ impl Scope {
                 Some(self.export_region(region, depth, captures))
             }
         };
-        body.map_deferred_closure_signature(source, signature, inputs.binders, &map)
+        body.map_deferred_closure_signature_for(Some(id), source, signature, inputs.binders, &map)
     }
 }
 
@@ -1766,9 +1794,9 @@ impl Body<'_, '_> {
         if scope.lexical() == 0 && self.universal_slots == 0 && self.closure_lexical.is_none() {
             return false;
         }
-        let [component] = open else {
+        if open.is_empty() {
             return false;
-        };
+        }
         let Some(Shape::Function {
             binders: 0,
             parameters,
@@ -1778,61 +1806,22 @@ impl Body<'_, '_> {
         else {
             return false;
         };
-        let terms = &self.scratch.terms;
-        if terms.variable_class(*component) != Some(Class::Any) {
-            return false;
-        }
-        let result = terms.find_root(result);
-        if result == *component {
-            return match hint {
-                None => parameters == List::EMPTY,
-                Some(hint) => terms.variable_class(terms.find_root(hint)) == Some(Class::Any),
-            };
-        }
-
-        // A callback may leave one argument of a nominal result open. In
-        // Result<Value, _>, for example, the caller's error projection can
-        // carry a lifetime. Only shift the complete nominal if its other
-        // arguments contain no regions of their own.
         let types = &self.checker.typed.types;
-        let Some(Shape::Aggregate(def, _, List::EMPTY, arguments)) = terms.shape(types, result)
-        else {
-            return false;
-        };
-        let contextual = match hint.map(|hint| terms.find_root(hint)) {
-            None if parameters == List::EMPTY => None,
-            None => return false,
-            Some(hint) => match terms.shape(types, hint) {
-                None if terms.variable_class(hint) == Some(Class::Any) => None,
-                Some(Shape::Aggregate(expected, _, List::EMPTY, args)) if def == expected => {
-                    Some(terms.item_arguments(types, hint, args))
-                }
-                _ => return false,
-            },
-        };
-        let mut found = false;
-        for (index, argument) in terms
-            .item_arguments(types, result, arguments)
-            .iter()
-            .enumerate()
-        {
-            let declarations::generics::Argument::Type(ty) = *argument else {
-                continue;
-            };
-            let ty = terms.find_root(ty);
-            if ty == *component {
-                if let Some(args) = contextual
-                    && !matches!(args.get(index), Some(declarations::generics::Argument::Type(hole))
-                        if terms.variable_class(terms.find_root(*hole)) == Some(Class::Any))
-                {
-                    return false;
-                }
-                found = true;
-            } else if ty.concrete().is_none_or(|ty| types.has_regions(ty)) {
+        let terms = &self.scratch.terms;
+        let signature = terms.find_root(signature);
+        if hint.is_none() {
+            let len = terms.list_len(types, signature, parameters);
+            let pure_inputs = (0..len).all(|index| {
+                terms
+                    .find_root(terms.list_child(types, signature, parameters, index))
+                    .concrete()
+                    .is_some_and(|ty| !types.has_regions(ty))
+            });
+            if !pure_inputs {
                 return false;
             }
         }
-        found
+        super::settled::result_uses_caller_holes(types, terms, result, hint, open)
     }
 
     // Preserve the expected constructor without letting its open type
@@ -2272,6 +2261,9 @@ impl Body<'_, '_> {
             .iter()
             .any(|&region| matches!(region, Region::Bound { depth: 0, index } if index < binders))
         {
+            if self.relate_quantified_closure_output(source, binders, result, expected)? {
+                return Ok(signature);
+            }
             return Err(self.checker.error(source, OUTLIVES));
         }
         // A returned closure can name an enclosing lifetime only in
@@ -2281,26 +2273,7 @@ impl Body<'_, '_> {
                 .iter()
                 .any(|&region| matches!(region, Region::Bound { depth: 1.., .. }))
         {
-            // Relate a type in the caller, outside the callable binder.
-            self.scratch.substitutions.reset();
-            self.map_closure_component(
-                source,
-                result,
-                0,
-                &|region, nesting| {
-                    if matches!(region, Region::Bound { depth, index } if depth == nesting && index < binders) {
-                        return None;
-                    }
-                    Some(match region {
-                        Region::Bound { depth, index } if depth > nesting => Region::Bound {
-                            depth: depth - 1,
-                            index,
-                        },
-                        _ => region,
-                    })
-                },
-                &mut ComponentMap::default(),
-            )?
+            self.shift_exported_closure_result(source, binders, result)?
         } else {
             result
         };
@@ -2411,37 +2384,235 @@ impl Body<'_, '_> {
         Ok(signature)
     }
 
-    fn nominal_output_can_shorten(&self, term: Term, shape: Shape<Term>) -> bool {
+    fn shift_exported_closure_result(
+        &mut self,
+        source: Site,
+        binders: u32,
+        result: Term,
+    ) -> Result<Term> {
+        // Relate a type in the caller, outside the callable binder.
+        self.scratch.substitutions.reset();
+        self.map_closure_component(
+            source,
+            result,
+            0,
+            &|region, nesting| {
+                if matches!(region, Region::Bound { depth, index } if depth == nesting && index < binders)
+                {
+                    return None;
+                }
+                Some(match region {
+                    Region::Bound { depth, index } if depth > nesting => Region::Bound {
+                        depth: depth - 1,
+                        index,
+                    },
+                    _ => region,
+                })
+            },
+            &mut ComponentMap::default(),
+        )
+    }
+
+    // When a higher-ranked callback's expected result still holds a deferred
+    // projection under the callback's own binder (such as
+    // `for<'de> FnOnce(&'de _) -> Result<<?Y as Yokeable<'de>>::Output, ?E>`),
+    // leave those non-generic projection placeholders for later projection and
+    // callable proofs while still relating sibling non-capturing arguments and
+    // rejecting escapes into outer generic parameters.
+    fn relate_quantified_closure_output(
+        &mut self,
+        source: Site,
+        binders: u32,
+        result: Term,
+        expected: Term,
+    ) -> Result<bool> {
+        let callback_context = self.callback_kind.is_some_and(|(site, _)| site == source)
+            || self.aggregate_callable_context.is_some();
+        if !callback_context
+            || self
+                .scratch
+                .local_projections
+                .pending
+                .as_deref()
+                .is_none_or(|work| work.request_count() == 0)
+        {
+            return Ok(false);
+        }
+        self.relate_quantified_output_component(source, binders, result, expected, 16)
+    }
+
+    fn relate_quantified_output_component(
+        &mut self,
+        source: Site,
+        binders: u32,
+        actual: Term,
+        expected: Term,
+        depth: u8,
+    ) -> Result<bool> {
+        let (actual, actual_shape) = self.shape(actual);
+        let (expected, expected_shape) = self.shape(expected);
+        let bound = self.signature_regions(actual, |region| matches!(region, Region::Bound { .. }));
+        let captures_binder = bound
+            .iter()
+            .any(|&region| matches!(region, Region::Bound { depth: 0, index } if index < binders));
+        if !captures_binder {
+            let shifted = if matches!(actual_shape, Some(Shape::Closure(..)))
+                || bound
+                    .iter()
+                    .any(|&region| matches!(region, Region::Bound { depth: 1.., .. }))
+            {
+                self.shift_exported_closure_result(source, binders, actual)?
+            } else {
+                actual
+            };
+            self.unify(shifted, expected, source)?;
+            return Ok(true);
+        }
+        if expected_shape.is_none() {
+            return Ok(!self.scratch.terms.is_generic_argument(expected));
+        }
+        let Some(next_depth) = depth.checked_sub(1) else {
+            return Ok(false);
+        };
+        match (actual_shape, expected_shape) {
+            (
+                Some(Shape::Aggregate(a_def, _, List::EMPTY, a_args)),
+                Some(Shape::Aggregate(e_def, _, List::EMPTY, e_args)),
+            ) if a_def == e_def => self.relate_quantified_aggregate_output(
+                source,
+                binders,
+                (actual, a_args),
+                (expected, e_args),
+                next_depth,
+            ),
+            (Some(Shape::Tuple(a_fields)), Some(Shape::Tuple(e_fields))) => {
+                let types = &self.checker.typed.types;
+                let terms = &self.scratch.terms;
+                let count = terms.list_len(types, actual, a_fields);
+                if count != terms.list_len(types, expected, e_fields) {
+                    return Ok(false);
+                }
+                let pairs: Vec<_> = (0..count)
+                    .map(|index| {
+                        (
+                            terms.list_child(types, actual, a_fields, index),
+                            terms.list_child(types, expected, e_fields, index),
+                        )
+                    })
+                    .collect();
+                for (a_ty, e_ty) in pairs {
+                    if !self.relate_quantified_output_component(
+                        source, binders, a_ty, e_ty, next_depth,
+                    )? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    fn relate_quantified_aggregate_output(
+        &mut self,
+        source: Site,
+        binders: u32,
+        (actual, a_args): (Term, List),
+        (expected, e_args): (Term, List),
+        depth: u8,
+    ) -> Result<bool> {
         use declarations::generics::Argument;
-        let Shape::Aggregate(owner, _, regions, args) = shape else {
+
+        let types = &self.checker.typed.types;
+        let actual_args = self
+            .scratch
+            .terms
+            .item_arguments(types, actual, a_args)
+            .to_vec();
+        let expected_args = self
+            .scratch
+            .terms
+            .item_arguments(types, expected, e_args)
+            .to_vec();
+        if actual_args.len() != expected_args.len() {
+            return Ok(false);
+        }
+        for (a_arg, e_arg) in actual_args.into_iter().zip(expected_args) {
+            match (a_arg, e_arg) {
+                (Argument::Type(a_ty), Argument::Type(e_ty)) => {
+                    if !self
+                        .relate_quantified_output_component(source, binders, a_ty, e_ty, depth)?
+                    {
+                        return Ok(false);
+                    }
+                }
+                (Argument::Const(a_const), Argument::Const(e_const)) => {
+                    self.scratch
+                        .terms
+                        .unify_consts(a_const, e_const)
+                        .map_err(|failure| self.checker.error(source, failure.message()))?;
+                }
+                _ => return Ok(false),
+            }
+        }
+        Ok(true)
+    }
+
+    fn nominal_output_can_shorten(&self, term: Term, shape: Shape<Term>) -> bool {
+        matches!(shape, Shape::Aggregate(..)) && self.type_has_covariant_static(term, 8)
+    }
+
+    fn type_has_covariant_static(&self, term: Term, depth: u8) -> bool {
+        use declarations::generics::Argument;
+        if depth == 0 {
             return false;
-        };
+        }
         let crate_data = &self.checker.typed;
-        let Some(nominal) = crate_data.contracts.nominals.get(&owner) else {
-            return false;
-        };
         let types = &crate_data.types;
         let terms = &self.scratch.terms;
-        types
-            .region_lists
-            .get(regions)
-            .iter()
-            .enumerate()
-            .any(|(i, &region)| region == Region::Static && nominal.covariant_lifetime(i))
-            || terms
-                .item_arguments(types, term, args)
-                .iter()
-                .enumerate()
-                .any(|(i, &arg)| {
-                    matches!(
-                        arg,
-                        Argument::Type(arg)
-                            if matches!(
-                                terms.shape(types, terms.find_root(arg)),
-                                Some(Shape::Reference(_, Region::Static, _))
+        let root = terms.find_root(term);
+        match terms.shape(types, root) {
+            Some(Shape::Reference(mutable, region, referent)) => {
+                region == Region::Static
+                    || !mutable && self.type_has_covariant_static(referent, depth - 1)
+            }
+            Some(
+                Shape::Pointer(false, inner)
+                | Shape::Slice(inner)
+                | Shape::Array(inner, _)
+                | Shape::DependentArray(inner, _),
+            ) => self.type_has_covariant_static(inner, depth - 1),
+            Some(Shape::Tuple(fields)) => (0..terms.list_len(types, root, fields)).any(|index| {
+                self.type_has_covariant_static(
+                    terms.list_child(types, root, fields, index),
+                    depth - 1,
+                )
+            }),
+            Some(Shape::Aggregate(owner, _, regions, args)) => {
+                let Some(nominal) = crate_data.contracts.nominals.get(&owner) else {
+                    return false;
+                };
+                types
+                    .region_lists
+                    .get(regions)
+                    .iter()
+                    .enumerate()
+                    .any(|(i, &region)| region == Region::Static && nominal.covariant_lifetime(i))
+                    || terms
+                        .item_arguments(types, root, args)
+                        .iter()
+                        .enumerate()
+                        .any(|(i, &arg)| {
+                            matches!(
+                                arg,
+                                Argument::Type(arg)
+                                    if nominal.covariant_argument(i)
+                                        && self.type_has_covariant_static(arg, depth - 1)
                             )
-                    ) && nominal.covariant_argument(i)
-                })
+                        })
+            }
+            _ => false,
+        }
     }
 
     fn tuple_has_shared_reference(&self, term: Term, fields: List) -> bool {
@@ -2463,7 +2634,21 @@ impl Body<'_, '_> {
         binders: u32,
         map: &impl Fn(Region, u32) -> Option<Region>,
     ) -> Result<(Term, Vec<Term>)> {
-        let mut components = ComponentMap::default();
+        self.map_deferred_closure_signature_for(None, source, signature, binders, map)
+    }
+
+    fn map_deferred_closure_signature_for(
+        &mut self,
+        exporting: Option<ClosureId>,
+        source: Site,
+        signature: Term,
+        binders: u32,
+        map: &impl Fn(Region, u32) -> Option<Region>,
+    ) -> Result<(Term, Vec<Term>)> {
+        let mut components = ComponentMap {
+            exporting,
+            ..ComponentMap::default()
+        };
         self.scratch.substitutions.reset();
         let public =
             self.map_closure_function(source, signature, binders, 0, map, &mut components)?;
@@ -2556,12 +2741,13 @@ impl Body<'_, '_> {
                 .error(source, "closure signature has an unresolved lifetime")
         };
         if let Some(known) = known {
-            if self
-                .scratch
-                .region_types
-                .any_free_region(&self.checker.typed, known, |region| {
-                    map(region, depth).is_none()
-                })
+            if !components.allow_unresolved
+                && self
+                    .scratch
+                    .region_types
+                    .any_free_region(&self.checker.typed, known, |region| {
+                        map(region, depth).is_none()
+                    })
             {
                 return Err(unresolved());
             }
@@ -2574,9 +2760,17 @@ impl Body<'_, '_> {
             components.mapped.insert((term, depth), ty.into());
             return Ok(ty.into());
         }
+        let allow_unresolved = components.allow_unresolved;
+        let map_region = |region, depth| {
+            if allow_unresolved {
+                Ok(map(region, depth).unwrap_or(region))
+            } else {
+                map(region, depth).ok_or_else(unresolved)
+            }
+        };
         let (shape, children) = match shape {
             Some(Shape::Reference(mutable, region, child)) => {
-                let region = map(region, depth).ok_or_else(unresolved)?;
+                let region = map_region(region, depth)?;
                 let child = self.map_closure_component(source, child, depth, map, components)?;
                 (Shape::Reference(mutable, region, child), Vec::new())
             }
@@ -2604,18 +2798,40 @@ impl Body<'_, '_> {
                 // one more binder for the returned callable's signature,
                 // including when its result still has an inference hole.
                 let env = self.map_closure_component(source, storage, depth, map, components)?;
-                let nested = if let Some(Shape::Function { binders, .. }) = self.shape(signature).1
-                {
-                    self.map_closure_function(
+                let nested = match self.shape(signature).1 {
+                    Some(Shape::Function { binders, .. })
+                        if !allow_unresolved
+                            && components.exporting.is_some_and(|exporting| {
+                                id.0 < exporting.0 || id.0 & ClosureId::IMPORTED != 0
+                            }) =>
+                    {
+                        // A closure formed before the closure being exported
+                        // carries its creator's signature regions, matching the
+                        // concrete walk (`RegionUse::General`), which checks
+                        // only its environment while rewriting known regions.
+                        let mut nested_components = ComponentMap {
+                            exporting: components.exporting,
+                            allow_unresolved: true,
+                            ..ComponentMap::default()
+                        };
+                        self.map_closure_function(
+                            source,
+                            signature,
+                            binders,
+                            depth + 1,
+                            map,
+                            &mut nested_components,
+                        )?
+                    }
+                    Some(Shape::Function { binders, .. }) => self.map_closure_function(
                         source,
                         signature,
                         binders,
                         depth + 1,
                         map,
                         components,
-                    )?
-                } else {
-                    signature
+                    )?,
+                    _ => signature,
                 };
                 let ty = if storage == env && nested == signature {
                     term
@@ -2634,7 +2850,7 @@ impl Body<'_, '_> {
                 use declarations::generics::Argument;
                 let mut regions = self.checker.typed.types.region_lists.get(regions).to_vec();
                 for region in &mut regions {
-                    *region = map(*region, depth).ok_or_else(unresolved)?;
+                    *region = map_region(*region, depth)?;
                 }
                 let mut arguments = self.scratch.terms.deferred_arguments(arguments).to_vec();
                 for argument in &mut arguments {
@@ -2668,6 +2884,8 @@ impl Body<'_, '_> {
 struct ComponentMap {
     open: Vec<Term>,
     mapped: HashMap<(Term, u32), Term>,
+    exporting: Option<ClosureId>,
+    allow_unresolved: bool,
 }
 
 impl Scope {

@@ -460,7 +460,10 @@ impl Evaluation<'_, '_> {
         let value = self.pattern_place_value(place, source)?;
         let variant = match value {
             Value::Variant(variant) => variant,
-            Value::Product(_) => self.products.variant(value),
+            Value::Product(_) => self.products.variant(value).ok_or_else(|| {
+                self.checker
+                    .error(source, "constant discriminant requires an initialized enum")
+            })?,
             _ => {
                 return Err(self
                     .checker

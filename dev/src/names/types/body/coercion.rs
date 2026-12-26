@@ -151,6 +151,53 @@ impl Body<'_, '_> {
         }
     }
 
+    // An expected nominal type with rigid caller lifetimes can select the
+    // shape of an unconstrained generic call result (such as `collect` or
+    // `unwrap_or_default`) while leaving its regions free for the producer's
+    // obligations and the enclosing coercion's variance checks.
+    pub(super) fn fresh_result_hint(
+        &mut self,
+        site: Site,
+        callable: Option<Term>,
+        result: Term,
+        hint: Option<Term>,
+        keep_exact: bool,
+    ) -> Result<Option<Term>> {
+        let Some(hint) = hint else {
+            return Ok(None);
+        };
+        if !self.checker.for_lowir
+            || !self.checker.flow.regions
+            || keep_exact
+            || self.shape(result).1.is_some()
+            || self.uses_defining_result_context(hint, callable)
+        {
+            return Ok(Some(hint));
+        }
+        let (hint_root, Some(Shape::Aggregate(..))) = self.shape(hint) else {
+            return Ok(Some(hint));
+        };
+        let Some(ty) = hint_root.concrete() else {
+            return Ok(Some(hint));
+        };
+        if !self.checker.typed.types.has_regions(ty)
+            || self.checker.typed.types.contains_projection(ty)
+        {
+            return Ok(Some(hint));
+        }
+        let has_bound = self
+            .scratch
+            .region_types
+            .summary(&self.checker.typed, ty)
+            .free
+            .iter()
+            .any(|region| matches!(region, Region::Bound { depth: 0, .. }));
+        if !has_bound || self.scratch.region_types.exhausted {
+            return Ok(Some(hint));
+        }
+        Ok(Some(self.fresh_operand_regions(site, ty)?.into()))
+    }
+
     pub(super) fn coerce_call_argument(
         &mut self,
         actual: Term,
@@ -1098,6 +1145,21 @@ impl Body<'_, '_> {
             .infer_object_match(types, left, right)
             .map_err(|failure| self.checker.error(site, failure.message()))?;
         self.infer_object_results(site, left, right)?;
+        if !self.scratch.terms.is_deferred_object(right)
+            && let Some((subject, target)) = self.deferred_object_pair(left, right)
+        {
+            self.scratch
+                .terms
+                .infer_object_match(&self.checker.typed.types, subject, target)
+                .map_err(|failure| self.checker.error(site, failure.message()))?;
+            self.infer_object_results(site, subject, target)?;
+            if self.scratch.terms.is_deferred_object(target) {
+                self.scratch
+                    .terms
+                    .finish_known(&mut self.checker.typed.types, target)
+                    .map_err(|failure| self.checker.error(site, failure.message()))?;
+            }
+        }
         for term in [left, right] {
             if self.scratch.terms.is_deferred_object(term) {
                 self.scratch

@@ -255,6 +255,7 @@ impl CleanupDemand {
     }
 
     fn prepare_replayed_storage(checker: &mut Checker<'_>, owner: TypeId) -> Result<()> {
+        checker.prepare_storage_use(owner)?;
         let typed = &checker.typed;
         if matches!(typed.types.get(owner), Shape::Aggregate(.., arguments) if arguments != List::EMPTY)
             && !typed.types.has_parameters(owner)

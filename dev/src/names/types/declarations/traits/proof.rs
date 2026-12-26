@@ -963,45 +963,13 @@ impl TraitProof {
             // nominal. Structural drop glue supplies no trait evidence.
             return Ok(Outcome::Proven(Evidence::Builtin));
         }
-        if let (Some(key), Some(language)) = (key, checker.constant_language.as_deref()) {
-            let definition = Some(key.definition);
-            let types = &checker.typed.types;
-            let formed = |require_sized| {
-                (if require_sized {
-                    types.sized(key.subject)
-                } else {
-                    types.well_formed(key.subject)
-                }) || types.has_parameters(key.subject)
-                    && assumptions.implied.iter().any(|&(_, premise)| {
-                        matches!(premise, Predicate::Capability(_, capability, _)
-                            if capability.implies(regions::Capability::Sized))
-                    })
-                    && checker
-                        .typed
-                        .storage_formation([(key.subject, require_sized)], |ty| {
-                            assumptions.implied.iter().any(|&(_, premise)| {
-                                matches!(premise, Predicate::Capability(subject, capability, _)
-                                    if subject == ty && capability.implies(regions::Capability::Sized))
-                            })
-                        })
-            };
-            let builtin = if definition == language.sized {
-                formed(true)
-            } else {
-                // The ordinary Destruct trait holds for every well-formed
-                // type. Const contexts check the qualification separately.
-                (definition == language.pointee_sized
-                    || definition == language.destruct
-                    || definition == language.meta_sized && !types.foreign_tail(key.subject))
-                    && formed(false)
-            };
-            if builtin && key.arguments == List::EMPTY && key.lifetimes == List::EMPTY {
+        if let Some(key) = key {
+            if conditions::proves_builtin_sizing(checker, source, assumptions, key)? {
                 return Ok(Outcome::Proven(Evidence::Builtin));
             }
-        } else if key.is_none() && callable::proves_closure_destruct(checker, terms, goal) {
+        } else if callable::proves_closure_destruct(checker, terms, goal) {
             return Ok(Outcome::Proven(Evidence::Builtin));
-        } else if key.is_none()
-            && !goal.assumption_only
+        } else if !goal.assumption_only
             && let Some(language) = checker.constant_language.as_deref()
             && [
                 language.pointee_sized,
@@ -1040,6 +1008,7 @@ impl TraitProof {
                         | Shape::Pointer(..)
                         | Shape::Item(..)
                         | Shape::Closure(..)
+                        | Shape::Function { .. }
                 )
             ) {
                 // Complete the type's inferred arguments before checking its
@@ -1139,7 +1108,7 @@ impl TraitProof {
             // this exact capture has not been published in the caller yet.
             matches!(
                 types.get(ty),
-                Shape::Primitive(_) | Shape::Parameter(..) | Shape::Opaque(..)
+                Shape::Primitive(_) | Shape::Parameter(..) | Shape::Opaque(..) | Shape::Object(..)
             ) || !types.has_regions(ty) && matches!(types.get(ty), Shape::Projection(..))
         });
         let candidates = if goal.assumption_only || rigid_subject {
@@ -2148,10 +2117,18 @@ impl TraitProof {
             },
         )?;
         let header = implementation.application;
+        let mut deferred_projections = Vec::new();
         let HeaderMatch {
             mut arguments,
             lifetimes,
-        } = match self.match_header((checker, source, terms), goal, header, input, None)? {
+        } = match self.match_header(
+            (checker, source, terms),
+            goal,
+            header,
+            input,
+            None,
+            (input.mode == HeaderMode::Required).then_some(&mut deferred_projections),
+        )? {
             Ok(_) if input.mode == HeaderMode::OpenDeref => {
                 return Ok(input.receiver_outcome(terms, checkpoint));
             }
@@ -2162,31 +2139,23 @@ impl TraitProof {
             Err(failure) => return Ok(Self::header_outcome(failure)),
         };
         let header_equations = self.equalities.len();
-        let inferred_negative = match self.check_conditions(
+        let conditions = match self.check_implementation_conditions(
             (checker, source, terms),
             assumptions,
-            (
-                implementation.owner,
-                ConditionSite::Implementation {
-                    goal,
-                    probing: !commit,
-                    grouped: commit
-                        && self.body_condition_mode.is_some()
-                        && (self.depth == 1
-                            || self
-                                .implementation_conditions
-                                .as_ref()
-                                .is_some_and(|work| work.in_scope())),
-                },
-            ),
-            &lifetimes,
-            &mut arguments,
+            (goal, implementation.owner, commit),
+            (input, header),
+            (&lifetimes, &mut arguments, &mut deferred_projections),
         )? {
+            Ok(conditions) => conditions,
+            Err(outcome) => return Ok(outcome),
+        };
+        let inferred_negative = match conditions {
             Conditions::Complete => false,
             Conditions::Pending
-                if checker
-                    .graph
-                    .policy_flag(implementation.owner, crate::names::api_policy::NEGATIVE)
+                if deferred_projections.is_empty()
+                    && checker
+                        .graph
+                        .policy_flag(implementation.owner, crate::names::api_policy::NEGATIVE)
                     && checker.owner_predicates(implementation.owner).is_empty()
                     && refutation::covers_open_arguments(
                         checker,
@@ -2307,6 +2276,7 @@ impl TraitProof {
             applied,
             HeaderInputs::default(),
             None,
+            None,
         );
         if let Some((checkpoint, equalities)) = checkpoint {
             let retain = matches!(matched, Ok(Ok(_)));
@@ -2349,6 +2319,7 @@ impl TraitProof {
                     normalized,
                     HeaderInputs::default(),
                     None,
+                    None,
                 )?;
             }
         }
@@ -2382,6 +2353,7 @@ impl TraitProof {
         header: Application,
         inputs: HeaderInputs<'_>,
         caller_scope: Option<(u32, Vec<Region>)>,
+        deferred: Option<&mut Vec<DeferredProjection>>,
     ) -> Result<std::result::Result<HeaderMatch, Failure>> {
         let owner = inputs.owner;
         let universals = inputs.universals;
@@ -2576,7 +2548,14 @@ impl TraitProof {
         };
         if !projections.is_empty() {
             let context = (checker, source, terms);
-            return self.match_projected_header(context, inputs, goal.origin, applied, projections);
+            return self.match_projected_header(
+                context,
+                inputs,
+                goal.origin,
+                applied,
+                projections,
+                deferred,
+            );
         }
         Ok(Ok(applied))
     }
@@ -2640,6 +2619,7 @@ impl TraitProof {
             implementation.application,
             input,
             caller_scope,
+            None,
         );
         let result = if input.mode != HeaderMode::Required
             && matches!(&result, Ok(Ok(_)))

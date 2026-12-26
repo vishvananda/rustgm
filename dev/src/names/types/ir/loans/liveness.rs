@@ -229,7 +229,7 @@ impl Liveness {
                 _ => return Ok(()),
             },
             Rvalue::Constrain(_) => match cx.types.get(value.ty) {
-                Shape::Tuple(_) | Shape::Aggregate(..) => value.ty,
+                Shape::Tuple(_) | Shape::Aggregate(..) | Shape::DependentArray(..) => value.ty,
                 Shape::Array(_, length) if length != [0, 0] => value.ty,
                 _ => return Ok(()),
             },

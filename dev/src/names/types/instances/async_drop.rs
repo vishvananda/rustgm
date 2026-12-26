@@ -257,6 +257,7 @@ impl Selection {
         self.prepare_async_drop_child_storage(checker, site, frame)?;
         checker.require_poll_contract(site)?;
         self.select_intrinsic(
+            &mut checker.typed.types,
             def,
             item,
             Intrinsic {
@@ -359,6 +360,7 @@ impl Selection {
         checker.require_poll_contract(site)?;
         self.select_async_drop_components(checker, site, (def, signature), frame)?;
         self.select_intrinsic(
+            &mut checker.typed.types,
             def,
             item,
             Intrinsic {

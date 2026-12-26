@@ -313,9 +313,17 @@ impl Evaluation<'_, '_> {
         let previous_fault = std::mem::take(&mut self.outcome.runtime_fault);
         let result = match &inline.payload {
             InlinePayload::Body(body) => body.execute_constant(self, source, &[], steps),
-            InlinePayload::Value(graph) => graph
-                .materialize(&self.checker.typed, self.products.storage(false))
-                .map_err(|message| self.checker.error(source, message)),
+            InlinePayload::Value(graph) => {
+                if let query::Access::Query(checker) | query::Access::Complete(checker) =
+                    &mut self.checker
+                {
+                    let types: Vec<_> = graph.storage_types().collect();
+                    checker.prepare_value_graph_types(&types)?;
+                }
+                graph
+                    .materialize(&self.checker.typed, self.products.storage(false))
+                    .map_err(|message| self.checker.error(source, message))
+            }
             InlinePayload::EmptyPromotion => {
                 Ok(self.products.storage(false).pack(None, std::iter::empty()))
             }
@@ -439,6 +447,17 @@ impl Evaluation<'_, '_> {
     ) -> Result<Value> {
         if let Some(&value) = self.checker.typed.imported_constants.get(&def) {
             return Ok(self.imported_constant_value(value));
+        }
+        if let query::Access::Query(checker) | query::Access::Complete(checker) = &mut self.checker
+        {
+            let types = checker
+                .typed
+                .imported_value_graphs
+                .get(&def)
+                .map(|values| values.storage_types().collect::<Vec<_>>());
+            if let Some(types) = types {
+                checker.prepare_value_graph_types(&types)?;
+            }
         }
         let typed = &self.checker.typed;
         let values = typed.imported_value_graphs.get(&def).ok_or_else(|| {
@@ -649,6 +668,7 @@ impl Checker<'_> {
     ) -> Result<Vec<(Site, Value)>> {
         let mut values = Vec::new();
         if self.typed.imported_bodies.is_empty() {
+            self.prepare_retained_constant_storage()?;
             return Ok(values);
         }
         let demanded = |typed: &TypedCrate, def| {
@@ -662,6 +682,7 @@ impl Checker<'_> {
             .iter()
             .position(|instance| demanded(&self.typed, instance.def).is_some())
         else {
+            self.prepare_retained_constant_storage()?;
             return Ok(values);
         };
         let mut data = self.typed.data.take().unwrap_or_default();
@@ -730,6 +751,7 @@ impl Checker<'_> {
         data.products = evaluation.products;
         self.typed.data = Some(data);
         self.prepare_applications()?;
+        self.prepare_retained_constant_storage()?;
         Ok(values)
     }
 }

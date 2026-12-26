@@ -461,7 +461,7 @@ impl Body<'_, '_> {
                     && let Some(owner) = self.checker.generics.parameter_owner(dest)
                     && owner != template.owner
                 {
-                    selected.push(member);
+                    selected.push((member, dest));
                 }
             }
         }
@@ -480,7 +480,8 @@ impl Body<'_, '_> {
                 .map_err(|failure| self.checker.error(source, failure.message()))?
         {
             let mut stored = Vec::new();
-            for member in selected {
+            let mut items = Vec::with_capacity(selected.len());
+            for (member, dest) in selected {
                 let projection = self.checker.typed.types.intern(Shape::Projection(
                     member,
                     operand,
@@ -495,10 +496,32 @@ impl Body<'_, '_> {
                         .summary(&self.checker.typed, item)
                         .free,
                 );
+                items.push((item, dest));
             }
             self.infer_storage_write(owner, source, actual, expected, Some(&stored))?;
             if self.scratch.terms.root(expected) != expected {
                 return Ok(());
+            }
+            // When the projected element's lifetime comes from a nested
+            // closure's shortened output rather than the iterator's own type
+            // arguments, infer the captured container's parameter directly.
+            for (item, dest) in items {
+                let dest_term = {
+                    let types = &self.checker.typed.types;
+                    let args =
+                        self.scratch
+                            .terms
+                            .item_arguments(types, template.item, template.arguments);
+                    match self.function_argument(template.owner, args, dest) {
+                        Some(Argument::Type(term)) => Some(self.scratch.terms.root(term)),
+                        _ => None,
+                    }
+                };
+                if let Some(dest_term) = dest_term
+                    && self.scratch.terms.variable_class(dest_term) == Some(Class::Any)
+                {
+                    self.infer_storage_write(owner, source, item.into(), dest_term, None)?;
+                }
             }
         }
         let Some(actual) = actual.concrete() else {
@@ -2101,10 +2124,10 @@ impl Body<'_, '_> {
             Some(Shape::Aggregate(..)) => true,
             // A borrowed collection, array, slice, or tuple can supply
             // a producer whose element is still open, such as
-            // `IntoIterator<Item = Elem>` for `&[1, 2, 3]`.
+            // `IntoIterator<Item = Elem>` or `Stream<Token = u8>` for `&[0]`.
             Some(Shape::Reference(_, _, referent)) => {
                 !subject_ref
-                    && infer_destination
+                    && infer_arguments
                     && (terms.is_aggregate_reference(types, root)
                         || matches!(
                             terms.shape(types, terms.find_root(referent)),
@@ -2317,9 +2340,9 @@ impl Body<'_, '_> {
                 (Some(expected), Shape::Reference(actual, _, inner)) if actual == expected => inner,
                 _ => continue,
             };
-            if !types.contains_projection(normal)
-                && let Some([normal]) =
-                    rebase_callable_types(types, &mut self.scratch.substitutions, [normal], depth)
+            if let Some([normal]) =
+                rebase_callable_types(types, &mut self.scratch.substitutions, [normal], depth)
+                && self.can_infer_projected_equation(source, normal, result, formal.is_some())?
             {
                 self.relate(result, normal.into(), Relation::Equal, source)?;
             }
@@ -2537,12 +2560,12 @@ impl Body<'_, '_> {
     pub(super) fn defer_call_result_hint(
         &mut self,
         site: Site,
-        result: Term,
+        (signature, parameters, result): (Term, store::List, Term),
         hint: Option<Term>,
         closure_input: bool,
     ) -> Result<(bool, bool)> {
         let unsize = if let Some(hint) = hint {
-            self.unsizing_result_hint(site, result, hint)?
+            self.unsizing_call_result_hint(site, result, hint, signature, parameters)?
         } else {
             false
         };
@@ -2594,6 +2617,90 @@ impl Body<'_, '_> {
             }
         }
         self.apply_call_result_context(site, callee, callable, result, hint, constructor)
+    }
+
+    pub(super) fn finish_call_result_context(
+        &mut self,
+        (site, callee): (Site, Site),
+        (callable, result, hint): (Option<Term>, Term, Option<Term>),
+        (after_projection, unsize, constructor): (bool, bool, bool),
+        closure_input: bool,
+    ) -> Result<()> {
+        if after_projection {
+            self.apply_late_call_result_context(
+                (site, callee),
+                (callable, result),
+                hint,
+                (unsize, constructor),
+            )?;
+        }
+        self.apply_reference_result_context(
+            site,
+            (callable, result),
+            hint,
+            constructor || closure_input,
+        )
+    }
+
+    /// Constrain an open pointee in a reference return type such as `&?Dst` or
+    /// `&mut ?Dst` from the expected reference type once arguments have settled.
+    /// The outer borrow lifetime is left to the enclosing coercion, and regions
+    /// inside the pointee are freshened so covariance and invariance are still
+    /// checked at the enclosing site.
+    fn apply_reference_result_context(
+        &mut self,
+        site: Site,
+        (callable, result): (Option<Term>, Term),
+        hint: Option<Term>,
+        defer: bool,
+    ) -> Result<()> {
+        let Some(hint) = hint else { return Ok(()) };
+        if defer || self.uses_defining_result_context(hint, callable) {
+            return Ok(());
+        }
+        let (
+            Some(Shape::Reference(actual_mut, _, actual_referent)),
+            Some(Shape::Reference(expected_mut, _, expected_referent)),
+        ) = (self.shape(result).1, self.shape(hint).1)
+        else {
+            return Ok(());
+        };
+        if !actual_mut && expected_mut {
+            return Ok(());
+        }
+        let (referent, referent_shape) = self.shape(actual_referent);
+        if referent_shape.is_some()
+            || self.scratch.terms.variable_class(referent) != Some(Class::Any)
+        {
+            return Ok(());
+        }
+        let (expected, expected_shape) = self.shape(expected_referent);
+        if expected_shape.is_none() {
+            return Ok(());
+        }
+        let target = if let Some(ty) = expected.concrete() {
+            let types = &self.checker.typed.types;
+            if types.contains_projection(ty) || matches!(types.get(ty), Shape::Opaque(..)) {
+                return Ok(());
+            }
+            if types.has_regions(ty) {
+                self.fresh_operand_regions(site, ty)?.into()
+            } else {
+                ty.into()
+            }
+        } else {
+            if !matches!(expected_shape, Some(Shape::Slice(element)) if self.shape(element).1.is_none())
+                || self
+                    .scratch
+                    .terms
+                    .mentions(&self.checker.typed.types, referent, expected)
+                    .map_err(|failure| self.checker.error(site, failure.message()))?
+            {
+                return Ok(());
+            }
+            expected
+        };
+        self.unify(referent, target, site)
     }
 
     pub(super) fn apply_call_result_context(

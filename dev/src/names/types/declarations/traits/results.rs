@@ -1263,6 +1263,10 @@ impl ResultFormation {
             let mut ty = ty;
             if checker.typed.types.contains_projection(ty) {
                 assumptions.normalize_equations(checker, site, std::slice::from_mut(&mut ty), 0)?;
+                if checker.typed.types.contains_projection(ty) {
+                    ty =
+                        solver.normalize_declaration_type(checker, site, assumptions, ty, proof)?;
+                }
             }
             if !checker.typed.types.well_formed(ty) {
                 return Err(checker.error(site, "associated type definition must be well-formed"));

@@ -2250,7 +2250,11 @@ impl Checker<'_> {
                     })
                     .then_some(receiver)
             });
+            // Course PA21 rejects instantiating raw quantified premises for
+            // projected receivers in impl headers (`raw-environment-premise`).
+            // Hosted/source-sysroot builds allow them as rustc does.
             let impl_header = (self.for_lowir || self.inspect_generics)
+                && !self.graph.has_source_sysroot()
                 && self.graph.def(owner).kind == Kind::SelfType
                 && matches!(self.item(source).kind, ItemKind::Impl { .. });
             let method = method_sources

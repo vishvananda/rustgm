@@ -142,14 +142,17 @@ impl<'g> Checker<'g> {
         self.metadata_work.as_ref().is_some_and(|work| {
             work.impl_candidates(definition, Some(ImplHead::Nominal(head)))
                 .into_iter()
-                .any(|rows| !rows.is_empty())
+                .flatten()
+                .any(|row| work.is_linked(row.krate as usize))
         })
     }
 
     pub(in crate::names::types) fn has_pending_impl_buckets(&self, definition: DefId) -> bool {
         self.metadata_work.as_ref().is_some_and(|work| {
             !work.loaded_buckets.contains(&(definition, None))
-                && !work.impl_candidates(definition, None)[0].is_empty()
+                && work.impl_candidates(definition, None)[0]
+                    .iter()
+                    .any(|row| work.is_linked(row.krate as usize))
         })
     }
 
@@ -285,6 +288,9 @@ impl<'g> Checker<'g> {
             }
             for row in group {
                 let krate = row.krate as usize;
+                if !work.is_linked(krate) {
+                    continue;
+                }
                 let mut input = DeclarationReader {
                     row: work.artifact(krate).row(&row.bytes),
                     work,

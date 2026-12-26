@@ -16,7 +16,7 @@ type CallableOutputInputs<'a> = (
 );
 
 enum ProjectionDeduction<'a> {
-    Premise(Option<&'a mut bool>),
+    Premise(&'a mut bool),
     Parameter,
     Preview,
     BeforeCallableMatch(&'a mut Vec<DeferredProjection>),
@@ -217,13 +217,19 @@ impl TraitProof {
                 );
                 if is_closure {
                     // A nested closure can supply I in for<'a> FnMut(&'a mut I).
-                    // Rebase the known referent into the caller of this bound,
-                    // just as for a generic function item on the other side.
+                    // Rebase the known referent into the caller of this bound
+                    // in either direction.
                     Self::infer_item_referents(
                         &mut checker.typed.types,
                         terms,
                         expected,
                         signature,
+                    )?;
+                    Self::infer_item_referents(
+                        &mut checker.typed.types,
+                        terms,
+                        signature,
+                        expected,
                     )?;
                 } else {
                     Self::infer_item_referents(
@@ -234,12 +240,14 @@ impl TraitProof {
                     )?;
                     Self::open_dispatched_aggregate_referents(checker, terms, signature, expected)?;
                 }
-                if Self::infer_outer_item_result(
-                    &mut checker.typed.types,
-                    terms,
-                    signature,
-                    expected,
-                )? {
+                if Self::infer_caller_result(&mut checker.typed.types, terms, signature, expected)?
+                    || Self::infer_outer_item_result(
+                        &mut checker.typed.types,
+                        terms,
+                        signature,
+                        expected,
+                    )?
+                {
                     return Ok(());
                 }
             }
@@ -366,6 +374,63 @@ impl TraitProof {
             }
         }
         Ok(())
+    }
+
+    // When a deferred signature stores its open result in the caller's frame
+    // (`ShapeWithCallerChild`), rebase a concrete expected result out of the
+    // callback's binder before relating so finishing does not double-lift it.
+    fn infer_caller_result(
+        types: &mut store::Types,
+        terms: &mut Terms,
+        actual: Term,
+        expected: Term,
+    ) -> std::result::Result<bool, Failure> {
+        use super::super::generics::rebase_callable_types;
+        use regions::substitute::Substituter;
+
+        let actual = terms.find_root(actual);
+        if actual.concrete().is_some() || !terms.has_caller_child(actual) {
+            return Ok(false);
+        }
+        let expected = terms.find_root(expected);
+        let (
+            Some(Shape::Function {
+                binders, result, ..
+            }),
+            Some(Shape::Function {
+                binders: required,
+                result: output,
+                ..
+            }),
+        ) = (terms.shape(types, actual), terms.shape(types, expected))
+        else {
+            return Ok(false);
+        };
+        if binders != required {
+            return Ok(false);
+        }
+        let Some(ty) = terms.finish_known(types, output)? else {
+            return Ok(false);
+        };
+        if !types.has_regions(ty) {
+            return Ok(false);
+        }
+        let Some([caller]) = rebase_callable_types(types, &mut Substituter::default(), [ty], 1)
+        else {
+            return Ok(false);
+        };
+        if caller == ty {
+            return Ok(false);
+        }
+        terms.relate(
+            types,
+            actual,
+            expected,
+            Relation::CallableInference { inputs_only: true },
+            true,
+        )?;
+        terms.relate(types, result, caller.into(), Relation::TraitEqual, true)?;
+        Ok(true)
     }
 
     // An associated result can already have been resolved under the
@@ -624,7 +689,7 @@ impl TraitProof {
         result.map(|_| ())
     }
 
-    fn equate_previewed_results(
+    pub(in crate::names::types) fn equate_previewed_results(
         checker: &mut Checker<'_>,
         source: Site,
         terms: &mut Terms,
@@ -688,11 +753,11 @@ impl TraitProof {
             (lifetimes, arguments),
             (None, Some(&mut projections)),
         )?;
-        // In <I::Item as Pair>::Left: Read<E>, the adapter may
-        // already expose a pair of open types. Let the outer premise
-        // infer their parameters. A preview still owes a full proof
-        // after those inputs settle.
-        let deduction = ProjectionDeduction::Premise((projections.len() > 1).then_some(complete));
+        // Preview open projections in a premise (such as `R::Target: TryRng`
+        // or `<I::Item as Pair>::Left: Read<E>`) so impossible candidates can
+        // be ruled out and outer premises can infer open parameters. A preview
+        // still owes a full proof after those inputs settle.
+        let deduction = ProjectionDeduction::Premise(complete);
         let status = self.complete_deduction_projections(
             checker,
             source,
@@ -1073,6 +1138,7 @@ impl TraitProof {
         origin: Option<GoalOrigin>,
         applied: super::HeaderMatch,
         projections: Vec<DeferredProjection>,
+        deferred: Option<&mut Vec<DeferredProjection>>,
     ) -> Result<std::result::Result<super::HeaderMatch, Failure>> {
         // An open trait argument can delay matching a header such as
         // Read<I, (O, I::Part)> for Taken<F, I, O>. The receiver may
@@ -1134,14 +1200,163 @@ impl TraitProof {
             preview?;
         }
         self.match_header_projections(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             inputs.assumptions.unwrap_or(&Assumptions::default()),
             projections,
             inputs.mode == super::HeaderMode::OpenDeref,
+            deferred,
         )
         .map(|result| result.map(|()| applied))
+    }
+
+    pub(super) fn check_implementation_conditions(
+        &mut self,
+        (checker, source, terms): ProofContext<'_, '_>,
+        assumptions: &Assumptions,
+        (goal, owner, commit): (&Goal, DefId, bool),
+        (input, header): (super::HeaderInputs<'_>, Application),
+        (lifetimes, arguments, deferred): (
+            &[Region],
+            &mut [Argument],
+            &mut Vec<DeferredProjection>,
+        ),
+    ) -> Result<std::result::Result<Conditions, Outcome>> {
+        let grouped = commit
+            && self.body_condition_mode.is_some()
+            && (self.depth == 1
+                || self
+                    .implementation_conditions
+                    .as_ref()
+                    .is_some_and(|work| work.in_scope()));
+        let site = || {
+            (
+                owner,
+                super::ConditionSite::Implementation {
+                    goal,
+                    probing: !commit,
+                    grouped,
+                },
+            )
+        };
+        let mut conditions = self.check_conditions(
+            (checker, source, terms),
+            assumptions,
+            site(),
+            lifetimes,
+            arguments,
+        )?;
+        if !deferred.is_empty() && matches!(conditions, Conditions::Complete | Conditions::Pending)
+        {
+            let mut remaining = Vec::new();
+            let pending = std::mem::take(deferred);
+            let resolved = self.match_header_projections(
+                (checker, source, terms),
+                assumptions,
+                pending,
+                false,
+                matches!(conditions, Conditions::Pending).then_some(&mut remaining),
+            )?;
+            match resolved {
+                Ok(()) if matches!(conditions, Conditions::Pending) && remaining.is_empty() => {
+                    conditions = self.check_conditions(
+                        (checker, source, terms),
+                        assumptions,
+                        site(),
+                        lifetimes,
+                        arguments,
+                    )?;
+                }
+                Ok(()) => {
+                    if commit
+                        && matches!(conditions, Conditions::Pending)
+                        && !remaining.is_empty()
+                        && self.premise_binders == 0
+                        && (input.universals == 0 || self.next_witness.is_none())
+                        && self
+                            .quantified_witnesses
+                            .as_ref()
+                            .is_none_or(|witnesses| witnesses.depth == 0)
+                    {
+                        Self::preview_deferred_header_projections(
+                            checker,
+                            source,
+                            terms,
+                            assumptions,
+                            &remaining,
+                        )?;
+                    }
+                }
+                Err(Failure::Unresolved) if input.infers_argument(checker, terms, goal, header) => {
+                    return Ok(Err(Outcome::Partial));
+                }
+                Err(failure) => return Ok(Err(Self::header_outcome(failure))),
+            }
+            *deferred = remaining;
+        }
+        Ok(Ok(conditions))
+    }
+
+    // A uniquely selected impl whose header projects an argument with open
+    // inference variables, such as `From<(A, B)> for Zip<(A::IntoIter, B::IntoIter)>`,
+    // can still expose those projected shapes so downstream consumers and
+    // numeric fallback see the real inputs while the full proof stays pending.
+    fn preview_deferred_header_projections(
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        deferred: &[DeferredProjection],
+    ) -> Result<()> {
+        if !checker.for_lowir
+            || checker.inspect_traits
+            || deferred
+                .iter()
+                .any(|request| request.depth != 0 || request.family.is_some())
+        {
+            return Ok(());
+        }
+        let checkpoint = terms.checkpoint();
+        let types = checker.typed.types.checkpoint();
+        let revision = checker.type_publication_revision();
+        let projections = deferred
+            .iter()
+            .map(|request| DeferredProjection {
+                member: request.member,
+                original: request.original,
+                depth: request.depth,
+                subject: request.subject,
+                regions: request.regions,
+                arguments: request.arguments.clone(),
+                result: request.result,
+                family: None,
+            })
+            .collect();
+        let preview = projections::LocalProjections::preview_projection_shapes(
+            (&mut Self::default(), false),
+            checker,
+            (source, 0),
+            terms,
+            Some(assumptions),
+            projections,
+        );
+        let bound = if matches!(preview, Ok(true)) {
+            deferred.iter().try_fold(false, |escaped, request| {
+                if escaped {
+                    Ok(true)
+                } else {
+                    terms.has_free_bound_regions(&checker.typed.types, request.result)
+                }
+            })
+        } else {
+            Ok(false)
+        };
+        let retain = matches!(preview, Ok(true)) && matches!(bound, Ok(false));
+        terms.resolve_checkpoint(checkpoint, retain);
+        if !retain && revision == checker.type_publication_revision() {
+            checker.typed.types.rewind(types);
+        }
+        bound.map_err(|failure| checker.error(source, failure.message()))?;
+        preview.map(|_| ())
     }
 
     pub(in crate::names::types::declarations::traits) fn preview_associated_parameters(
@@ -1658,7 +1873,7 @@ impl TraitProof {
                     deduction,
                     ProjectionDeduction::Parameter
                         | ProjectionDeduction::Preview
-                        | ProjectionDeduction::Premise(Some(_))
+                        | ProjectionDeduction::Premise(_)
                 ) && Self::preview_deferred_deduction(
                     checker,
                     source,
@@ -1669,7 +1884,7 @@ impl TraitProof {
                         ..request
                     },
                 )? {
-                    if let ProjectionDeduction::Premise(Some(complete)) = &mut deduction {
+                    if let ProjectionDeduction::Premise(complete) = &mut deduction {
                         **complete = false;
                     }
                     continue;
@@ -1873,7 +2088,7 @@ impl TraitProof {
             evidence,
             family,
         )?;
-        if assumed
+        if (assumed || checker.for_lowir)
             && let Some(ty) = output
             && checker.typed.types.contains_projection(ty)
         {

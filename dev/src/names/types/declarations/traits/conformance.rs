@@ -1228,7 +1228,11 @@ impl Conformance {
         roots: &mut [TypeId],
         (solver, proof): (&mut TraitProof, &mut regions::Proof),
     ) -> Result<()> {
+        // Course PA21 keeps projected owner premises out of method conformance
+        // when the trait method adds its own clauses (`cond-method-bound`).
+        // Hosted/source-sysroot builds carry the impl header's full premises.
         let restricted = (checker.for_lowir || checker.inspect_generics)
+            && !checker.graph.has_source_sysroot()
             && !self.promises.is_empty()
             && checker
                 .owner_predicates(implementation.owner)

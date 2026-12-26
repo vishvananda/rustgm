@@ -2792,12 +2792,29 @@ impl Annotation<'_, '_> {
                 .checker
                 .error(constraint, "associated constraints require a trait bound"));
         }
+        let elide_lifetimes = self.local
+            || match self.frames.last().map(|frame| frame.mode) {
+                Some(
+                    LifetimeMode::Input
+                    | LifetimeMode::Output
+                    | LifetimeMode::ClosureContextInput
+                    | LifetimeMode::ClosureOutput
+                    | LifetimeMode::Local,
+                ) => true,
+                None => self.elision.static_lifetime,
+                Some(
+                    LifetimeMode::ImplHeader
+                    | LifetimeMode::Static
+                    | LifetimeMode::Alias
+                    | LifetimeMode::Predicate,
+                ) => false,
+            };
         self.lower_trait_goal(
             site,
             subject,
             definition,
             arguments,
-            (&[], RegionOrigin::Annotation, self.local),
+            (&[], RegionOrigin::Annotation, elide_lifetimes),
             Some(source),
         )
     }

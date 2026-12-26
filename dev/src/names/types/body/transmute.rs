@@ -1,6 +1,15 @@
+use super::super::aggregates::Aggregates;
 use super::super::declarations::generics::Argument;
-use super::super::store::{List, ObjectBound, Types};
+use super::super::store::{List, ObjectBound, Types, UNIT};
 use super::{Body, DefId, HashSet, Primitive, Result, Shape, Site, TypeId};
+use crate::names::source_bindings::Role;
+
+#[derive(Clone, Copy)]
+enum PointerTail {
+    Thin,
+    Wide,
+    Symbolic(TypeId),
+}
 
 impl Body<'_, '_> {
     pub(super) fn finish_transmute_calls(&mut self) -> Result<()> {
@@ -29,7 +38,11 @@ impl Body<'_, '_> {
                     &self.checker.typed.types,
                     normalized_input,
                     normalized_result,
-                ) {
+                ) && !self.same_generic_pointer_transmute(
+                    site,
+                    normalized_input,
+                    normalized_result,
+                )? {
                     self.checker
                         .transmute_uses
                         .get_or_insert_with(Box::default)
@@ -69,6 +82,224 @@ impl Body<'_, '_> {
         }
         Ok(())
     }
+
+    /// Generic pointers/references (or transparent wrappers around them, such as
+    /// `NonNull<T>`, `Pin<&mut T>`, or `Option<&mut T>`) have identical size in
+    /// every instantiation when their pointees share the same unsized tail
+    /// metadata (for example `&mut T` and `&mut Strategy<T, E>` where `T` is the
+    /// unsized tail of `Strategy`).
+    fn same_generic_pointer_transmute(
+        &mut self,
+        site: Site,
+        from: TypeId,
+        to: TypeId,
+    ) -> Result<bool> {
+        let types = &self.checker.typed.types;
+        if ![from, to]
+            .into_iter()
+            .any(|ty| types.has_parameters(ty) || types.contains_projection(ty))
+        {
+            return Ok(false);
+        }
+        let (Some(from_pointee), Some(to_pointee)) = (
+            self.transparent_pointer_pointee(site, from)?,
+            self.transparent_pointer_pointee(site, to)?,
+        ) else {
+            return Ok(false);
+        };
+        let (Some(left), Some(right)) = (
+            self.pointer_metadata_tail(site, from_pointee)?,
+            self.pointer_metadata_tail(site, to_pointee)?,
+        ) else {
+            return Ok(false);
+        };
+        Ok(match (left, right) {
+            (PointerTail::Thin, PointerTail::Thin) | (PointerTail::Wide, PointerTail::Wide) => true,
+            (PointerTail::Symbolic(a), PointerTail::Symbolic(b)) => {
+                same_erased_type(&self.checker.typed.types, a, b)
+            }
+            _ => false,
+        })
+    }
+
+    fn transparent_pointer_pointee(&mut self, site: Site, ty: TypeId) -> Result<Option<TypeId>> {
+        let ty = self.normalize_required_type(site, ty)?;
+        let ty = self.checker.typed.types.storage_base(ty);
+        if let Shape::Aggregate(def, _, _, args) = self.checker.typed.types.get(ty)
+            && self.checker.graph.role(Role::Option) == Some(def)
+            && let &[Argument::Type(inner)] = self.checker.typed.types.arguments.get(args)
+        {
+            return self.pointer_pointee(site, inner.canonical_type(), true);
+        }
+        self.pointer_pointee(site, ty, false)
+    }
+
+    fn pointer_pointee(
+        &mut self,
+        site: Site,
+        mut ty: TypeId,
+        require_non_null: bool,
+    ) -> Result<Option<TypeId>> {
+        let mut non_null = !require_non_null;
+        for _ in 0..128 {
+            ty = self.normalize_required_type(site, ty)?;
+            ty = self.checker.typed.types.storage_base(ty);
+            match self.checker.typed.types.get(ty) {
+                Shape::Reference(_, _, pointee) => return Ok(Some(pointee)),
+                Shape::Pointer(_, pointee) => return Ok(non_null.then_some(pointee)),
+                Shape::Opaque(..) => {
+                    let Some(hidden) = self.checker.typed.types.revealed(ty) else {
+                        return Ok(None);
+                    };
+                    if hidden == ty {
+                        return Ok(None);
+                    }
+                    ty = hidden;
+                }
+                Shape::Aggregate(_, nominal, ..) => {
+                    let Some(field) = self.transparent_payload_field(site, ty, nominal)? else {
+                        return Ok(None);
+                    };
+                    if field == ty {
+                        return Ok(None);
+                    }
+                    non_null |= self
+                        .checker
+                        .typed
+                        .aggregates
+                        .restrictions
+                        .get(&nominal)
+                        .is_some_and(|restriction| restriction.non_null);
+                    ty = field;
+                }
+                _ => return Ok(None),
+            }
+        }
+        Ok(None)
+    }
+
+    fn transparent_payload_field(
+        &mut self,
+        site: Site,
+        owner: TypeId,
+        nominal: u32,
+    ) -> Result<Option<TypeId>> {
+        let record = &self.checker.typed.aggregates.nominals[nominal as usize];
+        if !record.repr.transparent
+            || record.is_enum
+            || record.is_union
+            || record.repr.align != 0
+            || record.repr.packed != 0
+        {
+            return Ok(None);
+        }
+        let [variant] = self.checker.typed.aggregates.variants(nominal) else {
+            return Ok(None);
+        };
+        let fields = variant.fields.clone();
+        if fields.is_empty() {
+            return Ok(None);
+        }
+        if fields.len() == 1 {
+            return self
+                .resolved_field_type(site, owner, fields.start)
+                .map(Some);
+        }
+        let mut payload = None;
+        for field in fields {
+            let field_ty = self.resolved_field_type(site, owner, field)?;
+            if is_trivial_zst(
+                &self.checker.typed.types,
+                &self.checker.typed.aggregates,
+                field_ty,
+            ) {
+                continue;
+            }
+            if payload.is_some() {
+                return Ok(None);
+            }
+            payload = Some(field_ty);
+        }
+        Ok(payload)
+    }
+
+    fn pointer_metadata_tail(&mut self, site: Site, mut ty: TypeId) -> Result<Option<PointerTail>> {
+        for _ in 0..128 {
+            ty = self.normalize_required_type(site, ty)?;
+            ty = self.checker.typed.types.storage_base(ty);
+            match self.checker.typed.types.get(ty) {
+                Shape::Slice(_) | Shape::Primitive(Primitive::Str) | Shape::Object(..) => {
+                    return Ok(Some(PointerTail::Wide));
+                }
+                Shape::Tuple(fields) => {
+                    let Some(&last) = self.checker.typed.types.lists.get(fields).last() else {
+                        return Ok(Some(PointerTail::Thin));
+                    };
+                    ty = last;
+                }
+                Shape::Aggregate(_, nominal, ..) => {
+                    let Some(field) = self.checker.typed.aggregates.struct_tail(nominal) else {
+                        return Ok(Some(PointerTail::Thin));
+                    };
+                    let next = self.resolved_field_type(site, ty, field)?;
+                    if next == ty {
+                        return Ok(None);
+                    }
+                    ty = next;
+                }
+                Shape::Opaque(..) => {
+                    if let Some(hidden) = self.checker.typed.types.revealed(ty) {
+                        if hidden == ty {
+                            return Ok(None);
+                        }
+                        ty = hidden;
+                    } else if self.checker.typed.types.sized(ty) {
+                        return Ok(Some(PointerTail::Thin));
+                    } else {
+                        return Ok(Some(PointerTail::Symbolic(ty)));
+                    }
+                }
+                Shape::Parameter(..) | Shape::Projection(..) => {
+                    return Ok(Some(if self.checker.typed.types.sized(ty) {
+                        PointerTail::Thin
+                    } else {
+                        PointerTail::Symbolic(ty)
+                    }));
+                }
+                // Foreign types and all remaining sized shapes have thin pointers.
+                _ => return Ok(Some(PointerTail::Thin)),
+            }
+        }
+        Ok(None)
+    }
+
+    fn resolved_field_type(&mut self, site: Site, owner: TypeId, field: u32) -> Result<TypeId> {
+        self.checker.prepare_const_application(owner)?;
+        let ty = self
+            .checker
+            .resolve_applied_field(site, owner, field)?
+            .unwrap_or_else(|| self.checker.typed.aggregates.field_type(owner, field));
+        self.normalize_required_type(site, ty)
+    }
+}
+
+fn is_trivial_zst(types: &Types, aggregates: &Aggregates, ty: TypeId) -> bool {
+    let mut work = vec![ty];
+    for _ in 0..128 {
+        let Some(current) = work.pop() else {
+            return true;
+        };
+        let current = types.storage_base(current);
+        if current == UNIT {
+            continue;
+        }
+        match types.get(current) {
+            Shape::Aggregate(def, ..) if aggregates.phantom_data == Some(def) => {}
+            Shape::Tuple(fields) => work.extend(types.lists.get(fields).iter().copied()),
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// Structural equality modulo erased lifetimes and late-bound region binders.

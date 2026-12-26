@@ -16,8 +16,8 @@
 use super::signature::{CapturedRegions, Scope};
 use super::{
     Body, Checker, Class, ClosureId, DefId, HashMap, HashSet, List, Predicate, Region, RegionFact,
-    Result, Shape, Site, State, Term, Terms, TypeId, TypedCrate, Types, declarations,
-    is_shared_input, terms,
+    RegionOrigin, Relation, Result, Shape, Site, State, Term, Terms, TypeId, TypedCrate, Types,
+    declarations, is_shared_input, terms,
 };
 use crate::names::types::regions::capture::OutputSources;
 use crate::names::types::regions::substitute::SignatureOrder;
@@ -66,8 +66,11 @@ impl CaptureProofTemplate {
         if let Some(ty) = root.concrete() {
             return Some(Self::Concrete(ty));
         }
+        if is_hole(root) {
+            return Some(Self::Hole(root));
+        }
         if terms.variable_class(root) == Some(Class::Any) {
-            return is_hole(root).then_some(Self::Hole(root));
+            return None;
         }
         let next = depth.checked_sub(1)?;
         let from_args = |args: List| -> Option<Box<[CaptureProofArg]>> {
@@ -255,14 +258,50 @@ impl ForwardedRequirements {
     }
 }
 
-/// The creator of a parked closure with open holes.
+/// The creator of a parked closure with open holes or deferred contextual
+/// region obligations.
 pub(super) struct Creator {
     body: Site,
     /// The creator fills these holes outside the public function binder.
     caller_component: bool,
+    nested: bool,
     /// The creator region of each universal slot of the closure, if any.
-    origins: Box<[Option<Region>]>,
+    pub(super) origins: Vec<Option<Region>>,
     captured: Option<super::environment::CaptureInputs>,
+}
+
+impl Creator {
+    pub(super) fn component_frame(&self, position: usize) -> (bool, bool) {
+        let captured = self
+            .captured
+            .as_ref()
+            .is_some_and(|c| position >= c.signature);
+        (captured, captured || self.caller_component)
+    }
+
+    pub(super) fn record_origin(&mut self, slot: u32, origin: Region) {
+        let index = slot as usize;
+        if index >= self.origins.len() {
+            self.origins.resize(index + 1, None);
+        }
+        self.origins[index] = Some(origin);
+    }
+
+    fn origin(&self, settled: Option<&Settled>, slot: u32) -> Option<Region> {
+        settled
+            .and_then(|settled| settled.origin(self, slot))
+            .or_else(|| self.origins.get(slot as usize).copied().flatten())
+            .filter(|&region| !matches!(region, Region::Pending(id) if is_shared_input(id)))
+    }
+
+    fn should_forward(&self, settled: Option<&Settled>, slot: u32) -> bool {
+        settled.is_some_and(|settled| settled.is_settled_slot(slot))
+            || self.nested
+            || matches!(
+                self.origins.get(slot as usize).copied().flatten(),
+                Some(Region::Pending(id)) if !is_shared_input(id)
+            )
+    }
 }
 
 impl Body<'_, '_> {
@@ -270,6 +309,323 @@ impl Body<'_, '_> {
     // The first call can also fix the Self type of an associated result written
     // into a captured container. Name that result in the creator's frame,
     // leaving the child to prove the store into the translated storage.
+    pub(super) fn probe_deferred_child_traits(&mut self, index: usize) -> Result<()> {
+        use declarations::traits::{Outcome, TraitProof};
+        self.prepare_trait_assumptions()?;
+        let (source, id, lexical, universal, pending_assumptions, witness_base) = {
+            let pending = &self.scratch.pending_closures[index];
+            let State::Deferred(child) = &pending.state else {
+                return Ok(());
+            };
+            let Some(scratch) = child.scratch.full() else {
+                return Ok(());
+            };
+            if child.creator.is_none() || scratch.trait_work.unsettled_uses().next().is_none() {
+                return Ok(());
+            }
+            (
+                pending.source,
+                pending.id,
+                child.lexical_slots,
+                child.universal_slots,
+                scratch.trait_work.has_pending_assumptions(),
+                child.regions.next.max(self.regions.next),
+            )
+        };
+        let candidates = self.probe_candidate_holes(index, id);
+        if candidates.is_empty() {
+            return Ok(());
+        }
+        let checkpoint = self.scratch.terms.checkpoint();
+        let mut slot_origins = HashMap::default();
+        let translatable = self.translate_probe_components(
+            index,
+            (source, lexical, universal),
+            &mut slot_origins,
+        )?;
+        let mut harvested = Vec::new();
+        if translatable {
+            let mut goals: Vec<_> = match &self.scratch.pending_closures[index].state {
+                State::Deferred(child) => child.scratch.full().map_or_else(Vec::new, |s| {
+                    s.trait_work.unsettled_uses().cloned().collect()
+                }),
+                State::Checked(_) => Vec::new(),
+            };
+            let mut solver = TraitProof::default();
+            for _ in 0..4 {
+                let mut progress = false;
+                let mut next = Vec::new();
+                for (site, goal) in goals.drain(..) {
+                    let assumptions = if pending_assumptions {
+                        &self.scratch.trait_work.assumptions
+                    } else if let State::Deferred(child) =
+                        &self.scratch.pending_closures[index].state
+                        && let Some(scratch) = child.scratch.full()
+                    {
+                        &scratch.trait_work.assumptions
+                    } else {
+                        &self.scratch.trait_work.assumptions
+                    };
+                    match solver.prove(
+                        self.checker,
+                        site,
+                        &mut self.scratch.terms,
+                        assumptions,
+                        &goal,
+                        Some(witness_base),
+                    ) {
+                        Ok(Outcome::Proven(_)) => progress = true,
+                        Ok(Outcome::Partial) => {
+                            progress = true;
+                            next.push((site, goal));
+                        }
+                        _ => next.push((site, goal)),
+                    }
+                }
+                goals = next;
+                if !progress || goals.is_empty() {
+                    break;
+                }
+            }
+            for &candidate in &candidates {
+                let Ok(Some(ty)) = self
+                    .scratch
+                    .terms
+                    .finish_known(&mut self.checker.typed.types, candidate)
+                else {
+                    continue;
+                };
+                let free = self
+                    .scratch
+                    .region_types
+                    .summary(&self.checker.typed, ty)
+                    .free
+                    .clone();
+                if self.scratch.region_types.exhausted {
+                    continue;
+                }
+                let ok = free.into_iter().all(|region| match region {
+                    Region::Static | Region::Erased => true,
+                    Region::Bound { depth: 0, index } => {
+                        index < lexical || slot_origins.contains_key(&index)
+                    }
+                    Region::Pending(id) => id >= witness_base,
+                    Region::Bound { .. } => false,
+                });
+                if ok {
+                    harvested.push((candidate, ty));
+                }
+            }
+        }
+        self.scratch.terms.resolve_checkpoint(checkpoint, false);
+        self.apply_probe_results(source, witness_base, &slot_origins, harvested);
+        Ok(())
+    }
+
+    fn probe_candidate_holes(&self, index: usize, id: ClosureId) -> Vec<Term> {
+        let State::Deferred(child) = &self.scratch.pending_closures[index].state else {
+            return Vec::new();
+        };
+        let captured_start = child
+            .creator
+            .as_deref()
+            .and_then(|c| c.captured.as_ref())
+            .map_or(child.open_components.len(), |c| c.signature);
+        let extra = self
+            .scratch
+            .pending_environments
+            .as_deref()
+            .map_or(&[][..], |envs| envs.unmapped_for(id));
+        let mut candidates = Vec::new();
+        for &term in child.open_components[captured_start..]
+            .iter()
+            .chain(extra.iter())
+        {
+            let root = self.scratch.terms.find_root(term);
+            if self
+                .scratch
+                .terms
+                .shape(&self.checker.typed.types, root)
+                .is_none()
+                && !candidates.contains(&root)
+            {
+                candidates.push(root);
+            }
+        }
+        candidates
+    }
+
+    fn translate_probe_components(
+        &mut self,
+        index: usize,
+        (source, lexical, universal): (Site, u32, u32),
+        slot_origins: &mut HashMap<u32, Region>,
+    ) -> Result<bool> {
+        let State::Deferred(child) = &self.scratch.pending_closures[index].state else {
+            return Ok(false);
+        };
+        let Some(creator) = child.creator.as_deref() else {
+            return Ok(false);
+        };
+        let mut pending_slots: HashMap<Region, u32> = HashMap::default();
+        let mut next_slot = universal;
+        let terms = &mut self.scratch.terms;
+        let region_types = &mut self.scratch.region_types;
+        let substitutions = &mut self.scratch.substitutions;
+        let mut pending = Vec::new();
+        let mut seen = HashSet::default();
+        for (position, &component) in child.open_components.iter().enumerate() {
+            let (captured, caller_frame) = creator.component_frame(position);
+            let Some(ty) = terms
+                .finish_known(&mut self.checker.typed.types, component)
+                .map_err(|failure| self.checker.error(source, failure.message()))?
+            else {
+                if !captured
+                    && terms
+                        .needs_region_translation(&self.checker.typed.types, &[component])
+                        .map_err(|failure| self.checker.error(source, failure.message()))?
+                {
+                    return Ok(false);
+                }
+                continue;
+            };
+            let visible = match self.checker.typed.types.get(ty) {
+                Shape::Item(_, signature, ..) => signature,
+                _ => ty,
+            };
+            let free = region_types
+                .summary(&self.checker.typed, visible)
+                .free
+                .clone();
+            if region_types.exhausted {
+                return Ok(false);
+            }
+            let mut needs_shift = false;
+            for region in free {
+                match region {
+                    Region::Static | Region::Erased => {}
+                    Region::Bound { depth, index }
+                        if !captured && depth == 1 && index < lexical =>
+                    {
+                        needs_shift = true;
+                    }
+                    Region::Bound { depth: 0, index } if caller_frame && index < lexical => {}
+                    Region::Bound { depth: 0, index }
+                        if !caller_frame
+                            && lexical + index < universal
+                            && creator
+                                .origins
+                                .get((lexical + index) as usize)
+                                .copied()
+                                .flatten()
+                                .is_none() =>
+                    {
+                        needs_shift |= lexical != 0;
+                    }
+                    Region::Pending(_) => {
+                        pending_slots.entry(region).or_insert_with(|| {
+                            let slot = next_slot;
+                            next_slot += 1;
+                            slot_origins.insert(slot, region);
+                            slot
+                        });
+                        needs_shift = true;
+                    }
+                    Region::Bound { .. } => return Ok(false),
+                }
+            }
+            if needs_shift && seen.insert(component) {
+                substitutions.reset();
+                let shifted =
+                    substitutions.rewrite(&mut self.checker.typed.types, ty, 0, &|r, n| match r {
+                        Region::Bound { depth, index }
+                            if !captured && depth == n + 1 && index < lexical =>
+                        {
+                            Region::Bound { depth: n, index }
+                        }
+                        Region::Bound { depth, index }
+                            if !caller_frame
+                                && depth == n
+                                && lexical != 0
+                                && lexical + index < universal
+                                && creator
+                                    .origins
+                                    .get((lexical + index) as usize)
+                                    .copied()
+                                    .flatten()
+                                    .is_none() =>
+                        {
+                            Region::Bound {
+                                depth,
+                                index: lexical + index,
+                            }
+                        }
+                        Region::Pending(_) => {
+                            pending_slots.get(&r).map_or(r, |&slot| Region::Bound {
+                                depth: n,
+                                index: slot,
+                            })
+                        }
+                        _ => r,
+                    });
+                pending.push((component, shifted));
+            }
+        }
+        for (component, shifted) in pending {
+            let _ = terms.translate_hole(component, shifted);
+        }
+        Ok(true)
+    }
+
+    fn apply_probe_results(
+        &mut self,
+        source: Site,
+        witness_base: std::num::NonZeroU32,
+        slot_origins: &HashMap<u32, Region>,
+        harvested: Vec<(Term, TypeId)>,
+    ) {
+        let mut fresh_regions: HashMap<std::num::NonZeroU32, Region> = HashMap::default();
+        for (candidate, ty) in harvested {
+            let free = self
+                .scratch
+                .region_types
+                .summary(&self.checker.typed, ty)
+                .free
+                .clone();
+            for region in free {
+                if let Region::Pending(id) = region
+                    && id >= witness_base
+                    && !fresh_regions.contains_key(&id)
+                {
+                    let fresh = self.region_var(source, RegionOrigin::Inference);
+                    fresh_regions.insert(id, fresh);
+                }
+            }
+            self.scratch.substitutions.reset();
+            let mapped = self.scratch.substitutions.rewrite(
+                &mut self.checker.typed.types,
+                ty,
+                0,
+                &|r, n| match r {
+                    Region::Bound { depth, index } if depth == n => {
+                        slot_origins.get(&index).copied().unwrap_or(r)
+                    }
+                    Region::Pending(id) if id >= witness_base => {
+                        fresh_regions.get(&id).copied().unwrap_or(r)
+                    }
+                    _ => r,
+                },
+            );
+            let _ = self.scratch.terms.relate(
+                &self.checker.typed.types,
+                candidate,
+                mapped.into(),
+                Relation::Equal,
+                true,
+            );
+        }
+    }
+
     pub(in crate::names::types::body) fn advance_call_captures(
         &mut self,
         site: Site,
@@ -467,20 +823,47 @@ impl Body<'_, '_> {
             return false;
         }
         self.scratch.terms.retain_caller_child(input);
-        // A bare projected result can be another open component of the
-        // same call. Its binding also comes from outside the signature.
-        if let Some(Shape::Function { result, .. }) = self.shape(public).1
-            && deferred
-                .open_components
-                .contains(&self.scratch.terms.find_root(result))
-        {
-            self.scratch.terms.retain_caller_child(public);
-        }
         if !open {
             deferred.open_components.clear();
             deferred.open_components.push(referent);
         }
         true
+    }
+
+    // A higher-ranked deferred closure whose result is an open hole or a
+    // region-free aggregate/tuple containing open holes receives those holes
+    // from the caller's frame. Lift the finished result back under the
+    // signature's binder so outer lifetimes do not collide with local slots.
+    fn retain_caller_result_hole(&mut self, public: Term, state: &State) {
+        let State::Deferred(deferred) = state else {
+            return;
+        };
+        if deferred.open_components.is_empty() {
+            return;
+        }
+        let (
+            public,
+            Some(Shape::Function {
+                binders: 1..,
+                result,
+                ..
+            }),
+        ) = self.shape(public)
+        else {
+            return;
+        };
+        if public.concrete().is_some() || self.scratch.terms.has_caller_component(public) {
+            return;
+        }
+        if result_uses_caller_holes(
+            &self.checker.typed.types,
+            &self.scratch.terms,
+            result,
+            None,
+            &deferred.open_components,
+        ) {
+            self.scratch.terms.retain_caller_child(public);
+        }
     }
 
     /// Remember the creator of a closure parked with open holes.
@@ -492,6 +875,7 @@ impl Body<'_, '_> {
         holes: &[Term],
     ) {
         let borrowed = self.retain_borrowed_hole(public, state, holes);
+        self.retain_caller_result_hole(public, state);
         let captured = self.deferred_input_capture(id, state);
         let State::Deferred(deferred) = state else {
             return;
@@ -509,7 +893,14 @@ impl Body<'_, '_> {
                 .get_or_insert_with(Box::default)
                 .insert(id, index);
         }
-        if deferred.open_components.is_empty() {
+        if deferred.open_components.is_empty()
+            && deferred
+                .owned_inputs
+                .iter()
+                .all(|&(_, origin)| origin.is_none())
+            && !scope.has_contextual_regions()
+            && !regions.has_inferred_origins()
+        {
             return;
         }
         let origins = (0..deferred.universal_slots)
@@ -522,9 +913,158 @@ impl Body<'_, '_> {
         deferred.creator = Some(Box::new(Creator {
             body: self.regions.root,
             caller_component: borrowed || self.scratch.terms.has_caller_component(public),
+            nested: self.closure_lexical.is_some(),
             origins,
             captured,
         }));
+    }
+
+    // Calling a deferred closure directly opens its signature binder so an
+    // unresolved result hole settles in the caller's frame. Lift the finished
+    // result back under the signature binder and translate it on resumption.
+    pub(in crate::names::types::body) fn mark_called_deferred_result(
+        &mut self,
+        id: ClosureId,
+        public: Term,
+    ) {
+        let (public, Some(Shape::Function { result, .. })) = self.shape(public) else {
+            return;
+        };
+        if public.concrete().is_some() || self.scratch.terms.has_caller_component(public) {
+            return;
+        }
+        let Some(pending) = self
+            .scratch
+            .pending_closures
+            .iter_mut()
+            .find(|pending| pending.id == id)
+        else {
+            return;
+        };
+        let State::Deferred(deferred) = &mut pending.state else {
+            return;
+        };
+        let Some(creator) = deferred.creator.as_deref_mut() else {
+            return;
+        };
+        if creator.caller_component {
+            return;
+        }
+        if result_uses_caller_holes(
+            &self.checker.typed.types,
+            &self.scratch.terms,
+            result,
+            None,
+            &deferred.open_components,
+        ) {
+            creator.caller_component = true;
+            self.scratch.terms.retain_caller_child(public);
+        }
+    }
+}
+
+pub(super) fn result_uses_caller_holes(
+    types: &Types,
+    terms: &Terms,
+    result: Term,
+    hint: Option<Term>,
+    open: &[Term],
+) -> bool {
+    result_uses_caller_holes_depth(types, terms, result, hint, open, 16)
+}
+
+fn result_uses_caller_holes_depth(
+    types: &Types,
+    terms: &Terms,
+    result: Term,
+    hint: Option<Term>,
+    open: &[Term],
+    depth: u8,
+) -> bool {
+    let result = terms.find_root(result);
+    let hint = hint
+        .map(|term| terms.find_root(term))
+        .filter(|&term| terms.variable_class(term) != Some(Class::Any));
+    if terms.variable_class(result) == Some(Class::Any)
+        && open.iter().any(|&hole| terms.find_root(hole) == result)
+    {
+        return hint.is_none();
+    }
+    let Some(next) = depth.checked_sub(1) else {
+        return false;
+    };
+    let check_pair = |child: Term, expected: Option<Term>, found: &mut bool| -> bool {
+        let child = terms.find_root(child);
+        if result_uses_caller_holes_depth(types, terms, child, expected, open, next) {
+            *found = true;
+            true
+        } else {
+            child.concrete().is_some_and(|ty| !types.has_regions(ty))
+        }
+    };
+    match terms.shape(types, result) {
+        Some(
+            shape @ (Shape::Aggregate(_, _, List::EMPTY, arguments)
+            | Shape::Opaque(_, _, List::EMPTY, arguments)),
+        ) => {
+            let expected = match hint {
+                None => None,
+                Some(hint) => match (shape, terms.shape(types, hint)) {
+                    (
+                        Shape::Aggregate(def, ..),
+                        Some(Shape::Aggregate(target, _, List::EMPTY, args)),
+                    ) if def == target => Some((hint, args)),
+                    (Shape::Opaque(def, ..), Some(Shape::Opaque(target, _, List::EMPTY, args)))
+                        if def == target =>
+                    {
+                        Some((hint, args))
+                    }
+                    _ => return false,
+                },
+            };
+            let mut found = false;
+            let args = terms.item_arguments(types, result, arguments);
+            let hint_args = expected.map(|(hint, args)| terms.item_arguments(types, hint, args));
+            for (index, argument) in args.iter().enumerate() {
+                let declarations::generics::Argument::Type(child) = *argument else {
+                    continue;
+                };
+                let expected = match hint_args.and_then(|args| args.get(index)) {
+                    None => None,
+                    Some(declarations::generics::Argument::Type(hole)) => Some(*hole),
+                    Some(declarations::generics::Argument::Const(_)) => return false,
+                };
+                if !check_pair(child, expected, &mut found) {
+                    return false;
+                }
+            }
+            found
+        }
+        Some(Shape::Tuple(fields)) => {
+            let len = terms.list_len(types, result, fields);
+            let expected = match hint {
+                None => None,
+                Some(hint) => match terms.shape(types, hint) {
+                    Some(Shape::Tuple(expected_fields))
+                        if terms.list_len(types, hint, expected_fields) == len =>
+                    {
+                        Some((hint, expected_fields))
+                    }
+                    _ => return false,
+                },
+            };
+            let mut found = false;
+            for index in 0..len {
+                let child = terms.list_child(types, result, fields, index);
+                let expected =
+                    expected.map(|(hint, fields)| terms.list_child(types, hint, fields, index));
+                if !check_pair(child, expected, &mut found) {
+                    return false;
+                }
+            }
+            found
+        }
+        _ => false,
     }
 }
 
@@ -569,7 +1109,7 @@ impl Settled {
     }
 
     pub(super) fn restore_terms(self, terms: &mut terms::Terms) {
-        for hole in self.holes {
+        for hole in self.holes.into_iter().rev() {
             terms.restore_hole(hole);
         }
     }
@@ -651,6 +1191,21 @@ impl Body<'_, '_> {
                         index
                     }
                     Region::Bound { depth: 0, index } if caller_frame && index < lexical => index,
+                    Region::Bound { depth: 0, index }
+                        if !caller_frame
+                            && lexical + index < binders
+                            && creator
+                                .origins
+                                .get((lexical + index) as usize)
+                                .copied()
+                                .flatten()
+                                .is_none() =>
+                    {
+                        if lexical != 0 {
+                            foreign = true;
+                        }
+                        continue;
+                    }
                     Region::Bound { depth: 0, .. } if !caller_frame => {
                         return Ok(None);
                     }
@@ -702,6 +1257,23 @@ impl Body<'_, '_> {
                 depth: nesting,
                 index,
             },
+            Region::Bound { depth, index }
+                if !caller_frame
+                    && depth == nesting
+                    && lexical != 0
+                    && lexical + index < binders
+                    && creator
+                        .origins
+                        .get((lexical + index) as usize)
+                        .copied()
+                        .flatten()
+                        .is_none() =>
+            {
+                Region::Bound {
+                    depth,
+                    index: lexical + index,
+                }
+            }
             Region::Bound { depth, index } if caller_frame && depth == nesting => pending
                 .get(&Region::Bound { depth: 0, index })
                 .map_or(region, |&index| Region::Bound { depth, index }),
@@ -713,6 +1285,9 @@ impl Body<'_, '_> {
         };
         let mut mode = None;
         for (component, ty, captured, caller_frame) in found {
+            if settled.types.contains_key(&component) {
+                continue;
+            }
             if mode != Some((captured, caller_frame)) {
                 // A type may occur under both binders.
                 self.scratch.substitutions.reset();
@@ -767,33 +1342,35 @@ impl Body<'_, '_> {
         )
     }
 
-    /// Send each edge between a settled region and another universal of the
-    /// closure to the creator, in either direction. The closure assumes the
+    /// Send each edge involving a settled or inferred/contextual creator
+    /// region to the creator, in either direction. The closure assumes the
     /// edge, and the creator proves it between its own regions.
     pub(super) fn forward_settled_requirements(
         &mut self,
         (id, source): (ClosureId, Site),
-        settled: &Settled,
+        settled: Option<&Settled>,
         creator: &Creator,
         (regions, uses): (usize, usize),
         forwarded: &mut ForwardedRequirements,
     ) -> Result<()> {
         let root = self.regions.root;
         let typed = &self.checker.typed;
-        let binders = settled.binders + settled.added;
+        let binders = settled.map_or(self.universal_slots, |settled| {
+            (settled.binders + settled.added).max(self.universal_slots)
+        });
         let mut flow = OutputSources::new(
             typed,
             (root, binders),
             &typed.regions[regions..],
             &typed.contracts.uses[uses..],
-            false,
+            true,
         );
         flow.index();
         self.forward_input_requirements(
             (id, source, root),
             &mut flow,
-            |slot| settled.is_settled_slot(slot),
-            |slot| settled.origin(creator, slot),
+            |slot| creator.should_forward(settled, slot),
+            |slot| creator.origin(settled, slot),
             Some((creator.body, forwarded)),
         )
     }
@@ -878,7 +1455,27 @@ impl Body<'_, '_> {
         mut deferred_creator: Option<(Site, &mut ForwardedRequirements)>,
     ) -> Result<()> {
         let edges = collect_forwarded_edges(flow, is_settled, origin, self.checker, root)?;
+        if edges.is_empty() {
+            return Ok(());
+        }
+        let mut existing: HashSet<Predicate> = self
+            .checker
+            .typed
+            .contracts
+            .signatures
+            .get(&id.symbol())
+            .map_or_else(HashSet::default, |signature| {
+                signature
+                    .predicates
+                    .iter()
+                    .map(|&(_, predicate)| predicate)
+                    .collect()
+            });
         for (from, to, longer, shorter) in edges {
+            let predicate = Predicate::Region(from, to);
+            if !existing.insert(predicate) {
+                continue;
+            }
             if let Some((enclosing, forwarded)) = &mut deferred_creator {
                 forwarded.push(*enclosing, root, longer, shorter);
             } else {
@@ -891,7 +1488,7 @@ impl Body<'_, '_> {
                 .entry(id.symbol())
                 .or_default()
                 .predicates
-                .push((source, Predicate::Region(from, to)));
+                .push((source, predicate));
         }
         Ok(())
     }
@@ -899,27 +1496,28 @@ impl Body<'_, '_> {
 
 impl Checker<'_> {
     /// Propagate any forwarded requirements emitted by resumed children onto
-    /// `root` up to `root`'s creator when they involve a settled slot.
+    /// `root` up to `root`'s creator when they involve a settled or
+    /// inferred/contextual creator slot.
     pub(super) fn forward_child_settled_requirements(
         &mut self,
         (id, source, root): (ClosureId, Site, Site),
-        settled: &Settled,
-        creator: &Creator,
-        published: (usize, usize),
-        child_end: (usize, usize),
+        (settled, creator, universal_slots): (Option<&Settled>, &Creator, u32),
+        (published, child_end): ((usize, usize), (usize, usize)),
         forwarded: &mut ForwardedRequirements,
     ) -> Result<()> {
         let child_edges = forwarded.for_enclosing(root);
         if child_edges.is_empty() {
             return Ok(());
         }
-        let binders = settled.binders + settled.added;
+        let binders = settled.map_or(universal_slots, |settled| {
+            (settled.binders + settled.added).max(universal_slots)
+        });
         let mut flow = OutputSources::new(
             &self.typed,
             (root, binders),
             &self.typed.regions[published.0..child_end.0],
             &self.typed.contracts.uses[published.1..child_end.1],
-            false,
+            true,
         );
         for &(edge_source, longer, shorter) in child_edges {
             flow.require_region(edge_source, longer, shorter);
@@ -927,8 +1525,8 @@ impl Checker<'_> {
         flow.index();
         let edges = collect_forwarded_edges(
             &mut flow,
-            |slot| settled.is_settled_slot(slot),
-            |slot| settled.origin(creator, slot),
+            |slot| creator.should_forward(settled, slot),
+            |slot| creator.origin(settled, slot),
             self,
             root,
         )?;

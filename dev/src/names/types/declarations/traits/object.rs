@@ -91,6 +91,17 @@ enum ObjectReceiver {
     Undispatchable,
 }
 
+/// How a type expression mentions the trait's erased `Self` parameter.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SelfUse {
+    /// Neither bare `Self` nor an erased `Self` outside a projection subject.
+    Clean,
+    /// Bare `Self` itself (valid only as a direct projection subject).
+    Direct,
+    /// Uses `Self` in a position that is invalid for a dyn-compatible trait.
+    Erased,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Parent {
     application: Application,
@@ -274,7 +285,9 @@ impl Annotation<'_, '_> {
                                 binders: 0,
                             });
                         }
-                        Predicate::ProjectionEq(left, right) => equations.push((0, left, right)),
+                        Predicate::ProjectionEq(left, right) => {
+                            equations.push((0, left, right.into()));
+                        }
                         Predicate::Type(UNIT, Region::Static) => alias_static = true,
                         _ => return Err(self.checker.error(site, PRINCIPAL)),
                     }
@@ -394,6 +407,9 @@ impl Annotation<'_, '_> {
             if let Shape::Projection(member, _, lifetimes, arguments) =
                 self.checker.typed.types.get(left)
             {
+                if right.concrete().is_none() {
+                    contract.deferred = true;
+                }
                 contract.equalities.insert(
                     (
                         member,
@@ -403,7 +419,7 @@ impl Annotation<'_, '_> {
                             arguments,
                         },
                     ),
-                    right.into(),
+                    right,
                 );
             }
         }
@@ -524,7 +540,7 @@ impl Annotation<'_, '_> {
         definition: DefId,
         output: DefId,
         quantifier: Option<Children>,
-        equations: &mut Vec<(u32, TypeId, TypeId)>,
+        equations: &mut Vec<(u32, TypeId, Term)>,
     ) -> Result<Parent> {
         let previous = self.quantifier_frame;
         let depth = self.frames.len();
@@ -537,12 +553,13 @@ impl Annotation<'_, '_> {
             self.quantifier_frame = 0;
         }
         let start = self.predicates.len();
-        let lowered = self.lower_call_trait_bound(
+        let mut deferred_equations = Vec::new();
+        let lowered = self.lower_object_call_trait_bound(
             (bound, path),
             UNIT,
             (definition, Some(output)),
             None,
-            true,
+            &mut deferred_equations,
         );
         self.quantifier_frame = previous;
         if lowered.is_err() {
@@ -573,9 +590,14 @@ impl Annotation<'_, '_> {
                         binders,
                     });
                 }
-                Predicate::ProjectionEq(left, right) => equations.push((binders, left, right)),
+                Predicate::ProjectionEq(left, right) => {
+                    equations.push((binders, left, right.into()));
+                }
                 _ => unreachable!(),
             }
+        }
+        for (eq_binders, left, right) in deferred_equations {
+            equations.push((eq_binders.unwrap_or(binders), left, right));
         }
         Ok(principal.ok_or(Missing("principal"))?)
     }
@@ -715,13 +737,14 @@ fn lower_independent_object_bound(
         return bound;
     };
     // Rewrite the bound's inputs and any result under the same binder.
-    let (definition, subject) = match bound {
+    let (definition, subject, open_result) = match bound {
         ObjectBound::Principal(definition, _) | ObjectBound::Supertrait(definition, _) => {
-            (definition, UNIT)
+            (definition, UNIT, None)
         }
-        ObjectBound::Equality(member, _, result) => {
-            (types.declaring_trait(member), result.canonical_type())
-        }
+        ObjectBound::Equality(member, _, result) => match result.concrete() {
+            Some(concrete) => (types.declaring_trait(member), concrete, None),
+            None => (types.declaring_trait(member), UNIT, Some(result)),
+        },
         _ => unreachable!(),
     };
     let clause = Clause {
@@ -734,14 +757,19 @@ fn lower_independent_object_bound(
         }),
     };
     match clause.independent(types, substitutions) {
-        Some(Predicate::Trait(application)) => bound.map(
-            |_| ObjectInputs {
-                binders: 0,
-                lifetimes: application.lifetimes,
-                arguments: application.arguments,
-            },
-            |_| application.subject.into(),
-        ),
+        Some(Predicate::Trait(application)) => {
+            if open_result.is_some() {
+                return bound;
+            }
+            bound.map(
+                |_| ObjectInputs {
+                    binders: 0,
+                    lifetimes: application.lifetimes,
+                    arguments: application.arguments,
+                },
+                |_| application.subject.into(),
+            )
+        }
         None if inputs.binders > 1 => {
             // A bound slot's name and declaration order are immaterial.
             // Number only used locals, in input order, and apply the same
@@ -764,7 +792,8 @@ fn lower_independent_object_bound(
             substitutions.reset();
             let lifetimes = substitutions.regions(types, inputs.lifetimes, 0, &rename);
             let arguments = substitutions.arguments(types, inputs.arguments, 0, &rename);
-            let result = substitutions.rewrite(types, subject, 0, &rename);
+            let result = open_result
+                .unwrap_or_else(|| substitutions.rewrite(types, subject, 0, &rename).into());
             let binders = crate::arena_index::offset(slots.into_inner().len());
             bound.map(
                 |_| ObjectInputs {
@@ -772,7 +801,7 @@ fn lower_independent_object_bound(
                     lifetimes,
                     arguments,
                 },
-                |_| result.into(),
+                |_| result,
             )
         }
         None => bound,
@@ -1262,55 +1291,59 @@ impl Checker<'_> {
             interface.incompatible = Some((definition, "unsupported supertrait"));
             return Ok(interface);
         };
+        let graph = self.graph;
+        let arena = &graph.modules.file(source.file).arena;
         let item = self.item(source);
         let ItemKind::Trait { bounds, items, .. } = item.kind else {
             unreachable!()
         };
+        let (where_clause, generics) = (item.where_clause, item.generics);
         if self.has_object_sized_bound(source, bounds)
             || self.object_sized_opt_out(source, item, schema.self_def)
         {
             interface.incompatible = Some((definition, "requires Self: Sized"));
             return Ok(interface);
         }
-        if self
-            .children(source, bounds)
-            .any(|bound| self.object_uses_erased_self(bound, schema.self_def, true))
-        {
-            interface.incompatible = Some((definition, "uses Self as a supertrait argument"));
-            return Ok(interface);
+        for node in arena.children(bounds) {
+            if self.object_uses_erased_self(source.child(node), schema.self_def, true)? {
+                interface.incompatible = Some((definition, "uses Self as a supertrait argument"));
+                return Ok(interface);
+            }
         }
-        let predicate_bounds = self
-            .children(source, item.where_clause)
-            .filter_map(|clause| {
-                let Syntax::Where(_, _, bounds) = self.syntax(clause) else {
-                    return None;
-                };
-                Some(self.children(clause, bounds))
-            });
-        let parameter_bounds = self
-            .children(source, item.generics)
-            .filter_map(|parameter| {
-                let parameter = self.graph.unwrapped(parameter)?;
-                let Syntax::Generic(id) = self.syntax(parameter) else {
-                    return None;
-                };
-                let generic =
-                    &self.graph.modules.file(parameter.file).arena.items.generics[id as usize];
-                Some(self.children(parameter, generic.bounds))
-            });
-        if predicate_bounds
-            .chain(parameter_bounds)
-            .flatten()
-            .any(|bound| self.object_uses_erased_self(bound, schema.self_def, true))
-        {
-            interface.incompatible = Some((
-                definition,
-                "uses Self outside an associated projection or receiver",
-            ));
-            return Ok(interface);
+        for clause in arena.children(where_clause) {
+            let clause = source.child(clause);
+            let Syntax::Where(_, _, clause_bounds) = self.syntax(clause) else {
+                continue;
+            };
+            for bound in arena.children(clause_bounds) {
+                if self.object_uses_erased_self(clause.child(bound), schema.self_def, true)? {
+                    interface.incompatible = Some((
+                        definition,
+                        "uses Self outside an associated projection or receiver",
+                    ));
+                    return Ok(interface);
+                }
+            }
         }
-        let graph = self.graph;
-        let arena = &graph.modules.file(source.file).arena;
+        for parameter in arena.children(generics) {
+            let Some(parameter) = graph.unwrapped(source.child(parameter)) else {
+                continue;
+            };
+            let Syntax::Generic(id) = self.syntax(parameter) else {
+                continue;
+            };
+            let generic = &graph.modules.file(parameter.file).arena.items.generics[id as usize];
+            let param_arena = &graph.modules.file(parameter.file).arena;
+            for bound in param_arena.children(generic.bounds) {
+                if self.object_uses_erased_self(parameter.child(bound), schema.self_def, true)? {
+                    interface.incompatible = Some((
+                        definition,
+                        "uses Self outside an associated projection or receiver",
+                    ));
+                    return Ok(interface);
+                }
+            }
+        }
         let mut items = arena.children(items);
         let mut parents = Vec::new();
         loop {
@@ -1394,7 +1427,7 @@ impl Checker<'_> {
                         receiver,
                         qualifiers.asynchronous,
                         schema.self_def,
-                    ) {
+                    )? {
                         interface.incompatible = Some((def, reason));
                         break;
                     }
@@ -1433,11 +1466,11 @@ impl Checker<'_> {
             let site = source.child(node);
             let subject = site.child(subject);
             let direct = self.resolved_type(subject) == Some(self_def);
-            if !direct && self.object_uses_erased_self(subject, self_def, false) {
+            if !direct && self.object_uses_erased_self(subject, self_def, false)? {
                 return Ok(true);
             }
             for bound in arena.children(bounds).map(|bound| site.child(bound)) {
-                if self.object_uses_erased_self(bound, self_def, false) {
+                if self.object_uses_erased_self(bound, self_def, false)? {
                     return Ok(true);
                 }
                 let Syntax::Bound(false, _, path, _) = self.syntax(bound) else {
@@ -1491,24 +1524,24 @@ impl Checker<'_> {
     }
 
     fn object_method_incompatibility(
-        &self,
+        &mut self,
         source: Site,
         item: &Item,
         (parameters, result): (Children, Option<NodeId>),
         receiver: ObjectReceiver,
         asynchronous: bool,
         self_def: DefId,
-    ) -> Option<&'static str> {
+    ) -> Result<Option<&'static str>> {
         match receiver {
-            ObjectReceiver::Value => return None,
-            ObjectReceiver::Absent => return Some("has an associated function without a receiver"),
-            ObjectReceiver::Undispatchable => return Some(UNDISPATCHABLE),
+            ObjectReceiver::Value => return Ok(None),
+            ObjectReceiver::Absent => {
+                return Ok(Some("has an associated function without a receiver"));
+            }
+            ObjectReceiver::Undispatchable => return Ok(Some(UNDISPATCHABLE)),
             ObjectReceiver::Dispatchable => {}
         }
-        let parameters = self
-            .children(source, parameters)
-            .filter_map(|site| self.graph.unwrapped(site))
-            .skip(1);
+        let graph = self.graph;
+        let arena = &graph.modules.file(source.file).arena;
         if self.children(source, item.generics).any(|parameter| {
             let Some(parameter) = self.graph.unwrapped(parameter) else {
                 return false;
@@ -1521,29 +1554,33 @@ impl Checker<'_> {
                 GenericKind::Lifetime
             )
         }) {
-            return Some("has a dispatchable generic method");
+            return Ok(Some("has a dispatchable generic method"));
         }
         if asynchronous
             || result.is_some_and(|ty| {
                 matches!(self.syntax(source.child(ty)), Syntax::TraitType(true, _))
             })
         {
-            return Some("has a dispatchable opaque result");
+            return Ok(Some("has a dispatchable opaque result"));
         }
-        if result
-            .into_iter()
-            .map(|ty| source.child(ty))
-            .chain(parameters.filter_map(|parameter| {
-                let Syntax::Parameter(_, Some(ty)) = self.syntax(parameter) else {
-                    return None;
-                };
-                Some(parameter.child(ty))
-            }))
-            .any(|ty| self.object_uses_erased_self(ty, self_def, false))
+        if let Some(ty) = result
+            && self.object_uses_erased_self(source.child(ty), self_def, false)?
         {
-            return Some("uses Self outside its receiver");
+            return Ok(Some("uses Self outside its receiver"));
         }
-        None
+        for parameter in arena
+            .children(parameters)
+            .filter_map(|node| graph.unwrapped(source.child(node)))
+            .skip(1)
+        {
+            let Syntax::Parameter(_, Some(ty)) = self.syntax(parameter) else {
+                continue;
+            };
+            if self.object_uses_erased_self(parameter.child(ty), self_def, false)? {
+                return Ok(Some("uses Self outside its receiver"));
+            }
+        }
+        Ok(None)
     }
 
     /// Classifies a trait method's receiver as rustc's dyn-compatibility
@@ -1646,51 +1683,423 @@ impl Checker<'_> {
         }
     }
 
-    fn object_uses_erased_self(&self, root: Site, self_def: DefId, in_trait_bound: bool) -> bool {
-        let mut pending = vec![root];
-        while let Some(site) = pending.pop() {
-            if self.resolved_type(site) == Some(self_def) {
-                return true;
+    fn object_uses_erased_self(
+        &mut self,
+        root: Site,
+        self_def: DefId,
+        in_trait_bound: bool,
+    ) -> Result<bool> {
+        let mut active = Vec::new();
+        Ok(self.classify_erased_self(
+            root,
+            &[(self_def, SelfUse::Direct)],
+            in_trait_bound,
+            &mut active,
+        )? != SelfUse::Clean)
+    }
+
+    fn is_free_type_alias(&self, def: DefId) -> bool {
+        let entry = self.graph.def(def);
+        if entry.kind != Kind::Alias || self.typed.types.projection_header(def).is_some() {
+            return false;
+        }
+        if self
+            .typed
+            .traits
+            .results
+            .as_ref()
+            .is_some_and(|results| results.impl_owner(entry.scope).is_some())
+        {
+            return false;
+        }
+        entry.site.is_none_or(|site| {
+            matches!(self.syntax(site), Syntax::Item(..))
+                && matches!(self.item(site).kind, ItemKind::TypeAlias(_, Some(_)))
+        })
+    }
+
+    fn classify_erased_self(
+        &mut self,
+        mut site: Site,
+        env: &[(DefId, SelfUse)],
+        in_trait_bound: bool,
+        active: &mut Vec<DefId>,
+    ) -> Result<SelfUse> {
+        while let Syntax::Group(inner)
+        | Syntax::Attributed(_, _, inner)
+        | Syntax::Expansion(_, Some(inner)) = self.syntax(site)
+        {
+            site = site.child(inner);
+        }
+        if let Some(&(base_def, _)) = self.associated_types.get(&site) {
+            return self.classify_shorthand_projection(site, base_def, env, in_trait_bound, active);
+        }
+        if let Some(def) = self.resolved_type(site) {
+            if let Some(&(_, use_)) = env.iter().find(|&&(param, _)| param == def) {
+                return Ok(if in_trait_bound && use_ != SelfUse::Clean {
+                    SelfUse::Erased
+                } else {
+                    use_
+                });
             }
-            match self.syntax(site) {
-                // A shorthand projection resolves on the whole path. Its
-                // leading Self is still an erased trait-bound input.
-                Syntax::Name if in_trait_bound && self.name(site) == "Self" => return true,
-                Syntax::Type(_, list) | Syntax::Path(_, list) | Syntax::TraitType(_, list) => {
-                    pending.extend(self.children(site, list));
-                }
-                Syntax::Bound(_, _, path, _) => pending.push(site.child(path)),
-                Syntax::Applied(_, arguments, result, _) => {
-                    pending.extend(self.children(site, arguments));
-                    pending.extend(result.map(|result| site.child(result)));
-                }
-                Syntax::Qualified(subject, qualification, member) if in_trait_bound => {
-                    pending.push(site.child(subject));
-                    pending.extend(qualification.map(|qualification| site.child(qualification)));
-                    pending.push(site.child(member));
-                }
-                Syntax::FunctionType(id) => {
-                    let file = self.graph.modules.file(site.file);
-                    let function = &file.arena.items.function_types[id as usize];
-                    pending.extend(function.result.map(|result| site.child(result)));
-                    pending.extend(self.children(site, function.parameters).filter_map(
-                        |parameter| {
-                            let parameter = self.graph.unwrapped(parameter)?;
-                            self.syntax(parameter)
-                                .field()
-                                .map(|(_, _, ty)| parameter.child(ty))
-                        },
-                    ));
-                }
-                Syntax::Group(ty)
-                | Syntax::Attributed(_, _, ty)
-                | Syntax::Expansion(_, Some(ty)) => {
-                    pending.push(site.child(ty));
-                }
-                _ => {}
+            if self.is_free_type_alias(def) && !active.contains(&def) && active.len() < 32 {
+                return self.classify_alias_self_use(site, def, env, in_trait_bound, active);
             }
         }
-        false
+        self.classify_syntax_self_use(site, env, in_trait_bound, active)
+    }
+
+    fn classify_shorthand_projection(
+        &mut self,
+        site: Site,
+        base_def: DefId,
+        env: &[(DefId, SelfUse)],
+        in_trait_bound: bool,
+        active: &mut Vec<DefId>,
+    ) -> Result<SelfUse> {
+        if let Some(&(_, use_)) = env.iter().find(|&&(param, _)| param == base_def)
+            && (use_ == SelfUse::Erased || (in_trait_bound && use_ != SelfUse::Clean))
+        {
+            return Ok(SelfUse::Erased);
+        }
+        let graph = self.graph;
+        let arena = &graph.modules.file(site.file).arena;
+        if let Syntax::Path(_, segments) = self.syntax(site) {
+            for node in arena.children(segments) {
+                let segment = site.child(node);
+                let Syntax::Applied(_, arguments, result, _) = self.syntax(segment) else {
+                    continue;
+                };
+                if self.any_child_uses_self(segment, arguments, env, in_trait_bound, active)? {
+                    return Ok(SelfUse::Erased);
+                }
+                if let Some(result) = result
+                    && self.classify_erased_self(
+                        segment.child(result),
+                        env,
+                        in_trait_bound,
+                        active,
+                    )? != SelfUse::Clean
+                {
+                    return Ok(SelfUse::Erased);
+                }
+            }
+        }
+        Ok(SelfUse::Clean)
+    }
+
+    fn classify_syntax_self_use(
+        &mut self,
+        site: Site,
+        env: &[(DefId, SelfUse)],
+        in_trait_bound: bool,
+        active: &mut Vec<DefId>,
+    ) -> Result<SelfUse> {
+        let graph = self.graph;
+        let arena = &graph.modules.file(site.file).arena;
+        match self.syntax(site) {
+            // A shorthand projection resolves on the whole path. Its
+            // leading Self is still an erased trait-bound input.
+            Syntax::Name if in_trait_bound && active.is_empty() && self.name(site) == "Self" => {
+                Ok(SelfUse::Erased)
+            }
+            Syntax::Qualified(subject, qualification, member) => {
+                let subject_use =
+                    self.classify_erased_self(site.child(subject), env, in_trait_bound, active)?;
+                if subject_use == SelfUse::Erased
+                    || (in_trait_bound && subject_use != SelfUse::Clean)
+                {
+                    return Ok(SelfUse::Erased);
+                }
+                if let Some(qualification) = qualification
+                    && self.classify_erased_self(
+                        site.child(qualification),
+                        env,
+                        in_trait_bound,
+                        active,
+                    )? != SelfUse::Clean
+                {
+                    return Ok(SelfUse::Erased);
+                }
+                if self.classify_erased_self(site.child(member), env, in_trait_bound, active)?
+                    != SelfUse::Clean
+                {
+                    return Ok(SelfUse::Erased);
+                }
+                Ok(SelfUse::Clean)
+            }
+            Syntax::Type(_, list) | Syntax::Path(_, list) | Syntax::TraitType(_, list) => {
+                if self.any_child_uses_self(site, list, env, in_trait_bound, active)? {
+                    Ok(SelfUse::Erased)
+                } else {
+                    Ok(SelfUse::Clean)
+                }
+            }
+            Syntax::Bound(_, _, path, _) => {
+                if self.classify_erased_self(site.child(path), env, in_trait_bound, active)?
+                    == SelfUse::Clean
+                {
+                    Ok(SelfUse::Clean)
+                } else {
+                    Ok(SelfUse::Erased)
+                }
+            }
+            Syntax::Applied(_, arguments, result, _) => {
+                if self.any_child_uses_self(site, arguments, env, in_trait_bound, active)? {
+                    return Ok(SelfUse::Erased);
+                }
+                if let Some(result) = result
+                    && self.classify_erased_self(site.child(result), env, in_trait_bound, active)?
+                        != SelfUse::Clean
+                {
+                    return Ok(SelfUse::Erased);
+                }
+                Ok(SelfUse::Clean)
+            }
+            Syntax::Constraint(member, value, bounds) => {
+                if self.classify_erased_self(site.child(member), env, in_trait_bound, active)?
+                    != SelfUse::Clean
+                {
+                    return Ok(SelfUse::Erased);
+                }
+                if let Some(value) = value
+                    && self.classify_erased_self(site.child(value), env, in_trait_bound, active)?
+                        != SelfUse::Clean
+                {
+                    return Ok(SelfUse::Erased);
+                }
+                if self.any_child_uses_self(site, bounds, env, in_trait_bound, active)? {
+                    Ok(SelfUse::Erased)
+                } else {
+                    Ok(SelfUse::Clean)
+                }
+            }
+            Syntax::FunctionType(id) => {
+                let function = &arena.items.function_types[id as usize];
+                if let Some(result) = function.result
+                    && self.classify_erased_self(site.child(result), env, in_trait_bound, active)?
+                        != SelfUse::Clean
+                {
+                    return Ok(SelfUse::Erased);
+                }
+                for node in arena.children(function.parameters) {
+                    let Some(parameter) = graph.unwrapped(site.child(node)) else {
+                        continue;
+                    };
+                    let Some((_, _, ty)) = self.syntax(parameter).field() else {
+                        continue;
+                    };
+                    if self.classify_erased_self(
+                        parameter.child(ty),
+                        env,
+                        in_trait_bound,
+                        active,
+                    )? != SelfUse::Clean
+                    {
+                        return Ok(SelfUse::Erased);
+                    }
+                }
+                Ok(SelfUse::Clean)
+            }
+            _ => Ok(SelfUse::Clean),
+        }
+    }
+
+    fn any_child_uses_self(
+        &mut self,
+        site: Site,
+        list: Children,
+        env: &[(DefId, SelfUse)],
+        in_trait_bound: bool,
+        active: &mut Vec<DefId>,
+    ) -> Result<bool> {
+        let graph = self.graph;
+        let arena = &graph.modules.file(site.file).arena;
+        for node in arena.children(list) {
+            if self.classify_erased_self(site.child(node), env, in_trait_bound, active)?
+                != SelfUse::Clean
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn classify_alias_self_use(
+        &mut self,
+        site: Site,
+        def: DefId,
+        env: &[(DefId, SelfUse)],
+        in_trait_bound: bool,
+        active: &mut Vec<DefId>,
+    ) -> Result<SelfUse> {
+        if self.graph.def(def).site.is_none() && self.typed.definitions[def.index()].is_none() {
+            self.demand_imported_declaration(def, site)?;
+        }
+        if self.typed.types.projection_header(def).is_some() {
+            return self.classify_syntax_self_use(site, env, in_trait_bound, active);
+        }
+        let written = super::super::path_argument_sites(self, site, false)?
+            .map(|args| {
+                args.filter(|&arg| !is_lifetime(self, arg))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let params: Vec<_> = self.generics.parameters[self.generics.range(def)]
+            .iter()
+            .map(|param| (param.def, param.kind, param.default))
+            .collect();
+        let mut alias_env = Vec::with_capacity(params.len());
+        for (index, (param_def, param_kind, param_default)) in params.iter().copied().enumerate() {
+            if matches!(param_kind, GenericKind::Const) {
+                if let Some(&arg) = written.get(index)
+                    && self.classify_erased_self(arg, env, in_trait_bound, active)?
+                        != SelfUse::Clean
+                {
+                    return Ok(SelfUse::Erased);
+                }
+                continue;
+            }
+            if let Some(&arg) = written.get(index) {
+                let arg_use = self.classify_erased_self(arg, env, in_trait_bound, active)?;
+                alias_env.push((param_def, arg_use));
+            } else if let Some(default_site) = param_default {
+                let default_use =
+                    self.classify_erased_self(default_site, &alias_env, in_trait_bound, active)?;
+                alias_env.push((param_def, default_use));
+            } else if let Some(&Argument::Type(default_term)) =
+                self.generics.defaults.get(&param_def)
+                && let Some(default_ty) = default_term.concrete()
+            {
+                let default_use =
+                    self.classify_erased_self_type(default_ty, &alias_env, in_trait_bound, 0);
+                alias_env.push((param_def, default_use));
+            }
+        }
+        for &extra in written.get(params.len()..).unwrap_or_default() {
+            if self.classify_erased_self(extra, env, in_trait_bound, active)? != SelfUse::Clean {
+                return Ok(SelfUse::Erased);
+            }
+        }
+        active.push(def);
+        let result = if let Some(alias_site) = self.graph.def(def).site {
+            let ItemKind::TypeAlias(_, Some(body)) = self.item(alias_site).kind else {
+                unreachable!()
+            };
+            self.classify_erased_self(alias_site.child(body), &alias_env, in_trait_bound, active)
+        } else if let Some(body_ty) = self.typed.definitions[def.index()] {
+            Ok(self.classify_erased_self_type(body_ty, &alias_env, in_trait_bound, 0))
+        } else if alias_env.iter().any(|&(_, use_)| use_ != SelfUse::Clean) {
+            Ok(SelfUse::Erased)
+        } else {
+            Ok(SelfUse::Clean)
+        };
+        active.pop();
+        result
+    }
+
+    fn classify_erased_self_type(
+        &self,
+        ty: TypeId,
+        env: &[(DefId, SelfUse)],
+        in_trait_bound: bool,
+        depth: u8,
+    ) -> SelfUse {
+        if depth >= 64 {
+            return SelfUse::Erased;
+        }
+        let next = depth + 1;
+        let types = &self.typed.types;
+        let args_use_self = |args: List| {
+            types.arguments.get(args).iter().any(|&arg| {
+                matches!(arg, Argument::Type(term)
+                if term.concrete().is_some_and(|arg_ty| {
+                    self.classify_erased_self_type(arg_ty, env, in_trait_bound, next)
+                        != SelfUse::Clean
+                }))
+            })
+        };
+        let child_uses_self = |child: TypeId| {
+            self.classify_erased_self_type(child, env, in_trait_bound, next) != SelfUse::Clean
+        };
+        match types.get(ty) {
+            Shape::Parameter(param, _) => {
+                return env.iter().find(|&&(def, _)| def == param).map_or(
+                    SelfUse::Clean,
+                    |&(_, use_)| {
+                        if in_trait_bound && use_ != SelfUse::Clean {
+                            SelfUse::Erased
+                        } else {
+                            use_
+                        }
+                    },
+                );
+            }
+            Shape::Projection(_, subject, _, args) => {
+                let subject_use =
+                    self.classify_erased_self_type(subject, env, in_trait_bound, next);
+                return if subject_use == SelfUse::Erased
+                    || (in_trait_bound && subject_use != SelfUse::Clean)
+                    || args_use_self(args)
+                {
+                    SelfUse::Erased
+                } else {
+                    SelfUse::Clean
+                };
+            }
+            _ => {}
+        }
+        let uses_self = match types.get(ty) {
+            Shape::Array(child, _)
+            | Shape::DependentArray(child, _)
+            | Shape::Slice(child)
+            | Shape::Pointer(_, child)
+            | Shape::Reference(_, _, child)
+            | Shape::Pattern(child, _) => child_uses_self(child),
+            Shape::Tuple(children) => types
+                .lists
+                .get(children)
+                .iter()
+                .copied()
+                .any(child_uses_self),
+            Shape::Function {
+                parameters, result, ..
+            } => {
+                child_uses_self(result)
+                    || types
+                        .lists
+                        .get(parameters)
+                        .iter()
+                        .copied()
+                        .any(child_uses_self)
+            }
+            Shape::Aggregate(_, _, _, args)
+            | Shape::Opaque(_, _, _, args)
+            | Shape::Future(_, _, args)
+            | Shape::Coroutine(_, args) => args_use_self(args),
+            Shape::Generator(_, child, args) | Shape::Item(_, child, args, _) => {
+                child_uses_self(child) || args_use_self(args)
+            }
+            Shape::Closure(_, signature, args, captures) => {
+                child_uses_self(signature) || child_uses_self(captures) || args_use_self(args)
+            }
+            Shape::Object(_, bounds) => types.object_bound_list(bounds).iter().any(|&bound| {
+                bound
+                    .inputs()
+                    .is_some_and(|inputs| args_use_self(inputs.arguments))
+                    || bound.result().is_some_and(child_uses_self)
+            }),
+            Shape::Never
+            | Shape::Primitive(_)
+            | Shape::Foreign(_)
+            | Shape::Parameter(..)
+            | Shape::Projection(..) => false,
+        };
+        if uses_self {
+            SelfUse::Erased
+        } else {
+            SelfUse::Clean
+        }
     }
 }
 

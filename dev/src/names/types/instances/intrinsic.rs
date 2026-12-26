@@ -314,6 +314,7 @@ impl Selection {
             return Err(checker.error(site, message));
         }
         self.select_intrinsic(
+            &mut checker.typed.types,
             def,
             item,
             Intrinsic {
@@ -372,7 +373,7 @@ impl Intrinsic {
 impl Selection {
     pub(super) fn select_fn_pointer_addr(
         &mut self,
-        checker: &Checker<'_>,
+        checker: &mut Checker<'_>,
         site: Site,
         def: DefId,
         item: TypeId,
@@ -396,6 +397,7 @@ impl Selection {
             return Err(checker.error(site, "function pointer address requires a function pointer and a raw unit pointer result"));
         }
         self.select_intrinsic(
+            &mut checker.typed.types,
             def,
             item,
             Intrinsic {
@@ -438,6 +440,7 @@ impl Selection {
         }
         let recipe = self.callable_storage_recipe(checker, site, target, false)?;
         self.select_intrinsic(
+            &mut checker.typed.types,
             def,
             item,
             Intrinsic {
@@ -481,7 +484,45 @@ impl Selection {
         self.select_callable(checker, site, requester, runtime, runtime_def, runtime_args)
     }
 
-    pub(super) fn select_intrinsic(&mut self, def: DefId, item: TypeId, intrinsic: Intrinsic) {
+    pub(super) fn select_builtin_intrinsic(
+        &mut self,
+        checker: &mut Checker<'_>,
+        def: DefId,
+        item: TypeId,
+    ) -> Result<bool> {
+        let (operation, signature) = if let Some(operation) = checker.graph.memory_op(def) {
+            let Shape::Item(_, signature, ..) = checker.typed.types.get(item) else {
+                unreachable!()
+            };
+            (IntrinsicOp::Memory(operation), signature)
+        } else if let Some(operation) = checker.graph.atomic_op(def) {
+            let declared = checker.typed.definition_type(def)?;
+            let Shape::Item(_, signature, ..) = checker.typed.types.get(declared) else {
+                unreachable!()
+            };
+            (IntrinsicOp::Atomic(operation), signature)
+        } else {
+            return Ok(false);
+        };
+        self.select_intrinsic(
+            &mut checker.typed.types,
+            def,
+            item,
+            Intrinsic {
+                operation,
+                signature,
+            },
+        );
+        Ok(true)
+    }
+
+    pub(super) fn select_intrinsic(
+        &mut self,
+        types: &mut Types,
+        def: DefId,
+        item: TypeId,
+        intrinsic: Intrinsic,
+    ) {
         // These operations depend on generic inputs that the signature can erase.
         let key = if matches!(
             intrinsic.operation,
@@ -491,6 +532,10 @@ impl Selection {
                 | IntrinsicOp::LayoutQuery(..),
         ) {
             item
+        } else if types.has_regions(intrinsic.signature) {
+            self.regions.reset();
+            self.regions
+                .rewrite(types, intrinsic.signature, 0, &super::erase_free_region)
         } else {
             intrinsic.signature
         };
@@ -557,6 +602,7 @@ impl Selection {
             IntrinsicOp::LayoutQuery(intrinsic, ty)
         };
         self.select_intrinsic(
+            &mut checker.typed.types,
             def,
             item,
             Intrinsic {
@@ -598,7 +644,7 @@ impl Selection {
 
     pub(super) fn select_source_atomic(
         &mut self,
-        checker: &Checker<'_>,
+        checker: &mut Checker<'_>,
         site: Site,
         def: DefId,
         item: TypeId,
@@ -685,6 +731,7 @@ impl Selection {
             orders,
         });
         self.select_intrinsic(
+            &mut checker.typed.types,
             def,
             item,
             Intrinsic {

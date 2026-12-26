@@ -416,36 +416,30 @@ impl TypedCrate {
                     }
                     PointerAddress::Referent(referent)
                         if (native.is_some() || owned.is_some())
-                            && portable_absolute(self, value.ty) =>
+                            && portable_relocated_pointer(self, value.ty, pointer.metadata) =>
                     {
-                        RelocatedPointer(
-                            graph.record_referent(self, referent, owned)?,
+                        let path = graph.record_referent(self, referent, owned)?;
+                        graph.check_str_relocation(
+                            &self.types,
+                            value.ty,
+                            path,
+                            0,
                             pointer.metadata,
-                        )
+                        )?;
+                        RelocatedPointer(path, pointer.metadata)
                     }
                     PointerAddress::Subslice { referent, first }
                         if (native.is_some() || owned.is_some())
-                            && (portable_absolute(self, value.ty)
-                                || matches!(self.types.get(value.ty), Shape::Reference(_, _, target)
-                            if matches!(self.types.get(target), Shape::Slice(_) | Shape::Array(..)))
-                                || str_reference(&self.types, value.ty)) =>
+                            && portable_subslice(self, value.ty) =>
                     {
                         let path = graph.record_referent(self, referent, owned)?;
-                        if str_reference(&self.types, value.ty)
-                            && !graph
-                                .relocations
-                                .as_ref()
-                                .ok_or("missing relocation table")?
-                                .valid_str_subslice(
-                                    graph,
-                                    &self.types,
-                                    path,
-                                    first,
-                                    pointer.metadata,
-                                )
-                        {
-                            return Err("constant string subslice requires valid UTF-8 backing");
-                        }
+                        graph.check_str_relocation(
+                            &self.types,
+                            value.ty,
+                            path,
+                            first,
+                            pointer.metadata,
+                        )?;
                         RelocatedSubslice(path, first, pointer.metadata)
                     }
                     _ => return Err("constant pointer is outside the metadata profile"),
@@ -569,6 +563,22 @@ impl ValueGraph {
         })
     }
 
+    pub(in crate::names::types) fn storage_types(&self) -> impl Iterator<Item = TypeId> + '_ {
+        self.nodes
+            .iter()
+            .map(|&(ty, _)| ty)
+            .chain(self.nodes.iter().filter_map(|&(_, node)| match node {
+                ValueNode::Vtable { concrete, .. } => Some(concrete),
+                _ => None,
+            }))
+            .chain(
+                self.relocations
+                    .as_deref()
+                    .into_iter()
+                    .flat_map(Relocations::byte_offset_types),
+            )
+    }
+
     pub(in crate::names::types) fn has_template_callables(&self) -> bool {
         self.has_template_callables
     }
@@ -634,6 +644,35 @@ impl ValueGraph {
             ValueNode::Reference(child) | ValueNode::Allocation(child) => Some(child),
             _ => None,
         }
+    }
+
+    fn allocation_text(&self, index: u32) -> Option<&[u8]> {
+        match self.nodes[index as usize].1 {
+            ValueNode::Text(range) | ValueNode::AllocationText(range) => {
+                Some(&self.text[range.first as usize..range.end as usize])
+            }
+            _ => None,
+        }
+    }
+
+    fn check_str_relocation(
+        &self,
+        types: &Types,
+        ty: TypeId,
+        path: u32,
+        first: u64,
+        length: u64,
+    ) -> WireResult<()> {
+        if str_reference(types, ty)
+            && !self
+                .relocations
+                .as_ref()
+                .ok_or("missing relocation table")?
+                .valid_str_subslice(self, types, path, first, length)
+        {
+            return Err("constant string subslice requires valid UTF-8 backing");
+        }
+        Ok(())
     }
 
     fn valid_str_view(&self, types: &Types, reference: TypeId, child: u32) -> bool {
@@ -1294,8 +1333,10 @@ fn portable_reference(crate_data: &TypedCrate, ty: TypeId, allocation: TypeId) -
     };
     // An unsized reference keeps its owned referent's concrete type, which
     // names the array behind a slice or the vtable behind a trait object.
+    let unwrapped = transparent_unsized_storage(crate_data, target);
     types.same_constant_storage(allocation, target)
-        || crate_data.slice_storage_matches(target, allocation)
+        || unwrapped != target && types.same_constant_storage(allocation, unwrapped)
+        || crate_data.slice_storage_matches(unwrapped, allocation)
         || types.sized(allocation)
             && !types.sized(target)
             && crate_data
@@ -1304,8 +1345,76 @@ fn portable_reference(crate_data: &TypedCrate, ty: TypeId, allocation: TypeId) -
                 .is_some()
 }
 
+fn transparent_unsized_storage(crate_data: &TypedCrate, mut ty: TypeId) -> TypeId {
+    for _ in 0..128 {
+        ty = crate_data.types.storage_base(ty);
+        if let Some((_, field_ty)) = crate_data.transparent_field(ty) {
+            if field_ty == ty {
+                break;
+            }
+            ty = field_ty;
+            continue;
+        }
+        if crate_data.types.sized(ty) {
+            break;
+        }
+        let Shape::Aggregate(_, nominal, ..) = crate_data.types.get(ty) else {
+            break;
+        };
+        let record = &crate_data.aggregates.nominals[nominal as usize];
+        if !record.repr.transparent
+            || record.repr.align != 0
+            || record.repr.packed != 0
+            || record.is_enum
+            || record.is_union
+        {
+            break;
+        }
+        let Some(field) = crate_data.aggregates.struct_tail(nominal) else {
+            break;
+        };
+        let field_ty = crate_data.aggregates.field_type(ty, field);
+        if field_ty == ty {
+            break;
+        }
+        ty = field_ty;
+    }
+    ty
+}
+
 fn str_reference(types: &Types, ty: TypeId) -> bool {
-    matches!(types.get(ty), Shape::Reference(false, _, target) if target == Primitive::Str.ty())
+    matches!(
+        types.get(types.storage_base(ty)),
+        Shape::Reference(false, _, target) if target == Primitive::Str.ty()
+    )
+}
+
+fn portable_relocated_pointer(typed: &TypedCrate, ty: TypeId, metadata: u64) -> bool {
+    if portable_absolute(typed, ty) {
+        return true;
+    }
+    let Shape::Reference(false, _, target) = typed.types.get(typed.types.storage_base(ty)) else {
+        return false;
+    };
+    typed.types.thin_pointee(target) && metadata == 0
+        || matches!(
+            typed.aggregates.storage_tail(&typed.types, target),
+            Some(Shape::Slice(_) | Shape::Primitive(Primitive::Str))
+        )
+}
+
+fn portable_subslice(typed: &TypedCrate, ty: TypeId) -> bool {
+    if portable_absolute(typed, ty) {
+        return true;
+    }
+    let Shape::Reference(false, _, target) = typed.types.get(typed.types.storage_base(ty)) else {
+        return false;
+    };
+    matches!(typed.types.get(target), Shape::Array(..))
+        || matches!(
+            typed.aggregates.storage_tail(&typed.types, target),
+            Some(Shape::Slice(_) | Shape::Primitive(Primitive::Str))
+        )
 }
 
 fn identity_pointer(types: &Types, ty: TypeId) -> bool {

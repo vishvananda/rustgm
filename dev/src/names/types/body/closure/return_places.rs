@@ -6,6 +6,7 @@ use super::{
 };
 use crate::names::types::FactResult;
 
+#[derive(Clone, Copy)]
 struct BorrowedOutputBounds<'a> {
     requested: &'a [(u32, Region)],
     contextual_reference: Option<(Region, Region)>,
@@ -27,6 +28,18 @@ struct ExportedOutputRegions {
     replacements: HashMap<Region, Region>,
     input_bounds: HashMap<Region, Region>,
     param_replacements: HashMap<Region, Region>,
+    has_storage: bool,
+    contextual_coercion: bool,
+}
+
+#[derive(Clone, Copy)]
+struct ExportTarget {
+    region: Region,
+    witness: Site,
+    shared: Option<(Option<NonZeroU32>, Site)>,
+    storage: bool,
+    is_input: bool,
+    has_inferred_source: bool,
 }
 
 type ResultBound<'a> = (&'a [(u32, Region)], Option<(Region, Region)>);
@@ -841,20 +854,87 @@ impl Body<'_, '_> {
             .filter(|region| matches!(region, Region::Bound { .. }))
     }
 
+    fn bind_exported_output_target(
+        &mut self,
+        captures: &CapturedRegions,
+        flow: Option<&mut OutputSources>,
+        target: ExportTarget,
+        (bounds, reference_bound): (&BorrowedOutputBounds<'_>, Option<(Region, Region)>),
+        (contextual, source_context): (bool, bool),
+        (incoming, input_sources, exported): (
+            &mut Vec<Region>,
+            &mut Vec<Region>,
+            &mut ExportedOutputRegions,
+        ),
+    ) -> Result<()> {
+        let from_static = incoming.contains(&Region::Static);
+        incoming.retain(|region| *region != Region::Static);
+        incoming.sort_unstable_by_key(|region| match *region {
+            Region::Bound { index, .. } => index,
+            _ => unreachable!(),
+        });
+        incoming.dedup();
+        if let Some((Some(input), _)) = target.shared {
+            self.bind_shared_output_input(
+                captures,
+                flow,
+                (target.region, input, target.witness, target.storage),
+                incoming,
+                exported,
+            )?;
+            exported.has_storage |= target.storage;
+            return Ok(());
+        }
+        // An inferred parameter can supply a lifetime of the returned
+        // value, either alone or alongside a captured reference. Let
+        // the caller choose their lifetimes and prove the outlives
+        // edges. The input cannot introduce an independent universal.
+        if target.shared.is_none()
+            && (!incoming.is_empty() && (target.is_input || !input_sources.is_empty())
+                || target.has_inferred_source)
+        {
+            self.bind_inferred_output_target(
+                captures,
+                (target.region, target.witness, target.is_input),
+                incoming,
+                input_sources,
+                exported,
+            );
+            return Ok(());
+        }
+        let request = if source_context && target.shared.is_none() {
+            bounds.requested
+        } else {
+            &[]
+        };
+        let caller_bound =
+            contextual && self.caller_result_region(bounds.inferred, target.region, target.witness);
+        let (bound, requested) = result_bound(
+            captures,
+            incoming,
+            (target.region, target.witness),
+            (request, reference_bound),
+            from_static,
+            (source_context || caller_bound) && target.shared.is_none(),
+        );
+        incoming.clear();
+        exported.contextual_coercion |= requested;
+        if !requested {
+            self.require_predicate(target.witness, Predicate::Region(target.region, bound));
+        }
+        if target.shared.is_none() {
+            exported.replacements.insert(target.region, bound);
+        }
+        Ok(())
+    }
+
     fn export_borrowed_output(
         &mut self,
         output: Term,
         inputs: &mut [Term],
         (scope, captures, start): (&Scope, &CapturedRegions, &FactStart),
         (contextual, source_context, consuming): (bool, bool, bool),
-        BorrowedOutputBounds {
-            requested,
-            contextual_reference,
-            object_borrow,
-            borrows,
-            inferred,
-            result_arguments,
-        }: BorrowedOutputBounds<'_>,
+        bounds: BorrowedOutputBounds<'_>,
         OutputBorrowFlow {
             inferred_inputs,
             mut flow,
@@ -871,9 +951,8 @@ impl Body<'_, '_> {
                 .as_ref()
                 .is_some_and(|uses| uses.moving && uses.consumes_capture());
         let mut exported = ExportedOutputRegions::default();
-        let mut has_storage = false;
-        let mut contextual_coercion = false;
         let mut incoming = Vec::new();
+        let mut bound_inputs = Vec::new();
         let mut input_sources = Vec::new();
         let mut seen_shared = HashSet::default();
         let mut dependent = Vec::new();
@@ -885,7 +964,8 @@ impl Body<'_, '_> {
             true
         });
         let intermediate = self.intermediate_inputs(flow.as_mut(), &inferred_inputs, &targets)?;
-        let reference_bound = contextual_reference
+        let reference_bound = bounds
+            .contextual_reference
             .or_else(|| self.matched_result_bound(&intermediate, &targets, start.regions));
         let targets = dependent
             .into_iter()
@@ -908,6 +988,7 @@ impl Body<'_, '_> {
                 continue;
             }
             input_sources.clear();
+            bound_inputs.clear();
             let storage = shared.and_then(|(input, _)| input).is_some_and(|input| {
                 self.checker
                     .body_regions
@@ -922,8 +1003,8 @@ impl Body<'_, '_> {
             // outlives edges before choosing a caller lifetime below.
             let mut result_source = None;
             let mut collect = |region| {
-                if result_source.is_none() && !result_arguments.is_empty() {
-                    result_source = result_arguments.get(&region).copied();
+                if result_source.is_none() && !bounds.result_arguments.is_empty() {
+                    result_source = bounds.result_arguments.get(&region).copied();
                 }
                 if fixed && region == target {
                 } else if shared.is_none()
@@ -932,6 +1013,18 @@ impl Body<'_, '_> {
                     incoming.push(bound);
                 } else if scope.has_capture_origin(region, captures) {
                     incoming.push(region);
+                } else if contextual
+                    && shared.is_none()
+                    && !fixed
+                    && matches!(
+                        region,
+                        Region::Bound { depth: 0, index }
+                            if (scope.imported()..captures.public_end()).contains(&index)
+                    )
+                {
+                    if !bound_inputs.contains(&region) {
+                        bound_inputs.push(region);
+                    }
                 } else {
                     if shared.is_none()
                         && region != target
@@ -940,7 +1033,7 @@ impl Body<'_, '_> {
                     {
                         input_sources.push(region);
                     }
-                    let borrow = borrows.get(&region);
+                    let borrow = bounds.borrows.get(&region);
                     if let Some(borrow) = borrow {
                         witness.get_or_insert(borrow.site);
                     }
@@ -989,7 +1082,26 @@ impl Body<'_, '_> {
                 );
                 continue;
             }
-            if incoming.is_empty() && shared.is_none() && intermediate.contains(&target) {
+            if incoming.is_empty()
+                && input_sources.is_empty()
+                && shared.is_none()
+                && intermediate.contains(&target)
+            {
+                continue;
+            }
+            if shared.is_none() && !bound_inputs.is_empty() {
+                // A quantified callback with an open result (such as an
+                // unresolved projection under `for<'de>`) can return a
+                // borrow derived from its own higher-ranked input binder.
+                // Anchor the body's local lifetime to that binder without
+                // exporting it as a caller capture join.
+                if let &[bound] = bound_inputs.as_slice() {
+                    let source = witness.unwrap_or(self.regions.root);
+                    self.require_predicate(source, Predicate::Region(target, bound));
+                    exported.contextual_coercion = true;
+                    exported.replacements.insert(target, bound);
+                }
+                incoming.clear();
                 continue;
             }
             if incoming.is_empty() {
@@ -997,15 +1109,18 @@ impl Body<'_, '_> {
                     scope,
                     captures,
                     &exported.replacements,
-                    object_borrow,
+                    bounds.object_borrow,
                     target,
                 ));
             }
+            let is_input = inferred_inputs.contains(&target);
             if shared.is_none()
                 && witness.is_none()
                 && incoming.is_empty()
+                && input_sources.is_empty()
+                && !is_input
                 && let Some(source) =
-                    result_source.or_else(|| result_arguments.get(&target).copied())
+                    result_source.or_else(|| bounds.result_arguments.get(&target).copied())
             {
                 // The call's result-only argument can use a region chosen
                 // by the closure's caller. Its local proof still owes
@@ -1015,72 +1130,37 @@ impl Body<'_, '_> {
                 exported.replacements.insert(target, bound);
                 continue;
             }
+            let has_inferred_source = shared.is_none()
+                && !input_sources.is_empty()
+                && reference_bound.is_none_or(|(local, _)| local != target);
             // A call can produce a borrowed value through one of the
-            // captured inputs. Its outlives edges must reach the capture
-            // before that capture can supply the public result.
+            // captured or inferred inputs. Its outlives edges must reach
+            // those inputs before they can supply the public result.
             let witness = witness
                 .or(shared.map(|(_, site)| site))
-                .or_else(|| inferred.get(&target).copied())
-                .or_else(|| (!incoming.is_empty()).then_some(self.regions.root));
+                .or_else(|| bounds.inferred.get(&target).copied())
+                .or_else(|| {
+                    (!incoming.is_empty() || has_inferred_source).then_some(self.regions.root)
+                });
             let Some(witness) = witness else {
                 incoming.clear();
                 continue;
             };
-            let from_static = incoming.contains(&Region::Static);
-            incoming.retain(|region| *region != Region::Static);
-            incoming.sort_unstable_by_key(|region| match *region {
-                Region::Bound { index, .. } => index,
-                _ => unreachable!(),
-            });
-            incoming.dedup();
-            if let Some((Some(input), _)) = shared {
-                self.bind_shared_output_input(
-                    captures,
-                    flow.as_mut(),
-                    (target, input, witness, storage),
-                    &mut incoming,
-                    &mut exported,
-                )?;
-                has_storage |= storage;
-                continue;
-            }
-            // An inferred parameter can fill a field of the returned
-            // aggregate alongside a captured reference. Let the caller
-            // choose their shared lifetime and prove the capture outlives
-            // it. The input cannot introduce an independent universal.
-            let is_input = inferred_inputs.contains(&target);
-            if shared.is_none() && !incoming.is_empty() && (is_input || !input_sources.is_empty()) {
-                self.bind_inferred_output_target(
-                    captures,
-                    (target, witness, is_input),
-                    &mut incoming,
-                    &mut input_sources,
-                    &mut exported,
-                );
-                continue;
-            }
-            let request = if source_context && shared.is_none() {
-                requested
-            } else {
-                &[]
-            };
-            let caller_bound = contextual && self.caller_result_region(inferred, target, witness);
-            let (bound, requested) = result_bound(
+            self.bind_exported_output_target(
                 captures,
-                &incoming,
-                (target, witness),
-                (request, reference_bound),
-                from_static,
-                (source_context || caller_bound) && shared.is_none(),
-            );
-            incoming.clear();
-            contextual_coercion |= requested;
-            if !requested {
-                self.require_predicate(witness, Predicate::Region(target, bound));
-            }
-            if shared.is_none() {
-                exported.replacements.insert(target, bound);
-            }
+                flow.as_mut(),
+                ExportTarget {
+                    region: target,
+                    witness,
+                    shared,
+                    storage,
+                    is_input,
+                    has_inferred_source,
+                },
+                (&bounds, reference_bound),
+                (contextual, source_context),
+                (&mut incoming, &mut input_sources, &mut exported),
+            )?;
         }
         if !exported.param_replacements.is_empty() {
             for input in inputs {
@@ -1091,8 +1171,8 @@ impl Body<'_, '_> {
         self.rewrite_borrowed_output(
             output,
             &exported.replacements,
-            has_storage.then_some(start.regions),
-            contextual_coercion,
+            exported.has_storage.then_some(start.regions),
+            exported.contextual_coercion,
         )
     }
 

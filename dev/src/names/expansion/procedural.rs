@@ -22,7 +22,7 @@ use spans::{Place, SpanTable};
 
 #[derive(Default)]
 pub(super) struct Provenance {
-    pub(super) definitions: HashMap<EntryKey, (PathBuf, Span)>,
+    pub(super) definitions: HashMap<EntryKey, (PathBuf, Span, crate::edition::Edition)>,
     selected: HashMap<EntryKey, MacroId>,
     pub(super) capture_sites: HashMap<(FileId, Offset), (FileId, Span)>,
     pub(super) def_site: HashMap<(FileId, Offset), Context>,
@@ -72,8 +72,10 @@ impl Session<'_> {
         let hosts = self.provider.proc_macros()?;
         let provenance = self.expansion.proc_macros.get_or_insert_with(Box::default);
         Some(*provenance.selected.entry(key).or_insert_with(|| {
-            let (path, span) = hosts.definition(key);
-            provenance.definitions.insert(key, (path.to_owned(), span));
+            let (path, span, edition) = hosts.definition(key);
+            provenance
+                .definitions
+                .insert(key, (path.to_owned(), span, edition));
             let id = crate::arena_index::offset(self.expansion.records.len());
             self.expansion.records.push(MacroRecord {
                 name,
@@ -107,7 +109,14 @@ impl Session<'_> {
             graph: self.graph,
             expansion: self.expansion,
             opaque: &self.opaque,
-            spans: SpanTable::new(self.expansion, task.site.file, original, definition.1),
+            spans: SpanTable::new(
+                self.graph,
+                self.expansion,
+                task.site.file,
+                original,
+                definition.1,
+                definition.2,
+            ),
             captures: Vec::new(),
             item_helpers: None,
         };
@@ -163,7 +172,14 @@ impl Session<'_> {
             graph: self.graph,
             expansion: self.expansion,
             opaque: &self.opaque,
-            spans: SpanTable::new(self.expansion, task.site.file, original, definition.1),
+            spans: SpanTable::new(
+                self.graph,
+                self.expansion,
+                task.site.file,
+                original,
+                definition.1,
+                definition.2,
+            ),
             captures: Vec::new(),
             item_helpers: Some((items, &item.helpers)),
         };
@@ -213,13 +229,12 @@ impl Session<'_> {
             .as_ref()
             .ok_or(Missing("procedural macro provenance"))?
             .definitions[&entry];
-        let edition = self.graph.modules.file(task.site.file).source.edition();
         let mut bridge = Bridge {
             graph: self.graph,
             spans: &mut spans,
             lines: &mut self.line_indices,
             definition: &definition.0,
-            edition,
+            edition: definition.2,
             normalized_ident: String::new(),
         };
         let output = self
@@ -266,7 +281,14 @@ impl Input<'_> {
         let mut current = tokens.next().transpose()?;
         while let Some(token) = current {
             current = tokens.next().transpose()?;
-            let spacing = token_spacing(expansion, file, source, token, current.or(following));
+            let spacing = token_spacing(
+                self.graph,
+                expansion,
+                file,
+                source,
+                token,
+                current.or(following),
+            );
             self.push_source_token(&mut reader, file, token, spacing, depth)?;
         }
         reader.finish()
@@ -298,9 +320,12 @@ impl Input<'_> {
         if kind == TokenKind::OpaqueFragment || marker.is_some() {
             let (index, stream) = self.capture(file, token, depth + 1)?;
             let (marker_file, marker_span) = marker.unwrap_or((file, token.token.span));
-            let span = self
-                .spans
-                .push(Place::in_source(expansion, marker_file, marker_span));
+            let span = self.spans.push(Place::in_source(
+                self.graph,
+                expansion,
+                marker_file,
+                marker_span,
+            ));
             reader.stream.push(Tree {
                 span,
                 spacing: wire::spacing::CAPTURE,
@@ -316,7 +341,9 @@ impl Input<'_> {
             });
         } else {
             reader.token(token, spacing, &mut |span| {
-                let handle = self.spans.push(Place::in_source(expansion, file, span));
+                let handle = self
+                    .spans
+                    .push(Place::in_source(self.graph, expansion, file, span));
                 if matches!(kind, TokenKind::Identifier | TokenKind::RawIdentifier)
                     && let Some((items, helpers)) = self.item_helpers
                     && let Some(&name) = helpers
@@ -352,7 +379,7 @@ impl Input<'_> {
             let source = &self.graph.modules.file(file).source;
             let stream = wire::read_tokens(source, std::iter::once(Ok(token)), |span| {
                 self.spans
-                    .push(Place::in_source(self.expansion, file, span))
+                    .push(Place::in_source(self.graph, self.expansion, file, span))
             })?;
             return Ok((index, stream));
         }
@@ -399,7 +426,10 @@ impl Input<'_> {
                     text.len(),
                     true,
                     (false, false),
-                    &mut |span| self.spans.push(Place::in_source(expansion, file, span)),
+                    &mut |span| {
+                        self.spans
+                            .push(Place::in_source(self.graph, expansion, file, span))
+                    },
                 )?;
                 continue;
             }
@@ -424,7 +454,7 @@ impl Input<'_> {
             } else {
                 following
             };
-            let spacing = token_spacing(expansion, file, source, lexed, next);
+            let spacing = token_spacing(self.graph, expansion, file, source, lexed, next);
             self.push_source_token(&mut reader, file, lexed, spacing, depth)?;
         }
         let inner = reader.finish()?;
@@ -433,6 +463,7 @@ impl Input<'_> {
 }
 
 fn token_spacing(
+    graph: &Graph,
     expansion: &Expanded,
     file: FileId,
     source: &crate::source::Source,
@@ -456,12 +487,13 @@ fn token_spacing(
                 .contains(&(file, token.token.span.end));
         (adjacent, joint)
     } else {
-        next.map(|next| adjacency(expansion, file, source, token, next))
+        next.map(|next| adjacency(graph, expansion, file, source, token, next))
             .unwrap_or_default()
     }
 }
 
 fn adjacency(
+    graph: &Graph,
     expansion: &Expanded,
     file: FileId,
     source: &crate::source::Source,
@@ -475,11 +507,8 @@ fn adjacency(
     let origin = expansion.origin(location);
     let adjacent = token.token.span.end == next.token.span.start
         || origin.is_some()
-            && Place::in_source(expansion, file, token.token.span).touches(Place::in_source(
-                expansion,
-                file,
-                next.token.span,
-            ));
+            && Place::in_source(graph, expansion, file, token.token.span)
+                .touches(Place::in_source(graph, expansion, file, next.token.span));
     let joint = token.token.kind == TokenKind::Punctuation
         && adjacent
         && next.token.kind == TokenKind::Punctuation

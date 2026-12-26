@@ -14,7 +14,7 @@ use crate::{cfg, names, parser};
 
 use super::{Kind, Options};
 
-pub(super) const MAGIC: &[u8] = b"rustgm-proc-macro-interface/1\n";
+pub(super) const MAGIC: &[u8] = b"rustgm-proc-macro-interface/2\n";
 
 struct Entry<'a> {
     kind: Kind,
@@ -74,8 +74,16 @@ pub(in crate::driver) fn write_interface(
     write_harness(&mut harness, identity, crate_name, &entries).map_err(io_error)?;
     let mut interface = Vec::new();
     let path = input.requested.as_os_str().as_encoded_bytes();
-    write_entries(&mut interface, identity, crate_name, path, &entries, &names)
-        .map_err(io_error)?;
+    write_entries(
+        &mut interface,
+        identity,
+        crate_name,
+        path,
+        syntax.source.edition(),
+        &entries,
+        &names,
+    )
+    .map_err(io_error)?;
     std::fs::write(harness_path, harness).map_err(io_error)?;
     std::fs::write(interface_path, interface).map_err(io_error)?;
     Ok(())
@@ -277,6 +285,7 @@ fn write_entries(
     identity: &str,
     crate_name: &str,
     path: &[u8],
+    edition: crate::edition::Edition,
     entries: &[Entry<'_>],
     names: &Names,
 ) -> io::Result<()> {
@@ -284,6 +293,7 @@ fn write_entries(
     bytes(&mut out, identity.as_bytes())?;
     bytes(&mut out, crate_name.as_bytes())?;
     bytes(&mut out, path)?;
+    out.write_all(&[edition as u8])?;
     count(&mut out, entries.len())?;
     for entry in entries {
         out.write_all(&[entry.kind as u8])?;

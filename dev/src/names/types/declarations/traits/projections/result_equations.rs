@@ -453,11 +453,17 @@ impl Checker<'_> {
             self.typed.types.rewind(checkpoint);
         }
         let projections = &mut self.typed.traits.results_mut()?.projections;
-        if let Ok(Some(result)) = result {
+        let published = if let Ok(Some(result)) = result {
             *slots = work.regions.declaration_witness_base().get() - 1;
             projections.executable_normalized.insert(projection, result);
-        }
+            true
+        } else {
+            false
+        };
         projections.scratch = Some(work);
+        if published {
+            self.typed.types.publication_revision += 1;
+        }
         result
     }
 

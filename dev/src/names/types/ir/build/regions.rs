@@ -191,6 +191,7 @@ impl ContractInputs {
             .unwrap_or_else(|| binders(&typed.types, function.signature));
         proof.start(universals, first, facts);
         proof.signature(typed, function.signature, function.def, body);
+        inherit_closure_capabilities(typed, proof, function.def, body);
         self.apply(typed, proof, body, facts);
         facts
     }
@@ -200,12 +201,24 @@ impl ContractInputs {
         typed: &TypedCrate,
         function: &super::super::super::Function,
     ) -> bool {
+        let contract_owner = typed
+            .closure_contract_owners
+            .as_deref()
+            .and_then(|owners| owners.get(&function.def).copied());
         typed.types.has_regions(function.signature)
             || typed
                 .contracts
                 .signatures
                 .get(&function.def)
                 .is_some_and(|signature| !signature.predicates.is_empty())
+            || contract_owner.is_some_and(|owner| {
+                typed
+                    .contracts
+                    .signatures
+                    .get(&owner)
+                    .is_some_and(|signature| !signature.predicates.is_empty())
+                    || typed.contracts.nominal_implied_types.contains_key(&owner)
+            })
             || self.facts.contains_key(&function.body)
             || self.closure_requirements.contains_key(&function.body)
             || self.annotations.contains_key(&function.body)
@@ -365,6 +378,7 @@ impl TypedCrate {
             .unwrap_or_else(|| binders(&self.types, function.signature));
         proof.start(universals, 1, facts);
         proof.signature(self, function.signature, function.def, body);
+        inherit_closure_capabilities(self, proof, function.def, body);
         for &(_, site, ty) in &self.contracts.annotations[annotation_start..] {
             proof.well_formed(self, ty, false, site);
         }
@@ -1180,6 +1194,48 @@ fn has_borrow_places(facts: &[RegionFact]) -> bool {
             }
         )
     })
+}
+
+fn inherit_closure_capabilities(typed: &TypedCrate, proof: &mut Proof, def: DefId, body: Site) {
+    let Some(&owner) = typed
+        .closure_contract_owners
+        .as_deref()
+        .and_then(|owners| owners.get(&def))
+    else {
+        return;
+    };
+    let Some(implied) = typed.contracts.nominal_implied_types.get(&owner) else {
+        return;
+    };
+    let Some(Shape::Item(_, signature, ..)) =
+        typed.definitions[owner.index()].map(|item| typed.types.get(item))
+    else {
+        return;
+    };
+    let enclosing = typed
+        .contracts
+        .body_universals
+        .get(&owner)
+        .copied()
+        .unwrap_or_else(|| binders(&typed.types, signature));
+    let in_enclosing = |region| match region {
+        Region::Static | Region::Erased => true,
+        Region::Bound { depth: 0, index } => index < enclosing,
+        _ => false,
+    };
+    let mut walk = None;
+    for &predicate in implied {
+        let Predicate::Capability(ty, _, _) = predicate else {
+            continue;
+        };
+        let valid = !typed.types.has_regions(ty) || {
+            let walk = walk.get_or_insert_with(crate::names::types::regions::types::Walk::default);
+            !walk.any_free_region(typed, ty, |region| !in_enclosing(region)) && !walk.exhausted
+        };
+        if valid {
+            proof.predicate(typed, predicate, true, body);
+        }
+    }
 }
 
 fn binders(types: &Types, signature: TypeId) -> u32 {

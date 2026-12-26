@@ -136,6 +136,9 @@ impl TypedCrate {
         variant: Option<u32>,
         index: usize,
     ) -> Option<TypeId> {
+        let ty = self
+            .types
+            .storage_base(self.types.revealed(ty).unwrap_or(ty));
         let ty = match self.types.get(ty) {
             Shape::Closure(_, _, _, env) => env,
             _ => ty,
@@ -781,7 +784,10 @@ impl Products {
             StorageProjection::Index(_, index) => usize::try_from(index).ok()?,
             StorageProjection::Field(_, AggregateOp::TupleField(index)) => index as usize,
             StorageProjection::Field(_, AggregateOp::Field(field)) => {
-                let variant = &aggregates.variants[self.variant(value) as usize];
+                let variant = &aggregates.variants[self.variant(value)? as usize];
+                if !variant.fields.contains(&field) {
+                    return None;
+                }
                 (field - variant.fields.start) as usize
             }
             StorageProjection::Field(_, AggregateOp::Constructor(_))
@@ -860,9 +866,9 @@ impl Products {
         }
     }
 
-    pub(super) fn variant(&self, value: Value) -> u32 {
+    pub(super) fn variant(&self, value: Value) -> Option<u32> {
         let Value::Product(id) = value else {
-            unreachable!("a field projection requires a value with fields");
+            return None;
         };
         let (storage, id) = self.lookup(id);
         match storage.nodes[id] {
@@ -870,8 +876,8 @@ impl Products {
                 variant: Some(variant),
                 ..
             }
-            | Product::Union { variant, .. } => variant,
-            _ => unreachable!("a nominal field requires its selected constructor"),
+            | Product::Union { variant, .. } => Some(variant),
+            _ => None,
         }
     }
 
@@ -884,8 +890,10 @@ impl Products {
         let index = match sel {
             AggregateOp::TupleField(index) => index,
             AggregateOp::Field(field) => {
-                let variant = &aggregates.variants[self.variant(value) as usize];
-                debug_assert!(variant.fields.contains(&field));
+                let variant = &aggregates.variants[self.variant(value)? as usize];
+                if !variant.fields.contains(&field) {
+                    return None;
+                }
                 field - variant.fields.start
             }
             AggregateOp::Constructor(_) => unreachable!(),

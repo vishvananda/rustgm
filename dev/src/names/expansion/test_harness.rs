@@ -13,7 +13,7 @@ use crate::lexer::Kind;
 use crate::syntax::configuration::BodyAttributeKind;
 use crate::token_tree::TreeKind;
 
-use super::builtins::{LineIndex, requested_name};
+use super::builtins::{LineIndex, push_display_ident, requested_name};
 use super::{
     ExpandResult, FileId, HashMap, ItemKind, MacroId, ModuleId, NodeId, Offset, ROOT, Session,
     Site, Snapshot, Syntax, derives, load,
@@ -465,6 +465,7 @@ impl Session<'_> {
         let file = self.graph.modules.file(test.site.file);
         let function = file.source.spelling(span);
         let function = function.strip_prefix("r#").unwrap_or(function).to_owned();
+        let function_edition = file.source.token_edition(span.start);
         let raw = if edition_2015 { "" } else { "r#" };
         let options = test_options(file, effects)?;
         let option_path = if edition_2015 {
@@ -484,10 +485,11 @@ impl Session<'_> {
             }
         };
         let module_path = self.module_path(test.module)?;
-        let name = match module_path.split_once("::") {
-            Some((_, path)) => format!("{path}::{function}"),
-            None => function.clone(),
+        let mut name = match module_path.split_once("::") {
+            Some((_, path)) => format!("{path}::"),
+            None => String::new(),
         };
+        push_display_ident(&mut name, &function, function_edition);
         let item = format!(
             "#[doc(hidden)]\n#[allow(dead_code, non_upper_case_globals)]\n\
              pub(crate) const $test : {test_crate}::TestDescAndFn = {test_crate}::TestDescAndFn {{\n    \

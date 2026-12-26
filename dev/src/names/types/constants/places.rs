@@ -138,7 +138,7 @@ pub(super) enum Access {
 pub(super) enum Task {
     Eval(Site),
     Stored,
-    ConstantBacking(TypeId),
+    ConstantBacking(TypeId, bool),
     Update(bool),
     Read(Site),
     Load(Place),
@@ -515,7 +515,100 @@ impl Evaluation<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn initializer_place(&mut self, initializer: usize) -> FactResult<()> {
+    /// Whether the pending place chain projects fields or elements from this
+    /// value before borrowing it, returning whether that borrow is mutable.
+    fn constant_backing_mode(&self) -> Option<bool> {
+        let mut projected = false;
+        let mut tasks = self.tasks.iter().rev();
+        while let Some(task) = tasks.next() {
+            match task {
+                super::Task::Place(Task::Field(..)) => projected = true,
+                super::Task::Eval(_) => {
+                    if matches!(tasks.next(), Some(super::Task::Place(Task::Index(_)))) {
+                        projected = true;
+                    } else {
+                        return None;
+                    }
+                }
+                super::Task::Place(Task::Borrow { mutable, .. }) => {
+                    return projected.then_some(*mutable);
+                }
+                super::Task::Place(Task::BorrowReceiver(_, borrow)) => {
+                    let mutable = matches!(
+                        self.checker.typed.types.get(*borrow),
+                        Shape::Reference(true, ..)
+                    );
+                    return projected.then_some(mutable);
+                }
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    fn normalize_backing_type(&mut self, site: Site, mut ty: TypeId) -> Result<Option<TypeId>> {
+        if self.checker.typed.types.contains_projection(ty)
+            && let query::Access::Query(checker) | query::Access::Complete(checker) =
+                &mut self.checker
+        {
+            ty = checker.normalize_projected_storage(site, ty)?;
+        }
+        ty = self.checker.typed.types.revealed(ty).unwrap_or(ty);
+        let types = &self.checker.typed.types;
+        if types.has_parameters(ty)
+            || types.contains_projection(ty)
+            || !types.sized(ty)
+            || matches!(types.get(ty), Shape::Opaque(..))
+        {
+            return Ok(None);
+        }
+        Ok(Some(ty))
+    }
+
+    fn projected_backing(&mut self, site: Site) -> Result<Option<(TypeId, bool)>> {
+        let Some(writable) = self.constant_backing_mode() else {
+            return Ok(None);
+        };
+        let ty = self.specialized_constant_type(site)?;
+        Ok(self
+            .normalize_backing_type(site, ty)?
+            .map(|ty| (ty, writable)))
+    }
+
+    fn queue_stored_place(&mut self, site: Site, evaluate: super::Task) -> Result<()> {
+        let storage = if let Some((ty, writable)) = self.projected_backing(site)? {
+            Task::ConstantBacking(ty, writable)
+        } else {
+            Task::Stored
+        };
+        self.tasks.extend([super::Task::Place(storage), evaluate]);
+        Ok(())
+    }
+
+    fn push_constant_backing(&mut self, ty: TypeId, value: Value, writable: bool) {
+        if writable {
+            self.lifetimes.has_transient_borrows = true;
+            self.products.share(value);
+        }
+        let place = Place {
+            ty: Some(ty),
+            writable,
+            ..Place::owned(value)
+        };
+        let Value::Reference(id) = self
+            .products
+            .storage(self.active.is_empty() && !self.retaining_promotion)
+            .reference(place)
+        else {
+            unreachable!()
+        };
+        self.place_stack.push(Place {
+            origin: Some(self.products.referent_root(id)),
+            ..place
+        });
+    }
+
+    fn initializer_place(&mut self, site: Site, initializer: usize) -> Result<()> {
         let info = self.checker.typed.initializers[initializer];
         if matches!(
             info.kind,
@@ -531,8 +624,16 @@ impl Evaluation<'_, '_> {
             });
             return Ok(());
         }
+        let backing = self.constant_backing_mode();
         let storage = if self.has_interior_mutability(info.ty) {
-            Task::ConstantBacking(info.ty)
+            let ty = self
+                .normalize_backing_type(site, info.ty)?
+                .unwrap_or(info.ty);
+            Task::ConstantBacking(ty, backing.unwrap_or(false))
+        } else if let Some(writable) = backing
+            && let Some(ty) = self.normalize_backing_type(site, info.ty)?
+        {
+            Task::ConstantBacking(ty, writable)
         } else {
             Task::Stored
         };
@@ -579,12 +680,16 @@ impl Evaluation<'_, '_> {
                     .local_constant(site)
                     .or_else(|| self.const_instance_value(site)) =>
             {
-                self.place_stack.push(self::Place::owned(value));
+                if let Some((ty, writable)) = self.projected_backing(site)? {
+                    self.push_constant_backing(ty, value, writable);
+                } else {
+                    self.place_stack.push(self::Place::owned(value));
+                }
             }
             Syntax::Name | Syntax::Path(..) | Syntax::Qualified(..)
                 if self.has_associated_use(site) || self.scalars.contains_key(&site) =>
             {
-                self.tasks.extend([Place(Task::Stored), evaluate]);
+                self.queue_stored_place(site, evaluate)?;
             }
             Syntax::Name | Syntax::Path(..) | Syntax::Qualified(..)
                 if let Some((def, info)) = self.imported_static(site) =>
@@ -600,9 +705,9 @@ impl Evaluation<'_, '_> {
                 if !self.function_item(site) && self.imported_constant(site).is_none() =>
             {
                 if let Err(initializer) = self.path(site)? {
-                    self.initializer_place(initializer)?;
+                    self.initializer_place(site, initializer)?;
                 } else {
-                    self.tasks.extend([Place(Task::Stored), evaluate]);
+                    self.queue_stored_place(site, evaluate)?;
                 }
             }
             Syntax::Field(base, _) => {
@@ -659,7 +764,7 @@ impl Evaluation<'_, '_> {
                     self.tasks.push(Eval(operand));
                 }
             }
-            _ => self.tasks.extend([Place(Task::Stored), evaluate]),
+            _ => self.queue_stored_place(site, evaluate)?,
         }
         Ok(())
     }
@@ -1267,7 +1372,8 @@ impl Evaluation<'_, '_> {
         if let StorageProjection::Field(owner, AggregateOp::Field(field)) = projection
             && let Some(backing) = place.ty
             && backing != owner
-            && self.checker.typed.transparent_field(owner) == Some((field, ty))
+            && (self.checker.typed.transparent_field(owner) == Some((field, ty))
+                || raw::is_transparent_unsized_tail(&self.checker.typed, owner, field))
             && self.checker.typed.slice_storage_matches(ty, backing)
         {
             // The converted reference points straight at the slice storage.
@@ -1375,11 +1481,9 @@ impl Evaluation<'_, '_> {
                 return Ok(Value::Reference(reference));
             }
         }
-        let local = place
-            .origin
-            .map(|id| self.products.location(id).root)
-            .is_some_and(|root| matches!(root, LocationRoot::Local(_)));
-        if local || writable && place.origin.is_none() {
+        let root = place.origin.map(|id| self.products.location(id).root);
+        let local = matches!(root, Some(LocationRoot::Local(_)));
+        if local || writable && !root.is_some_and(LocationRoot::is_static) {
             self.lifetimes.has_transient_borrows = true;
         }
         place.writable = writable;
@@ -1436,23 +1540,9 @@ impl Evaluation<'_, '_> {
             Task::Stored => self
                 .place_stack
                 .push(Place::owned(pop_value(&mut self.values)?)),
-            Task::ConstantBacking(ty) => {
+            Task::ConstantBacking(ty, writable) => {
                 let value = pop_value(&mut self.values)?;
-                let place = Place {
-                    ty: Some(ty),
-                    ..Place::owned(value)
-                };
-                let Value::Reference(id) = self
-                    .products
-                    .storage(self.active.is_empty() && !self.retaining_promotion)
-                    .reference(place)
-                else {
-                    unreachable!()
-                };
-                self.place_stack.push(Place {
-                    origin: Some(self.products.referent_root(id)),
-                    ..place
-                });
+                self.push_constant_backing(ty, value, writable);
             }
             Task::Update(load) => {
                 let place = self.pop_place()?;
@@ -1668,19 +1758,7 @@ impl Evaluation<'_, '_> {
                     place.projection_base(&mut self.products, &self.checker.typed.types)
                 {
                     let owner = place.ty.ok_or(Missing("type of a constant place"))?;
-                    let ty = match selection {
-                        AggregateOp::TupleField(index) => {
-                            let Shape::Tuple(fields) = self.checker.typed.types.get(owner) else {
-                                unreachable!()
-                            };
-                            self.checker.typed.types.lists.get(fields)[index as usize]
-                        }
-                        AggregateOp::Field(id) => {
-                            let typed = &self.checker.typed;
-                            typed.aggregates.field_type(owner, id)
-                        }
-                        AggregateOp::Constructor(_) => unreachable!(),
-                    };
+                    let ty = self.projected_field_type(site, owner, selection)?;
                     place.ty = Some(ty);
                     place.value = Value::Unfilled;
                     place.origin = Some(
@@ -1749,6 +1827,45 @@ impl Evaluation<'_, '_> {
             }
         }
         Ok(())
+    }
+
+    fn projected_field_type(
+        &mut self,
+        site: Site,
+        owner: TypeId,
+        selection: AggregateOp,
+    ) -> Result<TypeId> {
+        let mut ty = match selection {
+            AggregateOp::TupleField(index) => {
+                let Shape::Tuple(fields) = self.checker.typed.types.get(owner) else {
+                    unreachable!()
+                };
+                self.checker.typed.types.lists.get(fields)[index as usize]
+            }
+            AggregateOp::Field(id) => {
+                if let query::Access::Query(checker) | query::Access::Complete(checker) =
+                    &mut self.checker
+                    && matches!(checker.typed.types.get(owner), Shape::Aggregate(..))
+                {
+                    checker.prepare_const_value_fields(owner)?;
+                }
+                let typed = &self.checker.typed;
+                let field = typed.aggregates.field_type(owner, id);
+                if typed.types.has_parameters(field) {
+                    self.specialized_constant_type(site)?
+                } else {
+                    field
+                }
+            }
+            AggregateOp::Constructor(_) => unreachable!(),
+        };
+        if self.checker.typed.types.contains_projection(ty)
+            && let query::Access::Query(checker) | query::Access::Complete(checker) =
+                &mut self.checker
+        {
+            ty = checker.normalize_projected_storage(site, ty)?;
+        }
+        Ok(ty)
     }
 
     pub(super) fn index_const_place(

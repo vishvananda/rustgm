@@ -3,15 +3,15 @@ use super::super::declarations::generics::{
     substitute::{DeferredProjection, Substitute},
 };
 use super::super::declarations::traits::{
-    Application,
-    projections::{ProjectionInputs, ProjectionProof, ProjectionSubstitution},
+    Application, Goal, Outcome,
+    projections::{ProjectionInputs, ProjectionPause, ProjectionProof, ProjectionSubstitution},
 };
 use super::super::declarations::{Annotation, BodyAnnotation};
 use super::super::regions::substitute::Substituter;
 use super::{
-    Body, CapabilityCause, DefId, HashMap, Kind, Missing, NonZeroU32, Predicate, Region,
-    RegionFact, RegionOrigin, Result, Shape, Site, Syntax, Term, TypeId, UNIT, Value, closure,
-    declarations, generics, store,
+    Body, CapabilityCause, Class, DefId, HashMap, Kind, Missing, NonZeroU32, Predicate, Region,
+    RegionFact, RegionOrigin, Relation, Result, Shape, Site, Syntax, Term, Terms, TypeId, UNIT,
+    Value, closure, declarations, generics, store,
 };
 use crate::fasthash::HashSet;
 use crate::names::types::FactResult;
@@ -1308,7 +1308,21 @@ impl Body<'_, '_> {
             // a written annotation. Lookup and result inference both use it.
             self.prepare_trait_assumptions()?;
             let (_, parent) = self.checker.projection_goal(ty);
-            if self.scratch.trait_work.assumptions.contains(parent) {
+            let mut equalities = Vec::new();
+            if self.scratch.trait_work.assumptions.contains(parent)
+                || self
+                    .scratch
+                    .trait_work
+                    .assumptions
+                    .proves_quantified_parent(self.checker, site, parent, Some(&mut equalities))?
+            {
+                let root = self.regions.root;
+                for (left, right) in equalities {
+                    self.checker
+                        .typed
+                        .regions
+                        .push(RegionFact::equality(root, site, left, right));
+                }
                 self.scratch
                     .local_projections
                     .assumed_contracts
@@ -1354,24 +1368,469 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn finish_projection_and_callable_types(&mut self) -> Result<()> {
-        if self.checker.for_lowir
-            && self
-                .scratch
-                .local_projections
-                .pending
-                .as_ref()
-                .is_some_and(|work| work.request_count() != 0)
-        {
+        let has_pending = self
+            .scratch
+            .local_projections
+            .pending
+            .as_ref()
+            .is_some_and(|work| work.request_count() != 0);
+        if self.checker.for_lowir && (has_pending || self.has_open_generic_item_equations()) {
             // Callable proofs can fix a shared projection input before
             // local projection completion defaults a numeric variable.
             self.prepare_trait_assumptions()?;
             self.advance_callable_traits()?;
-            // The ordinary trait proof has now connected the inputs. A
-            // parked operand can still supply a receiver's open capture.
-            self.infer_pending_operand_equations(None)?;
+            if has_pending {
+                // The ordinary trait proof has now connected the inputs. A
+                // parked operand can still supply a receiver's open capture.
+                self.infer_pending_operand_equations(None)?;
+            }
+            while self.infer_generic_item_equations()? || self.infer_callable_quantified_traits()? {
+                self.advance_callable_traits()?;
+            }
         }
         self.finish_local_projections()?;
         self.solve_callable_traits()
+    }
+
+    fn has_open_generic_item_equations(&self) -> bool {
+        if self.checker.typed.traits.results.is_none() {
+            return false;
+        }
+        let types = &self.checker.typed.types;
+        let terms = &self.scratch.terms;
+        self.scratch.generic_items.iter().any(|&(site, item)| {
+            let root = terms.find_root(item);
+            let Some(Shape::Item(def, _, arguments, _)) = terms.shape(types, root) else {
+                return false;
+            };
+            let actuals = terms.item_arguments(types, root, arguments);
+            if !actuals.iter().any(|&argument| {
+                matches!(argument, Argument::Type(ty) if terms.find_root(ty).concrete().is_none())
+            }) {
+                return false;
+            }
+            self.scratch
+                .generic_predicates
+                .get(&(site, def))
+                .map_or_else(
+                    || {
+                        self.checker
+                            .owner_predicates(def)
+                            .iter()
+                            .any(|&(_, predicate)| matches!(predicate, Predicate::ProjectionEq(..)))
+                    },
+                    |predicates| {
+                        predicates
+                            .iter()
+                            .any(|predicate| matches!(predicate, Predicate::ProjectionEq(..)))
+                    },
+                )
+        })
+    }
+
+    // A generic function item passed as a value (such as `Iterator::cloned`)
+    // may have its receiver inferred only when a caller's `Fn` bound settles
+    // its signature. Once its projection inputs are concrete, apply its
+    // associated equalities so remaining open type parameters settle before
+    // local projections and trait obligations finish.
+    pub(super) fn infer_generic_item_equations(&mut self) -> Result<bool> {
+        if !self.checker.for_lowir
+            || self.checker.typed.traits.results.is_none()
+            || self.scratch.generic_items.is_empty()
+        {
+            return Ok(false);
+        }
+        let mut progress = false;
+        for index in 0..self.scratch.generic_items.len() {
+            let (site, item) = self.scratch.generic_items[index];
+            let (item, Some(Shape::Item(def, _, arguments, _))) = self.shape(item) else {
+                continue;
+            };
+            let has_open = {
+                let types = &self.checker.typed.types;
+                let terms = &self.scratch.terms;
+                terms
+                    .item_arguments(types, item, arguments)
+                    .iter()
+                    .any(|&argument| {
+                        matches!(argument, Argument::Type(ty) if terms.find_root(ty).concrete().is_none())
+                    })
+            };
+            if !has_open {
+                continue;
+            }
+            let (equations, specialized) =
+                if let Some(predicates) = self.scratch.generic_predicates.get(&(site, def)) {
+                    (
+                        predicates
+                            .iter()
+                            .filter_map(|&predicate| match predicate {
+                                Predicate::ProjectionEq(left, right) => Some((left, right)),
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>(),
+                        true,
+                    )
+                } else {
+                    (
+                        self.checker
+                            .owner_predicates(def)
+                            .iter()
+                            .filter_map(|&(_, predicate)| match predicate {
+                                Predicate::ProjectionEq(left, right) => Some((left, right)),
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>(),
+                        false,
+                    )
+                };
+            if equations.is_empty() {
+                continue;
+            }
+            progress |= self.infer_item_projection_equations(
+                site,
+                def,
+                (item, arguments),
+                &equations,
+                specialized,
+            )?;
+        }
+        Ok(progress)
+    }
+
+    fn infer_item_projection_equations(
+        &mut self,
+        site: Site,
+        def: DefId,
+        (item, arguments): (Term, store::List),
+        equations: &[(TypeId, TypeId)],
+        specialized: bool,
+    ) -> Result<bool> {
+        let mut actuals = self
+            .scratch
+            .terms
+            .item_arguments(&self.checker.typed.types, item, arguments)
+            .to_vec();
+        for argument in &mut actuals {
+            match argument {
+                Argument::Type(ty) => {
+                    if let Some(known) = self
+                        .scratch
+                        .terms
+                        .finish_known(&mut self.checker.typed.types, *ty)
+                        .map_err(|failure| self.checker.error(site, failure.message()))?
+                    {
+                        *ty = known.into();
+                    }
+                }
+                Argument::Const(value) => *value = self.scratch.terms.const_root(*value),
+            }
+        }
+        let trait_method = self.checker.typed.traits.method_traits.get(&def).copied();
+        let implementation = self.checker.inherent.methods.get(&def).copied();
+        let mut progress = false;
+        for &(left, right) in equations {
+            let changed = if let Some((borrow, target, formal)) = self.open_item_equation_target(
+                (def, trait_method, implementation),
+                &actuals,
+                (left, right),
+                specialized,
+            ) {
+                let generics = &self.checker.generics;
+                let argument = |parameter| {
+                    generics::function_argument(
+                        generics,
+                        trait_method,
+                        implementation,
+                        def,
+                        &actuals,
+                        parameter,
+                    )
+                };
+                let result = if let Some(formal) = formal {
+                    let Some(Argument::Type(result)) = argument(formal) else {
+                        continue;
+                    };
+                    result
+                } else {
+                    Substitute::new(
+                        &mut self.checker.typed.types,
+                        &mut self.scratch.terms,
+                        self.checker.graph,
+                        site,
+                        argument,
+                    )
+                    .apply_reusing(target, &mut self.scratch.call_substitution)?
+                };
+                let Some(projection) = Substitute::new(
+                    &mut self.checker.typed.types,
+                    &mut self.scratch.terms,
+                    self.checker.graph,
+                    site,
+                    argument,
+                )
+                .apply_reusing(left, &mut self.scratch.call_substitution)?
+                .concrete() else {
+                    continue;
+                };
+                let normal = self.normalize_required_type(site, projection)?;
+                let types = &self.checker.typed.types;
+                let normal = match (borrow, types.get(normal)) {
+                    (None, _) => normal,
+                    (Some(expected), Shape::Reference(actual, _, inner)) if actual == expected => {
+                        inner
+                    }
+                    _ => continue,
+                };
+                if !self.can_infer_projected_equation(site, normal, result, formal.is_some())? {
+                    continue;
+                }
+                self.relate(result, normal.into(), Relation::Equal, site)?;
+                self.scratch
+                    .terms
+                    .finish_known(&mut self.checker.typed.types, result)
+                    .map_err(|failure| self.checker.error(site, failure.message()))?
+                    .is_some()
+            } else {
+                self.preview_open_item_equation(
+                    site,
+                    (def, trait_method, implementation),
+                    &actuals,
+                    (left, right),
+                    specialized,
+                )?
+            };
+            if changed {
+                progress = true;
+                for argument in &mut actuals {
+                    if let Argument::Type(ty) = argument
+                        && let Some(known) = self
+                            .scratch
+                            .terms
+                            .finish_known(&mut self.checker.typed.types, *ty)
+                            .map_err(|failure| self.checker.error(site, failure.message()))?
+                    {
+                        *ty = known.into();
+                    }
+                }
+            }
+        }
+        Ok(progress)
+    }
+
+    // A generic function item's projection bound such as `Input: Stream<Token = u8>`
+    // can constrain an open element inside a structured receiver like `&[{integer}]`
+    // or `Partial<&[{integer}]>` before numeric fallback defaults it to `i32`.
+    fn preview_open_item_equation(
+        &mut self,
+        site: Site,
+        (def, trait_method, implementation): (DefId, Option<(DefId, DefId)>, Option<DefId>),
+        actuals: &[Argument],
+        (left, right): (TypeId, TypeId),
+        specialized: bool,
+    ) -> Result<bool> {
+        let types = &self.checker.typed.types;
+        let Shape::Projection(_, subject, lifetimes, inputs) = types.get(left) else {
+            return Ok(false);
+        };
+        if types.arguments.family_arguments(inputs) != (store::List::EMPTY, store::List::EMPTY)
+            || types.contains_projection(right)
+        {
+            return Ok(false);
+        }
+        if !specialized
+            && (lifetimes != store::List::EMPTY
+                || self
+                    .scratch
+                    .region_types
+                    .any_free_region(&self.checker.typed, left, |region| region != Region::Static)
+                || self.scratch.region_types.any_free_region(
+                    &self.checker.typed,
+                    right,
+                    |region| region != Region::Static,
+                ))
+        {
+            return Ok(false);
+        }
+        let types = &self.checker.typed.types;
+        let subject_param = match types.get(subject) {
+            Shape::Parameter(formal, _) => formal,
+            Shape::Reference(_, _, inner) => match types.get(inner) {
+                Shape::Parameter(formal, _) => formal,
+                _ => return Ok(false),
+            },
+            _ => return Ok(false),
+        };
+        let Some(Argument::Type(operand)) = generics::function_argument(
+            &self.checker.generics,
+            trait_method,
+            implementation,
+            def,
+            actuals,
+            subject_param,
+        ) else {
+            return Ok(false);
+        };
+        let root = self.scratch.terms.find_root(operand);
+        if root.concrete().is_some() || self.scratch.terms.shape(types, root).is_none() {
+            return Ok(false);
+        }
+        self.prepare_trait_assumptions()?;
+        let checkpoint = self.scratch.terms.checkpoint();
+        let types_checkpoint = self.checker.typed.types.checkpoint();
+        let revision = self.checker.type_publication_revision();
+        let result = (|| {
+            let mut projections = Vec::new();
+            let generics = &self.checker.generics;
+            let argument = |parameter| {
+                generics::function_argument(
+                    generics,
+                    trait_method,
+                    implementation,
+                    def,
+                    actuals,
+                    parameter,
+                )
+            };
+            let (left, right) = Substitute::new(
+                &mut self.checker.typed.types,
+                &mut self.scratch.terms,
+                self.checker.graph,
+                site,
+                argument,
+            )
+            .collect_projections(&mut projections)
+            .reuse(&mut self.scratch.call_substitution, |substitute| {
+                Ok((substitute.apply(left)?, substitute.apply(right)?))
+            })?;
+            declarations::traits::TraitProof::equate_previewed_results(
+                self.checker,
+                site,
+                &mut self.scratch.terms,
+                &self.scratch.trait_work.assumptions,
+                (left, right),
+                projections,
+            )
+        })();
+        let retain = matches!(result, Ok(true));
+        let changed = retain && !self.scratch.terms.preserves_bindings(&checkpoint);
+        self.scratch.terms.resolve_checkpoint(checkpoint, retain);
+        if !retain && revision == self.checker.type_publication_revision() {
+            self.checker.typed.types.rewind(types_checkpoint);
+        }
+        result.map(|_| changed)
+    }
+
+    /// Whether the normalized associated type `normal` of a settled projection
+    /// can constrain the open equation target `result`. A type that reduced
+    /// past its outer projection (including one containing rigid inner
+    /// projections, such as `Option<A::Out>`) is already backed by the proven
+    /// normalization step. When `normal` is still a projection at its root,
+    /// constrain an unconstrained formal parameter only when that projection's
+    /// parent trait holds in this body, so unsatisfied projections keep their
+    /// trait obligation diagnostics and structured targets do not mismatch.
+    pub(super) fn can_infer_projected_equation(
+        &mut self,
+        site: Site,
+        normal: TypeId,
+        result: Term,
+        formal: bool,
+    ) -> Result<bool> {
+        if !matches!(self.checker.typed.types.get(normal), Shape::Projection(..)) {
+            return Ok(true);
+        }
+        if !formal
+            || self
+                .scratch
+                .terms
+                .variable_class(self.scratch.terms.find_root(result))
+                != Some(Class::Any)
+        {
+            return Ok(false);
+        }
+        self.prepare_trait_assumptions()?;
+        let (_, parent) = self.checker.projection_goal(normal);
+        match self.checker.typed.types.get(parent.subject) {
+            Shape::Opaque(..) => self.prepare_opaque_contract(site, parent.subject)?,
+            Shape::Object(..) => self.prepare_object_contract(parent.subject),
+            _ => {}
+        }
+        if self.scratch.trait_work.assumptions.contains(parent) {
+            return Ok(true);
+        }
+        let goal = Goal::from_application(&self.checker.typed.types, parent);
+        let witness = self.regions.next;
+        let work = &mut self.scratch.trait_work;
+        let mut terms = Terms::default();
+        let proven = matches!(
+            work.proof.prove(
+                self.checker,
+                site,
+                &mut terms,
+                &work.assumptions,
+                &goal,
+                Some(witness),
+            )?,
+            Outcome::Proven(_)
+        );
+        work.proof.requirements.clear();
+        work.proof.equalities.clear();
+        Ok(proven)
+    }
+
+    fn open_item_equation_target(
+        &self,
+        (def, trait_method, implementation): (DefId, Option<(DefId, DefId)>, Option<DefId>),
+        actuals: &[Argument],
+        (left, right): (TypeId, TypeId),
+        specialized: bool,
+    ) -> Option<(Option<bool>, TypeId, Option<DefId>)> {
+        let types = &self.checker.typed.types;
+        let Shape::Projection(_, _, lifetimes, inputs) = types.get(left) else {
+            return None;
+        };
+        if types.arguments.family_arguments(inputs) != (store::List::EMPTY, store::List::EMPTY)
+            || !specialized && (lifetimes != store::List::EMPTY || types.has_regions(left))
+        {
+            return None;
+        }
+        let generics = &self.checker.generics;
+        let known = |parameter| match generics::function_argument(
+            generics,
+            trait_method,
+            implementation,
+            def,
+            actuals,
+            parameter,
+        ) {
+            Some(Argument::Type(term)) => term.concrete().is_some(),
+            Some(Argument::Const(value)) => value.is_closed(),
+            None => false,
+        };
+        let (target, borrow) = match types.get(right) {
+            Shape::Reference(mutable, _, ty) => (ty, Some(mutable)),
+            _ => (right, None),
+        };
+        let formal = match types.get(target) {
+            Shape::Parameter(formal, _) if !known(formal) => Some(formal),
+            Shape::Aggregate(..)
+            | Shape::Tuple(..)
+            | Shape::Array(..)
+            | Shape::DependentArray(..)
+            | Shape::Slice(_)
+                if types.has_parameters(target)
+                    && !types.contains_projection(target)
+                    && (specialized || !types.has_regions(target))
+                    && !types.generic_inputs(target).into_iter().all(known) =>
+            {
+                None
+            }
+            _ => return None,
+        };
+        if !types.generic_inputs(left).into_iter().all(known) {
+            return None;
+        }
+        Some((borrow, target, formal))
     }
 
     pub(super) fn finish_local_projections(&mut self) -> Result<()> {
@@ -1381,15 +1840,13 @@ impl Body<'_, '_> {
         };
         self.prepare_trait_assumptions()?;
         let mut stalled = None;
-        let mut pause = self.checker.for_lowir
+        let mut pause = (self.checker.for_lowir
             && (!self.scratch.pending_closures.is_empty()
-                || self
-                    .scratch
-                    .trait_work
-                    .parked_obligations()
-                    .next()
-                    .is_some());
-        let mut earlier = None;
+                || self.has_open_generic_item_equations()
+                || self.has_open_callable_quantifiers()
+                || self.scratch.trait_work.unsettled_uses().next().is_some()))
+        .then_some(ProjectionPause::BeforeDefault);
+        let mut earlier = Vec::new();
         let completed = loop {
             let closures = &self.scratch.pending_closures;
             let proofs = work.finish(
@@ -1403,15 +1860,27 @@ impl Body<'_, '_> {
                     pause,
                 ),
             );
-            if !pause || work.request_count() == 0 || proofs.is_err() {
+            let Some(stage) = pause else {
                 break proofs;
+            };
+            let Ok(proofs) = proofs else {
+                break proofs;
+            };
+            if work.request_count() == 0 {
+                break Ok(proofs);
             }
-            earlier = proofs.ok();
+            earlier.extend(proofs);
             self.advance_child_calls()?;
             // A projection can determine the input of a parked function,
             // whose result in turn supplies another projection's subject.
             self.advance_callable_traits()?;
-            pause = false;
+            while self.infer_generic_item_equations()? || self.infer_callable_quantified_traits()? {
+                self.advance_callable_traits()?;
+            }
+            pause = match stage {
+                ProjectionPause::BeforeDefault => Some(ProjectionPause::AfterDefault),
+                ProjectionPause::AfterDefault => None,
+            };
         };
         let mut completed = completed.map_err(|error| {
             if self.checker.for_lowir
@@ -1446,7 +1915,7 @@ impl Body<'_, '_> {
             error
         })?;
         let mut publication = ProjectionPublication::default();
-        for proof in earlier.into_iter().flatten().chain(completed.drain(..)) {
+        for proof in earlier.into_iter().chain(completed.drain(..)) {
             self.publish_projection(proof, &mut publication)?;
         }
         let reuse_field_storage = self
@@ -1625,7 +2094,9 @@ impl Body<'_, '_> {
         let Some(work) = self.scratch.local_projections.pending.as_deref() else {
             return Ok(());
         };
-        let ready = work.ready_factory_projections(&self.scratch.terms);
+        let ready = work
+            .ready_factory_projections(&mut self.checker.typed.types, &mut self.scratch.terms)
+            .map_err(|failure| self.checker.error(self.regions.root, failure.message()))?;
         if !ready.is_empty() {
             self.settle_selected_projections(self.regions.root, ready, true)?;
             self.advance_callable_traits()?;

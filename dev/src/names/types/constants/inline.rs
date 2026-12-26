@@ -170,6 +170,7 @@ impl Checker<'_> {
             return Ok(());
         };
         let mut data = self.typed.data.take().ok_or(Missing("constant data"))?;
+        let mut added = Vec::new();
         {
             let mut evaluation = Evaluation::with_access(query::Access::Complete(self));
             std::mem::swap(&mut evaluation.products, &mut data.products);
@@ -199,15 +200,18 @@ impl Checker<'_> {
                 evaluation.root(key, source)?;
                 let value = evaluation.evaluate_tasks(source, false)?;
                 let ty = evaluation.constant_type(source);
+                let typed_value = TypedValue { ty, value };
+                added.push(typed_value);
                 data.instance_inline
                     .get_or_insert_with(Box::default)
-                    .insert((instance.symbol, source), TypedValue { ty, value });
+                    .insert((instance.symbol, source), typed_value);
             }
             work.initializers = Some(evaluation.initializers);
             data.products = evaluation.products;
             data.associated = evaluation.associated_values;
         }
         self.typed.data = Some(data);
+        self.prepare_constant_values(&added)?;
         Ok(())
     }
 }

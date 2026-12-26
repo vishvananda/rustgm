@@ -209,6 +209,12 @@ impl Body<'_, '_> {
                     }
                     continue;
                 }
+                Shape::Closure(_, _, _, env) => {
+                    if env != super::UNIT && seen.insert(ty) {
+                        components.push((site, env));
+                    }
+                    continue;
+                }
                 _ => {}
             }
             // Equality can transfer a bound on an associated type to a

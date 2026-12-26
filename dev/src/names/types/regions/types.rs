@@ -36,10 +36,100 @@ type SummaryVisit = (TypeId, u32, Option<Region>);
 const RETAINED_SUMMARY_VISITS: usize = 128;
 
 #[derive(Default)]
+struct AsyncBlockIndex {
+    scanned: usize,
+    prefix_site: Option<Site>,
+    defs: HashSet<DefId>,
+}
+
+impl AsyncBlockIndex {
+    fn contains(&mut self, crate_data: &TypedCrate, def: DefId) -> bool {
+        if self.defs.contains(&def) {
+            return true;
+        }
+        let operations = &crate_data.operations;
+        if operations.is_empty() {
+            return false;
+        }
+        let monotonic = self.scanned <= operations.len()
+            && self.prefix_site.is_none_or(|site| {
+                self.scanned
+                    .checked_sub(1)
+                    .and_then(|index| operations.get(index))
+                    .is_some_and(|&(recorded, _)| recorded == site)
+            });
+        let start = if monotonic { self.scanned } else { 0 };
+        let mut next_scanned = start;
+        let mut blocked = false;
+        for (offset, &(site, operation)) in operations[start..].iter().enumerate() {
+            if matches!(operation, super::super::Operation::AsyncBlock) {
+                if let Some(ty) = crate_data
+                    .facts
+                    .get(site.file.index())
+                    .and_then(|file| file.get(site.node.index()))
+                    .copied()
+                    .flatten()
+                {
+                    if let Shape::Future(id, ..) = crate_data.types.get(ty) {
+                        self.defs.insert(id.owner);
+                    }
+                } else {
+                    blocked = true;
+                }
+            }
+            if !blocked {
+                next_scanned = start + offset + 1;
+            }
+        }
+        self.scanned = next_scanned;
+        self.prefix_site = next_scanned
+            .checked_sub(1)
+            .and_then(|index| operations.get(index))
+            .map(|&(site, _)| site);
+        self.defs.contains(&def)
+    }
+}
+
+fn resumable_block_captures(
+    crate_data: &TypedCrate,
+    async_blocks: &mut Option<Box<AsyncBlockIndex>>,
+    ty: TypeId,
+    id: store::OpaqueId,
+) -> Option<Vec<TypeId>> {
+    if crate_data.async_function(id.owner).is_some() || crate_data.async_closure_owner(ty).is_some()
+    {
+        return None;
+    }
+    if let Some(captures) = crate_data.resumable_block_captures(id.owner) {
+        return Some(captures);
+    }
+    if id.index != 0
+        || crate_data.operations.is_empty()
+        || crate_data
+            .definitions
+            .get(id.owner.index())
+            .is_some_and(Option::is_some)
+    {
+        return None;
+    }
+    // `Operation::AsyncBlock` is flushed into `crate_data.operations` strictly
+    // after `finish_capture_environments()` populates `resumable_environments`,
+    // and only in the same body-checking modes that populate it. A finished
+    // local async block absent from `resumable_environments` therefore has
+    // zero selected captures (whether it referenced no outer bindings or had
+    // all mentions elided under disjoint capture).
+    async_blocks
+        .get_or_insert_with(Box::default)
+        .contains(crate_data, id.owner)
+        .then(Vec::new)
+}
+
+#[derive(Default)]
 struct SummaryWork {
     stack: Vec<SummaryVisit>,
     visited: HashSet<SummaryVisit>,
     binder_scope: Option<Box<super::binder_scope::BinderScope>>,
+    async_blocks: Option<Box<AsyncBlockIndex>>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -149,6 +239,7 @@ impl Walk {
         self.summaries.clear();
         if let Some(work) = &mut self.summary_work {
             work.binder_scope = None;
+            work.async_blocks = None;
         }
         if let Some(outlives) = &mut self.outlives {
             outlives.roots.clear();
@@ -296,6 +387,7 @@ impl Walk {
                 stack,
                 visited: seen,
                 binder_scope,
+                async_blocks,
             } = self.summary_work.get_or_insert_with(Box::default).as_mut();
             // The frontier and visit keys are temporary. Retain their
             // storage for the next uncached summary in this walk.
@@ -572,6 +664,29 @@ impl Walk {
                                 }
                                 continue;
                             }
+                        }
+                        if let Shape::Future(id, ..) = shape
+                            && !self.usage.includes_signatures()
+                            && collect_async_block_summary(
+                                crate_data,
+                                async_blocks,
+                                (ty, id, lifetimes, depth),
+                                (
+                                    self.usage == RegionUse::Constraining,
+                                    self.include.opaque_results,
+                                    self.include.projection_inputs,
+                                    self.prove_outlives,
+                                ),
+                                (
+                                    &mut summary,
+                                    &mut free_seen,
+                                    &mut parameters_seen,
+                                    &mut result_bounds_seen,
+                                ),
+                                &mut self.exhausted,
+                            )
+                        {
+                            continue;
                         }
                         // The inputs remain relevant to formation even when a
                         // selected associated definition erases them.
@@ -1562,5 +1677,178 @@ impl Proof {
             return Some(region.get());
         }
         (index < scope.count).then_some(scope.first + index)
+    }
+}
+
+type ResultBoundsSeen = Option<(HashSet<TypeId>, HashSet<(TypeId, Region)>)>;
+
+fn collect_async_block_summary(
+    crate_data: &TypedCrate,
+    async_blocks: &mut Option<Box<AsyncBlockIndex>>,
+    (ty, id, lifetimes, depth): (TypeId, store::OpaqueId, List, u32),
+    flags: (bool, bool, bool, bool),
+    (summary, free_seen, parameters_seen, result_bounds_seen): (
+        &mut Summary,
+        &mut HashSet<Region>,
+        &mut HashSet<DefId>,
+        &mut ResultBoundsSeen,
+    ),
+    exhausted: &mut bool,
+) -> bool {
+    let Some(captures) = resumable_block_captures(crate_data, async_blocks, ty, id) else {
+        return false;
+    };
+    if !crate_data.types.has_parameters(ty)
+        && captures
+            .iter()
+            .any(|&capture| crate_data.types.has_parameters(capture))
+    {
+        return false;
+    }
+    if crate_data.types.has_parameters(ty) {
+        collect_capture_rigids(
+            crate_data,
+            async_blocks,
+            &captures,
+            flags,
+            (summary, parameters_seen, result_bounds_seen),
+            exhausted,
+        );
+    }
+    for &argument in crate_data.types.region_lists.get(lifetimes) {
+        if let Some(region) = outside(argument, depth)
+            && free_seen.insert(region)
+        {
+            summary.free.push(region);
+        }
+    }
+    true
+}
+
+fn collect_capture_rigids(
+    crate_data: &TypedCrate,
+    async_blocks: &mut Option<Box<AsyncBlockIndex>>,
+    captures: &[TypeId],
+    (constraining, opaque_results, projection_inputs, prove_outlives): (bool, bool, bool, bool),
+    (summary, parameters_seen, result_bounds_seen): (
+        &mut Summary,
+        &mut HashSet<DefId>,
+        &mut ResultBoundsSeen,
+    ),
+    exhausted: &mut bool,
+) {
+    use super::super::declarations::generics::Argument;
+    if !captures
+        .iter()
+        .any(|&ty| crate_data.types.has_parameters(ty))
+    {
+        return;
+    }
+    let mut stack: Vec<TypeId> = captures
+        .iter()
+        .copied()
+        .filter(|&ty| crate_data.types.has_parameters(ty))
+        .collect();
+    let mut seen = HashSet::default();
+    let push_args = |stack: &mut Vec<TypeId>, arguments: List| {
+        for &arg in crate_data.types.arguments.get(arguments).iter().rev() {
+            if let Argument::Type(ty) = arg {
+                let ty = ty.canonical_type();
+                if crate_data.types.has_parameters(ty) {
+                    stack.push(ty);
+                }
+            }
+        }
+    };
+    while let Some(ty) = stack.pop() {
+        if !crate_data.types.has_parameters(ty) || !seen.insert(ty) {
+            continue;
+        }
+        if seen.len() > LIMIT {
+            *exhausted = true;
+            break;
+        }
+        match crate_data.types.get(ty) {
+            Shape::Parameter(def, _) => {
+                let rigid = summary.rigid.get_or_insert_with(Box::default);
+                if parameters_seen.insert(def) {
+                    rigid.parameters.push(def);
+                }
+            }
+            Shape::Projection(_, subject, _, inputs) => {
+                if constraining {
+                    continue;
+                }
+                if opaque_results && !crate_data.types.has_regions(ty) {
+                    let rigid = summary.rigid.get_or_insert_with(Box::default);
+                    let projections = rigid.projections.get_or_insert_with(Box::default);
+                    let (types, _) = result_bounds_seen.get_or_insert_with(Default::default);
+                    if types.insert(ty) {
+                        projections.types.push(ty);
+                    }
+                    if !projection_inputs {
+                        continue;
+                    }
+                }
+                let (_, family_arguments) = crate_data.types.arguments.family_arguments(inputs);
+                push_args(&mut stack, inputs);
+                push_args(&mut stack, family_arguments);
+                stack.push(subject);
+            }
+            Shape::Opaque(_, _, _, arguments) => {
+                if !constraining {
+                    push_args(&mut stack, arguments);
+                }
+            }
+            Shape::Future(id, _, arguments) => {
+                if let Some(nested) = resumable_block_captures(crate_data, async_blocks, ty, id) {
+                    stack.extend(
+                        nested
+                            .into_iter()
+                            .filter(|&inner| crate_data.types.has_parameters(inner)),
+                    );
+                } else {
+                    push_args(&mut stack, arguments);
+                }
+            }
+            Shape::Reference(_, _, child)
+            | Shape::Pointer(_, child)
+            | Shape::Array(child, _)
+            | Shape::DependentArray(child, _)
+            | Shape::Pattern(child, _)
+            | Shape::Slice(child)
+            | Shape::Closure(_, _, _, child) => stack.push(child),
+            Shape::Tuple(list) => {
+                stack.extend(crate_data.types.lists.get(list).iter().rev().copied());
+            }
+            Shape::Function {
+                parameters, result, ..
+            } => {
+                stack.push(result);
+                stack.extend(crate_data.types.lists.get(parameters).iter().rev().copied());
+            }
+            Shape::Aggregate(_, _, _, generics) | Shape::Coroutine(_, generics) => {
+                push_args(&mut stack, generics);
+            }
+            Shape::Generator(_, item, arguments) => {
+                stack.push(item);
+                push_args(&mut stack, arguments);
+            }
+            Shape::Object(_, bounds) if !prove_outlives => {
+                for &bound in crate_data.types.object_bound_list(bounds) {
+                    if let Some(inputs) = bound.inputs() {
+                        push_args(&mut stack, inputs.arguments);
+                    }
+                    if let Some(result) = bound.result() {
+                        stack.push(result);
+                    }
+                }
+            }
+            Shape::Object(..)
+            | Shape::Item(..)
+            | Shape::Primitive(_)
+            | Shape::Never
+            | Shape::Foreign(_) => {}
+        }
     }
 }

@@ -841,6 +841,14 @@ impl Terms {
             )
     }
 
+    pub(super) fn has_caller_child(&self, signature: Term) -> bool {
+        signature.concrete().is_none()
+            && matches!(
+                self.entries[signature.0 as usize],
+                Entry::ShapeWithCallerChild(_)
+            )
+    }
+
     pub(super) fn caller_argument(&mut self, term: Term) -> Term {
         self.push(Entry::CallerArgument(term))
     }

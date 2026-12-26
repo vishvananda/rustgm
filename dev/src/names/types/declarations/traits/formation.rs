@@ -24,20 +24,30 @@ impl Checker<'_> {
                 .iter()
                 .filter_map(|&(site, predicate)| match predicate {
                     Predicate::ProjectionEq(_, rhs) if self.typed.types.has_regions(rhs) => {
-                        Some((site, rhs))
+                        Some((site, rhs, 0u32))
                     }
+                    Predicate::ForAll(id) => match self.typed.quantified(id).predicate {
+                        Predicate::ProjectionEq(_, rhs) if self.typed.types.has_regions(rhs) => {
+                            Some((site, rhs, 1u32))
+                        }
+                        _ => None,
+                    },
                     _ => None,
                 })
                 .peekable();
-            let Some(&(source, _)) = obligations.peek() else {
+            let Some(&(source, _, _)) = obligations.peek() else {
                 continue;
             };
             proof.start(self.typed.traits.schemas[&definition].lifetimes, 0, &[]);
             for &(site, predicate) in predicates {
                 proof.predicate(&self.typed, predicate, true, site);
             }
-            for (site, rhs) in obligations {
-                proof.well_formed(&self.typed, rhs, false, site);
+            for (site, rhs, binders) in obligations {
+                if binders == 0 {
+                    proof.well_formed(&self.typed, rhs, false, site);
+                } else {
+                    proof.well_formed_under_binders(&self.typed, rhs, binders, site);
+                }
             }
             proof.check(self.graph, source)?;
         }
@@ -867,23 +877,29 @@ impl Checker<'_> {
             let Predicate::ForAll(id) = predicate else {
                 continue;
             };
-            let Predicate::Trait(goal) = self.typed.quantified(id).predicate else {
-                continue;
-            };
-            let arguments = types
-                .arguments
-                .get(goal.arguments)
-                .iter()
-                .filter_map(|&argument| match argument {
-                    Argument::Type(ty) => ty.concrete(),
-                    Argument::Const(_) => None,
-                });
-            inputs.extend(
-                std::iter::once(goal.subject)
-                    .chain(arguments)
-                    .filter(|&input| types.has_regions(input))
-                    .map(|input| (site, input)),
-            );
+            match self.typed.quantified(id).predicate {
+                Predicate::Trait(goal) => {
+                    let arguments =
+                        types
+                            .arguments
+                            .get(goal.arguments)
+                            .iter()
+                            .filter_map(|&argument| match argument {
+                                Argument::Type(ty) => ty.concrete(),
+                                Argument::Const(_) => None,
+                            });
+                    inputs.extend(
+                        std::iter::once(goal.subject)
+                            .chain(arguments)
+                            .filter(|&input| types.has_regions(input))
+                            .map(|input| (site, input)),
+                    );
+                }
+                Predicate::ProjectionEq(_, right) if types.has_regions(right) => {
+                    inputs.push((site, right));
+                }
+                _ => {}
+            }
         }
     }
 

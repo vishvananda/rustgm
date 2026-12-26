@@ -2089,6 +2089,7 @@ impl Checker<'_> {
         self.validate_closed_projections()?;
         self.validate_scoped_projections()?;
         self.validate_inherent_type_definitions()?;
+        self.validate_deferred_inherent_overlaps()?;
         if let Some(attributes) = &mut self.attributes {
             attributes.inherit_trait_marks(self.graph, &self.typed.traits);
         }

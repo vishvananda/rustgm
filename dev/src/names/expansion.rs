@@ -259,6 +259,7 @@ pub(super) struct Expanded {
     pub(super) test_definition: Option<DefId>,
     pub(super) test_attribute_used: bool,
     pub(super) duplicate_test_attributes: Vec<(FileId, Offset)>,
+    pub(super) expression_macro_semicolons: Vec<(FileId, Offset)>,
     pub(super) source_prelude: Option<(Site, Option<ModuleId>)>,
     pub(super) superseded_preludes: Vec<Site>,
     pub(super) define_opaque_attributes: Option<Box<super::resolve::alias_attributes::Attributes>>,
@@ -270,6 +271,11 @@ impl Expanded {
     fn origin_edition(&self, graph: &Graph, location: Location) -> crate::edition::Edition {
         if !self.foreign_editions {
             return graph.edition();
+        }
+        let unit = graph.modules.file(location.file);
+        let recorded = unit.source.token_edition(location.offset);
+        if recorded != unit.source.edition() {
+            return recorded;
         }
         let (physical, _) = self.physical(location);
         graph
@@ -588,7 +594,7 @@ impl Expanded {
                     at.file, at.offset
                 ),
                 MacroKind::Procedural(entry) => {
-                    let Some((path, span)) = self
+                    let Some((path, span, _)) = self
                         .proc_macros
                         .as_ref()
                         .and_then(|macros| macros.definitions.get(entry))
@@ -829,6 +835,7 @@ pub(crate) fn expand(
         session.bootstrap_test_attributes()?;
     }
     session.run()?;
+    session.finish_replaced_items();
     session.check_diagnostic_values()?;
     session.finish_statement_outputs();
     if session.graph.has_source_sysroot() {
@@ -2613,6 +2620,7 @@ impl Session<'_> {
             let spelling = self.graph.modules.file(file_id).source.spelling(span);
             let keyword = match token.token.kind {
                 TokenKind::Identifier => spelling,
+                TokenKind::RawIdentifier => spelling.strip_prefix("r#").unwrap_or(spelling),
                 TokenKind::Lifetime => &spelling[1..],
                 _ => "",
             };
@@ -2656,6 +2664,33 @@ impl Session<'_> {
     ) -> ExpandResult<(NodeId, Vec<MacroEvent>)> {
         let file_id = task.site.file;
         let atomic = self.crate_atomic();
+        let trailing_semi = (task.grammar == MacroSite::Expression)
+            .then(|| {
+                let last = self.tokens.last()?;
+                let file = self.graph.modules.file(file_id);
+                (last.token.kind == TokenKind::Punctuation
+                    && file.source.spelling(last.token.span) == ";")
+                    .then_some(last.token.span.start)
+            })
+            .flatten();
+        let external_semi = trailing_semi.is_some_and(|semi| {
+            let selected = self.expansion.calls[context as usize - 1].selected;
+            matches!(
+                self.expansion.records[selected as usize].kind,
+                MacroKind::Imported(_) | MacroKind::Procedural(_)
+            ) || self.expansion.token_from_external_macro(file_id, semi)
+        });
+        let allow_semi = trailing_semi.is_some()
+            && (external_semi
+                || self.options.body_attributes()
+                || self.graph.source_options.cap_lints
+                || self.graph.source_options.lint_cap
+                    == Some(crate::syntax::configuration::Level::Warn));
+        let grammar = if allow_semi {
+            MacroSite::ExpressionAllowSemi
+        } else {
+            task.grammar
+        };
         let expansion = &*self.expansion;
         let allowance = |offset| expansion.allows_atomic_at(file_id, offset);
         let file = &mut self.graph.modules.files[file_id.index()];
@@ -2663,7 +2698,7 @@ impl Session<'_> {
         let (root, events) = parser::parse_expansion(
             &file.source,
             &mut tokens,
-            task.grammar,
+            grammar,
             span,
             &mut file.arena,
             &mut self.parser,
@@ -2698,6 +2733,21 @@ impl Session<'_> {
         })?;
         if let Some(items) = &mut self.proc_items {
             items.retain_tokens(file_id, span, &self.tokens, &events);
+        }
+        if let Some(semi) = trailing_semi
+            && allow_semi
+            && !external_semi
+            && self.options.body_attributes()
+            && self
+                .graph
+                .modules
+                .file(file_id)
+                .configuration
+                .is_active(root)
+        {
+            self.expansion
+                .expression_macro_semicolons
+                .push((file_id, semi));
         }
         Ok((root, events))
     }

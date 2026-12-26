@@ -342,6 +342,9 @@ impl Evaluation<'_, '_> {
                 ..place
             }));
         }
+        if offset == 0 {
+            return Ok(Some(place));
+        }
         let size = self.transfer_layout(element)?.size;
         if size == 0 || !offset.is_multiple_of(size) {
             return Ok(None);

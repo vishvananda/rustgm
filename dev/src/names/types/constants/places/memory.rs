@@ -983,4 +983,73 @@ impl Evaluation<'_, '_> {
                 .get_or_insert_with(Box::default)
                 .contains(&typed.types, &typed.aggregates, ty)
     }
+
+    /// Whether the concrete constant `value` of type `ty` actively contains an
+    /// `UnsafeCell` or atomic value (for example `None: Option<Cell<u8>>` is
+    /// frozen, while `Some(Cell::new(0))` is interior-mutable).
+    pub(in crate::names::types::constants) fn value_has_interior_mutability(
+        &mut self,
+        ty: TypeId,
+        value: Value,
+    ) -> bool {
+        if !self.has_interior_mutability(ty) {
+            return false;
+        }
+        let mut pending = vec![(ty, value)];
+        let mut seen = HashSet::default();
+        while let Some((ty, value)) = pending.pop() {
+            let ty = self.checker.typed.types.revealed(ty).unwrap_or(ty);
+            if !self.has_interior_mutability(ty) || !seen.insert((ty, value)) {
+                continue;
+            }
+            let typed = &self.checker.typed;
+            if matches!(
+                typed.types.get(ty),
+                Shape::Aggregate(def, nominal, ..)
+                    if typed.aggregates.unsafe_cell == Some(def)
+                        || typed
+                            .aggregates
+                            .atomic_nominal
+                            .is_some_and(|atomic| nominal + 1 == atomic.get())
+            ) {
+                return true;
+            }
+            match value {
+                Value::Variant(_)
+                | Value::Scalar(_)
+                | Value::Constructor(..)
+                | Value::Function(_)
+                | Value::SpecializedFunction(_)
+                | Value::Reference(_)
+                | Value::Pointer(_)
+                | Value::Text(_) => {}
+                Value::Product(id) => {
+                    let (variant, fields) = self.products.product(id);
+                    match fields {
+                        super::super::Sequence::Fields(fields) => {
+                            pending.extend(fields.iter().enumerate().filter_map(
+                                |(index, &field)| {
+                                    self.checker
+                                        .typed
+                                        .constant_element_type(ty, variant, index)
+                                        .map(|child| (child, field))
+                                },
+                            ));
+                        }
+                        super::super::Sequence::Repeat(element, length) if length != 0 => {
+                            if let Some(child) =
+                                self.checker.typed.constant_element_type(ty, variant, 0)
+                            {
+                                pending.push((child, element));
+                            }
+                        }
+                        super::super::Sequence::Repeat(..) => {}
+                        super::super::Sequence::Union(..) => return true,
+                    }
+                }
+                Value::Image(_) | Value::Unfilled => return true,
+            }
+        }
+        false
+    }
 }

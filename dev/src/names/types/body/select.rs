@@ -414,15 +414,14 @@ impl<'g> Body<'_, 'g> {
                 || self.checker.flow.loans
                     && match self.shape(actual.term).1 {
                         Some(Shape::Tuple(_)) => true,
-                        // A call's empty result can carry its input regions.
-                        // Bind it with the same structural relation as a read.
-                        Some(Shape::Array(_, [0, 0])) => {
-                            self.place_definition(value).is_some()
-                                || matches!(
-                                    self.checker.syntax(self.transparent(value)),
-                                    Syntax::Call(..) | Syntax::MethodCall(..)
-                                )
-                        }
+                        // An array local initialized from a place, call, or
+                        // control-flow result owns fresh element lifetimes so
+                        // later writes do not pin the source's regions (array
+                        // and repeat literals already form fresh storage).
+                        Some(Shape::Array(..) | Shape::DependentArray(..)) => !matches!(
+                            self.checker.syntax(self.transparent(value)),
+                            Syntax::Array(..) | Syntax::Repeat(..)
+                        ),
                         _ => false,
                     })
         {
@@ -818,19 +817,28 @@ impl<'g> Body<'_, 'g> {
                 self.scratch.local_input_children.truncate(start);
                 return Ok(result);
             }
-            Some(Shape::Array(child, length)) => {
+            Some(shape @ (Shape::Array(child, _) | Shape::DependentArray(child, _))) => {
+                let element_nominal = !self.checker.flow.patterns
+                    && !matches!(
+                        self.checker.syntax(self.transparent(site)),
+                        Syntax::Array(..) | Syntax::Repeat(..)
+                    );
                 let fresh = self.form_local_input(
                     site,
                     child,
                     depth + 1,
                     formation.child(),
-                    false,
+                    element_nominal,
                     deferred_opaque,
                 )?;
                 if fresh == child {
                     return Ok(term);
                 }
-                Shape::Array(fresh, length)
+                match shape {
+                    Shape::Array(_, length) => Shape::Array(fresh, length),
+                    Shape::DependentArray(_, parameter) => Shape::DependentArray(fresh, parameter),
+                    _ => return Ok(term),
+                }
             }
             _ => return Ok(term),
         };

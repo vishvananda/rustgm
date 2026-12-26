@@ -1344,33 +1344,7 @@ impl Selection {
         {
             return self.select_async_drop_constructor(checker, site, def, item);
         }
-        if let Some(operation) = checker.graph.memory_op(def) {
-            let Shape::Item(_, signature, ..) = checker.typed.types.get(item) else {
-                unreachable!()
-            };
-            self.select_intrinsic(
-                def,
-                item,
-                Intrinsic {
-                    operation: IntrinsicOp::Memory(operation),
-                    signature,
-                },
-            );
-            return Ok(());
-        }
-        if let Some(operation) = checker.graph.atomic_op(def) {
-            let declared = checker.typed.definition_type(def)?;
-            let Shape::Item(_, signature, ..) = checker.typed.types.get(declared) else {
-                unreachable!()
-            };
-            self.select_intrinsic(
-                def,
-                item,
-                Intrinsic {
-                    operation: IntrinsicOp::Atomic(operation),
-                    signature,
-                },
-            );
+        if self.select_builtin_intrinsic(checker, def, item)? {
             return Ok(());
         }
         if let Some(operation) = checker
@@ -1632,6 +1606,7 @@ impl Selection {
             IntrinsicOp::Source(operation)
         };
         self.select_intrinsic(
+            &mut checker.typed.types,
             def,
             item,
             Intrinsic {
@@ -1781,6 +1756,7 @@ impl Selection {
             IntrinsicOp::SimdLane(packed, u16::try_from(vector.count)?)
         };
         self.select_intrinsic(
+            &mut checker.typed.types,
             def,
             item,
             Intrinsic {

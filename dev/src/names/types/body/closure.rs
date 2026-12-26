@@ -243,7 +243,7 @@ struct Deferred {
     open_components: Vec<Term>,
     // Creator terms bound here, saved in this body's lifetime frame.
     body_holes: Box<[(Term, TypeId)]>,
-    owned_inputs: Vec<NonZeroU32>,
+    owned_inputs: Vec<(NonZeroU32, Option<Region>)>,
     trait_owner: Option<DefId>,
     scoped_self: Option<(DefId, TypeId)>,
     creator: Option<Box<settled::Creator>>,
@@ -1029,7 +1029,7 @@ impl Body<'_, '_> {
             )
         } else {
             self.export_closure_signature(
-                (source, signature.term, signature.output_hint),
+                (id, source, signature.term, signature.output_hint),
                 (captures, &signature.context_holes),
                 state,
                 (
@@ -1292,7 +1292,7 @@ impl Body<'_, '_> {
 
     fn export_closure_signature(
         &mut self,
-        (source, signature, hint): (Site, Term, Option<Term>),
+        (id, source, signature, hint): (ClosureId, Site, Term, Option<Term>),
         ((scope, captures), holes): ((&Scope, &CapturedRegions), &[Term]),
         state: &mut State,
         (facts, parameter_end): (&[RegionFact], usize),
@@ -1316,16 +1316,31 @@ impl Body<'_, '_> {
             // shared with a pending associated type.
             let (factory, deferred_result) = match self.shape(signature).1 {
                 Some(Shape::Function {
-                    parameters, result, ..
+                    binders,
+                    parameters,
+                    result,
+                    ..
                 }) if self.checker.for_lowir => match self.shape(result).1 {
-                    Some(Shape::Aggregate(..) | Shape::Tuple(..)) if parameters == List::EMPTY => {
-                        (true, true)
+                    Some(Shape::Aggregate(..) | Shape::Tuple(..)) => {
+                        (parameters == List::EMPTY, true)
                     }
                     Some(Shape::Opaque(..)) => (false, true),
                     // An unconstrained result can acquire a borrow from a
                     // parameter when a later call chooses the input type.
                     None => (false, hint.is_some() || parameters != List::EMPTY),
-                    _ => (false, false),
+                    // A higher-ranked deferred signature can still have open
+                    // parameter holes whose settled lifetimes need translation
+                    // on resumption when the result carries no unanchored
+                    // body-local pending regions.
+                    _ => (
+                        false,
+                        binders != 0
+                            && self
+                                .signature_regions(result, |region| {
+                                    matches!(region, Region::Pending(_))
+                                })
+                                .is_empty(),
+                    ),
                 },
                 _ => (false, false),
             };
@@ -1337,7 +1352,7 @@ impl Body<'_, '_> {
                     .is_some_and(|work| work.request_count() != 0);
             if shared || !inputs.is_empty() || deferred_result || projected_result {
                 let (ty, mut open) =
-                    scope.export_deferred(self, source, signature, (captures, &inputs))?;
+                    scope.export_deferred(self, (id, source), signature, (captures, &inputs))?;
                 if projected_result
                     && let Some(work) = deferred
                         .scratch
@@ -1487,22 +1502,26 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn has_deferred_numeric_closure(&mut self) -> bool {
-        let terms = &mut self.scratch.terms;
+    pub(super) fn has_deferred_numeric_closure(&self) -> bool {
         self.scratch.pending_closures.iter().any(|pending| {
             let State::Deferred(child) = &pending.state else {
                 return false;
             };
-            let output = terms.find_root(child.output);
-            output.concrete().is_none()
-                && matches!(
-                    terms.variable_class(output),
-                    Some(Class::Integer | Class::Float)
-                )
+            self.deferred_closure_has_numeric(child)
         })
     }
 
+    fn deferred_closure_has_numeric(&self, child: &Deferred) -> bool {
+        self.term_has_numeric_variable(child.output) == Some(true)
+            || self.term_has_numeric_variable(child.signature) == Some(true)
+    }
+
     fn advance_deferred_child(&mut self, index: usize, projections: bool) -> Result<()> {
+        let numeric = projections
+            && matches!(
+                &self.scratch.pending_closures[index].state,
+                State::Deferred(child) if self.deferred_closure_has_numeric(child)
+            );
         let pending = &mut self.scratch.pending_closures[index];
         let State::Deferred(child) = &mut pending.state else {
             return Ok(());
@@ -1514,24 +1533,56 @@ impl Body<'_, '_> {
         // closure resumption, where their original names are restored.
         let output = self.scratch.terms.find_root(child.output);
         let stalled = projections
-            && output.concrete().is_none()
-            && (matches!(
-                self.scratch.terms.shape(&self.checker.typed.types, output),
-                Some(Shape::Aggregate(..) | Shape::Tuple(..))
-            ) || matches!(
-                self.scratch.terms.variable_class(output),
-                Some(Class::Integer | Class::Float)
-            ));
-        if !child.body_holes.is_empty() || !stalled && !Self::has_pending_formations(scratch) {
+            && (numeric
+                || output.concrete().is_none()
+                    && matches!(
+                        self.scratch.terms.shape(&self.checker.typed.types, output),
+                        Some(Shape::Aggregate(..) | Shape::Tuple(..))
+                    ));
+        let open_traits = projections
+            && (scratch.trait_work.has_open_work(
+                self.checker.has_trait_predicates(),
+                scratch.generic_items.len(),
+            ) || !scratch.pending_closures.is_empty());
+        if !child.body_holes.is_empty() {
             return Ok(());
         }
-        if child.creator.is_some()
+        if !stalled && !Self::has_pending_formations(scratch) {
+            if open_traits {
+                self.probe_deferred_child_traits(index)?;
+            }
+            return Ok(());
+        }
+        let mut own_binder_holes = Vec::new();
+        if let Some(creator) = &child.creator
             && self
                 .scratch
                 .terms
                 .needs_region_translation(&self.checker.typed.types, &child.open_components)
                 .map_err(|failure| self.checker.error(pending.source, failure.message()))?
+            && !translate_own_binder_components(
+                self.checker,
+                (
+                    &mut self.scratch.terms,
+                    &mut self.scratch.region_types,
+                    &mut self.scratch.substitutions,
+                ),
+                (
+                    pending.source,
+                    child.lexical_slots,
+                    child.universal_slots,
+                    &child.open_components,
+                ),
+                creator,
+                &mut own_binder_holes,
+            )?
         {
+            for hole in own_binder_holes.into_iter().rev() {
+                self.scratch.terms.restore_hole(hole);
+            }
+            if stalled || open_traits {
+                self.probe_deferred_child_traits(index)?;
+            }
             return Ok(());
         }
         let start = FactStart::new(&self.checker.typed)?;
@@ -1556,6 +1607,7 @@ impl Body<'_, '_> {
                 if stalled {
                     body.advance_child_calls()?;
                     body.advance_callable_traits()?;
+                    body.advance_numeric_operands()?;
                     body.advance_factory_projections()
                 } else {
                     Ok(())
@@ -1563,6 +1615,9 @@ impl Body<'_, '_> {
             });
         body.pause_closure_traits();
         std::mem::swap(&mut body.scratch.terms, &mut self.scratch.terms);
+        for hole in own_binder_holes.into_iter().rev() {
+            self.scratch.terms.restore_hole(hole);
+        }
         child.binder = body.binder;
         child.regions = body.regions;
         let added = start.take(&mut self.checker.typed, pending.root)?;
@@ -2381,14 +2436,12 @@ impl Checker<'_> {
         inherited_holes.truncate(saved_holes);
         if let Some(resumed) = resumed {
             let forward = if result.is_ok()
-                && let (Some(settled), Some(creator)) = (&resumed.settled, &resumed.creator)
+                && let Some(creator) = resumed.creator.as_deref()
             {
                 self.forward_child_settled_requirements(
                     (id, source, root),
-                    settled,
-                    creator,
-                    published,
-                    child_end,
+                    (resumed.settled.as_ref(), creator, resumed.universal_slots),
+                    (published, child_end),
                     forwarded,
                 )
             } else {
@@ -2485,7 +2538,7 @@ impl Checker<'_> {
                 (scratch, true)
             }
         };
-        let creator = creator.filter(|creator| settled::can_forward(&self.typed, creator));
+        let mut creator = creator.filter(|creator| settled::can_forward(&self.typed, creator));
         let mut body =
             Body::with_regions(self, &mut scratch, regions, module, Some(output), binder);
         body.execution.const_function = body.checker.typed.is_const_closure(id.symbol());
@@ -2531,8 +2584,8 @@ impl Checker<'_> {
             source,
             signature,
             inputs.as_ref().or(late_inputs),
-            lexical_slots,
-            &owned_inputs,
+            (lexical_slots, &owned_inputs),
+            creator.as_deref_mut(),
         );
         for component in open_components {
             let translated = settled
@@ -2544,19 +2597,49 @@ impl Checker<'_> {
             };
             // A late referent may carry caller endpoints. Reusing a local
             // pattern's numeric slot here would conflate different regions.
-            if body.scratch.region_types.any_free_region(&body.checker.typed, ty, |region| {
-                !matches!(region, Region::Static | Region::Erased)
-                    && !settled.as_ref().is_some_and(|settled| settled.names(region))
-                    && (!input_regions.contains_key(&region)
-                        || matches!(region, Region::Pending(id) if owned_inputs.binary_search(&id).is_ok()))
-            }) || body.scratch.region_types.exhausted {
-                return Err(body.checker.error(source, "closure signature has an unresolved lifetime"));
+            if body
+                .scratch
+                .region_types
+                .any_free_region(&body.checker.typed, ty, |region| {
+                    let own_binder = matches!(
+                        region,
+                        Region::Bound { depth: 0, index }
+                            if index >= lexical_slots
+                                && index < universal_slots
+                                && creator.as_ref().is_some_and(|creator| {
+                                    creator
+                                        .origins
+                                        .get(index as usize)
+                                        .copied()
+                                        .flatten()
+                                        .is_none()
+                                })
+                    );
+                    !matches!(region, Region::Static | Region::Erased)
+                        && !own_binder
+                        && !settled
+                            .as_ref()
+                            .is_some_and(|settled| settled.names(region))
+                        && (!input_regions.contains_key(&region)
+                            || matches!(
+                                region,
+                                Region::Pending(id)
+                                    if owned_inputs
+                                        .binary_search_by_key(&id, |&(owned, _)| owned)
+                                        .is_ok()
+                            ))
+                })
+                || body.scratch.region_types.exhausted
+            {
+                return Err(body
+                    .checker
+                    .error(source, "closure signature has an unresolved lifetime"));
             }
         }
-        if let (Some(settled), Some(creator)) = (&settled, &creator) {
+        if let Some(creator) = creator.as_deref() {
             body.forward_settled_requirements(
                 (id, source),
-                settled,
+                settled.as_ref(),
                 creator,
                 published,
                 forwarded,
@@ -2567,11 +2650,14 @@ impl Checker<'_> {
             .pending_closures
             .iter()
             .any(|child| matches!(child.state, State::Deferred(_)));
-        let resumed = if has_deferred_children && (settled.is_some() || !restore.is_empty()) {
+        let resumed = if has_deferred_children
+            && (settled.is_some() || creator.is_some() || !restore.is_empty())
+        {
             Some(ResumedSettled {
                 settled,
                 creator,
                 restore,
+                universal_slots: body.universal_slots,
             })
         } else {
             if let Some(settled) = settled {
@@ -2595,4 +2681,104 @@ struct ResumedSettled {
     settled: Option<settled::Settled>,
     creator: Option<Box<settled::Creator>>,
     restore: Vec<terms::SettledHole>,
+    universal_slots: u32,
+}
+
+fn translate_own_binder_components(
+    checker: &mut Checker<'_>,
+    (terms, region_types, substitutions): (
+        &mut Terms,
+        &mut Walk,
+        &mut super::super::regions::substitute::Substituter,
+    ),
+    (source, lexical, universal, components): (Site, u32, u32, &[Term]),
+    creator: &settled::Creator,
+    translated: &mut Vec<terms::SettledHole>,
+) -> Result<bool> {
+    let mut pending = Vec::new();
+    let mut seen = HashSet::default();
+    for (position, &component) in components.iter().enumerate() {
+        let (captured, caller_frame) = creator.component_frame(position);
+        let Some(ty) = terms
+            .finish_known(&mut checker.typed.types, component)
+            .map_err(|failure| checker.error(source, failure.message()))?
+        else {
+            if !captured
+                && terms
+                    .needs_region_translation(&checker.typed.types, &[component])
+                    .map_err(|failure| checker.error(source, failure.message()))?
+            {
+                return Ok(false);
+            }
+            continue;
+        };
+        let visible = match checker.typed.types.get(ty) {
+            Shape::Item(_, signature, ..) => signature,
+            _ => ty,
+        };
+        let free = region_types.summary(&checker.typed, visible).free.clone();
+        if region_types.exhausted {
+            return Ok(false);
+        }
+        let mut needs_shift = false;
+        for region in free {
+            match region {
+                Region::Static | Region::Erased => {}
+                Region::Bound { depth, index } if !captured && depth == 1 && index < lexical => {
+                    needs_shift = true;
+                }
+                Region::Bound { depth: 0, index } if caller_frame && index < lexical => {}
+                Region::Bound { depth: 0, index }
+                    if !caller_frame
+                        && lexical + index < universal
+                        && creator
+                            .origins
+                            .get((lexical + index) as usize)
+                            .copied()
+                            .flatten()
+                            .is_none() =>
+                {
+                    if lexical != 0 {
+                        needs_shift = true;
+                    }
+                }
+                _ => return Ok(false),
+            }
+        }
+        if needs_shift && seen.insert(component) {
+            substitutions.reset();
+            let shifted = substitutions.rewrite(&mut checker.typed.types, ty, 0, &|r, n| match r {
+                Region::Bound { depth, index }
+                    if !captured && depth == n + 1 && index < lexical =>
+                {
+                    Region::Bound { depth: n, index }
+                }
+                Region::Bound { depth, index }
+                    if !caller_frame
+                        && depth == n
+                        && lexical != 0
+                        && lexical + index < universal
+                        && creator
+                            .origins
+                            .get((lexical + index) as usize)
+                            .copied()
+                            .flatten()
+                            .is_none() =>
+                {
+                    Region::Bound {
+                        depth,
+                        index: lexical + index,
+                    }
+                }
+                _ => r,
+            });
+            pending.push((component, shifted));
+        }
+    }
+    for (component, shifted) in pending {
+        if let Some(hole) = terms.translate_hole(component, shifted) {
+            translated.push(hole);
+        }
+    }
+    Ok(true)
 }

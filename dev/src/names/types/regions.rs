@@ -1281,8 +1281,11 @@ impl Proof {
                     return true;
                 }
                 if matches!(
-                    self.nodes[queries[index].longer as usize],
-                    Node::Variable(_)
+                    (
+                        self.nodes[queries[index].longer as usize],
+                        self.nodes[queries[index].shorter as usize],
+                    ),
+                    (Node::Variable(_), _) | (_, Node::Variable(_))
                 ) {
                     has_variables = true;
                     return true;

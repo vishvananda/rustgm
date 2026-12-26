@@ -1,6 +1,7 @@
 use crate::names::types::FactResult;
 use crate::on_demand::OnDemand;
 mod bound_methods;
+pub(super) use bound_methods::BoundChoice;
 mod callable_scopes;
 mod dispatch_diagnostic;
 
@@ -142,6 +143,16 @@ impl TraitWork {
 
     pub(super) fn unsettled_uses(&self) -> impl Iterator<Item = &Obligation> {
         self.pending.iter().chain(self.parked_obligations())
+    }
+
+    pub(super) fn has_open_work(&self, has_trait_predicates: bool, generic_items: usize) -> bool {
+        !self.pending.is_empty()
+            || self.readiness.is_some()
+            || has_trait_predicates && self.gathered_items < generic_items
+    }
+
+    pub(super) fn has_pending_assumptions(&self) -> bool {
+        self.pending_assumptions.is_some()
     }
 
     pub(super) fn call_operand_types(&self, site: Site) -> impl Iterator<Item = Argument> {
@@ -1892,13 +1903,6 @@ impl Body<'_, '_> {
         self.gather_callable_traits(None)
     }
 
-    pub(super) fn captured_result_callee(&self, site: Site) -> Option<(Site, DefId)> {
-        let (callee, def) = self.quantified_callee(site)?;
-        let projection = self.checker.captured_result_proof(def)?;
-        let receiver = self.checker.projection_goal(projection).1.subject;
-        Some((callee, self.checker.projection_goal(receiver).1.definition))
-    }
-
     pub(super) fn prove_captured_result_parent(&mut self, callee: (Site, DefId)) -> Result<()> {
         self.prepare_trait_assumptions()?;
         self.gather_callable_traits(Some(callee))
@@ -1999,6 +2003,9 @@ impl Body<'_, '_> {
         self.prepare_trait_assumptions()?;
         self.collect_callable_traits()?;
         self.solve_queued_traits()?;
+        while self.infer_generic_item_equations()? || self.infer_callable_quantified_traits()? {
+            self.solve_queued_traits()?;
+        }
         if self.finish_record_field_storage()? {
             self.finish_local_projections()?;
         }
@@ -2224,6 +2231,7 @@ impl Body<'_, '_> {
         }
         let mut pending = std::mem::take(&mut self.scratch.trait_work.pending);
         let mut defaulted = false;
+        let mut advanced_children = false;
         let mut retried_partial = false;
         loop {
             let mut progress = false;
@@ -2282,6 +2290,18 @@ impl Body<'_, '_> {
             {
                 continue;
             }
+            if self.infer_generic_item_equations()? || self.infer_callable_quantified_traits()? {
+                continue;
+            }
+            if !advanced_children
+                && self.checker.for_lowir
+                && !self.scratch.pending_closures.is_empty()
+            {
+                advanced_children = true;
+                self.advance_child_calls()?;
+                self.advance_returned_projections()?;
+                continue;
+            }
             if defaulted {
                 if self.checker.for_lowir
                     && self
@@ -2309,9 +2329,6 @@ impl Body<'_, '_> {
                     return Err(self.checker.error(source, UNSATISFIED));
                 }
                 return Err(self.unsatisfied_obligation(*site, goal, first_negative, first_opaque));
-            }
-            if self.checker.for_lowir && !self.scratch.pending_closures.is_empty() {
-                self.advance_returned_projections()?;
             }
             defaulted = true;
             for (site, goal) in &pending {
@@ -3127,103 +3144,6 @@ fn projected_tail_call(checker: &Checker<'_>, body: Site, site: Site) -> bool {
             .references
             .get(&callee)
             .is_some_and(|&def| checker.has_projected_signature(def))
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct BoundChoice {
-    pub(super) declaration: DefId,
-    application: Application,
-    unique: bool,
-    quantified_only: bool,
-    quantified_slots: Option<NonZeroU32>,
-}
-
-impl BoundChoice {
-    pub(super) fn is_plain_parameter_method(&self, typed: &TypedCrate) -> bool {
-        !self.quantified_only
-            && self.application.lifetimes == store::List::EMPTY
-            && self.application.arguments == store::List::EMPTY
-            && matches!(
-                typed.types.get(self.application.subject),
-                Shape::Parameter(..)
-            )
-    }
-
-    pub(super) fn quantified_receiver_slots(&self) -> Option<NonZeroU32> {
-        self.quantified_slots.filter(|_| self.quantified_only)
-    }
-
-    pub(super) fn has_quantified_lifetimes(&self) -> bool {
-        self.quantified_only && self.application.lifetimes != store::List::EMPTY
-    }
-
-    pub(super) fn quantified_argument_slots(&self, checker: &Checker<'_>) -> Option<u32> {
-        let slots = self.quantified_slots?.get();
-        let types = &checker.typed.types;
-        if self.application.lifetimes != store::List::EMPTY
-            || !types
-                .arguments
-                .get(self.application.arguments)
-                .iter()
-                .any(|&arg| matches!(arg, Argument::Type(ty) if ty.may_have_regions(types)))
-        {
-            return None;
-        }
-        let item = checker.typed.definitions[self.declaration.index()]?;
-        let Shape::Item(_, signature, ..) = types.get(item) else {
-            return None;
-        };
-        let Shape::Function {
-            binders: 1,
-            parameters,
-            result,
-            ..
-        } = types.get(signature)
-        else {
-            return None;
-        };
-        let [receiver] = types.lists.get(parameters) else {
-            return None;
-        };
-        // With a receiver-only signature the selected assumption determines
-        // every type input before any operand can constrain the call.
-        (!types.has_parameters(result) && !types.has_regions(result) && !types.contains_projection(result)
-            && matches!(types.get(*receiver), Shape::Reference(_, Region::Bound { depth: 0, index: 0 }, owner)
-                if owner == checker.typed.traits.identities[&self.application.definition].subject))
-            .then_some(slots)
-    }
-
-    pub(super) fn fixed_lifetimes(&self) -> store::List {
-        if self.unique {
-            self.application.lifetimes
-        } else {
-            store::List::EMPTY
-        }
-    }
-
-    fn add(
-        selection: &mut Option<Self>,
-        declaration: DefId,
-        application: Application,
-        quantified: Option<u32>,
-    ) -> bool {
-        let fixed = quantified.is_none();
-        if let Some(found) = selection {
-            found.unique &= fixed && found.application == application;
-            found.quantified_only &= !fixed;
-            found.quantified_slots = None;
-            found.declaration == declaration
-        } else {
-            *selection = Some(Self {
-                declaration,
-                application,
-                unique: fixed,
-                quantified_only: !fixed,
-                quantified_slots: quantified.and_then(NonZeroU32::new),
-            });
-            true
-        }
-    }
 }
 
 // Whether a method dispatch goal still takes the open type `input` as one of

@@ -110,9 +110,9 @@ impl Output<'_, '_> {
                     if *ch == b'\'' {
                         let Some((
                             Tree {
+                                span: ident_span,
                                 kind: Node::Ident(name, raw),
                                 spacing: next_spacing,
-                                ..
                             },
                             rest,
                         )) = trees.split_first()
@@ -128,7 +128,7 @@ impl Output<'_, '_> {
                         }
                         self.text.push_str(name);
                         self.leaf(
-                            tree.span,
+                            *ident_span,
                             if *raw {
                                 TokenKind::RawLifetime
                             } else {
@@ -290,6 +290,12 @@ impl Output<'_, '_> {
             .file
             .map_or((file, invocation), |file| (file, place.span));
         let span = self.session.append(file, text, self.context)?;
+        if place.edition != self.session.graph.modules.file(file).source.edition() {
+            self.session.graph.modules.files[file.index()]
+                .source
+                .record_token_edition(span, place.edition);
+            self.session.expansion.foreign_editions = true;
+        }
         if let Some(&name) = self.spans.helpers.get(&handle)
             && self.session.graph.names.get(name) == text.strip_prefix("r#").unwrap_or(text)
         {

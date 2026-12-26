@@ -30,7 +30,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import build_self_hosting as whole  # noqa: E402
 import host_tools  # noqa: E402
 
-FORMAT = 'rustgm-proc-macro-host/2'
+FORMAT = 'rustgm-proc-macro-host/3'
 SERVER = 'rustgm_proc_macro_server'
 SERVER_INPUTS = {
     'rustgm/proc-macro-server/src': ROOT / 'dev/proc-macro-server/src',

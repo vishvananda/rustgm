@@ -3,9 +3,10 @@ use std::num::NonZeroU32;
 
 use crate::interner::{NameId, Names};
 use crate::lexer::Kind;
-use crate::parser::{FragmentKind, FragmentScratch};
+use crate::parser::fragment::{FragmentRoot, FragmentSide};
+use crate::parser::{FragmentKind, FragmentScratch, ParsedFragment};
 use crate::source::{Source, Spelling};
-use crate::syntax::{Arena, Relocation};
+use crate::syntax::{Arena, Relocation, Syntax};
 
 use super::definition::{Definition, Inst, LiteralToken, RepeatId, Rule, VariableId};
 use super::input::{Input, InputToken};
@@ -280,7 +281,7 @@ impl Matcher<'_> {
                                             ),
                                         )
                                     },
-                                    |id| kind.may_begin_with_opaque(FragmentKind::opaque_kind(id)),
+                                    |id| may_begin_with_opaque(kind, FragmentKind::opaque_kind(id)),
                                 )
                         }) && fragment.replace((state, id, kind)).is_some()
                         {
@@ -404,11 +405,12 @@ impl Matcher<'_> {
         }
         // A forwarded fragment is the whole capture only when it is one of
         // this kind; otherwise the parser reads it inside a larger fragment.
-        let forwarded = self
+        let opaque_kind = self
             .input
             .token(start)
             .and_then(InputToken::opaque)
-            .is_some_and(|id| kind.accepts_opaque(FragmentKind::opaque_kind(id)));
+            .map(FragmentKind::opaque_kind);
+        let forwarded = opaque_kind.is_some_and(|actual| kind.accepts_opaque(actual));
         let composite = forwarded && !kind.transparent() && self.composite_opaque(start, kind);
         let (end, parsed) = if forwarded && !kind.transparent() && !composite {
             (
@@ -418,17 +420,24 @@ impl Matcher<'_> {
         } else if kind.transparent() {
             (self.input.next_tree(start)?, None)
         } else {
-            self.parser_calls += 1;
-            let parsed = self.parsed.get_or_insert_with(Box::default);
-            let (end, syntax, image) = self.input.parse(
-                self.source,
-                start,
-                kind,
-                &mut parsed.arena,
-                &mut self.scratch.fragments,
-                self.opaque,
-            )?;
+            let (end, syntax, image) =
+                if kind == FragmentKind::Path && opaque_kind == Some(FragmentKind::Ty) {
+                    let (end, syntax) = self.capture_type_as_path(start)?;
+                    (end, syntax, None)
+                } else {
+                    self.parser_calls += 1;
+                    let parsed = self.parsed.get_or_insert_with(Box::default);
+                    self.input.parse(
+                        self.source,
+                        start,
+                        kind,
+                        &mut parsed.arena,
+                        &mut self.scratch.fragments,
+                        self.opaque,
+                    )?
+                };
             let offset = self.input.offset(start);
+            let parsed = self.parsed.get_or_insert_with(Box::default);
             let image = if let Some(image) = image {
                 parsed.images.push(image);
                 NonZeroU32::new(macro_index(parsed.images.len(), offset)?)
@@ -456,4 +465,58 @@ impl Matcher<'_> {
         }
         Ok((end, id))
     }
+
+    /// Matches a forwarded `:ty` fragment against a `:path` metavariable when
+    /// the captured type is itself a path (excluding qualified paths such as
+    /// `<T as Trait>::Item`), matching rustc's nonterminal coercion.
+    fn capture_type_as_path(&mut self, start: Position) -> Result<(Position, ParsedFragment)> {
+        let offset = self.input.offset(start);
+        let token = self
+            .input
+            .token(start)
+            .ok_or_else(|| error(offset, "expected macro input token"))?
+            .lexed(start.byte);
+        let opaque = self
+            .opaque
+            .ok_or_else(|| error(offset, "opaque fragment is not available in this parser"))?;
+        let parsed = self.parsed.get_or_insert_with(Box::default);
+        let first = parsed.arena.len();
+        let mut attachments = Vec::new();
+        let mut deferred = Vec::new();
+        let mut events = Vec::new();
+        let root = opaque.install(
+            token,
+            &mut parsed.arena,
+            &mut attachments,
+            &mut deferred,
+            &mut events,
+        )?;
+        if !matches!(
+            parsed.arena.node(root).kind,
+            Syntax::Name | Syntax::CrateRoot | Syntax::Path(..) | Syntax::Applied(..)
+        ) {
+            return Err(error(offset, "expected path segment"));
+        }
+        let nodes = macro_index(parsed.arena.len() - first, offset)?;
+        let side =
+            (!events.is_empty() || !attachments.is_empty() || !deferred.is_empty()).then(|| {
+                Box::new(FragmentSide {
+                    events,
+                    attachments,
+                    deferred,
+                })
+            });
+        Ok((
+            self.input.next_tree(start)?,
+            ParsedFragment {
+                root: FragmentRoot::Syntax(root),
+                nodes,
+                side,
+            },
+        ))
+    }
+}
+
+fn may_begin_with_opaque(kind: FragmentKind, actual: FragmentKind) -> bool {
+    kind.may_begin_with_opaque(actual) || (kind == FragmentKind::Path && actual == FragmentKind::Ty)
 }

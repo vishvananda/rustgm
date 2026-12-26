@@ -673,9 +673,9 @@ impl<'a, 'g> Body<'a, 'g> {
         Ok(ty)
     }
 
-    fn finish(&mut self) -> Result<()> {
-        self.finish_inline_closure_outputs()?;
-        self.finish_inferred_casts()?;
+    fn finish_deferred_inferences(&mut self) -> Result<()> {
+        let mut deferred_casts = Vec::new();
+        self.finish_open_casts(&mut deferred_casts, false)?;
         self.scratch.reference_breaks.clear();
         self.finish_parent_opaque_calls();
         self.finish_family_trait_invocations();
@@ -688,6 +688,7 @@ impl<'a, 'g> Body<'a, 'g> {
         self.finish_capture_formations()?;
         self.finish_object_conversions()?;
         self.finish_projection_and_callable_types()?;
+        self.finish_open_casts(&mut deferred_casts, true)?;
         self.finish_deferred_object_arguments()?;
         self.finish_unsizing_values()?;
         self.finish_inherent_path_equalities();
@@ -707,6 +708,7 @@ impl<'a, 'g> Body<'a, 'g> {
         // Callable predicates can instantiate additional projections. Their
         // requests still refer to the terms and assumptions of this body.
         self.finish_local_projections()?;
+        self.finish_open_casts(&mut deferred_casts, true)?;
         self.finish_quantified()?;
         self.solve_queued_traits()?;
         self.finish_deferred_constants()?;
@@ -717,7 +719,12 @@ impl<'a, 'g> Body<'a, 'g> {
         self.finish_assumed_call_comparisons()?;
         self.finish_projection_equalities()?;
         self.finish_method_calls()?;
-        self.finish_capture_environments()?;
+        self.finish_capture_environments()
+    }
+
+    fn finish(&mut self) -> Result<()> {
+        self.finish_inline_closure_outputs()?;
+        self.finish_deferred_inferences()?;
         for index in 0..self.scratch.privacy_patterns.len() {
             let (site, term) = self.scratch.privacy_patterns[index];
             let ty = self.finish_term(term)?;
@@ -1007,7 +1014,9 @@ impl<'a, 'g> Body<'a, 'g> {
         self.finish_record_result_aliases()?;
         for index in 0..self.scratch.local_types.len() {
             let (def, term) = self.scratch.local_types[index];
-            self.checker.typed.definitions[def.index()] = Some(self.finish_term(term)?);
+            let ty = self.finish_term(term)?;
+            self.checker.prepare_storage_use(ty)?;
+            self.checker.typed.definitions[def.index()] = Some(ty);
         }
         // A nested reborrow has an outer adjustment whose type must be
         // available before the final coercion type is published.
@@ -1017,6 +1026,7 @@ impl<'a, 'g> Body<'a, 'g> {
         for index in 0..self.scratch.nodes.len() {
             let (site, term) = self.scratch.nodes[index];
             let ty = self.finish_term(term)?;
+            self.checker.prepare_storage_use(ty)?;
             self.check_privacy(site, ty)?;
             self.checker.typed.record(site, ty);
         }

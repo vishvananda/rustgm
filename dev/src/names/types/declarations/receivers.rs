@@ -337,6 +337,24 @@ pub(in crate::names::types) struct InherentMethods {
     pub(in crate::names::types) names: HashMap<(DefId, NameId), MethodSet>,
     pub(in crate::names::types) methods: HashMap<DefId, DefId>,
     types: Option<Box<associated_types::InherentTypes>>,
+    deferred_overlaps: Vec<(DefId, DefId, Site)>,
+}
+
+impl InherentMethods {
+    fn defer_overlap(&mut self, left: DefId, right: DefId, source: Site) {
+        let pair = if left <= right {
+            (left, right)
+        } else {
+            (right, left)
+        };
+        if !self
+            .deferred_overlaps
+            .iter()
+            .any(|&(a, b, _)| (a, b) == pair)
+        {
+            self.deferred_overlaps.push((pair.0, pair.1, source));
+        }
+    }
 }
 
 #[derive(Default)]
@@ -1480,6 +1498,43 @@ impl Checker<'_> {
     }
 }
 
+impl Checker<'_> {
+    fn has_inherent_trait_bounds(&self, owner: DefId) -> bool {
+        self.typed
+            .associated
+            .predicates
+            .get(&owner)
+            .is_some_and(|predicates| {
+                predicates
+                    .iter()
+                    .any(|&(_, predicate)| matches!(predicate, Predicate::Trait(_)))
+            })
+    }
+
+    pub(in crate::names::types) fn validate_deferred_inherent_overlaps(&mut self) -> Result<()> {
+        let deferred = std::mem::take(&mut self.inherent.deferred_overlaps);
+        if deferred.is_empty() {
+            return Ok(());
+        }
+        let mut coherence = Coherence::default();
+        for (left, right, source) in deferred {
+            let left_type = self.typed.definition_type(left)?;
+            let right_type = self.typed.definition_type(right)?;
+            let checkpoint = self.typed.types.checkpoint();
+            let overlaps =
+                coherence.overlap(self, source, (left, left_type), (right, right_type), true);
+            self.typed.types.rewind(checkpoint);
+            if overlaps? {
+                return Err(self.error(
+                    source,
+                    "duplicate inherent method in overlapping implementations",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Default)]
 struct Coherence {
     terms: Terms,
@@ -1505,10 +1560,21 @@ impl Coherence {
             let other_owner = checker.inherent.methods[&other];
             let other_type = checker.typed.definition_type(other_owner)?;
             let checkpoint = checker.typed.types.checkpoint();
-            let overlaps =
-                self.overlap(checker, source, (owner, target), (other_owner, other_type));
+            let overlaps = self.overlap(
+                checker,
+                source,
+                (owner, target),
+                (other_owner, other_type),
+                false,
+            );
             checker.typed.types.rewind(checkpoint);
             if overlaps? {
+                if checker.has_inherent_trait_bounds(owner)
+                    || checker.has_inherent_trait_bounds(other_owner)
+                {
+                    checker.inherent.defer_overlap(other_owner, owner, source);
+                    continue;
+                }
                 return Err(checker.error(
                     source,
                     "duplicate inherent method in overlapping implementations",
@@ -1524,6 +1590,7 @@ impl Coherence {
         source: Site,
         left: (DefId, TypeId),
         right: (DefId, TypeId),
+        check_traits: bool,
     ) -> Result<bool> {
         use super::super::terms::{Failure, Relation};
         self.terms.reset();
@@ -1550,10 +1617,13 @@ impl Coherence {
             |def| free.get(&def).copied(),
         )
         .for_inherent_overlap();
-        let left = substitute.apply(left.1)?;
-        let right = substitute.apply(right.1)?;
+        let left_ty = substitute.apply(left.1)?;
+        let right_ty = substitute.apply(right.1)?;
         let types = &checker.typed.types;
-        match self.terms.relate(types, left, right, Relation::Equal, true) {
+        match self
+            .terms
+            .relate(types, left_ty, right_ty, Relation::Equal, true)
+        {
             Ok(()) => {}
             Err(Failure::Budget) => {
                 return Err(checker.error(source, "method candidate work budget exhausted"));
@@ -1586,6 +1656,33 @@ impl Coherence {
                 true,
             ) {
                 return Ok(false);
+            }
+        }
+        if check_traits {
+            let mut trait_checks = Vec::new();
+            for owner in [left.0, right.0] {
+                for &(_, predicate) in checker.owner_predicates(owner) {
+                    let Predicate::Trait(bound) = predicate else {
+                        continue;
+                    };
+                    if let Shape::Parameter(param, _) = checker.typed.types.get(bound.subject) {
+                        trait_checks.push((param, bound.definition));
+                    }
+                }
+            }
+            for (param, definition) in trait_checks {
+                let Some(Argument::Type(term)) = free.get(&param).copied() else {
+                    continue;
+                };
+                let term = self.terms.root(term);
+                if let Some(Shape::Aggregate(owner, ..)) =
+                    self.terms.shape(&checker.typed.types, term)
+                    && (checker.graph.def(owner).site.is_some()
+                        || checker.graph.def(definition).site.is_some())
+                    && !checker.has_nominal_candidate(source, definition, owner)?
+                {
+                    return Ok(false);
+                }
             }
         }
         Ok(true)

@@ -75,6 +75,15 @@ impl Checker<'_> {
         predicates: impl IntoIterator<Item = Predicate> + Clone,
         subject: impl Fn(TypeId) -> bool,
     ) -> Option<(ContextualCallable, u32)> {
+        self.direct_contextual_call_signature(predicates.clone(), &subject)
+            .or_else(|| self.supertrait_contextual_call_signature(predicates, &subject))
+    }
+
+    fn direct_contextual_call_signature(
+        &self,
+        predicates: impl IntoIterator<Item = Predicate> + Clone,
+        subject: &impl Fn(TypeId) -> bool,
+    ) -> Option<(ContextualCallable, u32)> {
         let graph = self.graph;
         let types = &self.typed.types;
         let unbind = |predicate| match predicate {
@@ -177,6 +186,85 @@ impl Checker<'_> {
             },
             binders,
         ))
+    }
+
+    /// Walks parameterless supertrait chains (for example
+    /// `trait MyFn: for<'a> Fn(&'a u8) -> &'a u8 {}`) when a direct call-trait
+    /// bound is absent from the item's own predicates.
+    fn supertrait_contextual_call_signature(
+        &self,
+        predicates: impl IntoIterator<Item = Predicate>,
+        subject: &impl Fn(TypeId) -> bool,
+    ) -> Option<(ContextualCallable, u32)> {
+        let mut pending = Vec::new();
+        let mut seen = crate::fasthash::HashSet::default();
+        for predicate in predicates {
+            if let Predicate::Trait(bound) = predicate
+                && subject(bound.subject)
+                && bound.arguments == List::EMPTY
+                && bound.lifetimes == List::EMPTY
+                && seen.insert(bound.definition)
+            {
+                pending.push(bound.definition);
+            }
+        }
+        let types = &self.typed.types;
+        let mut found: Option<(ContextualCallable, u32)> = None;
+        while let Some(definition) = pending.pop() {
+            let Some(schema) = self.typed.traits.schemas.get(&definition) else {
+                continue;
+            };
+            let self_def = schema.self_def;
+            let owner_preds = self.owner_predicates(definition);
+            let is_self = |ty| matches!(types.get(ty), Shape::Parameter(def, _) if def == self_def);
+            if let Some(candidate) = self.direct_contextual_call_signature(
+                owner_preds.iter().map(|&(_, predicate)| predicate),
+                &is_self,
+            ) {
+                let closed = match candidate.0 {
+                    ContextualCallable::Function(ty, _) => !types.has_parameters(ty),
+                    ContextualCallable::Source {
+                        parameters, result, ..
+                    } => {
+                        !types.has_parameters(result)
+                            && types
+                                .lists
+                                .get(parameters)
+                                .iter()
+                                .all(|&ty| !types.has_parameters(ty))
+                    }
+                };
+                if closed {
+                    if let Some(previous) = found
+                        && previous != candidate
+                    {
+                        return None;
+                    }
+                    found = Some(candidate);
+                }
+            }
+            for &(_, predicate) in owner_preds {
+                if let Predicate::Trait(bound) = predicate
+                    && matches!(types.get(bound.subject), Shape::Parameter(def, _) if def == self_def)
+                    && bound.arguments == List::EMPTY
+                    && bound.lifetimes == List::EMPTY
+                    && seen.insert(bound.definition)
+                {
+                    pending.push(bound.definition);
+                }
+            }
+            if let Some(edges) = self.typed.traits.supertraits.get(&definition) {
+                for &(_, edge) in edges {
+                    if edge.arguments == List::EMPTY
+                        && edge.lifetimes == List::EMPTY
+                        && seen.insert(edge.definition)
+                    {
+                        pending.push(edge.definition);
+                    }
+                }
+            }
+        }
+        found
     }
 
     pub(in crate::names::types) fn builtin_copy_trait(
@@ -489,10 +577,47 @@ impl Annotation<'_, '_> {
     pub(in crate::names::types::declarations) fn lower_call_trait_bound(
         &mut self,
         (bound, source): (Site, Site),
+        subject: TypeId,
+        (definition, source_output): (DefId, Option<DefId>),
+        template: Option<(DefId, TypeId)>,
+        object: bool,
+    ) -> Result<()> {
+        self.lower_call_trait_bound_with(
+            (bound, source),
+            subject,
+            (definition, source_output),
+            template,
+            object,
+            None,
+        )
+    }
+
+    pub(in crate::names::types::declarations) fn lower_object_call_trait_bound(
+        &mut self,
+        (bound, source): (Site, Site),
+        subject: TypeId,
+        (definition, source_output): (DefId, Option<DefId>),
+        template: Option<(DefId, TypeId)>,
+        deferred_equations: &mut Vec<(Option<u32>, TypeId, Term)>,
+    ) -> Result<()> {
+        self.lower_call_trait_bound_with(
+            (bound, source),
+            subject,
+            (definition, source_output),
+            template,
+            true,
+            Some(deferred_equations),
+        )
+    }
+
+    fn lower_call_trait_bound_with(
+        &mut self,
+        (bound, source): (Site, Site),
         mut subject: TypeId,
         (definition, source_output): (DefId, Option<DefId>),
         template: Option<(DefId, TypeId)>,
         object: bool,
+        deferred_equations: Option<&mut Vec<(Option<u32>, TypeId, Term)>>,
     ) -> Result<()> {
         let signature = self.call_trait_syntax(source)?;
         let explicit = self.quantifier_frame != 0 && self.quantifier_frame == self.frames.len();
@@ -582,13 +707,21 @@ impl Annotation<'_, '_> {
             binder.mode = super::super::LifetimeMode::Predicate;
             self.frames.push(binder);
         }
-        let types = &mut self.checker.typed.types;
         let inputs: Vec<_> = parts
             .inputs
             .into_iter()
-            .map(Term::resolved_type)
-            .collect::<FactResult<_>>()?;
-        let result = result.resolved_type()?;
+            .map(|input| {
+                input
+                    .concrete()
+                    .ok_or_else(|| self.checker.error(source, "type annotations needed"))
+            })
+            .collect::<Result<_>>()?;
+        let concrete_result = match result.concrete() {
+            Some(concrete) => Some(concrete),
+            None if self.local && deferred_equations.is_some() => None,
+            None => return Err(self.checker.error(source, "type annotations needed")),
+        };
+        let types = &mut self.checker.typed.types;
         if !explicit {
             self.substitutions.reset();
             subject =
@@ -642,8 +775,10 @@ impl Annotation<'_, '_> {
         let start = self.predicates.len();
         self.predicates.push((bound, Predicate::Trait(application)));
         self.retain_trait_predicate_template(template);
-        self.predicates
-            .push((source, Predicate::ProjectionEq(projection, result)));
+        if let Some(concrete) = concrete_result {
+            self.predicates
+                .push((source, Predicate::ProjectionEq(projection, concrete)));
+        }
         if self.checker.inspect_generics && source_output.is_none() {
             // Inspection publishes each consequence and its proof. LowIR
             // derives the weaker callable premises when it builds a scope,
@@ -686,6 +821,15 @@ impl Annotation<'_, '_> {
                     .unwrap_or_else(|| self.checker.typed.intern_quantified(clause));
             }
         }
+        if concrete_result.is_none()
+            && let Some(deferred) = deferred_equations
+        {
+            self.record_deferred_callable_equation(
+                (source, explicit, count, start),
+                (output, projection_subject, projection, result),
+                deferred,
+            )?;
+        }
         if !object
             && source_output.is_some()
             && let Syntax::Bound(_, _, _, qualifier) = self.checker.syntax(bound)
@@ -703,6 +847,43 @@ impl Annotation<'_, '_> {
                 false,
             )?;
         }
+        Ok(())
+    }
+
+    fn record_deferred_callable_equation(
+        &mut self,
+        (source, explicit, count, start): (Site, bool, u32, usize),
+        (output, projection_subject, projection, result): (DefId, TypeId, TypeId, Term),
+        deferred: &mut Vec<(Option<u32>, TypeId, Term)>,
+    ) -> Result<()> {
+        let (eq_binders, eq_projection) = if explicit {
+            (None, projection)
+        } else {
+            match self.predicates[start].1 {
+                Predicate::Trait(lowered) => {
+                    if self
+                        .terms
+                        .has_free_bound_regions(&self.checker.typed.types, result)
+                        .map_err(|failure| self.checker.error(source, failure.message()))?
+                    {
+                        return Err(self.checker.error(source, "type annotations needed"));
+                    }
+                    let lowered_projection = self.checker.typed.types.intern(Shape::Projection(
+                        output,
+                        projection_subject,
+                        List::EMPTY,
+                        lowered.arguments,
+                    ));
+                    (Some(0), lowered_projection)
+                }
+                Predicate::ForAll(clause) => (
+                    Some(self.checker.typed.quantified(clause).regions),
+                    projection,
+                ),
+                _ => (Some(count), projection),
+            }
+        };
+        deferred.push((eq_binders, eq_projection, result));
         Ok(())
     }
 

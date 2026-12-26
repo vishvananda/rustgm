@@ -114,7 +114,7 @@ impl LocalProjections {
         let waits = premises.iter().copied().chain(quantified).any(|premise| {
             premise.definition == goal.definition
                 && compatible_arguments(types, terms, premise.arguments, None, &goal.arguments)
-        });
+        }) || assumptions.has_quantified_reference_premise(types, terms, subject, goal);
         if waits {
             self.awaited_premises
                 .get_or_insert_with(Box::default)

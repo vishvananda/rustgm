@@ -1423,24 +1423,22 @@ impl TraitProof {
         projections: Vec<DeferredProjection>,
     ) -> Result<bool> {
         self.equate_applied_projections(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             projections,
             AppliedProjection::Inherent,
+            None,
         )
         .map(|result| result.is_ok())
     }
 
     pub(super) fn match_header_projections(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): super::ProofContext<'_, '_>,
         assumptions: &Assumptions,
         projections: Vec<DeferredProjection>,
         preview: bool,
+        deferred: Option<&mut Vec<DeferredProjection>>,
     ) -> Result<std::result::Result<(), Failure>> {
         if preview {
             let complete = projections::LocalProjections::preview_projection_shapes(
@@ -1458,12 +1456,11 @@ impl TraitProof {
             });
         }
         self.equate_applied_projections(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             projections,
             AppliedProjection::Required,
+            deferred,
         )
     }
 
@@ -1477,34 +1474,32 @@ impl TraitProof {
         self.start_application_normalization();
         self.start_body();
         let result = self.equate_applied_projections(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             &Assumptions::default(),
             projections,
             AppliedProjection::Overlap,
+            None,
         )?;
         Ok(!matches!(result, Err(Failure::Mismatch | Failure::Occurs)))
     }
 
     fn equate_applied_projections(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): super::ProofContext<'_, '_>,
         assumptions: &Assumptions,
         projections: Vec<DeferredProjection>,
         mode: AppliedProjection,
+        mut deferred: Option<&mut Vec<DeferredProjection>>,
     ) -> Result<std::result::Result<(), Failure>> {
         let required = mode == AppliedProjection::Required;
-        for request in projections {
+        for mut request in projections {
             let goal = Goal {
                 definition: checker.typed.types.declaring_trait(request.member),
                 assumption_only: false,
                 origin: None,
                 subject: request.subject,
                 lifetimes: request.regions,
-                arguments: request.arguments,
+                arguments: std::mem::take(&mut request.arguments),
             };
             let mut application = goal
                 .resolve(&mut checker.typed.types, terms)
@@ -1542,23 +1537,34 @@ impl TraitProof {
                     .map_err(|failure| checker.error(source, failure.message()))?;
             }
             let Some(application) = application else {
+                if let Some(pending) = deferred.as_deref_mut() {
+                    request.arguments = goal.arguments;
+                    pending.push(request);
+                    continue;
+                }
                 if required {
                     return Ok(Err(Failure::Unresolved));
                 }
                 // Inherent lookup can settle inference in the selected call.
                 continue;
             };
-            let family = if let Some(family) = request.family {
-                let Some(family) = family
+            let family = if let Some(family) = request.family.take() {
+                let Some(resolved) = family
                     .resolve(&mut checker.typed.types, terms)
                     .map_err(|failure| checker.error(source, failure.message()))?
                 else {
+                    if let Some(pending) = deferred.as_deref_mut() {
+                        request.arguments = goal.arguments;
+                        request.family = Some(family);
+                        pending.push(request);
+                        continue;
+                    }
                     if required {
                         return Ok(Err(Failure::Unresolved));
                     }
                     continue;
                 };
-                family
+                resolved
             } else {
                 (List::EMPTY, List::EMPTY)
             };

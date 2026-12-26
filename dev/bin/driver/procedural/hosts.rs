@@ -23,6 +23,7 @@ struct Entry {
 struct Host {
     identity: String,
     source: PathBuf,
+    edition: crate::edition::Edition,
     executable: PathBuf,
     entries: Vec<Entry>,
     exports: HashMap<String, [Option<u32>; 3]>,
@@ -155,9 +156,13 @@ impl crate::procedural::Hosts for Hosts {
             })
     }
 
-    fn definition(&self, key: EntryKey) -> (&Path, Span) {
+    fn definition(&self, key: EntryKey) -> (&Path, Span, crate::edition::Edition) {
         let host = &self.providers[key.0 as usize];
-        (&host.source, host.entries[key.1 as usize].span)
+        (
+            &host.source,
+            host.entries[key.1 as usize].span,
+            host.edition,
+        )
     }
 
     fn helpers(&self, key: EntryKey) -> &[Box<str>] {
@@ -250,6 +255,8 @@ impl Host {
         let identity = reader.text()?.to_owned();
         let _name = reader.text()?;
         let source = OsString::from_vec(reader.bytes()?.to_vec()).into();
+        let edition = crate::edition::Edition::from_wire(reader.byte()?)
+            .ok_or_else(|| invalid("invalid procedural macro edition"))?;
         let count = reader.word()?;
         let mut entries = Vec::new();
         let mut exports = HashMap::<String, [Option<u32>; 3]>::default();
@@ -285,6 +292,7 @@ impl Host {
         Ok(Self {
             identity,
             source,
+            edition,
             executable,
             entries,
             exports,

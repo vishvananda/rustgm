@@ -4,8 +4,9 @@ use super::super::declarations::generics::{
 use super::super::layout::{DependencyOrder, complete_nominal_properties};
 use super::super::regions::substitute::is_identity;
 use super::{
-    ArenaRange, Checker, DefId, Graph, HashMap, List, Missing, Primitive, Range, Region, Result,
-    Shape, Site, Terms, TypeId, TypedCrate, Types, has_independent_reference_region,
+    Aggregates, ArenaRange, Checker, DefId, Graph, HashMap, List, Missing, Primitive, Range,
+    Region, Result, Shape, Site, Terms, TypeId, TypedCrate, Types,
+    has_independent_reference_region,
 };
 use crate::names::types::FactResult;
 use crate::names::types::aggregates::AppliedField;
@@ -17,6 +18,16 @@ pub(in crate::names::types) use properties::StorageProperties;
 const STORAGE_UNVISITED: u8 = 0;
 const STORAGE_ACTIVE: u8 = 1;
 const STORAGE_PREPARED: u8 = 2;
+const STORAGE_OPEN_PREPARED: u8 = 3;
+
+fn combine_storage_state(parent: u8, child: u8) -> u8 {
+    match (parent, child) {
+        (STORAGE_PREPARED, STORAGE_PREPARED) => STORAGE_PREPARED,
+        (STORAGE_PREPARED | STORAGE_OPEN_PREPARED, STORAGE_OPEN_PREPARED)
+        | (STORAGE_OPEN_PREPARED, STORAGE_PREPARED) => STORAGE_OPEN_PREPARED,
+        _ => STORAGE_UNVISITED,
+    }
+}
 
 fn is_storage_use_shape(shape: Shape<TypeId>) -> bool {
     matches!(
@@ -36,6 +47,33 @@ fn is_storage_use_shape(shape: Shape<TypeId>) -> bool {
     )
 }
 
+fn storage_child_requires_refresh(
+    types: &Types,
+    aggregates: &Aggregates,
+    parent: TypeId,
+    child: TypeId,
+) -> bool {
+    if !types.sized(child)
+        || !types.well_formed(child)
+        || types.foreign_tail(child) && !types.foreign_tail(parent)
+        || types.storage_needs_drop(child) && !types.storage_needs_drop(parent)
+    {
+        return true;
+    }
+    match types.get(parent) {
+        Shape::Aggregate(_, nominal, _, _) => {
+            let derives = &aggregates.nominals[nominal as usize].derives;
+            derives.copy && types.is_copy(child) != types.is_copy(parent)
+                || derives.clone && types.is_clone(child) != types.is_clone(parent)
+        }
+        Shape::Tuple(_) | Shape::Array(..) | Shape::Pattern(..) | Shape::Closure(..) => {
+            types.is_copy(child) != types.is_copy(parent)
+                || types.is_clone(child) != types.is_clone(parent)
+        }
+        _ => false,
+    }
+}
+
 #[derive(Default)]
 pub(in crate::names::types) struct ApplicationWork {
     next: usize,
@@ -50,7 +88,7 @@ pub(in crate::names::types) struct ApplicationWork {
     pending_projected_fields: Vec<TypeId>,
     pointer_widths: Option<Box<pointer_widths::PointerWidths>>,
     storage_prepared: Vec<u8>,
-    storage_stack: Vec<(TypeId, usize, bool, bool)>,
+    storage_stack: Vec<(TypeId, usize, u8, bool)>,
 }
 
 impl ApplicationWork {
@@ -476,6 +514,9 @@ impl Checker<'_> {
         if self.typed.aggregates.has_applied_fields(ty) {
             return Ok(());
         }
+        if ty.index() < self.applications.next {
+            return self.complete_application_properties(ty);
+        }
         self.complete_application(ty, true)
     }
 
@@ -654,17 +695,24 @@ impl Checker<'_> {
         self.applications.storage_prepared.get(ty.index()).copied() == Some(STORAGE_PREPARED)
     }
 
+    fn storage_use_cached(&self, ty: TypeId) -> bool {
+        matches!(
+            self.applications.storage_prepared.get(ty.index()).copied(),
+            Some(STORAGE_PREPARED | STORAGE_OPEN_PREPARED)
+        )
+    }
+
     pub(in crate::names::types) fn prepare_storage_use(&mut self, ty: TypeId) -> Result<()> {
         if !self.for_lowir
             || !self.status.aggregate_properties_ready
             || self.pending_fields.is_some()
-            || self.storage_use_prepared(ty)
+            || self.storage_use_cached(ty)
             || !is_storage_use_shape(self.typed.types.get(ty))
         {
             return Ok(());
         }
         self.prepare_applications()?;
-        if self.pending_fields.is_some() || self.storage_use_prepared(ty) {
+        if self.pending_fields.is_some() || self.storage_use_cached(ty) {
             return Ok(());
         }
         let mut stack = std::mem::take(&mut self.applications.storage_stack);
@@ -683,13 +731,65 @@ impl Checker<'_> {
         result
     }
 
+    fn prepare_storage_aggregate(
+        &mut self,
+        current: TypeId,
+        nominal: u32,
+        arguments: List,
+        state: &mut u8,
+        updated: &mut bool,
+    ) -> Result<()> {
+        let parameterized = self.typed.types.has_parameters(current);
+        let uses_applied = self
+            .typed
+            .aggregates
+            .uses_applied_fields(nominal, arguments);
+        if uses_applied {
+            if !self.typed.aggregates.has_applied_fields(current) {
+                // Replayed constant arguments or pointer-only first sightings
+                // can precede the batch cursor. Complete the application when
+                // a consumer needs its storage.
+                self.complete_application_properties(current)?;
+                *updated = true;
+            } else if current != self.typed.aggregates.nominals[nominal as usize].ty
+                && !self.applications.order.completed(current)
+            {
+                let start = current.index();
+                self.applications.properties(
+                    self.graph,
+                    &mut self.typed,
+                    &self.generics,
+                    start..start + 1,
+                )?;
+                *updated = true;
+            }
+        }
+        if self.typed.aggregates.destructors.contains_key(&nominal)
+            && !self.typed.types.needs_drop(current)
+        {
+            *updated = true;
+        }
+        if !parameterized && self.typed.aggregates.nominals[nominal as usize].projected_fields {
+            if self.applications.projected_fields_ready {
+                self.prepare_storage_fields(current)?;
+                *updated = true;
+            } else {
+                *state = STORAGE_UNVISITED;
+            }
+        }
+        if uses_applied && !self.typed.aggregates.has_applied_fields(current) {
+            *state = STORAGE_UNVISITED;
+        }
+        Ok(())
+    }
+
     fn walk_storage_use(
         &mut self,
         root: TypeId,
-        stack: &mut Vec<(TypeId, usize, bool, bool)>,
+        stack: &mut Vec<(TypeId, usize, u8, bool)>,
     ) -> Result<()> {
-        stack.push((root, 0, true, false));
-        while let Some(&(current, cursor, mut ready, mut updated)) = stack.last() {
+        stack.push((root, 0, STORAGE_PREPARED, false));
+        while let Some(&(current, cursor, mut state, mut updated)) = stack.last() {
             if cursor == 0 {
                 if current.index() >= self.applications.storage_prepared.len() {
                     self.applications
@@ -697,14 +797,23 @@ impl Checker<'_> {
                         .resize(self.typed.types.shapes.len(), STORAGE_UNVISITED);
                 }
                 match self.applications.storage_prepared[current.index()] {
-                    STORAGE_PREPARED => {
+                    cached @ (STORAGE_PREPARED | STORAGE_OPEN_PREPARED) => {
                         stack.pop();
+                        if let Some(parent) = stack.last_mut() {
+                            parent.2 = combine_storage_state(parent.2, cached);
+                            parent.3 |= storage_child_requires_refresh(
+                                &self.typed.types,
+                                &self.typed.aggregates,
+                                parent.0,
+                                current,
+                            );
+                        }
                         continue;
                     }
                     STORAGE_ACTIVE => {
                         stack.pop();
                         if let Some(parent) = stack.last_mut() {
-                            parent.2 = false;
+                            parent.2 = STORAGE_UNVISITED;
                         }
                         continue;
                     }
@@ -713,62 +822,48 @@ impl Checker<'_> {
                     }
                 }
                 let shape = self.typed.types.get(current);
-                if self.typed.types.has_parameters(current)
-                    || !self.applications.projected_fields_ready
-                    || current.index() >= self.applications.next
-                {
-                    ready = false;
+                let parameterized = self.typed.types.has_parameters(current);
+                if current.index() >= self.applications.next {
+                    state = STORAGE_UNVISITED;
+                } else if parameterized {
+                    state = STORAGE_OPEN_PREPARED;
+                } else if !self.applications.projected_fields_ready {
+                    state = STORAGE_UNVISITED;
                 }
                 match shape {
-                    Shape::Aggregate(_, nominal, _, arguments)
-                        if !self.typed.types.has_parameters(current) =>
-                    {
-                        if self
-                            .typed
-                            .aggregates
-                            .uses_applied_fields(nominal, arguments)
-                            && !self.typed.aggregates.has_applied_fields(current)
-                        {
-                            // Replayed constant arguments or pointer-only first
-                            // sightings can precede the batch cursor. Complete
-                            // the application when a consumer needs its storage.
-                            self.complete_application_properties(current)?;
-                            updated = true;
-                        }
-                        if self.typed.aggregates.nominals[nominal as usize].projected_fields {
-                            if self.applications.projected_fields_ready {
-                                self.prepare_storage_fields(current)?;
-                                updated = true;
-                            } else {
-                                ready = false;
-                            }
-                        }
-                        if self
-                            .typed
-                            .aggregates
-                            .uses_applied_fields(nominal, arguments)
-                            && !self.typed.aggregates.has_applied_fields(current)
-                        {
-                            ready = false;
+                    Shape::Aggregate(_, nominal, _, arguments) => {
+                        self.prepare_storage_aggregate(
+                            current,
+                            nominal,
+                            arguments,
+                            &mut state,
+                            &mut updated,
+                        )?;
+                    }
+                    Shape::Opaque(..) => {
+                        if self.typed.types.revealed(current).is_none() {
+                            state = STORAGE_UNVISITED;
                         }
                     }
-                    Shape::Projection(..) | Shape::Opaque(..) => {
-                        if self.typed.types.revealed(current).is_none() {
-                            ready = false;
+                    Shape::Projection(..) => {
+                        if !parameterized && self.typed.types.revealed(current).is_none() {
+                            state = STORAGE_UNVISITED;
                         }
                     }
                     Shape::Future(..) | Shape::Generator(..) | Shape::Coroutine(..) => {
                         if self.typed.types.revealed(current).is_none()
                             && self.typed.types.frame_storage(current).is_none()
                         {
-                            ready = false;
+                            state = STORAGE_UNVISITED;
                         }
                     }
-                    Shape::DependentArray(..) => ready = false,
+                    Shape::DependentArray(..) if !parameterized => {
+                        state = STORAGE_UNVISITED;
+                    }
                     _ => {}
                 }
                 if let Some(top) = stack.last_mut() {
-                    top.2 = ready;
+                    top.2 = state;
                     top.3 = updated;
                 }
             }
@@ -791,25 +886,27 @@ impl Checker<'_> {
                         .resize(self.typed.types.shapes.len(), STORAGE_UNVISITED);
                 }
                 match self.applications.storage_prepared[child.index()] {
-                    STORAGE_PREPARED => {
-                        let types = &self.typed.types;
-                        if !types.sized(child)
-                            || !types.well_formed(child)
-                            || types.storage_needs_drop(child) && !types.storage_needs_drop(current)
-                        {
+                    cached @ (STORAGE_PREPARED | STORAGE_OPEN_PREPARED) => {
+                        state = combine_storage_state(state, cached);
+                        if storage_child_requires_refresh(
+                            &self.typed.types,
+                            &self.typed.aggregates,
+                            current,
+                            child,
+                        ) {
                             updated = true;
                         }
                     }
                     STORAGE_ACTIVE => {
-                        ready = false;
+                        state = STORAGE_UNVISITED;
                     }
                     _ => {
                         if let Some(top) = stack.last_mut() {
                             top.1 = next_cursor;
-                            top.2 = ready;
+                            top.2 = state;
                             top.3 = updated;
                         }
-                        stack.push((child, 0, true, false));
+                        stack.push((child, 0, STORAGE_PREPARED, false));
                         pushed = true;
                         break;
                     }
@@ -819,10 +916,10 @@ impl Checker<'_> {
                 continue;
             }
 
-            if updated && !self.typed.types.has_parameters(current) {
+            if updated {
                 let shape = self.typed.types.get(current);
                 match shape {
-                    Shape::Aggregate(..) if ready => {
+                    Shape::Aggregate(..) if state == STORAGE_PREPARED => {
                         complete_nominal_properties(
                             &mut self.typed.types,
                             &self.typed.aggregates,
@@ -831,8 +928,25 @@ impl Checker<'_> {
                             false,
                         )?;
                     }
+                    Shape::Aggregate(_, nominal, _, arguments)
+                        if self.typed.types.has_parameters(current)
+                            && (!self
+                                .typed
+                                .aggregates
+                                .uses_applied_fields(nominal, arguments)
+                                || self.typed.aggregates.has_applied_fields(current)) =>
+                    {
+                        complete_nominal_properties(
+                            &mut self.typed.types,
+                            &self.typed.aggregates,
+                            self.graph,
+                            current,
+                            !self.applications.projected_fields_ready,
+                        )?;
+                    }
                     Shape::Tuple(_)
                     | Shape::Array(..)
+                    | Shape::DependentArray(..)
                     | Shape::Slice(_)
                     | Shape::Pattern(..)
                     | Shape::Closure(..) => {
@@ -846,15 +960,17 @@ impl Checker<'_> {
                     .storage_prepared
                     .resize(self.typed.types.shapes.len(), STORAGE_UNVISITED);
             }
-            self.applications.storage_prepared[current.index()] = if ready {
-                STORAGE_PREPARED
-            } else {
-                STORAGE_UNVISITED
-            };
+            self.applications.storage_prepared[current.index()] = state;
             stack.pop();
             if let Some(parent) = stack.last_mut() {
-                parent.2 &= ready;
-                parent.3 |= updated;
+                parent.2 = combine_storage_state(parent.2, state);
+                parent.3 |= updated
+                    || storage_child_requires_refresh(
+                        &self.typed.types,
+                        &self.typed.aggregates,
+                        parent.0,
+                        current,
+                    );
             }
         }
         Ok(())

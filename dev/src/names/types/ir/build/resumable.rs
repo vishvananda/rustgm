@@ -257,7 +257,7 @@ impl TypedCrate {
             return Ok(*cached);
         }
         let Some((template, _)) = self.async_function(def) else {
-            return Ok(None);
+            return self.async_block_marker_storage(graph, def);
         };
         if let Some(storage) = self.types.frame_storage(template) {
             self.types
@@ -282,6 +282,54 @@ impl TypedCrate {
             template,
         )?;
         let captures = (function.parameters.1 - function.parameters.0) as usize;
+        let storage = planner.marker_storage(self, captures);
+        self.types
+            .async_marker_storage
+            .get_or_insert_with(Box::default)
+            .insert(def, Some(storage));
+        Ok(Some(storage))
+    }
+
+    fn async_block_marker_storage(&mut self, graph: &Graph, def: DefId) -> Result<Option<TypeId>> {
+        let Some((facts, site, template)) = self.resumable_templates.as_deref().and_then(|map| {
+            map.iter().find_map(|(&facts, entries)| {
+                entries.iter().find_map(|&(site, ty)| {
+                    matches!(self.types.get(ty), Shape::Future(id, ..) if id.owner == def)
+                        .then_some((facts, site, ty))
+                })
+            })
+        }) else {
+            return Ok(None);
+        };
+        if let Some(storage) = self.types.frame_storage(template) {
+            self.types
+                .async_marker_storage
+                .get_or_insert_with(Box::default)
+                .insert(def, Some(storage));
+            return Ok(Some(storage));
+        }
+        if self.await_variants.is_none() {
+            return Ok(None);
+        }
+        let unit_signature = self.types.intern(Shape::Function {
+            binders: 0,
+            parameters: crate::names::types::store::List::EMPTY,
+            result: UNIT,
+            unsafe_: false,
+            abi: crate::names::types::store::Abi::Rust,
+            variadic: false,
+        });
+        let mut planner = FramePlanner::new(self, true);
+        planner.scratch.facts.load_reused(self, facts);
+        self.build_resumable_block(
+            graph,
+            (&mut planner.model, &mut planner.scratch),
+            (def, site, template),
+            (unit_signature, None),
+        )?;
+        let captures = self
+            .resumable_environment(def)
+            .map_or(0, |env| env.fields.len());
         let storage = planner.marker_storage(self, captures);
         self.types
             .async_marker_storage
@@ -365,6 +413,14 @@ impl TypedCrate {
 
     fn resumable_environment(&self, def: DefId) -> Option<&Environment> {
         self.resumable_environments.as_ref()?.get(&def)
+    }
+
+    pub(in crate::names::types) fn resumable_block_captures(
+        &self,
+        def: DefId,
+    ) -> Option<Vec<TypeId>> {
+        let env = self.resumable_environment(def)?;
+        Some(env.fields.iter().map(|field| field.storage).collect())
     }
 
     pub(in crate::names::types) fn resumable_capture_types(&self, def: DefId) -> Vec<TypeId> {

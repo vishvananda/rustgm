@@ -125,6 +125,12 @@ impl Body<'_, '_> {
                                     | Shape::Pointer(..)
                             )
                         )
+                    || matches!(
+                        (from, to),
+                        (Some(Shape::Aggregate(_, a, ..)), Some(Shape::Aggregate(_, b, ..)))
+                            if a == b
+                    ) && (root.concrete().is_none()
+                        || self.scratch.terms.find_root(target).concrete().is_none())
                     || matches!(to, Some(Shape::Pointer(_, pointee))
                     if self.scratch.terms.find_root(pointee).concrete().is_none()
                         || matches!(
@@ -217,7 +223,7 @@ impl Body<'_, '_> {
             else {
                 unreachable!();
             };
-            let target_shape = self.shape(target).1;
+            let (target_root, target_shape) = self.shape(target);
             if matches!(target_shape, Some(Shape::Reference(..)))
                 && let (root, Some(Shape::Reference(..))) = self.shape(source)
                 && let Syntax::Cast(operand, _) = self.checker.syntax(site)
@@ -230,27 +236,56 @@ impl Body<'_, '_> {
             // A later use of a local can supply the destination of a cast
             // written as `as _`. Apply the same coercion as a written target
             // at the original operand, including its metadata adjustment.
-            if matches!(target_shape, Some(Shape::Aggregate(..)))
-                && let (root, Some(Shape::Aggregate(..))) = self.shape(source)
+            if let Some(Shape::Aggregate(_, to_id, ..)) = target_shape
                 && let Syntax::Cast(operand, _) = self.checker.syntax(site)
             {
-                // Numeric literals fall back before checking this cast,
-                // but an open generic such as Default::default() can still
-                // take its type from the unsizing obligation.
-                let actual = match self
-                    .scratch
-                    .terms
-                    .finish(&mut self.checker.typed.types, root)
-                {
-                    Ok(ty) => ty.into(),
-                    Err(super::terms::Failure::Unresolved) => root,
-                    Err(failure) => return Err(self.checker.error(site, failure.message())),
-                };
-                if self.coerce_unsized_value((site.child(operand), site), actual, target)? {
-                    self.scratch.operations[index as usize].1 =
-                        PendingOp::Known(Operation::Cast(Cast::Identity, actual, target));
+                let (root, source_shape) = self.shape(source);
+                if let Some(Shape::Aggregate(_, from_id, ..)) = source_shape {
+                    // Numeric literals fall back before checking this cast,
+                    // but an open generic such as Default::default() can still
+                    // take its type from the unsizing obligation.
+                    let actual = match self
+                        .scratch
+                        .terms
+                        .finish(&mut self.checker.typed.types, root)
+                    {
+                        Ok(ty) => ty.into(),
+                        Err(super::terms::Failure::Unresolved) => root,
+                        Err(failure) => return Err(self.checker.error(site, failure.message())),
+                    };
+                    if self.coerce_unsized_value((site.child(operand), site), actual, target)? {
+                        self.scratch.operations[index as usize].1 =
+                            PendingOp::Known(Operation::Cast(Cast::Identity, actual, target));
+                    } else if from_id == to_id
+                        && self.checker.graph.has_source_sysroot()
+                        && self.term_has_numeric_variable(actual) == Some(false)
+                        && !self.coercion_shapes_conflict(actual, target, site)?
+                        && target_root
+                            .concrete()
+                            .is_none_or(|ty| self.checker.typed.types.sized(ty))
+                    {
+                        if self.relate(actual, target, Relation::Coerce, site)? {
+                            self.record_shape_coercion(site.child(operand), actual, target);
+                        }
+                        self.scratch.operations[index as usize].1 =
+                            PendingOp::Known(Operation::Cast(Cast::Identity, actual, target));
+                    }
+                    continue;
                 }
-                continue;
+                if source_shape.is_none()
+                    && self.checker.graph.has_source_sysroot()
+                    && self.scratch.terms.variable_class(root) == Some(super::Class::Any)
+                    && target_root
+                        .concrete()
+                        .is_some_and(|ty| self.checker.typed.types.sized(ty))
+                {
+                    if self.relate(root, target, Relation::Coerce, site)? {
+                        self.record_shape_coercion(site.child(operand), root, target);
+                    }
+                    self.scratch.operations[index as usize].1 =
+                        PendingOp::Known(Operation::Cast(Cast::Identity, root, target));
+                    continue;
+                }
             }
             if let Some(Shape::Function { unsafe_, .. }) = target_shape
                 && let (root, Some(from @ Shape::Item(def, signature, ..))) = self.shape(source)
@@ -613,14 +648,16 @@ impl Body<'_, '_> {
                 )?;
                 Cast::ReferenceUnsize
             }
-            (Shape::Aggregate(_, id, _, _), target)
-                if self.checker.typed.aggregates.nominals[id as usize].is_enum
-                    || self.checker.for_lowir && matches!(target, Shape::Primitive(Integer(_))) =>
+            (Shape::Aggregate(_, id, _, _), target_ty)
+                if source != target
+                    && (self.checker.typed.aggregates.nominals[id as usize].is_enum
+                        || self.checker.for_lowir
+                            && matches!(target_ty, Shape::Primitive(Integer(_)))) =>
             {
                 if !self.checker.typed.aggregates.nominals[id as usize]
                     .variants_info
                     .integer_cast
-                    || !matches!(target, Shape::Primitive(Integer(_)))
+                    || !matches!(target_ty, Shape::Primitive(Integer(_)))
                 {
                     return Err(self.checker.error(
                         site,
@@ -681,5 +718,19 @@ impl Body<'_, '_> {
             _ => return Err(self.checker.error(site, "invalid scalar cast")),
         };
         Ok(kind)
+    }
+
+    pub(super) fn finish_open_casts(&mut self, casts: &mut Vec<u32>, retry: bool) -> Result<()> {
+        let inferred = &mut self.scratch.inferred_casts;
+        match (retry, casts.is_empty()) {
+            (true, true) => return Ok(()),
+            (true, false) => inferred.ensure().extend_from_slice(casts),
+            (false, _) => casts.extend(inferred.get().into_iter().flatten().copied()),
+        }
+        self.finish_inferred_casts()?;
+        let (terms, ops) = (&self.scratch.terms, &self.scratch.operations);
+        let open = |term| terms.find_root(term).concrete().is_none();
+        casts.retain(|&i| matches!(ops[i as usize].1, PendingOp::Cast(s, t) if open(s) || open(t)));
+        Ok(())
     }
 }

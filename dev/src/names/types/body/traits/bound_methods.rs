@@ -1,8 +1,113 @@
 use super::{
-    Annotation, Application, Argument, Body, BoundChoice, Class, DefId, Goal, RegionOrigin, Result,
-    Shape, Site, Syntax, Term, TypeId, UNSATISFIED, Value, declarations, projected_tail_call,
-    store,
+    Annotation, Application, Argument, Body, Checker, Class, DefId, Goal, NonZeroU32, Region,
+    RegionOrigin, Result, Shape, Site, Syntax, Term, TypeId, TypedCrate, UNSATISFIED, Value,
+    declarations, projected_tail_call, store,
 };
+
+#[derive(Clone, Copy)]
+pub(in crate::names::types::body) struct BoundChoice {
+    pub(in crate::names::types::body) declaration: DefId,
+    application: Application,
+    unique: bool,
+    quantified_only: bool,
+    quantified_slots: Option<NonZeroU32>,
+}
+
+impl BoundChoice {
+    pub(in crate::names::types::body) fn is_plain_parameter_method(
+        &self,
+        typed: &TypedCrate,
+    ) -> bool {
+        !self.quantified_only
+            && self.application.lifetimes == store::List::EMPTY
+            && self.application.arguments == store::List::EMPTY
+            && matches!(
+                typed.types.get(self.application.subject),
+                Shape::Parameter(..)
+            )
+    }
+
+    pub(in crate::names::types::body) fn quantified_receiver_slots(&self) -> Option<NonZeroU32> {
+        self.quantified_slots.filter(|_| self.quantified_only)
+    }
+
+    pub(in crate::names::types::body) fn has_quantified_lifetimes(&self) -> bool {
+        self.quantified_only && self.application.lifetimes != store::List::EMPTY
+    }
+
+    pub(in crate::names::types::body) fn quantified_argument_slots(
+        &self,
+        checker: &Checker<'_>,
+    ) -> Option<u32> {
+        let slots = self.quantified_slots?.get();
+        let types = &checker.typed.types;
+        if self.application.lifetimes != store::List::EMPTY
+            || !types
+                .arguments
+                .get(self.application.arguments)
+                .iter()
+                .any(|&arg| matches!(arg, Argument::Type(ty) if ty.may_have_regions(types)))
+        {
+            return None;
+        }
+        let item = checker.typed.definitions[self.declaration.index()]?;
+        let Shape::Item(_, signature, ..) = types.get(item) else {
+            return None;
+        };
+        let Shape::Function {
+            binders: 1,
+            parameters,
+            result,
+            ..
+        } = types.get(signature)
+        else {
+            return None;
+        };
+        let [receiver] = types.lists.get(parameters) else {
+            return None;
+        };
+        // With a receiver-only signature the selected assumption determines
+        // every type input before any operand can constrain the call.
+        (!types.has_parameters(result)
+            && !types.has_regions(result)
+            && !types.contains_projection(result)
+            && matches!(types.get(*receiver), Shape::Reference(_, Region::Bound { depth: 0, index: 0 }, owner)
+                if owner == checker.typed.traits.identities[&self.application.definition].subject))
+        .then_some(slots)
+    }
+
+    pub(in crate::names::types::body) fn fixed_lifetimes(&self) -> store::List {
+        if self.unique {
+            self.application.lifetimes
+        } else {
+            store::List::EMPTY
+        }
+    }
+
+    fn add(
+        selection: &mut Option<Self>,
+        declaration: DefId,
+        application: Application,
+        quantified: Option<u32>,
+    ) -> bool {
+        let fixed = quantified.is_none();
+        if let Some(found) = selection {
+            found.unique &= fixed && found.application == application;
+            found.quantified_only &= !fixed;
+            found.quantified_slots = None;
+            found.declaration == declaration
+        } else {
+            *selection = Some(Self {
+                declaration,
+                application,
+                unique: fixed,
+                quantified_only: !fixed,
+                quantified_slots: quantified.and_then(NonZeroU32::new),
+            });
+            true
+        }
+    }
+}
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn projection_parent_source(
@@ -39,7 +144,9 @@ impl Body<'_, '_> {
         }
         self.prepare_trait_assumptions()?;
         self.prepare_opaque_contract(site, subject)?;
-        self.prepare_object_contract(subject);
+        if self.object_has_method_candidate(subject, name, None) {
+            self.prepare_object_contract(subject);
+        }
         // A static path such as T::Item::get() relies on the same
         // inherited requirements as a dot call on a value of T::Item.
         if let Shape::Projection(member, ..) = self.checker.typed.types.get(subject) {
@@ -118,7 +225,9 @@ impl Body<'_, '_> {
             }
             self.prepare_trait_assumptions()?;
             self.prepare_opaque_contract(site, subject)?;
-            self.prepare_object_contract(subject);
+            if self.object_has_method_candidate(subject, name, Some(&layers[..depth])) {
+                self.prepare_object_contract(subject);
+            }
             let visible = self.projected_method_traits(site, subject, name)?;
             for (application, fixed) in self.bound_receiver_applications(subject) {
                 if visible.is_some_and(|list| {
@@ -222,6 +331,39 @@ impl Body<'_, '_> {
                     .quantified_receivers(&self.checker.typed.types, subject)
                     .map(|(goal, slots)| (goal, Some(slots))),
             )
+    }
+
+    fn object_has_method_candidate(
+        &self,
+        subject: TypeId,
+        name: crate::names::NameId,
+        prefix: Option<&[declarations::receivers::ReceiverLayer]>,
+    ) -> bool {
+        use super::methods::ReceiverMatch;
+        use store::ObjectBound;
+        let types = &self.checker.typed.types;
+        let Shape::Object(_, bounds) = types.get(subject) else {
+            return false;
+        };
+        types.object_bound_list(bounds).iter().any(|&bound| {
+            let definition = match bound {
+                ObjectBound::Principal(definition, _)
+                | ObjectBound::Supertrait(definition, _)
+                | ObjectBound::Marker(definition)
+                | ObjectBound::InheritedMarker(definition) => definition,
+                ObjectBound::Equality(..) | ObjectBound::SelfOutlives(_) => return false,
+            };
+            self.checker
+                .typed
+                .traits
+                .method_names
+                .get(&(definition, name))
+                .is_some_and(|&declaration| {
+                    prefix.is_none_or(|prefix| {
+                        !matches!(self.receiver_prefix(declaration, prefix), ReceiverMatch::No)
+                    })
+                })
+        })
     }
 
     pub(in crate::names::types::body) fn prepare_object_contract(&mut self, subject: TypeId) {

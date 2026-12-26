@@ -1,8 +1,8 @@
 use super::{
     AggregateOp, ConstantPointer, DeclarationReader, DefId, NativeValues, PointerAddress,
     Primitive, Range32, Reference, Shape, TypeEncoder, TypeId, TypedCrate, Types, Value,
-    ValueGraph, WireResult, Writer, constants, portable_absolute, portable_reference, store,
-    str_reference,
+    ValueGraph, WireResult, Writer, constants, portable_reference, portable_relocated_pointer,
+    store, str_reference,
 };
 use crate::names::metadata::wire_index;
 use constants::{LocationRoot, ProductStorage, StorageProjection};
@@ -32,6 +32,15 @@ struct Path {
 pub(super) struct Relocations {
     paths: Vec<Path>,
     steps: Vec<Step>,
+}
+
+impl Relocations {
+    pub(super) fn byte_offset_types(&self) -> impl Iterator<Item = TypeId> + '_ {
+        self.steps.iter().filter_map(|step| match *step {
+            Step::ByteOffset(ty, _) => Some(ty),
+            _ => None,
+        })
+    }
 }
 
 impl ValueGraph {
@@ -255,7 +264,8 @@ impl Relocations {
                     (element, StorageProjection::Index(ty, index))
                 }
                 (Step::ByteOffset(target, bytes), _)
-                    if typed.types.sized(ty) && typed.types.sized(target) =>
+                    if (typed.types.sized(ty) || ty == Primitive::Str.ty())
+                        && typed.types.sized(target) =>
                 {
                     (target, StorageProjection::ByteOffset(ty, bytes))
                 }
@@ -292,36 +302,17 @@ impl Relocations {
             return Ok(make_reference(storage));
         };
         if let Some(first) = first {
-            let ty = typed.types.storage_base(ty);
-            let (Shape::Reference(false, _, target) | Shape::Pointer(_, target)) =
-                typed.types.get(ty)
-            else {
-                return Err("metadata subslice has no pointer type");
-            };
-            let Shape::Array(element, length) = typed.types.get(backing) else {
-                return Err("metadata subslice requires array backing");
-            };
-            let target_matches = match typed.types.get(target) {
-                Shape::Slice(wanted) => element == wanted,
-                Shape::Array(wanted, target_len) => {
-                    element == wanted && metadata == store::array_length(target_len)
-                }
-                Shape::Primitive(Primitive::Str) if str_reference(&typed.types, ty) => {
-                    self.valid_str_subslice(graph, &typed.types, index, first, metadata)
-                }
-                _ => false,
-            };
-            let thin = matches!(typed.types.get(ty), Shape::Pointer(..))
-                && typed.types.thin_pointee(target)
-                && metadata == 0;
-            if !(target_matches || thin)
-                || store::array_length(length)
-                    .checked_sub(first)
-                    .is_none_or(|remaining| metadata > remaining)
-            {
-                return Err("metadata subslice spans invalid storage");
-            }
-        } else if !portable_absolute(typed, ty) {
+            self.check_subslice(
+                typed,
+                graph,
+                (index, projections.last().copied()),
+                (ty, backing),
+                (first, metadata),
+            )?;
+        } else if !portable_relocated_pointer(typed, ty, metadata)
+            || str_reference(&typed.types, ty)
+                && !self.valid_str_subslice(graph, &typed.types, index, 0, metadata)
+        {
             return Err("invalid metadata relocated pointer type");
         }
         let Value::Reference(referent) = make_reference(storage) else {
@@ -332,6 +323,120 @@ impl Relocations {
             None => PointerAddress::Referent(referent),
         };
         Ok(storage.pointer(ConstantPointer { address, metadata }))
+    }
+
+    fn check_subslice(
+        &self,
+        typed: &TypedCrate,
+        graph: &ValueGraph,
+        (index, last_projection): (u32, Option<StorageProjection>),
+        (ty, backing): (TypeId, TypeId),
+        (first, metadata): (u64, u64),
+    ) -> WireResult<()> {
+        let base = typed.types.storage_base(ty);
+        let (Shape::Reference(false, _, target) | Shape::Pointer(_, target)) =
+            typed.types.get(base)
+        else {
+            return Err("metadata subslice has no pointer type");
+        };
+        if matches!(typed.types.get(base), Shape::Pointer(..)) && typed.types.thin_pointee(target) {
+            if metadata != 0
+                || !self.valid_subslice_start(
+                    typed,
+                    graph,
+                    (index, last_projection),
+                    backing,
+                    first,
+                )
+            {
+                return Err("metadata subslice spans invalid storage");
+            }
+            return Ok(());
+        }
+        if let Shape::Array(wanted, target_len) = typed.types.get(target) {
+            let Shape::Array(element, length) = typed.types.get(backing) else {
+                return Err("metadata subslice requires array backing");
+            };
+            let matches_element = typed.types.same_constant_storage(element, wanted)
+                || typed.types.is_byte(element) && typed.types.is_byte(wanted);
+            if !matches_element
+                || metadata != store::array_length(target_len)
+                || store::array_length(length)
+                    .checked_sub(first)
+                    .is_none_or(|remaining| metadata > remaining)
+            {
+                return Err("metadata subslice spans invalid storage");
+            }
+            return Ok(());
+        }
+        if str_reference(&typed.types, base) {
+            if !self.valid_str_subslice(graph, &typed.types, index, first, metadata) {
+                return Err("metadata subslice spans invalid storage");
+            }
+            return Ok(());
+        }
+        let Some(Shape::Slice(_) | Shape::Primitive(Primitive::Str)) =
+            typed.aggregates.storage_tail(&typed.types, target)
+        else {
+            return Err("metadata subslice spans invalid storage");
+        };
+        if !self.valid_subslice_start(typed, graph, (index, last_projection), backing, first) {
+            return Err("metadata subslice spans invalid storage");
+        }
+        Ok(())
+    }
+
+    fn valid_subslice_start(
+        &self,
+        typed: &TypedCrate,
+        graph: &ValueGraph,
+        (index, last_projection): (u32, Option<StorageProjection>),
+        backing: TypeId,
+        first: u64,
+    ) -> bool {
+        if first == 0 {
+            return true;
+        }
+        if let Shape::Array(_, length) = typed.types.get(backing) {
+            return first <= store::array_length(length);
+        }
+        let byte_stride = typed.types.is_byte(backing)
+            || backing == Primitive::Str.ty()
+            || typed.types.byte_array_length(backing).is_some();
+        if byte_stride
+            && let Some((root, offset)) = self.owned_byte_offset(graph, &typed.types, index)
+        {
+            let limit = graph
+                .allocation_text(root)
+                .map(|bytes| bytes.len() as u64)
+                .or_else(|| {
+                    graph
+                        .backing_type(root)
+                        .ok()
+                        .and_then(|ty| typed.types.byte_array_length(ty))
+                });
+            if let Some(limit) = limit {
+                return offset
+                    .checked_add(first)
+                    .is_some_and(|start| start <= limit);
+            }
+        }
+        match last_projection {
+            Some(StorageProjection::Index(owner, elem)) => {
+                let Shape::Array(_, length) = typed.types.get(owner) else {
+                    return false;
+                };
+                elem.checked_add(first)
+                    .is_some_and(|end| end <= store::array_length(length))
+            }
+            Some(StorageProjection::ByteOffset(owner, bytes)) => {
+                typed.types.is_byte(backing)
+                    && typed.types.byte_array_length(owner).is_some_and(|length| {
+                        bytes.checked_add(first).is_some_and(|end| end <= length)
+                    })
+            }
+            _ => false,
+        }
     }
 
     fn owned_child(&self, graph: &ValueGraph, index: u32) -> Option<u32> {
@@ -345,6 +450,41 @@ impl Relocations {
         graph.allocation_child(index)
     }
 
+    fn owned_byte_offset(
+        &self,
+        graph: &ValueGraph,
+        types: &Types,
+        index: u32,
+    ) -> Option<(u32, u64)> {
+        let path = self.paths[index as usize];
+        let Root::Owned(root) = path.root else {
+            return None;
+        };
+        let mut ty = graph.backing_type(root).ok()?;
+        let mut offset = 0u64;
+        for &step in &self.steps[path.steps.first as usize..path.steps.end as usize] {
+            match step {
+                Step::Element(elem) => {
+                    let length = types.byte_array_length(ty)?;
+                    if elem >= length {
+                        return None;
+                    }
+                    offset = offset.checked_add(elem)?;
+                    ty = Primitive::Integer(crate::literal::number::IntType::U8).ty();
+                }
+                Step::ByteOffset(target, bytes) => {
+                    if !types.is_byte(target) && types.byte_array_length(target).is_none() {
+                        return None;
+                    }
+                    offset = offset.checked_add(bytes)?;
+                    ty = target;
+                }
+                Step::Field(_) | Step::Tuple(_) => return None,
+            }
+        }
+        Some((root, offset))
+    }
+
     pub(super) fn valid_str_subslice(
         &self,
         graph: &ValueGraph,
@@ -353,8 +493,26 @@ impl Relocations {
         first: u64,
         length: u64,
     ) -> bool {
-        self.owned_child(graph, index)
-            .is_some_and(|child| graph.valid_utf8_view(types, child, Some((first, length))))
+        let Some((root, offset)) = self.owned_byte_offset(graph, types, index) else {
+            return false;
+        };
+        let Some(start) = offset.checked_add(first) else {
+            return false;
+        };
+        if let Some(bytes) = graph.allocation_text(root) {
+            let Some(end) = start.checked_add(length) else {
+                return false;
+            };
+            let (Ok(start), Ok(end)) = (usize::try_from(start), usize::try_from(end)) else {
+                return false;
+            };
+            return bytes
+                .get(start..end)
+                .is_some_and(|s| std::str::from_utf8(s).is_ok());
+        }
+        graph
+            .allocation_child(root)
+            .is_some_and(|child| graph.valid_utf8_view(types, child, Some((start, length))))
     }
 }
 

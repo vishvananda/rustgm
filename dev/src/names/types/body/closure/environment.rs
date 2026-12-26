@@ -1,7 +1,7 @@
 use super::{
-    AggregateOp, Body, CapturedRegions, Class, ClosureId, DefId, HashMap, HashSet, Lexical, List,
-    Missing, NonZeroU32, Predicate, Region, RegionOrigin, Relation, Result, Scope, Shape, Site,
-    Syntax, Term, Terms, TypeId, TypedCrate, Types, UNIT, Value, declarations, methods,
+    AggregateOp, Body, CapturedRegions, Class, ClosureId, DefId, HashMap, HashSet, List, Missing,
+    NonZeroU32, Predicate, Region, RegionOrigin, Relation, Result, Scope, Shape, Site, Syntax,
+    Term, Terms, TypeId, TypedCrate, Types, UNIT, Value, declarations, methods,
 };
 use crate::names::external::CallTrait;
 use crate::names::types::FactResult;
@@ -196,6 +196,7 @@ struct PendingEnvironment {
     source: Site,
     id: ClosureId,
     creator: Option<ClosureId>,
+    lexical: u32,
     environment: Environment<Term>,
     unmapped: Vec<Term>,
 }
@@ -210,22 +211,31 @@ pub(in crate::names::types::body) struct PendingEnvironments {
     resumables: Vec<(Site, DefId, Environment<Term>)>,
 }
 
+impl PendingEnvironments {
+    pub(super) fn unmapped_for(&self, id: ClosureId) -> &[Term] {
+        self.formed
+            .iter()
+            .find(|env| env.id == id)
+            .map_or(&[], |env| &env.unmapped)
+    }
+}
+
 struct LateField {
     slot: usize,
     operand: Site,
 }
 
 impl<T> Field<T> {
-    fn resolve(self, mut ty: impl FnMut(T) -> Result<TypeId>) -> Result<Field> {
+    fn resolve(self, mut ty: impl FnMut(T, bool) -> Result<TypeId>) -> Result<Field> {
         Ok(Field {
             root: self.root,
-            root_ty: ty(self.root_ty)?,
+            root_ty: ty(self.root_ty, false)?,
             path: self.path,
-            storage: ty(self.storage)?,
+            storage: ty(self.storage, false)?,
             owned: self.owned,
             access: self.access,
             dereferenced: self.dereferenced,
-            proof_ty: ty(self.proof_ty)?,
+            proof_ty: ty(self.proof_ty, true)?,
             proof_region: self.proof_region,
         })
     }
@@ -1718,8 +1728,16 @@ impl Body<'_, '_> {
 
     fn capture_copy_status(&mut self, site: Site, ty: Term) -> Result<Option<bool>> {
         let (ty, shape) = self.shape(ty);
-        if let Some(ty) = ty.concrete() {
-            return self.captured_value_is_copy(site, ty).map(Some);
+        if let Some(concrete) = ty.concrete() {
+            if !matches!(
+                shape,
+                Some(Shape::Array(..) | Shape::DependentArray(..) | Shape::Tuple(..))
+            ) {
+                return self.captured_value_is_copy(site, concrete).map(Some);
+            }
+            if self.checker.copy_property_for_use(concrete)? {
+                return Ok(Some(true));
+            }
         }
         match shape {
             Some(Shape::Reference(mutable, ..)) => return Ok(Some(!mutable)),
@@ -2081,7 +2099,7 @@ impl Body<'_, '_> {
                             .error(operand, "captured place requires a known type"),
                         other => self.checker.error(operand, other.message()),
                     })?;
-                self.captured_value_is_copy(operand, ty)?
+                self.capture_copy_status(operand, ty.into())? == Some(true)
             }
             None => {
                 return Err(self
@@ -2289,6 +2307,7 @@ impl Body<'_, '_> {
             source,
             id,
             creator: self.closure_lexical.as_ref().map(|scope| scope.id),
+            lexical: scopes.0.lexical(),
             unmapped: formation.unmapped,
             environment,
         };
@@ -2524,35 +2543,50 @@ impl Body<'_, '_> {
         if env.id != id
             || env.unmapped.is_empty()
             || env.creator.is_some()
-            || !child.owned_inputs.is_empty()
             || !child.body_holes.is_empty()
-            || env
-                .unmapped
-                .iter()
-                .any(|&term| self.scratch.terms.variable_class(term) != Some(Class::Any))
+            || env.unmapped.iter().any(|&term| {
+                let root = self.scratch.terms.find_root(term);
+                self.scratch.terms.variable_class(root) != Some(Class::Any)
+                    && (!matches!(
+                        self.scratch.terms.shape(&self.checker.typed.types, root),
+                        Some(Shape::Item(..))
+                    ) || self
+                        .scratch
+                        .terms
+                        .needs_region_translation(&self.checker.typed.types, &[root])
+                        .unwrap_or(true))
+            })
         {
             return None;
         }
-        // An ordinary signature hole and a storage hole belong to
-        // different binders. Keep both only when the input of a pending
-        // projection can settle the stored type at the first invocation.
         let signature = child.open_components.len();
         if signature != 0 {
-            let work = child
-                .scratch
-                .full()
-                .and_then(|s| s.local_projections.pending.as_deref())?;
-            let terms = &self.scratch.terms;
-            if !env.unmapped.iter().all(|&term| {
-                work.captured_projection(terms, term)
-                    .is_some_and(|(_, goal)| {
-                        child
-                            .open_components
-                            .iter()
-                            .any(|&input| terms.find_root(input) == terms.find_root(goal.subject))
-                    })
-            }) {
-                return None;
+            let has_open_traits = child.scratch.full().is_some_and(|s| {
+                s.trait_work
+                    .has_open_work(self.checker.has_trait_predicates(), s.generic_items.len())
+            });
+            if !has_open_traits {
+                let work = child
+                    .scratch
+                    .full()
+                    .and_then(|s| s.local_projections.pending.as_deref());
+                let terms = &self.scratch.terms;
+                if !env.unmapped.iter().all(|&term| {
+                    let root = terms.find_root(term);
+                    child
+                        .open_components
+                        .iter()
+                        .any(|&input| terms.find_root(input) == root)
+                        || work
+                            .and_then(|work| work.captured_projection(terms, term))
+                            .is_some_and(|(_, goal)| {
+                                child.open_components.iter().any(|&input| {
+                                    terms.find_root(input) == terms.find_root(goal.subject)
+                                })
+                            })
+                }) {
+                    return None;
+                }
             }
         }
         let mut fields = Vec::new();
@@ -2567,13 +2601,13 @@ impl Body<'_, '_> {
                 continue;
             }
             let types = &self.checker.typed.types;
-            if field.owned
-                || !field.path.is_empty()
+            if !field.path.is_empty()
                 || !self.scratch.locals.contains_key(&field.root)
-                || !matches!(
-                    self.scratch.terms.shape(types, field.storage),
-                    Some(Shape::Reference(..))
-                )
+                || (!field.owned
+                    && !matches!(
+                        self.scratch.terms.shape(types, field.storage),
+                        Some(Shape::Reference(..))
+                    ))
             {
                 return None;
             }
@@ -2640,6 +2674,7 @@ impl Body<'_, '_> {
             source,
             id,
             creator,
+            lexical,
             environment,
             unmapped,
         } = pending;
@@ -2654,6 +2689,7 @@ impl Body<'_, '_> {
                     // the nested closure captured it. Its shared slot names
                     // the creator's input and is imported when it resumes.
                     !matches!(region, Region::Static | Region::Erased)
+                        && !matches!(region, Region::Bound { depth: 0, index } if index < lexical)
                         && !inputs.is_some_and(|inputs| {
                             inputs.is_storage(region)
                                 || creator.is_some_and(|id| inputs.is_input_of(id, region))
@@ -2692,11 +2728,25 @@ impl Body<'_, '_> {
             formations,
             mentions,
         } = environment;
-        let mut resolve = |term: Term| {
+        let mut resolve = |term: Term, proof_ty: bool| {
             if let Some(ty) = term.concrete() {
                 return Ok(ty);
             }
             debug_assert!(deferred);
+            if proof_ty {
+                // Resolving a deferred closure's `proof_ty` before closure
+                // resumption must not link closure-local compound terms to
+                // creator-frame concrete types, which would bypass hole
+                // translation on resumption.
+                let checkpoint = self.scratch.terms.checkpoint();
+                let result = self
+                    .scratch
+                    .terms
+                    .finish(&mut self.checker.typed.types, term)
+                    .map_err(|failure| self.checker.error(source, failure.message()));
+                self.scratch.terms.resolve_checkpoint(checkpoint, false);
+                return result;
+            }
             self.scratch
                 .terms
                 .finish(&mut self.checker.typed.types, term)
@@ -2708,7 +2758,7 @@ impl Body<'_, '_> {
             .collect::<Result<_>>()?;
         let paths: Vec<_> = paths
             .into_iter()
-            .map(|(projection, ty)| Ok((projection, resolve(ty)?)))
+            .map(|(projection, ty)| Ok((projection, resolve(ty, false)?)))
             .collect::<Result<_>>()?;
         if self.scratch.retain_template {
             for field in &fields {
@@ -2973,115 +3023,6 @@ impl Body<'_, '_> {
             self.record_capture_path_borrow(prefix, region);
         }
         Ok(())
-    }
-}
-
-impl Lexical<'_> {
-    pub(super) fn import_local(
-        &self,
-        def: DefId,
-        types: &mut Types,
-        terms: &mut Terms,
-        substitutions: &mut crate::names::types::regions::substitute::Substituter,
-    ) -> Option<Term> {
-        let term = if let Some(&local) = self.locals.get(&def) {
-            local
-        } else {
-            self.enclosing?
-                .import_local(def, types, terms, substitutions)?
-        };
-        substitutions.reset();
-        Some(self.import_type(types, terms, substitutions, term))
-    }
-
-    fn import_type(
-        &self,
-        types: &mut Types,
-        terms: &mut Terms,
-        substitutions: &mut crate::names::types::regions::substitute::Substituter,
-        term: Term,
-    ) -> Term {
-        let import = |region, depth| self.regions.import(self.signature, region, depth);
-        let term = terms.root(term);
-        if term.concrete().is_none() {
-            // Known reference slots belong to the enclosing body even when
-            // a tuple field or array element still contains inference terms.
-            let shape = match terms.shape(types, term) {
-                Some(Shape::Reference(mutable, region, referent)) => {
-                    let child = self.import_type(types, terms, substitutions, referent);
-                    Some(Shape::Reference(mutable, import(region, 0), child))
-                }
-                Some(Shape::Array(child, length)) => {
-                    let mapped = self.import_type(types, terms, substitutions, child);
-                    if mapped == child && mapped.concrete().is_none() {
-                        return term;
-                    }
-                    Some(Shape::Array(mapped, length))
-                }
-                Some(Shape::Closure(id, signature, arguments, environment)) => {
-                    if let Ok(Some(ty)) = terms.finish_known(types, term) {
-                        return substitutions.rewrite(types, ty, 0, &import).into();
-                    }
-                    // The callable's unresolved signature still belongs to
-                    // its defining scope. Its environment is already a local
-                    // place and carries the enclosing body's storage regions.
-                    let mapped = self.import_type(types, terms, substitutions, environment);
-                    if mapped == environment {
-                        return term;
-                    }
-                    return terms
-                        .defer_structure(Shape::Closure(id, signature, arguments, mapped), &[]);
-                }
-                Some(Shape::Tuple(list)) => {
-                    let count = terms.list_len(types, term, list);
-                    let mut fields = Vec::with_capacity(count);
-                    let mut changed = false;
-                    for index in 0..count {
-                        let child = terms.list_child(types, term, list, index);
-                        let mapped = self.import_type(types, terms, substitutions, child);
-                        fields.push(mapped);
-                        changed |= mapped != child;
-                    }
-                    if changed || fields.iter().all(|field| field.concrete().is_some()) {
-                        return terms.structure(types, Shape::Tuple(List::EMPTY), &fields);
-                    }
-                    return term;
-                }
-                Some(Shape::Aggregate(def, index, regions, arguments)) => {
-                    let mut changed = false;
-                    let mut lifetime_arguments = types.region_lists.get(regions).to_vec();
-                    for region in &mut lifetime_arguments {
-                        let mapped = import(*region, 0);
-                        changed |= mapped != *region;
-                        *region = mapped;
-                    }
-                    let mut arguments = terms.deferred_arguments(arguments).to_vec();
-                    for argument in &mut arguments {
-                        if let declarations::generics::Argument::Type(child) = argument {
-                            let mapped = self.import_type(types, terms, substitutions, *child);
-                            changed |= mapped != *child;
-                            *child = mapped;
-                        }
-                    }
-                    if !changed {
-                        return term;
-                    }
-                    let lifetimes = types.region_lists.intern(&lifetime_arguments);
-                    return terms.nominal(types, def, index, lifetimes, &arguments);
-                }
-                _ => None,
-            };
-            if let Some(shape) = shape {
-                return terms.structure(types, shape, &[]);
-            }
-        }
-        terms
-            .finish_known(types, term)
-            .ok()
-            .flatten()
-            .map_or(term, |ty| {
-                substitutions.rewrite(types, ty, 0, &import).into()
-            })
     }
 }
 

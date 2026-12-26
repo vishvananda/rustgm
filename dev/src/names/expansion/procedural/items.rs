@@ -20,6 +20,7 @@ pub(in crate::names::expansion) struct Items {
     forwarded_helpers: HashMap<(FileId, Offset), NameId>,
     pending: BTreeMap<Site, (Vec<Event>, ExpansionError)>,
     tapes: BTreeMap<(FileId, Offset), Vec<Lexed>>,
+    replaced: HashMap<FileId, HashMap<NodeId, NodeId>>,
 }
 
 pub(in crate::names::expansion) struct ItemInput {
@@ -681,8 +682,40 @@ impl Session<'_> {
         }) {
             self.expansion.derived_items.insert(site, derived);
         }
+        if let Some(allocators) = &mut self.allocator_attributes {
+            allocators.remove(Site {
+                node: subject,
+                ..site
+            });
+        }
+        self.proc_items
+            .as_mut()
+            .ok_or(Missing("procedural item state"))?
+            .replaced
+            .entry(site.file)
+            .or_default()
+            .insert(site.node, inner);
         self.push_procedural_events(task, context, events);
         Ok(())
+    }
+
+    pub(in crate::names::expansion) fn finish_replaced_items(&mut self) {
+        let Some(items) = &mut self.proc_items else {
+            return;
+        };
+        for (file_id, replaced) in items.replaced.drain() {
+            let configuration = &mut self.graph.modules.files[file_id.index()].configuration;
+            for (owner, _) in &mut configuration.name_attributes {
+                if let Some(&inner) = replaced.get(owner) {
+                    *owner = inner;
+                }
+            }
+            for (owner, _) in &mut configuration.body_attributes {
+                if let Some(&inner) = replaced.get(owner) {
+                    *owner = inner;
+                }
+            }
+        }
     }
 
     pub(in crate::names::expansion) fn procedural_derive_input(

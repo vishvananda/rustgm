@@ -903,6 +903,10 @@ impl Lower<'_> {
         ty: TypeId,
         variant: u32,
     ) -> Result<()> {
+        let ty = self
+            .source
+            .types
+            .storage_base(self.source.types.revealed(ty).unwrap_or(ty));
         if let Some(niche) = self.layouts.nullable.get(&ty) {
             let native = self.carrier_type(niche.carrier.base);
             let owner = self.source.aggregates.variants[variant as usize].owner;
@@ -943,6 +947,10 @@ impl Lower<'_> {
         variant: Option<u32>,
         sequence: &Sequence<'_>,
     ) -> Result<()> {
+        let ty = self
+            .source
+            .types
+            .storage_base(self.source.types.revealed(ty).unwrap_or(ty));
         let ty = match self.source.types.get(ty) {
             Shape::Closure(_, _, _, env) => env,
             _ => ty,

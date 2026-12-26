@@ -1,7 +1,7 @@
 use super::{
-    BlockFlavor, BodyEvaluation, Checker, Data, DefId, Evaluation, FactOffsets, Function, HashMap,
-    HashSet, InitializerKind, IntType, Key, Missing, Operation, Result, Shape, Site, Syntax, Task,
-    TypeId, TypedValue, UnaryOp, Value, instances, mask, query,
+    BlockFlavor, BodyEvaluation, Checker, Children, Data, DefId, Evaluation, FactOffsets, Function,
+    HashMap, HashSet, InitializerKind, IntType, Key, Missing, Operation, Result, Shape, Site,
+    Syntax, Task, TypeId, TypedCrate, TypedValue, UnaryOp, Value, instances, mask, query,
 };
 use crate::names::types::FactResult;
 use crate::names::types::store::array_length;
@@ -43,29 +43,46 @@ impl Checker<'_> {
             return;
         }
         let defer = self.typed.templates.contains_key(&function.def);
-        let key = Key::Body {
-            index: function.facts,
-            context: BodyEvaluation::RuntimePromotion,
-        };
+        let mut inlines = Vec::new();
+        if let Some(constants) = &self.typed.inline_constants {
+            inlines.extend(
+                constants
+                    .iter()
+                    .filter_map(|(&site, record)| (record.owner == function.body).then_some(site)),
+            );
+        }
         let mut evaluation = Evaluation::with_access(query::Access::Query(self));
         evaluation.load_query_cache();
         evaluation.outcome.deferred = defer;
         let mut indices = Vec::new();
         let mut indexed = false;
         let mut promoted = Vec::new();
+        let mut sources = Vec::new();
         let operations = start.operations as usize..evaluation.checker.typed.operations.len();
         for index in operations {
             let (site, operation) = evaluation.checker.typed.operations[index];
-            if let Some(source) = Self::promotion_operand(&evaluation.checker, site, operation)
-                && evaluation
-                    .promotable_place(key, source, false, &mut indices, &mut indexed)
-                    .is_some()
-            {
-                promoted.push(source);
+            if let Some(source) = Self::promotion_operand(&evaluation.checker, site, operation) {
+                sources.push(source);
             }
         }
         for index in promotion_start..evaluation.checker.typed.contracts.promotion_inputs.len() {
             let (_, source) = evaluation.checker.typed.contracts.promotion_inputs[index];
+            sources.push(source);
+        }
+        let mut inline_work = InlineBorrowWork::default();
+        if !inlines.is_empty() && !sources.is_empty() {
+            inline_work.collect(&evaluation, &inlines, &sources);
+        }
+        for source in sources {
+            let context = match inline_work.membership.get(&source) {
+                Some(&(_, true)) => BodyEvaluation::ExtendedInitializer,
+                Some(&(_, false)) => BodyEvaluation::ConstPromotion,
+                None => BodyEvaluation::RuntimePromotion,
+            };
+            let key = Key::Body {
+                index: function.facts,
+                context,
+            };
             if evaluation
                 .promotable_place(key, source, false, &mut indices, &mut indexed)
                 .is_some()
@@ -130,7 +147,7 @@ impl Checker<'_> {
         }
     }
 
-    pub(in crate::names::types) fn complete_promotions(&mut self) -> FactResult<()> {
+    pub(in crate::names::types) fn complete_promotions(&mut self) -> Result<()> {
         let mut data = self.typed.data.take().map(|data| *data).unwrap_or_default();
         let mut deferred = Vec::new();
         let mut metadata = Vec::new();
@@ -155,6 +172,7 @@ impl Checker<'_> {
         {
             self.typed.data = Some(Box::new(data));
         }
+        self.prepare_retained_constant_storage()?;
         Ok(())
     }
 
@@ -185,16 +203,30 @@ impl Checker<'_> {
         let mut next_function = 0;
         let mut next_scrutinee = 0;
         let typed = &evaluation.checker.typed;
+        let inline_by_owner = build_inline_by_owner(typed);
+        let completed_inlines: HashSet<Site> = if evaluation.checker.constants.inspect {
+            HashSet::default()
+        } else {
+            data.inline
+                .iter()
+                .filter_map(|entry| entry.value().is_some().then_some(entry.source))
+                .collect()
+        };
         let closures: HashMap<_, _> = typed
             .closures
             .iter()
-            .filter(|body| metadata.is_some() || typed.templates.contains_key(&body.def))
-            .map(|body| (body.facts, body.def))
+            .filter(|body| {
+                metadata.is_some()
+                    || typed.templates.contains_key(&body.def)
+                    || !inline_by_owner.is_empty()
+            })
+            .map(|body| (body.facts, (body.def, body.body)))
             .collect();
         let mut indices = Vec::new();
         let mut extending = HashSet::default();
         let mut extension_work = Vec::new();
         let mut sources = Vec::new();
+        let mut inline_work = InlineBorrowWork::default();
         for end_index in 1..typed.body_facts.len() {
             let typed = &evaluation.checker.typed;
             let start = typed.body_facts[end_index - 1].operations as usize;
@@ -210,15 +242,25 @@ impl Checker<'_> {
                     (position, *init)
                 });
             let initializer = entry.map(|(_, init)| init);
-            let owner = typed
+            let function = typed
                 .functions
                 .get(next_function)
                 .filter(|function| function.facts == index)
-                .map(|function| {
-                    next_function += 1;
-                    function.def
-                })
-                .or_else(|| closures.get(&index).copied());
+                .copied();
+            if function.is_some() {
+                next_function += 1;
+            }
+            let closure = function
+                .is_none()
+                .then(|| closures.get(&index).copied())
+                .flatten();
+            let owner = function
+                .map(|function| function.def)
+                .or_else(|| closure.map(|(def, _)| def));
+            let body_root = initializer
+                .map(|init| init.value)
+                .or_else(|| function.map(|function| function.body))
+                .or_else(|| closure.map(|(_, body)| body));
             let template = owner.filter(|def| typed.templates.contains_key(def));
             evaluation.outcome.deferred = template.is_some()
                 || initializer.is_some_and(|init| typed.traits.constant_owner(init.def).is_some());
@@ -257,40 +299,52 @@ impl Checker<'_> {
                     &mut extension_work,
                 );
             }
+            inline_work.membership.clear();
+            if let Some(inlines) = body_root.and_then(|root| inline_by_owner.get(&root))
+                && !sources.is_empty()
+            {
+                inline_work.collect(&evaluation, inlines, &sources);
+            }
             let completed_initializer = evaluation.checker.graph.has_source_sysroot()
                 && !evaluation.checker.constants.inspect
                 && entry
                     .and_then(|(index, _)| evaluation.initializers.get(&index))
                     .is_some_and(|value| !matches!(value, Value::Unfilled));
             for &source in &sources {
-                let extends = initializer.is_some() && extending.contains(&source);
-                if extends
-                    && completed_initializer
-                    && evaluation.extends_temporary(source, &mut indices)
-                {
+                let inline = inline_work.membership.get(&source).copied();
+                let in_inline = inline.is_some();
+                let extends = match inline {
+                    Some((_, inline_extends)) => inline_extends,
+                    None => initializer.is_some() && extending.contains(&source),
+                };
+                let completed = match inline {
+                    Some((inline_site, _)) => completed_inlines.contains(&inline_site),
+                    None => completed_initializer,
+                };
+                if extends && completed && evaluation.extends_temporary(source, &mut indices) {
                     // The initializer has already retained and validated the
                     // allocation. Record its lifetime without executing the
                     // temporary again outside the initializer's context.
                     promoted.insert(source);
                     continue;
                 }
+                let source_context = if extends {
+                    BodyEvaluation::ExtendedInitializer
+                } else if in_inline {
+                    BodyEvaluation::ConstPromotion
+                } else {
+                    context
+                };
                 let key = Key::Body {
                     index,
-                    context: if extends {
-                        BodyEvaluation::ExtendedInitializer
-                    } else {
-                        context
-                    },
+                    context: source_context,
                 };
                 evaluation.outcome.symbolic = false;
-                if let Some(base) = evaluation.promotable_place(
-                    key,
-                    source,
-                    completed_initializer,
-                    &mut indices,
-                    &mut indexed,
-                ) {
-                    if let Some(def) = template
+                if let Some(base) =
+                    evaluation.promotable_place(key, source, completed, &mut indices, &mut indexed)
+                {
+                    if !in_inline
+                        && let Some(def) = template
                         && (evaluation.outcome.symbolic
                             || evaluation
                                 .checker
@@ -300,7 +354,8 @@ impl Checker<'_> {
                     {
                         deferred.push((def, source, base));
                     } else if evaluation.checker.for_lowir
-                        && (initializer.is_none() || evaluation.checker.constants.inspect)
+                        && (initializer.is_none() && !in_inline
+                            || evaluation.checker.constants.inspect)
                         && !data.promoted.contains_key(&source)
                     {
                         let Some(value) = evaluation.retain_promotion(key, base, &mut indexed)
@@ -310,7 +365,7 @@ impl Checker<'_> {
                         data.promoted.insert(source, value);
                     }
                     promoted.insert(source);
-                    if let (Some(owner), Some(records)) = (owner, &mut metadata) {
+                    if !in_inline && let (Some(owner), Some(records)) = (owner, &mut metadata) {
                         records.push(PromotionSource {
                             owner,
                             operand: source,
@@ -347,6 +402,7 @@ impl Checker<'_> {
             return Ok(());
         }
         let mut data = self.typed.data.take().map(|data| *data).unwrap_or_default();
+        let mut added = Vec::new();
         {
             let mut evaluation = Evaluation::with_access(query::Access::Complete(self));
             std::mem::swap(&mut evaluation.products, &mut data.products);
@@ -379,6 +435,7 @@ impl Checker<'_> {
                     let (source, base) =
                         evaluation.checker.typed.templates[&instance.def].promotions[index];
                     let value = evaluation.retain_runtime_promotion(key, base, &mut indexed)?;
+                    added.push(value);
                     data.instance_promotions
                         .insert((instance.symbol, source), value);
                 }
@@ -387,6 +444,7 @@ impl Checker<'_> {
             data.products = evaluation.products;
         }
         self.typed.data = Some(Box::new(data));
+        self.prepare_constant_values(&added)?;
         Ok(())
     }
 }
@@ -563,13 +621,14 @@ impl Evaluation<'_, '_> {
     ) -> Option<Site> {
         indices.clear();
         let base = self.promotion_base(source, indices)?;
+        let base_ty = self.constant_type(base);
         if matches!(
             key,
             Key::Body {
                 context: BodyEvaluation::RuntimePromotion,
                 ..
             }
-        ) && self.has_interior_mutability(self.constant_type(base))
+        ) && self.has_interior_mutability(base_ty)
             && self
                 .path(base)
                 .ok()
@@ -580,7 +639,17 @@ impl Evaluation<'_, '_> {
                         .is_empty()
                 })
         {
-            return None;
+            let frozen_const =
+                self.checker.references.get(&base).is_some_and(|&def| {
+                    self.checker.graph.def(def).kind == crate::names::Kind::Const
+                }) && self
+                    .evaluate_promotion(key, base, indexed, |eval, value| {
+                        !eval.value_has_interior_mutability(base_ty, value)
+                    })
+                    .unwrap_or(false);
+            if !frozen_const {
+                return None;
+            }
         }
         if matches!(
             key,
@@ -625,7 +694,9 @@ impl Evaluation<'_, '_> {
             && (!self.validate_promotion(key, base)
                 || !lazy
                     && !evaluated
-                    && self.evaluate_promotion(key, base, indexed, |_| ()).is_err())
+                    && self
+                        .evaluate_promotion(key, base, indexed, |_, _| ())
+                        .is_err())
         {
             return None;
         }
@@ -638,7 +709,7 @@ impl Evaluation<'_, '_> {
             } else {
                 !self.validate_promotion(key, index)
                     || self
-                        .evaluate_promotion(key, index, indexed, Value::bits)
+                        .evaluate_promotion(key, index, indexed, |_, value| value.bits())
                         .is_ok_and(|value| value < length)
             };
             if !in_bounds {
@@ -748,7 +819,7 @@ impl Evaluation<'_, '_> {
             };
             leaf = leaf.child(inner);
         }
-        self.evaluate_promotion(key, original, indexed, Value::bits)
+        self.evaluate_promotion(key, original, indexed, |_, value| value.bits())
             .ok()
     }
 
@@ -808,7 +879,7 @@ impl Evaluation<'_, '_> {
         key: Key,
         source: Site,
         indexed: &mut bool,
-        inspect: impl FnOnce(Value) -> T,
+        inspect: impl FnOnce(&mut Self, Value) -> T,
     ) -> Result<T> {
         if !std::mem::replace(indexed, true) {
             self.index_facts(key)?;
@@ -823,7 +894,7 @@ impl Evaluation<'_, '_> {
         );
         let result = self.evaluate_tasks(source, false).and_then(|value| {
             self.check_packed_borrows()?;
-            Ok(inspect(value))
+            Ok(inspect(self, value))
         });
         self.runtime_promotion = false;
         self.products.clear_promotion();
@@ -897,7 +968,7 @@ impl Evaluation<'_, '_> {
         }
         self.outcome.runtime_fault = false;
         self.retaining_promotion = true;
-        let result = self.evaluate_promotion(key, source, indexed, |value| value);
+        let result = self.evaluate_promotion(key, source, indexed, |_, value| value);
         self.retaining_promotion = false;
         // The executable still performs the faulting operation before
         // forming the borrow. Its backing bytes are unobservable on abort.
@@ -940,8 +1011,167 @@ impl Evaluation<'_, '_> {
             return self.retain_runtime_promotion(key, source, indexed).ok();
         }
         self.retaining_promotion = true;
-        let value = self.evaluate_promotion(key, source, indexed, |value| value);
+        let value = self.evaluate_promotion(key, source, indexed, |_, value| value);
         self.retaining_promotion = false;
         value.ok().map(|value| TypedValue { ty, value })
+    }
+}
+
+#[derive(Default)]
+struct InlineBorrowWork {
+    membership: HashMap<Site, (Site, bool)>,
+    source_set: HashSet<Site>,
+    inline_set: HashSet<Site>,
+    extending: HashSet<Site>,
+    extension_work: Vec<Site>,
+    walk: Vec<Site>,
+}
+
+impl InlineBorrowWork {
+    fn collect(&mut self, evaluation: &Evaluation<'_, '_>, inlines: &[Site], sources: &[Site]) {
+        self.membership.clear();
+        if inlines.is_empty() || sources.is_empty() {
+            return;
+        }
+        self.source_set.clear();
+        self.source_set.extend(sources.iter().copied());
+        self.inline_set.clear();
+        self.inline_set.extend(inlines.iter().copied());
+        let checker = &*evaluation.checker;
+        for &inline_site in inlines {
+            self.extending.clear();
+            evaluation.extended_initializer_borrows(
+                inline_site,
+                &mut self.extending,
+                &mut self.extension_work,
+            );
+            self.walk.clear();
+            self.walk.push(inline_site);
+            while let Some(site) = self.walk.pop() {
+                if site != inline_site && self.inline_set.contains(&site) {
+                    continue;
+                }
+                if self.source_set.contains(&site) {
+                    self.membership
+                        .insert(site, (inline_site, self.extending.contains(&site)));
+                }
+                push_inline_children(checker, site, &mut self.walk);
+            }
+        }
+    }
+}
+
+fn build_inline_by_owner(typed: &TypedCrate) -> HashMap<Site, Vec<Site>> {
+    let mut by_owner = HashMap::<Site, Vec<Site>>::default();
+    if let Some(sources) = typed.inline_constants.as_deref() {
+        for (&site, record) in sources {
+            by_owner.entry(record.owner).or_default().push(site);
+        }
+    }
+    by_owner
+}
+
+fn active_children(
+    checker: &Checker<'_>,
+    site: Site,
+    list: Children,
+) -> impl Iterator<Item = Site> {
+    checker
+        .children(site, list)
+        .filter(|&child| checker.active(child))
+}
+
+fn push_inline_children(checker: &Checker<'_>, site: Site, walk: &mut Vec<Site>) {
+    match checker.syntax(site) {
+        Syntax::Group(a)
+        | Syntax::Attributed(_, _, a)
+        | Syntax::Unary(_, a)
+        | Syntax::Cast(a, _)
+        | Syntax::Field(a, _)
+        | Syntax::FieldInit(_, a)
+        | Syntax::TryBlock(a)
+        | Syntax::Statement(a, _)
+        | Syntax::Loop(a)
+        | Syntax::Label(_, a)
+        | Syntax::ConstClosure(a)
+        | Syntax::Repeat(a, _)
+        | Syntax::StreamingLoad(_, a)
+        | Syntax::AssemblyValueOperand(a, ..) => walk.push(site.child(a)),
+        Syntax::Binary(_, a, b)
+        | Syntax::Index(a, b)
+        | Syntax::LetCondition(a, b)
+        | Syntax::While(a, b)
+        | Syntax::For(_, a, b)
+        | Syntax::AssemblyAssignment(a, b)
+        | Syntax::StreamingStore(_, [a, b], _)
+        | Syntax::CpuId([a, b], _) => walk.extend([site.child(a), site.child(b)]),
+        Syntax::DivideWide(ops, _) => walk.extend(ops.into_iter().map(|node| site.child(node))),
+        Syntax::Range(_, a, b)
+        | Syntax::Let {
+            value: a,
+            otherwise: b,
+            ..
+        }
+        | Syntax::ScalarAssembly(_, [a, b], _)
+        | Syntax::AssemblyOperand(a, b, ..) => {
+            walk.extend([a, b].into_iter().flatten().map(|node| site.child(node)));
+        }
+        Syntax::Return(a) | Syntax::Yield(a) | Syntax::Break(_, a) => {
+            walk.extend(a.map(|node| site.child(node)));
+        }
+        Syntax::If(a, b, c) => {
+            walk.extend(
+                [Some(a), Some(b), c]
+                    .into_iter()
+                    .flatten()
+                    .map(|node| site.child(node)),
+            );
+        }
+        Syntax::Arm(_, guard, body) => {
+            walk.extend(
+                [guard, Some(body)]
+                    .into_iter()
+                    .flatten()
+                    .map(|node| site.child(node)),
+            );
+        }
+        Syntax::FloatAssembly(_, ops, _) | Syntax::MaskedAssembly(_, ops, _) => {
+            walk.extend(ops.into_iter().flatten().map(|node| site.child(node)));
+        }
+        Syntax::Tuple(children)
+        | Syntax::Array(children)
+        | Syntax::InlineAssembly(_, children)
+        | Syntax::MemoryAssembly(_, children, _) => {
+            walk.extend(active_children(checker, site, children));
+        }
+        Syntax::Call(callee, args) => {
+            walk.push(site.child(callee));
+            walk.extend(active_children(checker, site, args));
+            if let Some(operands) = checker.graph.format_operands(site) {
+                walk.extend(active_children(checker, site, operands));
+            }
+        }
+        Syntax::MethodCall(recv, _, args)
+        | Syntax::GenericMethodCall(recv, _, args)
+        | Syntax::Match(recv, args)
+        | Syntax::AssemblyOutputs(recv, args) => {
+            walk.push(site.child(recv));
+            walk.extend(active_children(checker, site, args));
+        }
+        Syntax::Struct(_, fields, base) | Syntax::Expansion(fields, base) => {
+            walk.extend(active_children(checker, site, fields));
+            walk.extend(base.map(|node| site.child(node)));
+        }
+        Syntax::Block(flavor, statements, tail) => {
+            if !flavor.is_resumable() {
+                walk.extend(active_children(checker, site, statements));
+                walk.extend(tail.map(|node| site.child(node)));
+            }
+        }
+        Syntax::AssemblyArguments(operands, clobbers, ..) => {
+            walk.extend(active_children(checker, site, operands));
+            walk.extend(active_children(checker, site, clobbers));
+        }
+        _ => {}
     }
 }

@@ -1349,6 +1349,7 @@ impl TraitProof {
                 premise,
                 super::HeaderInputs::default(),
                 None,
+                None,
             )
         };
         let retained = matches!(retried, Ok(Ok(_)));
@@ -1516,7 +1517,7 @@ pub(super) fn open_copy_clone(
         return None;
     }
     match terms.shape(&checker.typed.types, terms.find_root(goal.subject))? {
-        Shape::Item(..) => Some(Outcome::Proven(Evidence::Builtin)),
+        Shape::Item(..) | Shape::Function { .. } => Some(Outcome::Proven(Evidence::Builtin)),
         // A provisional signature does not refute Clone. Wait until the
         // capture product can supply a complete proof for the selected call.
         Shape::Closure(..) => Some(Outcome::Deferred),

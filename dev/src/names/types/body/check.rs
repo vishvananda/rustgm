@@ -440,6 +440,10 @@ impl Checker<'_> {
                 scratch.template_types.push(output);
             }
         }
+        for index in f.parameters.0 as usize..f.parameters.1 as usize {
+            let ty = self.typed.parameters[index].ty;
+            self.prepare_storage_use(ty)?;
+        }
         self.prepare_applications()?;
         if let Some(template) = self.typed.templates.get_mut(&f.def) {
             scratch.template_types.sort_unstable_by_key(|ty| ty.index());

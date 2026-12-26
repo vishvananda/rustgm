@@ -410,6 +410,17 @@ pub(crate) fn parse_expansion(
                 )
             }
             MacroSite::Expression => parser.expression()?,
+            MacroSite::ExpressionAllowSemi => {
+                let expr = parser.expression()?;
+                if parser
+                    .peek()?
+                    .is_some_and(|token| parser.grammar_text(token) == ";")
+                    && parser.cursor.peek_next()?.is_none()
+                {
+                    parser.take()?;
+                }
+                expr
+            }
         };
         if parser.peek()?.is_some() {
             return Err(Diagnostic {

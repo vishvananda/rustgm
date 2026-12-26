@@ -150,11 +150,15 @@ impl Evaluation<'_, '_> {
     pub(in crate::names::types) fn metadata_field_place(
         &mut self,
         source: Site,
-        place: ConstantPlace,
+        mut place: ConstantPlace,
         ty: TypeId,
         owner: TypeId,
         field: AggregateOp,
     ) -> Result<ConstantPlace> {
+        self.project_raw_alignment(&mut place)?;
+        if self.project_viewed_field_owner(source, &mut place, owner, field)? {
+            return Ok(place);
+        }
         self.project_pattern_place(place, ty, StorageProjection::Field(owner, field))
             .ok_or_else(|| {
                 self.checker

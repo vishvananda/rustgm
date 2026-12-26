@@ -1,7 +1,7 @@
 use super::{
-    Application, Argument, Assumptions, Checker, DefId, Evidence, Goal, HashMap, HashSet, Head,
-    List, Missing, Outcome, Region, Result, Shape, Site, Terms, TraitProof, TypeId, TypedCrate,
-    Types, regions,
+    Application, Argument, Assumptions, Checker, ConstArgument, DefId, Evidence, Goal, HashMap,
+    HashSet, Head, List, Missing, Outcome, Region, Result, Shape, Site, Substitute, Terms,
+    TraitProof, TypeId, TypedCrate, Types, regions,
 };
 use crate::names::external::AutoMarker;
 use crate::names::types::{declarations::opaque::HiddenSubstitution, store::OpaqueId};
@@ -618,29 +618,20 @@ impl TraitProof {
                 {
                     if let Some(storage) = checker.typed.types.frame_storage(subject) {
                         pending.push(Obligation::Prove(trait_, storage));
-                    } else if checker.typed.frames_prepared {
-                        let Some(template) = checker
-                            .typed
-                            .async_marker_storage(checker.graph, id.owner)?
+                    } else if checker.typed.frames_prepared
+                        || checker.graph.def(id.owner).site.is_none()
+                    {
+                        let Some(storage) = Self::resolve_future_marker_storage(
+                            checker,
+                            source,
+                            terms,
+                            (id, subject, regions, arguments),
+                            &mut hidden_substitution,
+                        )?
                         else {
                             return Ok(Outcome::Missing);
                         };
                         structural = false;
-                        let types = &checker.typed.types;
-                        let storage =
-                            if types.has_regions(template) || types.has_parameters(template) {
-                                let scratch = hidden_substitution.get_or_insert_with(Box::default);
-                                checker.instantiate_hidden_type(
-                                    source,
-                                    id,
-                                    (regions, arguments),
-                                    template,
-                                    (terms, scratch),
-                                    false,
-                                )?
-                            } else {
-                                template
-                            };
                         pending.push(Obligation::Prove(trait_, storage));
                     } else {
                         self.evidence.deferred_future_marker = true;
@@ -747,17 +738,21 @@ impl TraitProof {
                             continue;
                         }
                     }
-                    if !checker.require_opaque_body(source, id)? {
+                    if checker.graph.def(id.owner).site.is_some()
+                        && !checker.require_opaque_body(source, id)?
+                    {
                         return Ok(Outcome::Missing);
                     }
-                    let Some(template) = checker
+                    let declaration = checker
                         .typed
                         .opaque_returns
                         .as_ref()
                         .ok_or(Missing("opaque return table"))?
-                        .get(id)
-                        .hidden
-                    else {
+                        .get(id);
+                    if declaration.trait_result {
+                        return Ok(Outcome::Missing);
+                    }
+                    let Some(template) = declaration.hidden else {
                         return Ok(Outcome::Missing);
                     };
                     let types = &checker.typed.types;
@@ -812,5 +807,124 @@ impl TraitProof {
             );
         }
         Ok(Outcome::Proven(Evidence::Builtin))
+    }
+
+    fn resolve_future_marker_storage(
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        (id, subject, regions, arguments): (OpaqueId, TypeId, List, List),
+        hidden_substitution: &mut Option<Box<HiddenSubstitution>>,
+    ) -> Result<Option<TypeId>> {
+        let Some(template) = checker
+            .typed
+            .async_marker_storage(checker.graph, id.owner)?
+        else {
+            return Ok(None);
+        };
+        let types = &checker.typed.types;
+        if checker.typed.async_function(id.owner).is_some()
+            && (types.has_regions(template) || types.has_parameters(template))
+        {
+            let scratch = hidden_substitution.get_or_insert_with(Box::default);
+            return checker
+                .instantiate_hidden_type(
+                    source,
+                    id,
+                    (regions, arguments),
+                    template,
+                    (terms, scratch),
+                    false,
+                )
+                .map(Some);
+        }
+        if types.has_parameters(template) {
+            return Self::instantiate_async_block_marker(
+                checker,
+                source,
+                terms,
+                (id, subject, arguments),
+                template,
+                hidden_substitution,
+            );
+        }
+        Ok(Some(template))
+    }
+
+    fn instantiate_async_block_marker(
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        (id, subject, arguments): (OpaqueId, TypeId, List),
+        template: TypeId,
+        hidden_substitution: &mut Option<Box<HiddenSubstitution>>,
+    ) -> Result<Option<TypeId>> {
+        if checker.graph.def(id.owner).site.is_none() {
+            return Ok(None);
+        }
+        let Some(template_ty) =
+            checker
+                .typed
+                .resumable_templates
+                .as_deref()
+                .and_then(|templates| {
+                    templates.values().flatten().find_map(|&(_, ty)| {
+                        match checker.typed.types.get(ty) {
+                            Shape::Future(candidate, ..) if candidate == id => Some(ty),
+                            _ => None,
+                        }
+                    })
+                })
+        else {
+            return Ok(None);
+        };
+        if template_ty == subject {
+            return Ok(Some(template));
+        }
+        let Shape::Future(_, _, template_args) = checker.typed.types.get(template_ty) else {
+            return Ok(None);
+        };
+        let types = &checker.typed.types;
+        let (Some(formals), Some(actuals)) = (
+            types.arguments.get(template_args).get(1..),
+            types.arguments.get(arguments).get(1..),
+        ) else {
+            return Ok(None);
+        };
+        if formals.is_empty() || formals.len() != actuals.len() {
+            return Ok(None);
+        }
+        let pairs: Vec<_> = formals
+            .iter()
+            .zip(actuals)
+            .filter_map(|(&formal, &actual)| {
+                let def = match formal {
+                    Argument::Type(term) => match types.get(term.concrete()?) {
+                        Shape::Parameter(def, _) => def,
+                        _ => return None,
+                    },
+                    Argument::Const(ConstArgument::Parameter(def)) => def,
+                    Argument::Const(_) => return None,
+                };
+                Some((def, actual))
+            })
+            .collect();
+        if pairs.is_empty() {
+            return Ok(None);
+        }
+        let scratch = hidden_substitution.get_or_insert_with(Box::default);
+        let substituted = Substitute::new(
+            &mut checker.typed.types,
+            terms,
+            checker.graph,
+            source,
+            |parameter| {
+                pairs
+                    .iter()
+                    .find_map(|&(def, actual)| (def == parameter).then_some(actual))
+            },
+        )
+        .apply_reusing(template, &mut scratch.substitute)?;
+        Ok(substituted.concrete())
     }
 }

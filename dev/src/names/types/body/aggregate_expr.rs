@@ -307,12 +307,14 @@ impl Body<'_, '_> {
             {
                 return Ok(None);
             }
-            if let Some(ty) = self.finish_known_input(site, element)?
-                && self.checker.typed.types.has_regions(ty)
-            {
-                let view = self.fresh_operand_regions(site, ty)?;
-                return Ok((view != ty).then_some(view.into()));
-            }
+            return match self.finish_known_input(site, element)? {
+                Some(ty) if self.checker.typed.types.has_regions(ty) => {
+                    let view = self.fresh_operand_regions(site, ty)?;
+                    Ok((view != ty).then_some(view.into()))
+                }
+                Some(_) => Ok(None),
+                None => self.fresh_open_storage(site, element, RegionOrigin::Inference),
+            };
         }
         if self.checker.graph.has_source_sysroot() && matches!(shape, Some(Shape::Tuple(_))) {
             return self.fresh_tuple_storage(site, element);
@@ -330,104 +332,11 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn fresh_tuple_storage(&mut self, site: Site, input: Term) -> Result<Option<Term>> {
-        enum Task {
-            Field(Term, u32),
-            Build(Term, Shape<Term>, usize, NonZeroU32),
-        }
-
         let (input, shape) = self.shape(input);
         if !matches!(shape, Some(Shape::Tuple(_))) {
             return Ok(None);
         }
-        if let Some(ty) = input.concrete() {
-            if !self.checker.typed.types.has_regions(ty) {
-                return Ok(None);
-            }
-            let result = self.fresh_operand_regions(site, ty)?;
-            return Ok((result != ty).then_some(result.into()));
-        }
-        // A literal may still contain an unsolved numeric field. Keep
-        // that term open and freshen only the known borrowed components.
-
-        let mut tasks = vec![Task::Field(input, 0)];
-        let mut fields = Vec::new();
-        let mut remaining = super::super::regions::LIMIT;
-        let exhausted = "region contract work budget exhausted";
-        while let Some(task) = tasks.pop() {
-            remaining = remaining
-                .checked_sub(1)
-                .ok_or_else(|| self.checker.error(site, exhausted))?;
-            match task {
-                Task::Field(field, depth) => {
-                    let (field, shape) = self.shape(field);
-                    if let Some(ty) = field.concrete() {
-                        let ty = if self.checker.typed.types.has_regions(ty) {
-                            self.fresh_operand_regions_under(site, ty, depth)?
-                        } else {
-                            ty
-                        };
-                        fields.push(ty.into());
-                        continue;
-                    }
-                    let (shape, list, result, depth) = match shape {
-                        Some(shape @ Shape::Tuple(list)) => (shape, list, None, depth),
-                        Some(
-                            shape @ Shape::Function {
-                                parameters, result, ..
-                            },
-                        ) => (shape, parameters, Some(result), depth + 1),
-                        _ => {
-                            let field = match Reference::from_shape(shape) {
-                                Some(reference)
-                                    if reference.region != Region::Erased
-                                        && !matches!(reference.region, Region::Bound { depth: d, .. } if d < depth) =>
-                                {
-                                    self.fresh_reference_join(site, reference)
-                                }
-                                _ => field,
-                            };
-                            fields.push(field);
-                            continue;
-                        }
-                    };
-                    let types = &self.checker.typed.types;
-                    let terms = &self.scratch.terms;
-                    let count = terms.list_len(types, field, list);
-                    if count + usize::from(result.is_some())
-                        >= remaining.saturating_sub(tasks.len())
-                    {
-                        return Err(self.checker.error(site, exhausted));
-                    }
-                    tasks.push(Task::Build(field, shape, count, self.regions.next));
-                    if let Some(result) = result {
-                        tasks.push(Task::Field(result, depth));
-                    }
-                    for index in (0..count).rev() {
-                        let child = terms.list_child(types, field, list, index);
-                        tasks.push(Task::Field(child, depth));
-                    }
-                }
-                Task::Build(original, mut shape, count, first) => {
-                    if let Shape::Function { result, .. } = &mut shape {
-                        *result = fields.pop().ok_or(Missing("field"))?;
-                    }
-                    let start = fields.len() - count;
-                    let field = if first == self.regions.next {
-                        original
-                    } else {
-                        self.scratch.terms.structure(
-                            &mut self.checker.typed.types,
-                            shape,
-                            &fields[start..],
-                        )
-                    };
-                    fields.truncate(start);
-                    fields.push(field);
-                }
-            }
-        }
-        let result = fields.pop().ok_or(Missing("field"))?;
-        Ok((result != input).then_some(result))
+        self.fresh_open_storage(site, input, RegionOrigin::Inference)
     }
 
     fn array_join_candidate(&mut self, site: Site, element: Term) -> Result<bool> {
@@ -1552,7 +1461,10 @@ impl Body<'_, '_> {
                 if args != super::super::store::List::EMPTY
                 && matches!(self.shape(hint).1, Some(Shape::Aggregate(other, _, _, _)) if def == other))
         {
-            self.unify(ty, hint, site)?;
+            // Propagate type and const arguments from the expected nominal
+            // without forcing invariant lifetime equality; the enclosing
+            // coercion checks the aggregate's variance.
+            self.relate(ty, hint, Relation::Coerce, site)?;
         }
         let mut selected = vec![None; if is_union { 0 } else { range.len() }];
         let mut diverges = false;

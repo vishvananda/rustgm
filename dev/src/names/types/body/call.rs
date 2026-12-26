@@ -246,7 +246,7 @@ struct CallResultHint {
     after_arguments: Option<Term>,
     after_projection: bool,
     unsize: bool,
-    dispatch: Option<super::traits::Obligation>,
+    dispatch: Option<(super::traits::Obligation, Term)>,
     expected_inputs: Vec<(Term, TypeId)>,
 }
 
@@ -324,17 +324,24 @@ impl Body<'_, '_> {
     fn prepare_result_hint(
         &mut self,
         (site, callee_source): (Site, Site),
-        (callable, result): (Option<Term>, Term),
+        (callable, (signature, parameters), result): (Option<Term>, (Term, store::List), Term),
         hint: Option<Term>,
         closure_input: bool,
         argument_count: usize,
         constructor: bool,
     ) -> Result<CallResultHint> {
-        let (late_result, unsize_result) =
-            self.defer_call_result_hint(site, result, hint, closure_input)?;
-        let argument_dispatch = hint
-            .filter(|_| argument_count != 0)
-            .and_then(|hint| self.take_operand_dispatch(callee_source, result, hint));
+        let hint =
+            self.fresh_result_hint(site, callable, result, hint, constructor || closure_input)?;
+        let (late_result, unsize_result) = self.defer_call_result_hint(
+            site,
+            (signature, parameters, result),
+            hint,
+            closure_input,
+        )?;
+        let argument_dispatch = hint.filter(|_| argument_count != 0).and_then(|hint| {
+            self.take_operand_dispatch(callee_source, result, hint)
+                .map(|dispatch| (dispatch, hint))
+        });
         let projection_hint = argument_dispatch.is_none()
             && self.defer_projected_result_hint((site, callee_source), result, hint);
         let direct =
@@ -450,7 +457,7 @@ impl Body<'_, '_> {
         let dispatch = self.trait_dispatch(has_trait_context, receiver.is_none(), callee_source);
         let hints = self.prepare_result_hint(
             (site, callee_source),
-            (callable, result),
+            (callable, (signature, parameters), result),
             hint,
             closure_input.is_some(),
             argument_count,
@@ -541,7 +548,7 @@ impl Body<'_, '_> {
         self.finish_call_argument_context(
             (site, callee_source),
             (trait_inputs, operand.1, argument_count + offset),
-            (callable, result, hint, constructor),
+            (callable, result, constructor),
             hints.dispatch,
         )?;
         if has_trait_context && argument_count != 0 {
@@ -568,14 +575,12 @@ impl Body<'_, '_> {
             (projected, borrowed_inferred_self),
             (opaque_dispatch, borrows.filter(|_| compound_borrows)),
         )?;
-        if hints.after_projection {
-            self.apply_late_call_result_context(
-                (site, callee_source),
-                (callable, result),
-                hint,
-                (hints.unsize, constructor),
-            )?;
-        }
+        self.finish_call_result_context(
+            (site, callee_source),
+            (callable, result, hint),
+            (hints.after_projection, hints.unsize, constructor),
+            closure_input.is_some(),
+        )?;
         self.retain_call_signature(
             site,
             signature,
@@ -1115,8 +1120,8 @@ impl Body<'_, '_> {
         &mut self,
         (site, source): (Site, Site),
         (trait_inputs, operand, arity): (Option<NonZeroU32>, Option<Shape<Term>>, usize),
-        (callable, result, hint, constructor): (Option<Term>, Term, Option<Term>, bool),
-        dispatch: Option<super::traits::Obligation>,
+        (callable, result, constructor): (Option<Term>, Term, bool),
+        dispatch: Option<(super::traits::Obligation, Term)>,
     ) -> Result<()> {
         self.scratch.trait_work.finish_call_inputs(
             source,
@@ -1128,9 +1133,16 @@ impl Body<'_, '_> {
             self.advance_call_captures(site, id)?;
             self.advance_numeric_operands()?;
         }
-        if let Some(dispatch) = dispatch {
+        if let Some((dispatch, hint)) = dispatch {
             self.settle_operand_dispatch(dispatch, result)?;
-            self.apply_call_result_context(site, source, callable, result, hint, constructor)?;
+            self.apply_call_result_context(
+                site,
+                source,
+                callable,
+                result,
+                Some(hint),
+                constructor,
+            )?;
         }
         Ok(())
     }
@@ -1582,15 +1594,28 @@ impl Body<'_, '_> {
         context: &mut ArgumentContext,
     ) -> Result<Value> {
         let trait_call = context.trait_inputs != TraitCallInputs::None;
+        let dispatch_target = if self.is_open_call_type_argument(parameter) {
+            Some(parameter)
+        } else if self.checker.for_lowir
+            && let Some(Shape::Reference(_, _, referent)) = self.shape(parameter).1
+            && self.is_open_call_type_argument(referent)
+        {
+            Some(referent)
+        } else {
+            None
+        };
         if trait_call
             && (context.receiver_dispatch
                 || matches!(context.dispatch, TraitDispatch::ExplicitSelf)
                 || index != 0 && self.checker.for_lowir)
-            && self.is_open_call_type_argument(parameter)
+            && let Some(target) = dispatch_target
         {
             // The receiver has fixed Self. A unique implementation can fix
             // a trait input before the argument is checked and coerced to it.
-            self.advance_dispatch_input(parameter)?;
+            self.advance_dispatch_input(target)?;
+            if self.checker.for_lowir && self.is_open_call_type_argument(target) {
+                self.advance_borrowed_dispatch(source, target, true, None)?;
+            }
         }
         let trait_input = (trait_call || context.origin.constructor_operand)
             && self.is_open_call_type_argument(parameter);
@@ -1920,6 +1945,15 @@ impl Body<'_, '_> {
                     break;
                 }
             }
+            if self.scratch.terms.is_deferred_object(operand)
+                && let Some(subject) = self
+                    .scratch
+                    .terms
+                    .finish_known(&mut self.checker.typed.types, operand)
+                    .map_err(|failure| self.checker.error(site, failure.message()))?
+            {
+                (operand, shape) = self.shape(subject.into());
+            }
             if matches!(shape, Some(Shape::Object(..)))
                 && let Some(subject) = operand.concrete()
             {
@@ -2013,31 +2047,6 @@ impl Body<'_, '_> {
         }
         self.capture_call_operand(site, provisional, &adjustment)?;
         Ok(((operand, shape), adjustment))
-    }
-
-    fn call_operand_candidates(
-        &mut self,
-        site: Site,
-        subject: TypeId,
-        shape: Option<Shape<Term>>,
-    ) -> Result<Option<(assumed::BoundCandidates, bool)>> {
-        match shape {
-            Some(Shape::Projection(member, ..)) => {
-                self.prepare_local_result_contract(site, subject, member)?;
-                Ok(self
-                    .bound_call_signatures(site, subject)?
-                    .map(|candidates| (candidates, false)))
-            }
-            Some(
-                Shape::Parameter(..) | Shape::Reference(..) | Shape::Opaque(..) | Shape::Object(..),
-            ) => Ok(self
-                .bound_call_signatures(site, subject)?
-                .map(|candidates| (candidates, false))),
-            Some(Shape::Aggregate(..)) if self.checker.graph.has_source_sysroot() => Ok(self
-                .boxed_call_signatures(site, subject.into())?
-                .map(|candidates| (candidates, true))),
-            _ => Ok(None),
-        }
     }
 
     fn finish_call_deref_chain(

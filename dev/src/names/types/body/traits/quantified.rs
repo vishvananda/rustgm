@@ -1084,6 +1084,16 @@ impl Body<'_, '_> {
         .then_some(callee)
     }
 
+    pub(in crate::names::types::body) fn captured_result_callee(
+        &self,
+        site: Site,
+    ) -> Option<(Site, DefId)> {
+        let (callee, def) = self.quantified_callee(site)?;
+        let projection = self.checker.captured_result_proof(def)?;
+        let receiver = self.checker.projection_goal(projection).1.subject;
+        Some((callee, self.checker.projection_goal(receiver).1.definition))
+    }
+
     pub(in crate::names::types::body) fn quantified_callee(
         &self,
         site: Site,
@@ -2143,5 +2153,324 @@ impl Body<'_, '_> {
                 .map(|predicate| (self.regions.root, site, predicate)),
         );
         Ok(())
+    }
+
+    pub(in crate::names::types::body) fn has_open_callable_quantifiers(&self) -> bool {
+        self.checker.typed.contracts.quantifiers.get().is_some()
+            && !self.scratch.generic_items.is_empty()
+    }
+
+    /// Infer open type or const arguments on generic callables from their
+    /// higher-ranked (`for<'a>`) trait bounds before non-quantified trait
+    /// solving fails or item arguments are finalized. The full higher-ranked
+    /// proof still runs with real universal lifetimes in `finish_generic_items`.
+    pub(in crate::names::types::body) fn infer_callable_quantified_traits(
+        &mut self,
+    ) -> Result<bool> {
+        if !self.has_open_callable_quantifiers() {
+            return Ok(false);
+        }
+        self.prepare_trait_assumptions()?;
+        let mut progress = false;
+        let mut solver = TraitProof::default();
+        let mut clauses = Vec::new();
+        for index in 0..self.scratch.generic_items.len() {
+            let (site, item) = self.scratch.generic_items[index];
+            let (item, Some(Shape::Item(def, _, arguments, _))) = self.shape(item) else {
+                continue;
+            };
+            if !self.item_has_open_arguments(item, arguments) {
+                continue;
+            }
+            self.collect_quantified_trait_clauses(site, def, &mut clauses);
+            if clauses.is_empty() {
+                continue;
+            }
+            for &clause in &clauses {
+                if self.infer_from_quantified_trait(
+                    site,
+                    def,
+                    item,
+                    arguments,
+                    clause,
+                    &mut solver,
+                )? {
+                    progress = true;
+                }
+            }
+        }
+        Ok(progress)
+    }
+
+    fn item_has_open_arguments(&mut self, item: Term, arguments: store::List) -> bool {
+        let args: Vec<_> = self
+            .scratch
+            .terms
+            .item_arguments(&self.checker.typed.types, item, arguments)
+            .to_vec();
+        let terms = &mut self.scratch.terms;
+        args.into_iter().any(|argument| match argument {
+            Argument::Type(ty) => terms.find_root(ty).concrete().is_none(),
+            Argument::Const(value) => {
+                matches!(terms.const_root(value), super::ConstArgument::Infer(_))
+            }
+        })
+    }
+
+    fn collect_quantified_trait_clauses(&self, site: Site, def: DefId, out: &mut Vec<Clause>) {
+        out.clear();
+        let typed = &self.checker.typed;
+        let specialized = self
+            .scratch
+            .generic_predicates
+            .get(&(site, def))
+            .map(Vec::as_slice);
+        let elaborated = if specialized.is_none() {
+            typed.traits.elaborated.get(&def)
+        } else {
+            None
+        }
+        .into_iter()
+        .flatten()
+        .filter_map(|&(_, predicate)| match predicate {
+            Predicate::ForAll(id) => Some(id),
+            _ => None,
+        });
+        for id in callable_quantifiers(typed, def, specialized)
+            .chain(elaborated)
+            .chain(
+                typed
+                    .traits
+                    .inherited_callable_quantifiers(def)
+                    .iter()
+                    .copied(),
+            )
+        {
+            let clause = typed.quantified(id);
+            if clause.regions != 0 && matches!(clause.predicate, Predicate::Trait(_)) {
+                out.push(clause);
+            }
+        }
+    }
+
+    fn infer_from_quantified_trait(
+        &mut self,
+        site: Site,
+        def: DefId,
+        item: Term,
+        arguments: store::List,
+        clause: Clause,
+        solver: &mut TraitProof,
+    ) -> Result<bool> {
+        let mut actuals = self
+            .scratch
+            .terms
+            .item_arguments(&self.checker.typed.types, item, arguments)
+            .to_vec();
+        let mut still_open = false;
+        for argument in &mut actuals {
+            match argument {
+                Argument::Type(ty) => {
+                    *ty = self.scratch.terms.root(*ty);
+                    still_open |= self
+                        .scratch
+                        .terms
+                        .finish_known(&mut self.checker.typed.types, *ty)
+                        .map_err(|failure| self.checker.error(site, failure.message()))?
+                        .is_none();
+                }
+                Argument::Const(value) => {
+                    *value = self.scratch.terms.const_root(*value);
+                    still_open |= matches!(value, super::ConstArgument::Infer(_));
+                }
+            }
+        }
+        if !still_open {
+            return Ok(false);
+        }
+        let sentinel = self.regions.next.get();
+        let Some(end) = sentinel.checked_add(clause.regions) else {
+            return Ok(false);
+        };
+        let end_witness = NonZeroU32::new(end).ok_or(Missing("representable nonzero slot"))?;
+        let mut inline = [Region::Erased; 4];
+        let mut wide = Vec::new();
+        let lifetimes = item_region_slots(
+            clause.regions as usize,
+            (&mut inline, &mut wide),
+            Region::Erased,
+        );
+        for (slot, id) in lifetimes.iter_mut().zip(sentinel..end) {
+            *slot =
+                Region::Pending(NonZeroU32::new(id).ok_or(Missing("representable nonzero slot"))?);
+        }
+        let mark = self.scratch.terms.checkpoint();
+        let types_mark = self.checker.typed.types.checkpoint();
+        let revision = self.checker.type_publication_revision();
+        let result = (|| -> Result<bool> {
+            let Predicate::Trait(opened) = clause.open(
+                &mut self.checker.typed.types,
+                &mut self.scratch.substitutions,
+                lifetimes,
+            ) else {
+                return Ok(false);
+            };
+            let Some(goal) = self.instantiate_quantified_inference_goal(
+                site,
+                def,
+                opened,
+                &actuals,
+                (sentinel, end_witness),
+                solver,
+            )?
+            else {
+                return Ok(false);
+            };
+            solver.start_body();
+            let outcome = solver.prove(
+                self.checker,
+                site,
+                &mut self.scratch.terms,
+                &self.scratch.trait_work.assumptions,
+                &goal,
+                None,
+            )?;
+            Ok(matches!(outcome, Outcome::Proven(_) | Outcome::Partial)
+                && !self.scratch.terms.preserves_bindings(&mark)
+                && !TraitProof::arguments_contain_sentinel(
+                    &self.checker.typed,
+                    &self.scratch.terms,
+                    &mut self.scratch.region_types,
+                    &actuals,
+                    sentinel,
+                ))
+        })();
+        let keep = matches!(result, Ok(true));
+        self.scratch.terms.resolve_checkpoint(mark, keep);
+        if !keep && revision == self.checker.type_publication_revision() {
+            self.checker.typed.types.rewind(types_mark);
+        }
+        result
+    }
+
+    fn instantiate_quantified_inference_goal(
+        &mut self,
+        site: Site,
+        def: DefId,
+        opened: Application,
+        actuals: &[Argument],
+        (sentinel, end_witness): (u32, NonZeroU32),
+        solver: &mut TraitProof,
+    ) -> Result<Option<Goal>> {
+        let owner = self.generic_owner(def);
+        let mut goal = Goal::from_application(&self.checker.typed.types, opened);
+        let Some(subject) = self.instantiate_quantified_inference_type(
+            site,
+            owner,
+            goal.subject.resolved_type()?,
+            actuals,
+            (sentinel, end_witness),
+            solver,
+        )?
+        else {
+            return Ok(None);
+        };
+        goal.subject = subject;
+        for argument in &mut goal.arguments {
+            *argument = match *argument {
+                Argument::Type(ty) => {
+                    let Some(ty) = self.instantiate_quantified_inference_type(
+                        site,
+                        owner,
+                        ty.resolved_type()?,
+                        actuals,
+                        (sentinel, end_witness),
+                        solver,
+                    )?
+                    else {
+                        return Ok(None);
+                    };
+                    Argument::Type(ty)
+                }
+                Argument::Const(super::ConstArgument::Parameter(param)) => self
+                    .function_argument(owner, actuals, param)
+                    .unwrap_or(*argument),
+                Argument::Const(_) => *argument,
+            };
+        }
+        Ok(Some(goal))
+    }
+
+    fn instantiate_quantified_inference_type(
+        &mut self,
+        site: Site,
+        owner: DefId,
+        ty: TypeId,
+        actuals: &[Argument],
+        (sentinel, end_witness): (u32, NonZeroU32),
+        solver: &mut TraitProof,
+    ) -> Result<Option<Term>> {
+        let generics = &self.checker.generics;
+        let method = self.checker.typed.traits.method_traits.get(&owner).copied();
+        let implementation = self.checker.inherent.methods.get(&owner).copied();
+        let has_projection = self.checker.typed.types.contains_projection(ty);
+        let mut projections = Vec::new();
+        let applied = {
+            let mut substitute = Substitute::new(
+                &mut self.checker.typed.types,
+                &mut self.scratch.terms,
+                self.checker.graph,
+                site,
+                |parameter| {
+                    function_argument(generics, method, implementation, owner, actuals, parameter)
+                },
+            );
+            if has_projection {
+                substitute = substitute.collect_projections(&mut projections);
+            }
+            substitute.apply_callable(ty, false, &mut self.scratch.call_substitution)?
+        };
+        if !projections.is_empty() {
+            return Ok(solver
+                .normalize_quantified_inference_projections(
+                    (self.checker, site, &mut self.scratch.terms),
+                    &self.scratch.trait_work.assumptions,
+                    projections,
+                    (sentinel, Some(end_witness), &mut self.scratch.region_types),
+                )?
+                .then_some(applied));
+        }
+        if !has_projection {
+            return Ok(Some(applied));
+        }
+        let Some(concrete) = self
+            .scratch
+            .terms
+            .finish_known(&mut self.checker.typed.types, applied)
+            .map_err(|failure| self.checker.error(site, failure.message()))?
+        else {
+            return Ok(None);
+        };
+        if !self.checker.typed.types.contains_projection(concrete) {
+            return Ok(Some(concrete.into()));
+        }
+        if self.checker.typed.types.has_regions(concrete)
+            && (self.scratch.region_types.any_free_region(
+                &self.checker.typed,
+                concrete,
+                |region| matches!(region, Region::Pending(id) if id.get() >= sentinel),
+            ) || self.scratch.region_types.exhausted)
+        {
+            return Ok(None);
+        }
+        solver.start_body();
+        let normalized = solver.normalize_required_type(
+            self.checker,
+            site,
+            &self.scratch.trait_work.assumptions,
+            concrete,
+            (end_witness, None, 0),
+        )?;
+        Ok(Some(normalized.into()))
     }
 }

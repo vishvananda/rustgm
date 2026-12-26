@@ -1,6 +1,7 @@
 use super::{
     Assumptions, BodyProjections, Checker, Class, DefId, Failure, Goal, List, LocalProjections,
     Predicate, ProjectionHeader, Relation, Request, Result, Shape, Site, Term, Terms, TypeId,
+    Types,
 };
 use crate::names::types::declarations::generics::substitute::Substitute;
 
@@ -67,20 +68,29 @@ impl BodyProjections {
 }
 
 impl LocalProjections {
-    pub(in crate::names::types) fn ready_factory_projections(&self, terms: &Terms) -> Vec<u32> {
-        self.requests
-            .iter()
-            .enumerate()
-            .filter(|(_, request)| {
-                request.selected.is_none()
-                    && request.nesting == 0
-                    && request.goal.arguments.is_empty()
-                    && request.goal.lifetimes == List::EMPTY
-                    && terms.find_root(request.goal.subject).concrete().is_some()
-                    && terms.variable_class(terms.find_root(request.result)) == Some(Class::Any)
-            })
-            .map(|(index, _)| crate::arena_index::offset(index))
-            .collect()
+    pub(in crate::names::types) fn ready_factory_projections(
+        &self,
+        types: &mut Types,
+        terms: &mut Terms,
+    ) -> std::result::Result<Vec<u32>, Failure> {
+        let mut ready = Vec::new();
+        for (index, request) in self.requests.iter().enumerate() {
+            if (request.selected.is_none()
+                || Self::needs_result_proof(
+                    types,
+                    terms,
+                    request.selected.as_ref(),
+                    request.result,
+                ))
+                && request.nesting == 0
+                && request.goal.lifetimes == List::EMPTY
+                && terms.variable_class(terms.find_root(request.result)) == Some(Class::Any)
+                && request.goal.resolve(types, terms)?.is_some()
+            {
+                ready.push(crate::arena_index::offset(index));
+            }
+        }
+        Ok(ready)
     }
 
     pub(in crate::names::types) fn captured_projection(

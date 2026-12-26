@@ -226,23 +226,44 @@ impl Body<'_, '_> {
         subject: Term,
         target: Term,
     ) -> Result<()> {
-        let terms = &mut self.scratch.terms;
-        if !terms.is_deferred_object(target) {
+        if !self.scratch.terms.is_deferred_object(target) {
             return Ok(());
         }
-        let types = &mut self.checker.typed.types;
-        let Some(subject) = terms
-            .finish_known(types, subject)
+        let subject = if let Some(subject) = self
+            .scratch
+            .terms
+            .finish_known(&mut self.checker.typed.types, subject)
             .map_err(|failure| self.checker.error(site, failure.message()))?
-        else {
-            return Ok(());
+        {
+            subject
+        } else {
+            self.infer_open_subject_object_results(site, subject, target)?;
+            let Some(subject) = self
+                .scratch
+                .terms
+                .finish_known(&mut self.checker.typed.types, subject)
+                .map_err(|failure| self.checker.error(site, failure.message()))?
+            else {
+                return Ok(());
+            };
+            subject
         };
+        let terms = &self.scratch.terms;
         let types = &self.checker.typed.types;
         let Some(bounds) = terms.object_bound_terms(types, target) else {
             return Ok(());
         };
         let mut equations = Vec::new();
+        let mut quantified_equations = Vec::new();
         let mut principal = None;
+        let fn_output = self
+            .checker
+            .graph
+            .role(crate::names::source_bindings::Role::FnOnceOutput);
+        let async_output = self
+            .checker
+            .graph
+            .role(crate::names::source_bindings::Role::AsyncFnOnceOutput);
         for (bound, arguments) in bounds {
             if let ObjectBound::Principal(definition, inputs) = bound
                 && inputs.binders == 0
@@ -266,6 +287,13 @@ impl Body<'_, '_> {
                 })
             {
                 equations.push((member, inputs.lifetimes, arguments.to_vec(), result));
+            } else if inputs.binders != 0
+                && terms.find_root(result).concrete().is_none()
+                && (Some(member) == fn_output || Some(member) == async_output)
+                && let &[Argument::Type(tuple)] = arguments
+                && let Some(tuple) = terms.find_root(tuple).concrete()
+            {
+                quantified_equations.push((inputs.binders, tuple, result));
             }
         }
         // A unique implementation can fix the principal's open inputs
@@ -279,6 +307,197 @@ impl Body<'_, '_> {
             let projection = types.intern(Shape::Projection(member, subject, lifetimes, arguments));
             let actual = self.normalize_required_type(site, projection)?;
             self.unify(expected, actual.into(), site)?;
+        }
+        if !quantified_equations.is_empty() {
+            self.infer_quantified_object_callable_outputs(site, subject, quantified_equations)?;
+        }
+        Ok(())
+    }
+
+    /// Infer open object arguments from a pointee whose own type arguments or
+    /// closure output are still open (for example, `Function<M, F, ?U>` coerced
+    /// to `dyn Routine<?M, ?T>`, or a closure returning `Option<Poll<Res<(), ?U>>>`
+    /// coerced to `dyn FnMut(&mut Context<'_>) -> Option<Poll<?T>>`).
+    fn infer_open_subject_object_results(
+        &mut self,
+        site: Site,
+        subject: Term,
+        target: Term,
+    ) -> Result<()> {
+        let (subject, shape) = self.shape(subject);
+        match shape {
+            Some(Shape::Closure(_, signature, ..)) => {
+                if let Some(expected) = self.object_closure_hint(site, target)?
+                    && let Err(super::terms::Failure::Budget) = self
+                        .relate_callable_operand((signature, expected), Relation::ClosureInference)
+                {
+                    return Err(self
+                        .checker
+                        .error(site, super::terms::Failure::Budget.message()));
+                }
+                return Ok(());
+            }
+            Some(Shape::Item(..) | Shape::Function { .. }) => {
+                let signature = match shape {
+                    Some(Shape::Item(_, signature, ..)) => signature,
+                    _ => subject,
+                };
+                if let Some(expected) = self.object_closure_hint(site, target)?
+                    && let Err(super::terms::Failure::Budget) = self.relate_callable_operand(
+                        (signature, expected),
+                        Relation::CallableInference { inputs_only: false },
+                    )
+                {
+                    return Err(self
+                        .checker
+                        .error(site, super::terms::Failure::Budget.message()));
+                }
+                return Ok(());
+            }
+            Some(Shape::Aggregate(..)) => {}
+            _ => return Ok(()),
+        }
+        let principal = {
+            let types = &self.checker.typed.types;
+            let terms = &self.scratch.terms;
+            let Some(mut bounds) = terms.object_bound_terms(types, target) else {
+                return Ok(());
+            };
+            bounds.find_map(|(bound, arguments)| {
+                let ObjectBound::Principal(definition, inputs) = bound else {
+                    return None;
+                };
+                (inputs.binders == 0).then(|| Goal {
+                    definition,
+                    subject,
+                    lifetimes: inputs.lifetimes,
+                    arguments: arguments.to_vec(),
+                    assumption_only: false,
+                    origin: None,
+                })
+            })
+        };
+        if let Some(goal) = principal {
+            self.prove_body_trait(site, &goal)?;
+        }
+        Ok(())
+    }
+
+    /// Infer an open `FnOnce::Output` on a higher-ranked callable trait object
+    /// from an unambiguous callable bound or concrete callable signature on
+    /// `subject` (for example, coercing `C: FnMut(&str, &Entry<'_>) -> T` to
+    /// `&mut dyn FnMut(&str, &Entry<'_>) -> ?T`).
+    fn infer_quantified_object_callable_outputs(
+        &mut self,
+        site: Site,
+        subject: TypeId,
+        equations: Vec<(u32, TypeId, Term)>,
+    ) -> Result<()> {
+        self.prepare_trait_assumptions()?;
+        let mut signatures = Vec::new();
+        if let Some(candidates) = self.bound_call_signatures(site, subject)? {
+            signatures.extend(candidates.signatures());
+        } else {
+            let direct = match self.checker.typed.types.get(subject) {
+                sig @ Shape::Function { .. } => Some(sig),
+                Shape::Item(_, sig, ..) | Shape::Closure(_, sig, ..) => {
+                    Some(self.checker.typed.types.get(sig))
+                }
+                _ => None,
+            };
+            if let Some(sig @ Shape::Function { .. }) = direct {
+                signatures.push(sig);
+            }
+        }
+        if signatures.is_empty() {
+            return Ok(());
+        }
+        let mut probe = super::Terms::default();
+        for (expected_binders, expected_tuple, expected_result) in equations {
+            let Shape::Tuple(expected_params) = self.checker.typed.types.get(expected_tuple) else {
+                continue;
+            };
+            let expected_fn = self.checker.typed.types.intern(Shape::Function {
+                binders: expected_binders,
+                parameters: expected_params,
+                result: UNIT,
+                unsafe_: false,
+                abi: store::Abi::Rust,
+                variadic: false,
+            });
+            let mut found = None;
+            let mut ambiguous = false;
+            for &signature in &signatures {
+                let Shape::Function {
+                    binders,
+                    parameters,
+                    result,
+                    ..
+                } = signature
+                else {
+                    continue;
+                };
+                let candidate_fn = self.checker.typed.types.intern(Shape::Function {
+                    binders,
+                    parameters,
+                    result: UNIT,
+                    unsafe_: false,
+                    abi: store::Abi::Rust,
+                    variadic: false,
+                });
+                probe.reset();
+                if probe
+                    .relate(
+                        &self.checker.typed.types,
+                        candidate_fn.into(),
+                        expected_fn.into(),
+                        Relation::CallableInference { inputs_only: true },
+                        true,
+                    )
+                    .is_err()
+                {
+                    continue;
+                }
+                let result = if binders != 0 && self.checker.typed.types.has_regions(result) {
+                    let free = &self
+                        .scratch
+                        .region_types
+                        .summary(&self.checker.typed, result)
+                        .free;
+                    if free
+                        .iter()
+                        .any(|&r| matches!(r, Region::Bound { depth: 0, .. }))
+                    {
+                        continue;
+                    }
+                    self.scratch.substitutions.reset();
+                    self.scratch.substitutions.rewrite(
+                        &mut self.checker.typed.types,
+                        result,
+                        0,
+                        &|region, inner| match region {
+                            Region::Bound { depth, index } if depth > inner => Region::Bound {
+                                depth: depth - 1,
+                                index,
+                            },
+                            _ => region,
+                        },
+                    )
+                } else {
+                    result
+                };
+                match found {
+                    None => found = Some(result),
+                    Some(previous) if previous == result => {}
+                    Some(_) => {
+                        ambiguous = true;
+                        break;
+                    }
+                }
+            }
+            if !ambiguous && let Some(result) = found {
+                self.unify(expected_result, result.into(), site)?;
+            }
         }
         Ok(())
     }

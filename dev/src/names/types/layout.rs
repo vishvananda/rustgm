@@ -1456,6 +1456,7 @@ impl LayoutWork {
                 Shape::Aggregate(..)
                 | Shape::Tuple(_)
                 | Shape::Array(..)
+                | Shape::Pattern(..)
                 | Shape::Opaque(..)
                 | Shape::Generator(..)
                 | Shape::Coroutine(..)
@@ -1505,6 +1506,7 @@ impl LayoutWork {
         } else {
             count
         };
+        self.clear_uncomputed_states();
         self.prepare(aggregates, types, declaration_order, graph, storage_count)?;
         let layouts = &mut self.layouts;
         let mut incomplete = crate::fasthash::HashSet::default();
@@ -1546,6 +1548,17 @@ impl LayoutWork {
             )?;
         }
         Ok(self.layouts)
+    }
+
+    fn clear_uncomputed_states(&mut self) {
+        for (index, state) in self.order.states.iter_mut().enumerate() {
+            if matches!(*state, DONE | DROP_VISITED) {
+                let ty = TypeId::new(index);
+                if self.layouts.get(ty).is_none() && self.layouts.unsized_alignment(ty).is_none() {
+                    *state = 0;
+                }
+            }
+        }
     }
 
     fn unresolved_storage(

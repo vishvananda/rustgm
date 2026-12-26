@@ -123,7 +123,7 @@ impl LocalProjections {
         {
             return Ok(false);
         }
-        let shape = terms.shape(&checker.typed.types, terms.find_root(subject));
+        let mut shape = terms.shape(&checker.typed.types, terms.find_root(subject));
         if let Some(Shape::Opaque(id, ..)) = shape {
             let decl = checker.typed.opaque_by_id(id);
             return Ok(checker
@@ -132,6 +132,9 @@ impl LocalProjections {
                     |ty| ty == decl.application,
                 )
                 .is_some());
+        }
+        while let Some(Shape::Reference(_, _, referent)) = shape {
+            shape = terms.shape(&checker.typed.types, terms.find_root(referent));
         }
         Ok(matches!(
             shape,

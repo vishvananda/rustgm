@@ -84,6 +84,7 @@ impl MacroEvent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum MacroSite {
     Expression,
+    ExpressionAllowSemi,
     Statements,
     Pattern,
     Type,

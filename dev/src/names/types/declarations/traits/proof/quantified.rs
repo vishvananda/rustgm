@@ -1410,6 +1410,64 @@ impl Assumptions {
             .into_iter()
             .flatten()
     }
+
+    pub(in crate::names::types) fn proves_quantified_parent(
+        &self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        goal: Application,
+        equalities: Option<&mut Vec<(Region, Region)>>,
+    ) -> Result<bool> {
+        if !self.has_quantified_trait(goal.definition) {
+            return Ok(false);
+        }
+        let mut proof = TraitProof::default();
+        let mut terms = Terms::default();
+        let query = Goal::from_application(&checker.typed.types, goal);
+        let matched = proof.match_quantified_assumptions(
+            checker,
+            source,
+            &mut terms,
+            self,
+            &query,
+            Some(goal),
+        )?;
+        if matched.is_none() {
+            return Ok(false);
+        }
+        if let Some(out) = equalities {
+            out.extend_from_slice(&proof.equalities);
+            return Ok(true);
+        }
+        Ok(proof.equalities.is_empty() || self.source_body)
+    }
+
+    pub(in crate::names::types::declarations::traits) fn has_quantified_reference_premise(
+        &self,
+        types: &Types,
+        terms: &mut Terms,
+        subject: TypeId,
+        goal: &Goal,
+    ) -> bool {
+        let Shape::Reference(mutable, _, referent) = types.get(subject) else {
+            return false;
+        };
+        let Some(premises) = self.quantified.as_deref() else {
+            return false;
+        };
+        let Some(indices) = premises.traits.get(&goal.definition) else {
+            return false;
+        };
+        indices.iter().any(|&index| {
+            let Predicate::Trait(premise) = premises.clauses[index].predicate else {
+                return false;
+            };
+            matches!(
+                types.get(premise.subject),
+                Shape::Reference(other, _, inner) if other == mutable && inner == referent
+            ) && super::compatible_arguments(types, terms, premise.arguments, None, &goal.arguments)
+        })
+    }
 }
 
 impl TraitProof {

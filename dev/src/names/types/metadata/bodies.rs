@@ -501,7 +501,7 @@ impl TypedCrate {
                     .as_ref()
                     .is_some_and(|returns| returns.contains_owner(def))
             {
-                self.plan_type_dependencies(graph, def, &mut exports, &mut types, &mut native);
+                self.plan_type_dependencies(graph, def, &mut exports, &mut types, &mut native)?;
             }
             if let Some(implementations) = local_implementations.remove(&def) {
                 for &index in &implementations {
@@ -1265,16 +1265,23 @@ impl TypedCrate {
     }
 
     fn plan_type_dependencies(
-        &self,
+        &mut self,
         graph: &Graph,
         def: DefId,
         exports: &mut Exports,
         types: &mut TypeEncoder,
         native: &mut Vec<DefId>,
-    ) {
+    ) -> Result<()> {
         let Some(mut ty) = self.definitions[def.index()] else {
-            return;
+            return Ok(());
         };
+        if self
+            .opaque_returns
+            .as_ref()
+            .is_some_and(|returns| returns.contains_owner(def))
+        {
+            self.prepare_exported_opaque_markers(graph, def)?;
+        }
         let start = types.types.len();
         if let Some(returns) = &self.opaque_returns {
             for hidden in returns
@@ -1284,9 +1291,24 @@ impl TypedCrate {
             {
                 types.index(&self.types, hidden);
             }
-            // A hidden function item needs its native body even though its value has no storage.
+            for (frame, storage) in self.opaque_future_markers(graph, def) {
+                types.index(&self.types, frame);
+                types.index(&self.types, storage);
+            }
+            // A hidden function item or concrete opaque owner needs its native
+            // body even though its value has no storage of its own.
             for &hidden in &types.types[start..] {
-                if let Shape::Item(target, ..) = self.types.get(hidden)
+                let target = match self.types.get(hidden) {
+                    Shape::Item(target, ..) => Some(target),
+                    Shape::Opaque(id, ..)
+                        if self.function_body(id.owner).is_some()
+                            && !self.traits.method_traits.contains_key(&id.owner) =>
+                    {
+                        Some(id.owner)
+                    }
+                    _ => None,
+                };
+                if let Some(target) = target
                     && graph.def(target).kind == Kind::Function
                     && exports.reference(graph, target).krate == 0
                     && !self.templates.contains_key(&target)
@@ -1320,6 +1342,7 @@ impl TypedCrate {
             }
         }
         types.reference_declarations(graph, &self.types, start, exports);
+        Ok(())
     }
 
     pub(super) fn export_body_links(&self, facts: u32) -> &[(Site, NodeLink)] {

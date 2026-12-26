@@ -1,4 +1,5 @@
 pub(super) mod forwarded;
+mod open_storage;
 
 use super::{
     Body, CallOperand, DefId, Function, HashMap, Missing, Reference, Region, RegionCoercion,
@@ -12,6 +13,7 @@ use crate::names::types::regions::{
     EarlyParameter, Predicate, Signature,
     substitute::{SignatureOrder, Substitution, is_identity, shift},
 };
+use crate::names::types::terms::Class;
 
 #[derive(Clone, Copy)]
 pub(super) struct SelectedArgument {
@@ -1056,174 +1058,6 @@ impl Body<'_, '_> {
             })
     }
 
-    pub(super) fn fresh_open_tuple(
-        &mut self,
-        source: Site,
-        root: Term,
-        fields: store::List,
-    ) -> Result<Option<Term>> {
-        let count = self
-            .scratch
-            .terms
-            .list_len(&self.checker.typed.types, root, fields);
-        let mut inputs = Vec::new();
-        for index in 0..count {
-            let terms = &self.scratch.terms;
-            let types = &self.checker.typed.types;
-            let field = terms.list_child(types, root, fields, index);
-            if let Some(ty) = terms.find_root(field).concrete()
-                && types.has_regions(ty)
-            {
-                if inputs.is_empty() {
-                    inputs.reserve(count);
-                    inputs.extend((0..index).map(|i| terms.list_child(types, root, fields, i)));
-                }
-                inputs.push(self.fresh_operand_regions(source, ty)?.into());
-            } else if !inputs.is_empty() {
-                inputs.push(field);
-            }
-        }
-        Ok((!inputs.is_empty()).then(|| {
-            self.scratch
-                .terms
-                .defer_structure(Shape::Tuple(store::List::EMPTY), &inputs)
-        }))
-    }
-
-    pub(super) fn fresh_open_aggregate(
-        &mut self,
-        source: Site,
-        root: Term,
-        origin: RegionOrigin,
-    ) -> Result<Option<Term>> {
-        let mut scratch = Vec::new();
-        self.fresh_open_aggregate_with(source, root, origin, &mut scratch)
-    }
-
-    fn fresh_open_aggregate_with(
-        &mut self,
-        source: Site,
-        root: Term,
-        origin: RegionOrigin,
-        scratch: &mut Vec<Argument>,
-    ) -> Result<Option<Term>> {
-        let root = self.scratch.terms.find_root(root);
-        if root.concrete().is_some() {
-            return Ok(None);
-        }
-        let Some(Shape::Aggregate(def, nominal, regions, arguments)) =
-            self.scratch.terms.shape(&self.checker.typed.types, root)
-        else {
-            return Ok(None);
-        };
-        let region_count = self.checker.typed.types.region_lists.get(regions).len();
-        let mut changed = region_count != 0
-            && self
-                .checker
-                .typed
-                .types
-                .region_lists
-                .get(regions)
-                .iter()
-                .any(|&region| region != Region::Erased);
-        let fresh_regions = if changed {
-            let mut inline = [Region::Erased; 4];
-            let mut wide = Vec::new();
-            let slots = item_region_slots(region_count, (&mut inline, &mut wide), Region::Erased);
-            for (index, slot) in slots.iter_mut().enumerate() {
-                if self.checker.typed.types.region_lists.get(regions)[index] != Region::Erased {
-                    *slot = self.region_var(source, origin);
-                }
-            }
-            self.checker.typed.types.region_lists.intern(slots)
-        } else {
-            regions
-        };
-        let count = self
-            .scratch
-            .terms
-            .item_arguments(&self.checker.typed.types, root, arguments)
-            .len();
-        let base = scratch.len();
-        let mut args_changed = false;
-        let result = (|| {
-            for index in 0..count {
-                let arg =
-                    self.scratch
-                        .terms
-                        .item_arguments(&self.checker.typed.types, root, arguments)[index];
-                let replacement = match arg {
-                    Argument::Type(term) => {
-                        let term = self.scratch.terms.find_root(term);
-                        if let Some(ty) = term.concrete()
-                            && self.checker.typed.types.has_regions(ty)
-                        {
-                            Some(Argument::Type(
-                                self.fresh_regions_at(source, ty, 0, origin)?.into(),
-                            ))
-                        } else {
-                            self.fresh_open_aggregate_with(source, term, origin, scratch)?
-                                .map(Argument::Type)
-                        }
-                    }
-                    Argument::Const(_) => None,
-                };
-                if let Some(next) = replacement {
-                    if !args_changed {
-                        args_changed = true;
-                        scratch.reserve(count);
-                        for prev in 0..index {
-                            let prev_arg = self.scratch.terms.item_arguments(
-                                &self.checker.typed.types,
-                                root,
-                                arguments,
-                            )[prev];
-                            scratch.push(match prev_arg {
-                                Argument::Type(term) => {
-                                    Argument::Type(self.scratch.terms.find_root(term))
-                                }
-                                Argument::Const(value) => Argument::Const(value),
-                            });
-                        }
-                    }
-                    scratch.push(next);
-                } else if args_changed {
-                    scratch.push(match arg {
-                        Argument::Type(term) => Argument::Type(self.scratch.terms.find_root(term)),
-                        Argument::Const(value) => Argument::Const(value),
-                    });
-                }
-            }
-            changed |= args_changed;
-            if !changed {
-                return Ok(None);
-            }
-            if !args_changed {
-                scratch.reserve(count);
-                for index in 0..count {
-                    let arg = self.scratch.terms.item_arguments(
-                        &self.checker.typed.types,
-                        root,
-                        arguments,
-                    )[index];
-                    scratch.push(match arg {
-                        Argument::Type(term) => Argument::Type(self.scratch.terms.find_root(term)),
-                        Argument::Const(value) => Argument::Const(value),
-                    });
-                }
-            }
-            Ok(Some(self.scratch.terms.nominal(
-                &mut self.checker.typed.types,
-                def,
-                nominal,
-                fresh_regions,
-                &scratch[base..],
-            )))
-        })();
-        scratch.truncate(base);
-        result
-    }
-
     pub(super) fn open_nominal_regions(
         &mut self,
         path: Site,
@@ -2217,6 +2051,11 @@ impl Body<'_, '_> {
                 if let Some(known) = known {
                     known
                 } else {
+                    if let Some(Shape::Closure(id, ..)) = shape
+                        && owner == Some(self.regions.root)
+                    {
+                        self.mark_called_deferred_result(id, term);
+                    }
                     // Removing the signature binder also shifts enclosing
                     // lifetimes into the caller's scope, even when the
                     // signature binds no lifetimes of its own.
@@ -2558,7 +2397,10 @@ impl Body<'_, '_> {
         if self.owned_generic_place(source, shape) {
             return true;
         }
-        if !matches!(shape, Some(Shape::Aggregate(..))) {
+        if !matches!(
+            shape,
+            Some(Shape::Aggregate(..) | Shape::Tuple(..) | Shape::Array(..))
+        ) {
             return false;
         }
         let source = self.reborrow_source(source);
@@ -2568,9 +2410,25 @@ impl Body<'_, '_> {
                 .references
                 .get(&self.transparent(source.child(callee)))
                 .is_some_and(|&def| {
-                    self.checker.graph.def(def).kind == crate::names::Kind::Function
+                    matches!(
+                        self.checker.graph.def(def).kind,
+                        crate::names::Kind::Function
+                            | crate::names::Kind::Variant
+                            | crate::names::Kind::Constructor
+                    )
                 }),
-            Syntax::MethodCall(..) | Syntax::GenericMethodCall(..) => true,
+            Syntax::MethodCall(..)
+            | Syntax::GenericMethodCall(..)
+            | Syntax::Struct(..)
+            | Syntax::Tuple(_)
+            | Syntax::Array(_)
+            | Syntax::Repeat(..)
+            | Syntax::If(..)
+            | Syntax::Match(..)
+            | Syntax::Loop(..)
+            | Syntax::Label(..)
+            | Syntax::Block(..)
+            | Syntax::TryBlock(..) => true,
             _ => false,
         }
     }
@@ -2680,7 +2538,8 @@ impl Body<'_, '_> {
         for (a, b) in pairs {
             let (left, ls) = self.shape(a);
             if ls.is_none()
-                && self.scratch.terms.is_generic_argument(left)
+                && (self.scratch.terms.is_generic_argument(left)
+                    || self.scratch.terms.variable_class(left) == Some(Class::Any))
                 && !self.scratch.terms.is_captured_input(left)
                 && !self.scratch.terms.is_deferred_object(left)
                 && let Some(ty) = b.concrete()
@@ -2786,7 +2645,9 @@ impl Body<'_, '_> {
                 && self.checker.typed.types.has_regions(ty)
             {
                 if (subtype_input
-                    || covariant_pointer && !self.scratch.terms.is_captured_input(right))
+                    || (covariant_pointer
+                        || matches!(ls, Some(Shape::Tuple(..) | Shape::Array(..))))
+                        && !self.scratch.terms.is_captured_input(right))
                     && fresh_input
                 {
                     // Separate slots can shorten independently even when
@@ -2803,7 +2664,12 @@ impl Body<'_, '_> {
                 // Keep a static lifetime valid in both bodies instead of
                 // replacing it with a variable local to this argument.
                 let shorten_static = fresh_input
-                    && (receiver_input || shared_input || matches!(ls, Some(Shape::Aggregate(..))))
+                    && (receiver_input
+                        || shared_input
+                        || matches!(
+                            ls,
+                            Some(Shape::Aggregate(..) | Shape::Tuple(..) | Shape::Array(..))
+                        ))
                     && !self.scratch.terms.is_captured_input(right);
                 if let Some(fresh) = self.fresh_region_type(
                     source,
@@ -2818,11 +2684,15 @@ impl Body<'_, '_> {
             }
             if ty.is_none()
                 && rs.is_none()
-                && subtype_input
                 && fresh_input
-                && matches!(ls, Some(Shape::Aggregate(..)))
+                && (!self.scratch.terms.is_captured_input(right)
+                    || subtype_input && matches!(ls, Some(Shape::Aggregate(..))))
+                && matches!(
+                    ls,
+                    Some(Shape::Aggregate(..) | Shape::Tuple(..) | Shape::Array(..))
+                )
                 && let Some(fresh) =
-                    self.fresh_open_aggregate(source, left, RegionOrigin::Annotation)?
+                    self.fresh_open_storage(source, left, RegionOrigin::Annotation)?
             {
                 self.unify(right, fresh, source)?;
                 continue;

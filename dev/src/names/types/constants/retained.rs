@@ -1,9 +1,10 @@
 use super::{
-    ConstantPointer, DefId, Evaluation, HashMap, HashSet, Initializer, InitializerKind,
-    LocationRoot, NonZeroU32, PointerAddress, Result, Site, StorageProjection, Task, TypeId, Value,
-    places, products, regions, site_key,
+    Checker, ConstantPointer, DefId, Evaluation, HashMap, HashSet, Initializer, InitializerKind,
+    LocationRoot, NonZeroU32, PointerAddress, Result, Shape, Site, StorageProjection, Task, TypeId,
+    Value, places, products, regions, site_key, store,
 };
 use crate::names::types::FactResult;
+use crate::names::types::metadata::InlinePayload;
 use crate::source::Missing;
 use products::{Products, Sequence};
 
@@ -241,6 +242,289 @@ impl Evaluation<'_, '_> {
                     }
                 }
                 _ => {}
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct ConstantStorageWalk {
+    pending: Vec<TypedValue>,
+    extra_types: Vec<TypeId>,
+    seen_types: HashSet<TypeId>,
+    seen_values: HashSet<(TypeId, Value)>,
+    seen_referents: HashSet<u32>,
+    seen_images: HashSet<u32>,
+    referent_work: Vec<u32>,
+}
+
+impl Checker<'_> {
+    pub(super) fn prepare_value_graph_types(&mut self, types: &[TypeId]) -> Result<()> {
+        if !self.status.aggregate_properties_ready || self.pending_fields.is_some() {
+            return Ok(());
+        }
+        let mut seen = HashSet::default();
+        for &ty in types {
+            if seen.insert(ty) {
+                self.prepare_constant_storage_type(ty)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn prepare_constant_values(&mut self, roots: &[TypedValue]) -> Result<()> {
+        if !self.for_lowir
+            || !self.status.aggregate_properties_ready
+            || self.pending_fields.is_some()
+            || roots.is_empty()
+        {
+            return Ok(());
+        }
+        self.prepare_constant_graph(roots.to_vec(), Vec::new())
+    }
+
+    pub(super) fn prepare_retained_constant_storage(&mut self) -> Result<()> {
+        if !self.for_lowir
+            || !self.status.aggregate_properties_ready
+            || self.pending_fields.is_some()
+        {
+            return Ok(());
+        }
+        let mut pending = Vec::new();
+        if let Some(data) = self.typed.data.as_deref() {
+            pending.extend(data.named.iter().map(|entry| entry.value));
+            pending.extend(data.imported.values().copied());
+            pending.extend(data.inline.iter().filter_map(|entry| {
+                entry.value().map(|value| TypedValue {
+                    ty: entry.ty,
+                    value,
+                })
+            }));
+            if let Some(values) = &data.instance_inline {
+                pending.extend(values.values().copied());
+            }
+            if let Some(values) = &data.imported_inline {
+                pending.extend(values.values().copied());
+            }
+            pending.extend(data.promoted.values().copied());
+            pending.extend(data.instance_promotions.values().copied());
+            if let Some(associated) = &data.associated {
+                pending.extend(associated.retained_values());
+            }
+        }
+        let mut extra_types = Vec::new();
+        for graph in self.typed.imported_value_graphs.values() {
+            extra_types.extend(graph.storage_types());
+        }
+        if let Some(inlines) = &self.typed.imported_inline {
+            for inline in inlines.values() {
+                if let InlinePayload::Value(graph) = &inline.payload {
+                    extra_types.extend(graph.storage_types());
+                }
+            }
+        }
+        extra_types.extend(self.typed.imported_statics.values().map(|info| info.ty));
+        if let Some(layout) = &self.typed.caller_layout {
+            extra_types.push(layout.location);
+            extra_types.push(layout.filename);
+        }
+        if let Some(opaque) = &self.typed.types.opaque_storage {
+            extra_types.extend(opaque.values().copied());
+        }
+        self.prepare_constant_graph(pending, extra_types)
+    }
+
+    fn prepare_constant_graph(
+        &mut self,
+        pending: Vec<TypedValue>,
+        extra_types: Vec<TypeId>,
+    ) -> Result<()> {
+        let mut walk = ConstantStorageWalk {
+            pending,
+            extra_types,
+            ..ConstantStorageWalk::default()
+        };
+        loop {
+            while let Some(ty) = walk.extra_types.pop() {
+                if walk.seen_types.insert(ty) {
+                    self.prepare_constant_storage_type(ty)?;
+                }
+            }
+            let Some(value) = walk.pending.pop() else {
+                break;
+            };
+            if !walk.seen_values.insert((value.ty, value.value)) {
+                continue;
+            }
+            if walk.seen_types.insert(value.ty) {
+                self.prepare_constant_storage_type(value.ty)?;
+            }
+            self.expand_constant_storage_value(value, &mut walk);
+        }
+        Ok(())
+    }
+
+    fn expand_constant_storage_value(&self, value: TypedValue, walk: &mut ConstantStorageWalk) {
+        let Some(data) = self.typed.data.as_deref() else {
+            return;
+        };
+        match value.value {
+            Value::Product(id) => {
+                let (variant, sequence) = data.product(id);
+                match sequence {
+                    Sequence::Fields(fields) => {
+                        for (index, &child) in fields.iter().enumerate() {
+                            if let Some(ty) =
+                                self.typed.constant_element_type(value.ty, variant, index)
+                            {
+                                walk.pending.push(TypedValue { ty, value: child });
+                            }
+                        }
+                    }
+                    Sequence::Repeat(element, length) if length != 0 => {
+                        if let Some(ty) = self.typed.constant_element_type(value.ty, None, 0) {
+                            walk.pending.push(TypedValue { ty, value: element });
+                        }
+                    }
+                    Sequence::Union(field, child) => {
+                        let owner = self
+                            .typed
+                            .types
+                            .storage_base(self.typed.types.revealed(value.ty).unwrap_or(value.ty));
+                        let ty = self.typed.aggregates.field_type(owner, field);
+                        walk.pending.push(TypedValue { ty, value: child });
+                    }
+                    Sequence::Repeat(..) => {}
+                }
+            }
+            Value::Reference(id) => walk.referent_work.push(id),
+            Value::Pointer(id) => match data.pointer(id).address {
+                PointerAddress::Referent(referent) | PointerAddress::Subslice { referent, .. } => {
+                    walk.referent_work.push(referent);
+                }
+                PointerAddress::Vtable { concrete, .. } => walk.extra_types.push(concrete),
+                PointerAddress::Absolute(_) | PointerAddress::TypeIdentity { .. } => {}
+            },
+            Value::Image(id) if walk.seen_images.insert(id) => {
+                for (_, _, ty, child) in data.image(id).relocations() {
+                    walk.pending.push(TypedValue { ty, value: child });
+                }
+            }
+            _ => {}
+        }
+        while let Some(id) = walk.referent_work.pop() {
+            if !walk.seen_referents.insert(id) {
+                continue;
+            }
+            let Ok(reference) = data.reference(id) else {
+                continue;
+            };
+            match reference {
+                Reference::Owned {
+                    ty: Some(ty),
+                    value,
+                } => walk.pending.push(TypedValue { ty, value }),
+                Reference::Owned { ty: None, .. } => {}
+                Reference::Located(mut path, ty) => {
+                    walk.extra_types.push(ty);
+                    let root = loop {
+                        let (root, edge) = data.location(path);
+                        let Some((parent, projection)) = edge else {
+                            break root;
+                        };
+                        match projection {
+                            StorageProjection::Field(owner, _)
+                            | StorageProjection::Index(owner, _)
+                            | StorageProjection::ByteOffset(owner, _) => {
+                                walk.extra_types.push(owner);
+                            }
+                        }
+                        path = parent;
+                    };
+                    match root {
+                        LocationRoot::Referent(root) => walk.referent_work.push(root),
+                        LocationRoot::Static(index) => {
+                            walk.extra_types
+                                .extend(data.named.get(index as usize).map(|entry| entry.value.ty));
+                        }
+                        LocationRoot::ImportedStatic(_) | LocationRoot::Local(_) => {}
+                    }
+                }
+            }
+        }
+    }
+
+    fn prepare_constant_storage_type(&mut self, ty: TypeId) -> Result<()> {
+        if !self.status.aggregate_properties_ready
+            || self.pending_fields.is_some()
+            || self.typed.types.has_parameters(ty)
+        {
+            return Ok(());
+        }
+        self.prepare_applications()?;
+        let ty = self
+            .typed
+            .types
+            .storage_base(self.typed.types.revealed(ty).unwrap_or(ty));
+        if self.typed.types.has_parameters(ty) {
+            return Ok(());
+        }
+        match self.typed.types.get(ty) {
+            Shape::Reference(_, _, pointee) | Shape::Pointer(_, pointee) => {
+                let pointee = self
+                    .typed
+                    .types
+                    .storage_base(self.typed.types.revealed(pointee).unwrap_or(pointee));
+                let unsized_or_projected = !self.typed.types.sized(pointee)
+                    || matches!(
+                        self.typed.types.get(pointee),
+                        Shape::Aggregate(_, nominal, ..)
+                            if self.typed.aggregates.nominals[nominal as usize].projected_fields
+                    );
+                if unsized_or_projected
+                    && !self.typed.types.has_parameters(pointee)
+                    && !matches!(
+                        self.typed.types.get(pointee),
+                        Shape::Reference(..) | Shape::Pointer(..)
+                    )
+                {
+                    self.prepare_storage_layout_type(pointee)?;
+                }
+                Ok(())
+            }
+            _ => self.prepare_storage_layout_type(ty),
+        }
+    }
+
+    fn prepare_storage_layout_type(&mut self, ty: TypeId) -> Result<()> {
+        if !self.for_lowir {
+            return self.prepare_aggregate_storage_fields(ty);
+        }
+        for _ in 0..16 {
+            let before = self.typed.types.shapes.len();
+            self.prepare_storage_use(ty)?;
+            if self.storage_use_prepared(ty) {
+                break;
+            }
+            self.prepare_aggregate_storage_fields(ty)?;
+            if self.typed.types.shapes.len() == before {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn prepare_aggregate_storage_fields(&mut self, ty: TypeId) -> Result<()> {
+        if let Shape::Aggregate(_, nominal, _, args) = self.typed.types.get(ty) {
+            let projected = self.typed.aggregates.nominals[nominal as usize].projected_fields;
+            if (args != store::List::EMPTY || projected)
+                && !self.typed.aggregates.has_applied_fields(ty)
+            {
+                self.prepare_application(ty)?;
+            }
+            if projected {
+                self.prepare_storage_fields(ty)?;
             }
         }
         Ok(())

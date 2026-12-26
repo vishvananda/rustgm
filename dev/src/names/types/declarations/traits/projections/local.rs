@@ -52,12 +52,23 @@ struct ProjectionOptions {
 }
 
 type StalledProjection = (Site, Goal, Term);
+type FinishContext<'a> = (
+    &'a mut Option<StalledProjection>,
+    &'a dyn Fn(ClosureId) -> Option<Site>,
+    Option<ProjectionPause>,
+);
 
 type ProjectionHeaderMatch = (Implementation, HeaderMatch, Vec<(Region, Region)>);
 
 const UNRESOLVED: &str = "associated projection inputs remain unresolved";
 const UNSATISFIED: &str = "selected projection parent requirements are not satisfied";
 const OUTLIVES: &str = "required lifetime does not outlive its target";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::names::types) enum ProjectionPause {
+    BeforeDefault,
+    AfterDefault,
+}
 
 #[derive(Default)]
 pub(in crate::names::types) struct BodyProjections {
@@ -515,10 +526,17 @@ enum Selected {
     },
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ResultPreview {
+    Pending,
+    Done,
+}
+
 struct SelectedImpl {
     owner: DefId,
     original: Option<TypeId>,
     pending_result: Option<TypeId>,
+    result_preview: ResultPreview,
     result_lifetimes: List,
     applied: HeaderMatch,
     equalities: Vec<(Region, Region)>,
@@ -1667,6 +1685,7 @@ impl LocalProjections {
             owner,
             original,
             pending_result,
+            result_preview: ResultPreview::Pending,
             result_lifetimes: List::EMPTY,
             applied,
             equalities,
@@ -1760,6 +1779,11 @@ impl LocalProjections {
                 )?
             } else {
                 None
+            };
+            selected.result_preview = if preview.is_some() {
+                ResultPreview::Done
+            } else {
+                ResultPreview::Pending
             };
             preview.unwrap_or_else(|| terms.variable(Class::Any))
         } else {
@@ -2458,7 +2482,8 @@ impl LocalProjections {
                 && let Some((left, right)) = compared.filter(|&(left, right)| {
                     [left, right]
                         .into_iter()
-                        .all(|ty| types.contains_projection(ty) && !types.has_regions(ty))
+                        .any(|ty| types.contains_projection(ty))
+                        && [left, right].into_iter().all(|ty| !types.has_regions(ty))
                 }) {
                 self.proof.check_projection_equality(
                     checker,
@@ -2505,11 +2530,7 @@ impl LocalProjections {
         terms: &mut Terms,
         assumptions: &mut Assumptions,
         regions: &mut RegionUnit,
-        (stalled, closure_source, pause_for_children): (
-            &mut Option<StalledProjection>,
-            &dyn Fn(ClosureId) -> Option<Site>,
-            bool,
-        ),
+        (stalled, closure_source, pause_for_children): FinishContext<'_>,
     ) -> Result<Vec<ProjectionProof>> {
         let mut completed = self.take_family_proofs();
         let mut pending = std::mem::take(&mut self.requests);
@@ -2553,6 +2574,8 @@ impl LocalProjections {
                     completed.push(proof);
                     progress = true;
                 } else {
+                    progress |=
+                        self.retry_pending_result(checker, terms, assumptions, &mut request)?;
                     partial |= request.selected.is_some();
                     retry.push(request);
                 }
@@ -2579,11 +2602,16 @@ impl LocalProjections {
             // A map's Item equation can supply the outer constructor
             // of a parked callback result. Let the child fill its open
             // arguments once, before defaulting or reporting ambiguity.
-            if pause_for_children && !pending.is_empty() {
+            if pause_for_children == Some(ProjectionPause::BeforeDefault) && !pending.is_empty() {
                 self.requests = pending;
                 return Ok(completed);
             }
             if defaulted {
+                if pause_for_children == Some(ProjectionPause::AfterDefault) && !pending.is_empty()
+                {
+                    self.requests = pending;
+                    return Ok(completed);
+                }
                 if let Some(site) = self.unresolved_family() {
                     return Err(checker.error(site, UNRESOLVED));
                 }
@@ -2637,6 +2665,86 @@ impl LocalProjections {
         }
         self.check_callable_families(checker, terms, &mut completed)?;
         Ok(completed)
+    }
+
+    fn retry_pending_result(
+        &mut self,
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        request: &mut Request,
+    ) -> Result<bool> {
+        if !(checker.for_lowir || terms.has_deferred_objects()) {
+            return Ok(false);
+        }
+        let Some(Selected::Implemented(selected)) = &mut request.selected else {
+            return Ok(false);
+        };
+        let Some(template) = selected.pending_result else {
+            return Ok(false);
+        };
+        if selected.result_preview == ResultPreview::Done || selected.separate_alias_input {
+            return Ok(false);
+        }
+        let opened = if selected.result_lifetimes == List::EMPTY {
+            None
+        } else {
+            let matched = checker
+                .typed
+                .types
+                .region_lists
+                .get(selected.result_lifetimes)
+                .to_vec();
+            Some(std::mem::replace(&mut selected.applied.lifetimes, matched))
+        };
+        let preview = self.partial_projection_result(
+            checker,
+            (request.site, request.nesting),
+            terms,
+            Some(assumptions),
+            selected,
+            template,
+        );
+        if let Some(opened) = opened {
+            selected.applied.lifetimes = opened;
+        }
+        let Some(preview) = preview? else {
+            return Ok(false);
+        };
+        let preview_root = terms.root(preview);
+        if matches!(request.scope, ProjectionScope::Alias)
+            && terms.root(request.goal.subject) == preview_root
+            && terms.variable_class(preview_root).is_some()
+        {
+            selected.separate_alias_input = true;
+            selected.result_preview = ResultPreview::Done;
+            return Ok(false);
+        }
+        let checkpoint = terms.checkpoint();
+        match terms.relate(
+            &checker.typed.types,
+            preview,
+            request.result,
+            Relation::Equal,
+            true,
+        ) {
+            Ok(()) => {
+                terms.resolve_checkpoint(checkpoint, true);
+                selected
+                    .equalities
+                    .extend(terms.region_pairs.iter().copied());
+                selected.result_preview = ResultPreview::Done;
+                Ok(true)
+            }
+            Err(Failure::Budget) => {
+                terms.resolve_checkpoint(checkpoint, false);
+                Err(checker.error(request.site, Failure::Budget.message()))
+            }
+            Err(_) => {
+                terms.resolve_checkpoint(checkpoint, false);
+                Ok(false)
+            }
+        }
     }
 
     fn complete(

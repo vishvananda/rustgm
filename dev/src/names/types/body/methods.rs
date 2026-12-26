@@ -2214,21 +2214,19 @@ impl Body<'_, '_> {
                 .fresh_open_tuple(source, root, fields)?
                 .unwrap_or(subject));
         }
-        if concrete.is_none() {
+        let Some(ty) = concrete else {
             return Ok(self
                 .fresh_open_aggregate(source, root, RegionOrigin::Inference)?
                 .unwrap_or(subject));
+        };
+        if let Some(preserved) = self.object_trait_receiver_input(source, declaration, ty) {
+            return Ok(preserved);
         }
         // The selected trait's other inputs, conditions and result can constrain Self.
         // Compare the actual receiver to the inferred application afterward.
         let inferred = self.scratch.terms.variable(Class::Any);
         self.scratch.terms.mark_generic_argument(inferred);
-        self.prepare_region_holes(
-            concrete.map_or(subject, Into::into),
-            inferred,
-            source,
-            regions::InputRegions::Receiver,
-        )?;
+        self.prepare_region_holes(ty.into(), inferred, source, regions::InputRegions::Receiver)?;
         let inferred = self.scratch.terms.root(inferred);
         Ok(if inferred.concrete().is_some() {
             inferred

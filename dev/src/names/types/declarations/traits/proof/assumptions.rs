@@ -1505,10 +1505,12 @@ impl Assumptions {
                 .map_or(0, quantified::Premises::clause_count)
     }
 
-    /// Normalizes concrete-receiver projection premises (such as
-    /// `<Aligned<P, T> as Field<F>>::Type: KnownLayout` -> `T: KnownLayout`)
-    /// so declarations, impl headers, constants and bodies can match the
-    /// normalized subject against the same premise index as explicit equations.
+    /// Normalizes concrete-receiver and blanket-impl projection premises (such
+    /// as `<Aligned<P, T> as Field<F>>::Type: KnownLayout` -> `T: KnownLayout`
+    /// or `<<A as IntoFuture>::Item as IntoFuture>::Future: Debug` ->
+    /// `<<A as Future>::Item as IntoFuture>::Future: Debug`) so declarations,
+    /// impl headers, constants and bodies can match the normalized subject
+    /// against the same premise index as explicit equations.
     fn normalize_concrete_premises(
         &mut self,
         checker: &mut Checker<'_>,
@@ -1526,17 +1528,28 @@ impl Assumptions {
             return Ok(());
         }
         let types = &checker.typed.types;
-        let has_projected_subject = self
+        let has_projected_argument = |arguments| {
+            types.arguments.get(arguments).iter().any(|arg| {
+                matches!(
+                    *arg,
+                    Argument::Type(term)
+                        if term.concrete().is_some_and(|ty| types.contains_projection(ty))
+                )
+            })
+        };
+        let has_projected_premise = self
             .normalized
             .pending
             .iter()
             .chain(&self.normalized.rigid)
-            .any(|goal| types.contains_projection(goal.subject));
+            .any(|goal| {
+                types.contains_projection(goal.subject) || has_projected_argument(goal.arguments)
+            });
         let has_projected_implied = self.implied.iter().any(|&(_, predicate)| match predicate {
             Predicate::Capability(ty, ..) | Predicate::Type(ty, _) => types.contains_projection(ty),
             _ => false,
         });
-        if !has_projected_subject && !has_projected_implied {
+        if !has_projected_premise && !has_projected_implied {
             return Ok(());
         }
         let mut walk = ConcreteProjectionWalk::default();
@@ -1545,6 +1558,7 @@ impl Assumptions {
         let mut pending_roots = Vec::new();
         let mut rigid_roots = Vec::new();
         let mut implied_roots = Vec::new();
+        let mut argument_types = Vec::new();
         let mut add_root = |ty: TypeId| -> usize {
             *root_index.entry(ty).or_insert_with(|| {
                 let index = roots.len();
@@ -1552,24 +1566,45 @@ impl Assumptions {
                 index
             })
         };
-        for (index, goal) in self.normalized.pending.iter().enumerate() {
-            if walk.collect(types, goal.subject) {
-                pending_roots.push((index, add_root(goal.subject)));
-            }
-        }
-        for (index, goal) in self.normalized.rigid.iter().enumerate() {
-            if walk.collect(types, goal.subject) {
-                rigid_roots.push((index, add_root(goal.subject)));
+        for (pending, goals) in [
+            (true, &self.normalized.pending),
+            (false, &self.normalized.rigid),
+        ] {
+            let target = if pending {
+                &mut pending_roots
+            } else {
+                &mut rigid_roots
+            };
+            for (index, goal) in goals.iter().enumerate() {
+                if walk.collect(self, checker, source, goal.subject)? {
+                    target.push((index, add_root(goal.subject)));
+                }
+                if goal.arguments != List::EMPTY {
+                    argument_types.clear();
+                    let types = &checker.typed.types;
+                    types.for_each_type_argument(goal.arguments, |ty| {
+                        if types.contains_projection(ty) {
+                            argument_types.push(ty);
+                        }
+                    });
+                    for &ty in &argument_types {
+                        let _ = walk.collect(self, checker, source, ty)?;
+                    }
+                }
             }
         }
         for (index, &(_, predicate)) in self.implied.iter().enumerate() {
             if let Predicate::Capability(ty, ..) | Predicate::Type(ty, _) = predicate
-                && walk.collect(types, ty)
+                && walk.collect(self, checker, source, ty)?
             {
                 implied_roots.push((index, add_root(ty)));
             }
         }
-        if pending_roots.is_empty() && rigid_roots.is_empty() && implied_roots.is_empty() {
+        if pending_roots.is_empty()
+            && rigid_roots.is_empty()
+            && implied_roots.is_empty()
+            && walk.depth_zero.is_empty()
+        {
             return Ok(());
         }
         let depth_zero_indices: Vec<(TypeId, usize)> = walk
@@ -1600,10 +1635,12 @@ impl Assumptions {
             }
             return Ok(());
         }
+        let mut recorded_equations = false;
         for (written, slot) in depth_zero_indices {
             let result = roots[slot];
             if written != result {
                 self.record_equation(written, result);
+                recorded_equations = true;
             }
         }
         let mut changed_goals = Vec::new();
@@ -1611,6 +1648,9 @@ impl Assumptions {
         self.take_changed_premises(&rigid_roots, &roots, &mut changed_goals, false);
         for (goal, subject) in changed_goals {
             self.replace_concrete_premise(&checker.typed.types, goal, subject);
+        }
+        if recorded_equations {
+            self.normalize_premises(checker, source)?;
         }
         for (index, slot) in implied_roots {
             let (site, predicate) = self.implied[index];
@@ -2225,51 +2265,94 @@ struct ConcreteProjectionWalk {
     local_seen: HashSet<(TypeId, u32)>,
     stack: Vec<(TypeId, u32)>,
     depth_zero: Vec<TypeId>,
+    blanket: HashMap<DefId, bool>,
 }
 
 impl ConcreteProjectionWalk {
-    fn collect(&mut self, types: &Types, root: TypeId) -> bool {
+    fn collect(
+        &mut self,
+        assumptions: &Assumptions,
+        checker: &mut Checker<'_>,
+        source: Site,
+        root: TypeId,
+    ) -> Result<bool> {
         use crate::names::types::store::Child;
-        if !types.contains_projection(root) {
-            return false;
+        if !checker.typed.types.contains_projection(root) {
+            return Ok(false);
         }
         let mut found = false;
         self.local_seen.clear();
         self.stack.clear();
         self.stack.push((root, 0));
         while let Some((ty, depth)) = self.stack.pop() {
-            if !types.contains_projection(ty) || !self.local_seen.insert((ty, depth)) {
+            if !checker.typed.types.contains_projection(ty) || !self.local_seen.insert((ty, depth))
+            {
                 continue;
             }
             let first_global = self.visited.insert((ty, depth));
-            types.for_each_child(ty, |child| match child {
-                Child::Direct(inner) => self.stack.push((inner, depth)),
-                Child::Projection(receiver, arguments) => {
-                    let concrete_receiver = !matches!(
-                        types.get(receiver),
-                        Shape::Parameter(..)
-                            | Shape::Projection(..)
-                            | Shape::Opaque(..)
-                            | Shape::Object(..)
-                    );
-                    if concrete_receiver {
-                        // Only collect depth-0 projections as ordinary equations;
-                        // region-bearing projections inside higher-ranked binders
-                        // stay inside their enclosing root and never detach.
-                        if depth == 0 {
-                            found = true;
-                            if first_global {
-                                self.depth_zero.push(ty);
+            if let Shape::Projection(member, receiver, lifetimes, arguments) =
+                checker.typed.types.get(ty)
+            {
+                let types = &checker.typed.types;
+                let receiver_shape = types.get(receiver);
+                let concrete_receiver = !matches!(
+                    receiver_shape,
+                    Shape::Parameter(..)
+                        | Shape::Projection(..)
+                        | Shape::Opaque(..)
+                        | Shape::Object(..)
+                );
+                let blanket_receiver = if !concrete_receiver
+                    && matches!(receiver_shape, Shape::Parameter(..) | Shape::Projection(..))
+                    && types.arguments.family_arguments(arguments) == (List::EMPTY, List::EMPTY)
+                {
+                    let definition = types.declaring_trait(member);
+                    let parent = Application {
+                        definition,
+                        subject: receiver,
+                        lifetimes,
+                        arguments,
+                    };
+                    if assumptions.contains(parent) {
+                        false
+                    } else {
+                        match self.blanket.entry(definition) {
+                            std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                            std::collections::hash_map::Entry::Vacant(entry) => {
+                                *entry.insert(checker.has_blanket_candidate(source, definition)?)
                             }
-                        } else if !types.has_regions(ty) {
-                            found = true;
                         }
                     }
-                    self.stack.push((receiver, depth));
-                    types.for_each_type_argument(arguments, |inner| {
-                        self.stack.push((inner, depth));
-                    });
+                } else {
+                    false
+                };
+                let types = &checker.typed.types;
+                if concrete_receiver || blanket_receiver {
+                    // Only collect depth-0 projections as ordinary equations;
+                    // region-bearing projections inside higher-ranked binders
+                    // stay inside their enclosing root and never detach.
+                    if depth == 0 {
+                        found = true;
+                        if first_global {
+                            self.depth_zero.push(ty);
+                        }
+                    } else if !types.has_regions(ty) {
+                        found = true;
+                    }
                 }
+                self.stack.push((receiver, depth));
+                types.for_each_type_argument(arguments, |inner| {
+                    self.stack.push((inner, depth));
+                });
+                let (_, family_args) = types.arguments.family_arguments(arguments);
+                types.for_each_type_argument(family_args, |inner| {
+                    self.stack.push((inner, depth));
+                });
+                continue;
+            }
+            let types = &checker.typed.types;
+            types.for_each_child(ty, |child| match child {
+                Child::Direct(inner) => self.stack.push((inner, depth)),
                 Child::Opaque(arguments) => {
                     types.for_each_type_argument(arguments, |inner| {
                         self.stack.push((inner, depth));
@@ -2286,7 +2369,8 @@ impl ConcreteProjectionWalk {
                     );
                     self.stack.push((result, inner_depth));
                 }
-                Child::Future(_)
+                Child::Projection(..)
+                | Child::Future(_)
                 | Child::Pattern(_)
                 | Child::Object(_)
                 | Child::Item(..)
@@ -2295,7 +2379,7 @@ impl ConcreteProjectionWalk {
                 | Child::Coroutine(_) => {}
             });
         }
-        found
+        Ok(found)
     }
 }
 

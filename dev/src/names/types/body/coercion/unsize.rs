@@ -77,10 +77,31 @@ impl Body<'_, '_> {
         result: Term,
         hint: Term,
     ) -> Result<bool> {
+        self.unsizing_result_hint_with_inputs(site, result, hint, None)
+    }
+
+    pub(in crate::names::types::body) fn unsizing_call_result_hint(
+        &mut self,
+        site: Site,
+        result: Term,
+        hint: Term,
+        signature: Term,
+        parameters: store::List,
+    ) -> Result<bool> {
+        self.unsizing_result_hint_with_inputs(site, result, hint, Some((signature, parameters)))
+    }
+
+    fn unsizing_result_hint_with_inputs(
+        &mut self,
+        site: Site,
+        result: Term,
+        hint: Term,
+        inputs: Option<(Term, store::List)>,
+    ) -> Result<bool> {
         if !self.checker.for_lowir || self.checker.graph.role(Role::CoerceUnsized).is_none() {
             return Ok(false);
         }
-        self.widening_result(site, result, hint, &mut 128)
+        self.widening_result(site, result, hint, inputs, &mut 128)
     }
 
     fn widening_result(
@@ -88,6 +109,7 @@ impl Body<'_, '_> {
         site: Site,
         result: Term,
         hint: Term,
+        inputs: Option<(Term, store::List)>,
         remaining: &mut u32,
     ) -> Result<bool> {
         if *remaining == 0 {
@@ -148,13 +170,34 @@ impl Body<'_, '_> {
                     (Some(Shape::Aggregate(_, a, ..)), Some(Shape::Aggregate(_, b, ..))) if a == b
                 )
             {
-                if self.widening_result(site, from, to, remaining)?
+                if self.widening_result(site, from, to, inputs, remaining)?
                     && self.result_can_widen(site, owner)?
                 {
                     return Ok(true);
                 }
                 continue;
             }
+            // An open wrapper argument (such as `Pin::from(boxed)` returning
+            // `Pin<?P>` where the expected type is `Pin<Box<dyn Future>>`)
+            // can still resolve to a sized `CoerceUnsized` source before the
+            // enclosing expression widens it, provided the call's parameter
+            // types do not directly constrain `?P`.
+            let open_wrapper = terms.shape(types, from).is_none()
+                && !terms.is_deferred_object(to)
+                && matches!(
+                    terms.shape(types, to),
+                    Some(Shape::Reference(..) | Shape::Pointer(..) | Shape::Aggregate(..))
+                )
+                && to.concrete().is_none_or(|ty| types.sized(ty));
+            if open_wrapper
+                && !self.call_inputs_mention(site, inputs, from)?
+                && self.coercible_unsized_target(site, to, remaining)?
+                && self.result_can_widen(site, owner)?
+            {
+                return Ok(true);
+            }
+            let terms = &self.scratch.terms;
+            let types = &self.checker.typed.types;
             if let Some(to) = to.concrete() {
                 if !types.sized(to)
                     && !matches!(
@@ -241,18 +284,208 @@ impl Body<'_, '_> {
         Ok(false)
     }
 
+    fn call_inputs_mention(
+        &mut self,
+        site: Site,
+        inputs: Option<(Term, store::List)>,
+        variable: Term,
+    ) -> Result<bool> {
+        let Some((signature, parameters)) = inputs else {
+            return Ok(false);
+        };
+        let count = self
+            .scratch
+            .terms
+            .list_len(&self.checker.typed.types, signature, parameters);
+        for index in 0..count {
+            let parameter = self.scratch.terms.list_child(
+                &self.checker.typed.types,
+                signature,
+                parameters,
+                index,
+            );
+            if self
+                .scratch
+                .terms
+                .mentions(&self.checker.typed.types, variable, parameter)
+                .map_err(|failure| self.checker.error(site, failure.message()))?
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whether `target` is unsized or a pointer/`CoerceUnsized` wrapper
+    /// around an unsized target (for example `Box<dyn Future>`, `&dyn Future`,
+    /// `Arc<[u8]>`, or `Pin<Box<dyn Future>>`).
+    fn coercible_unsized_target(
+        &mut self,
+        site: Site,
+        target: Term,
+        remaining: &mut u32,
+    ) -> Result<bool> {
+        if *remaining == 0 {
+            return Ok(false);
+        }
+        *remaining -= 1;
+        let (target, shape) = self.shape(target);
+        if self.scratch.terms.is_deferred_object(target) {
+            return Ok(true);
+        }
+        if let Some(ty) = target.concrete()
+            && !self.checker.typed.types.sized(ty)
+        {
+            return Ok(true);
+        }
+        match shape {
+            Some(Shape::Slice(_) | Shape::Object(..) | Shape::Primitive(store::Primitive::Str)) => {
+                Ok(true)
+            }
+            Some(Shape::Reference(_, _, inner) | Shape::Pointer(_, inner)) => {
+                self.coercible_unsized_target(site, inner, remaining)
+            }
+            Some(Shape::Aggregate(owner, nominal, _, arguments)) => {
+                if self.checker.typed.aggregates.struct_tail(nominal).is_none() {
+                    return Ok(false);
+                }
+                if !self
+                    .checker
+                    .typed
+                    .types
+                    .sized(self.checker.typed.aggregates.nominals[nominal as usize].ty)
+                    && self.unsized_result_tail(site, target)?
+                {
+                    return Ok(true);
+                }
+                if !self.result_can_widen(site, owner)? {
+                    return Ok(false);
+                }
+                let count = self
+                    .scratch
+                    .terms
+                    .item_arguments(&self.checker.typed.types, target, arguments)
+                    .len();
+                for index in 0..count {
+                    let arg = self.scratch.terms.item_arguments(
+                        &self.checker.typed.types,
+                        target,
+                        arguments,
+                    )[index];
+                    if let Argument::Type(child) = arg
+                        && self.coercible_unsized_target(site, child, remaining)?
+                    {
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    fn prepare_unsizing_coercion(
+        &mut self,
+        diagnostic: Site,
+        actual: Term,
+        expected: Term,
+    ) -> Result<Option<(Term, bool)>> {
+        if !self.checker.for_lowir || self.checker.graph.role(Role::CoerceUnsized).is_none() {
+            return Ok(None);
+        }
+        let actual = if self.checker.graph.has_source_sysroot()
+            && self.shape(actual).0.concrete().is_none()
+            && self.has_open_callable_traits()
+            && self.unsizing_result_hint(diagnostic, actual, expected)?
+        {
+            self.advance_callable_traits()?;
+            self.scratch.terms.root(actual)
+        } else {
+            actual
+        };
+        let conflict = self.coercion_shapes_conflict(actual, expected, diagnostic)?;
+        if !conflict && !self.same_shape_object_lifetime_widening(actual, expected) {
+            return Ok(None);
+        }
+        Ok(Some((actual, conflict)))
+    }
+
+    /// Whether `actual` and `expected` have the same erased shape while
+    /// shortening a trait object's lifetime behind an invariant mutable
+    /// reference or raw pointer inside a `CoerceUnsized` wrapper (for example
+    /// `Pin<&'b mut (dyn Future + 'a)>` to `Pin<&'b mut (dyn Future + 'b)>`).
+    fn same_shape_object_lifetime_widening(&self, actual: Term, expected: Term) -> bool {
+        self.same_shape_object_lifetime_at(actual, expected, false, 0)
+    }
+
+    fn same_shape_object_lifetime_at(
+        &self,
+        actual: Term,
+        expected: Term,
+        invariant: bool,
+        depth: u8,
+    ) -> bool {
+        if depth >= 16 {
+            return false;
+        }
+        let terms = &self.scratch.terms;
+        let types = &self.checker.typed.types;
+        let actual = terms.find_root(actual);
+        let expected = terms.find_root(expected);
+        if actual == expected {
+            return false;
+        }
+        match (terms.shape(types, actual), terms.shape(types, expected)) {
+            (
+                Some(Shape::Object(from_region, from_bounds)),
+                Some(Shape::Object(to_region, to_bounds)),
+            ) => invariant && from_region != to_region && from_bounds == to_bounds,
+            (
+                Some(Shape::Reference(a, _, left)),
+                Some(Shape::Reference(b, _, right) | Shape::Pointer(b, right)),
+            )
+            | (Some(Shape::Pointer(a, left)), Some(Shape::Pointer(b, right)))
+                if !b || a =>
+            {
+                self.same_shape_object_lifetime_at(left, right, invariant || b, depth + 1)
+            }
+            (Some(Shape::Pattern(left, a)), Some(Shape::Pattern(right, b))) if a == b => {
+                self.same_shape_object_lifetime_at(left, right, invariant, depth + 1)
+            }
+            (
+                Some(Shape::Aggregate(_, a, _, left_args)),
+                Some(Shape::Aggregate(_, b, _, right_args)),
+            ) if a == b && self.checker.typed.aggregates.struct_tail(a).is_some() => {
+                let left_args = terms.item_arguments(types, actual, left_args);
+                let right_args = terms.item_arguments(types, expected, right_args);
+                left_args.len() == right_args.len()
+                    && left_args.iter().zip(right_args).any(|(&left, &right)| {
+                        matches!(
+                            (left, right),
+                            (Argument::Type(left), Argument::Type(right))
+                                if self.same_shape_object_lifetime_at(
+                                    left,
+                                    right,
+                                    invariant,
+                                    depth + 1,
+                                )
+                        )
+                    })
+            }
+            _ => false,
+        }
+    }
+
     pub(in crate::names::types::body) fn coerce_unsized_value(
         &mut self,
         (source, diagnostic): (Site, Site),
         actual: Term,
         expected: Term,
     ) -> Result<bool> {
-        if !self.checker.for_lowir
-            || self.checker.graph.role(Role::CoerceUnsized).is_none()
-            || !self.coercion_shapes_conflict(actual, expected, diagnostic)?
-        {
+        let Some((actual, _)) = self.prepare_unsizing_coercion(diagnostic, actual, expected)?
+        else {
             return Ok(false);
-        }
+        };
         self.widen_value((source, diagnostic), actual, expected)
     }
 
@@ -262,15 +495,17 @@ impl Body<'_, '_> {
         actual: Term,
         expected: Term,
     ) -> Result<bool> {
-        if !self.checker.for_lowir
-            || self.checker.graph.role(Role::CoerceUnsized).is_none()
-            || !self.coercion_shapes_conflict(actual, expected, diagnostic)?
-        {
+        let Some((actual, conflict)) =
+            self.prepare_unsizing_coercion(diagnostic, actual, expected)?
+        else {
             return Ok(false);
-        }
-        if self.open_numeric_unsizing(actual, expected) {
+        };
+        if conflict
+            && (self.open_numeric_unsizing(actual, expected)
+                || self.defer_open_object_unsizing(diagnostic, actual, expected)?)
+        {
             // Keep the producer's type open until ordinary inference and
-            // numeric fallback have determined the source of the coercion.
+            // numeric fallback have determined the source and target.
             self.scratch.unsizing_values.ensure().push(UnsizingValue {
                 source,
                 diagnostic,
@@ -280,6 +515,107 @@ impl Body<'_, '_> {
             return Ok(true);
         }
         self.widen_value((source, diagnostic), actual, expected)
+    }
+
+    pub(super) fn deferred_object_pair(
+        &mut self,
+        actual: Term,
+        expected: Term,
+    ) -> Option<(Term, Term)> {
+        if !self.scratch.terms.has_deferred_objects() {
+            return None;
+        }
+        self.deferred_object_pair_at(actual, expected, 0)
+    }
+
+    fn deferred_object_pair_at(
+        &mut self,
+        actual: Term,
+        expected: Term,
+        depth: u8,
+    ) -> Option<(Term, Term)> {
+        if depth >= 32 {
+            return None;
+        }
+        let (left, left_shape) = self.shape(actual);
+        let (right, right_shape) = self.shape(expected);
+        if left == right {
+            return None;
+        }
+        if self.scratch.terms.is_deferred_object(right) {
+            return Some((left, right));
+        }
+        match (left_shape, right_shape) {
+            (
+                Some(Shape::Reference(_, _, l) | Shape::Pointer(_, l)),
+                Some(Shape::Reference(_, _, r) | Shape::Pointer(_, r)),
+            ) => self.deferred_object_pair_at(l, r, depth + 1),
+            (
+                Some(Shape::Aggregate(_, a, _, left_args)),
+                Some(Shape::Aggregate(_, b, _, right_args)),
+            ) if a == b => {
+                let count = {
+                    let terms = &self.scratch.terms;
+                    let types = &self.checker.typed.types;
+                    terms
+                        .item_arguments(types, left, left_args)
+                        .len()
+                        .min(terms.item_arguments(types, right, right_args).len())
+                };
+                let mut found = None;
+                for index in 0..count {
+                    let (from, to) = {
+                        let terms = &self.scratch.terms;
+                        let types = &self.checker.typed.types;
+                        (
+                            terms.item_arguments(types, left, left_args)[index],
+                            terms.item_arguments(types, right, right_args)[index],
+                        )
+                    };
+                    let (Argument::Type(l), Argument::Type(r)) = (from, to) else {
+                        continue;
+                    };
+                    if let Some(pair) = self.deferred_object_pair_at(l, r, depth + 1)
+                        && found.replace(pair).is_some()
+                    {
+                        return None;
+                    }
+                }
+                found
+            }
+            _ => None,
+        }
+    }
+
+    fn defer_open_object_unsizing(
+        &mut self,
+        diagnostic: Site,
+        actual: Term,
+        expected: Term,
+    ) -> Result<bool> {
+        let (left, Some(Shape::Aggregate(from, ..))) = self.shape(actual) else {
+            return Ok(false);
+        };
+        let (right, Some(Shape::Aggregate(to, ..))) = self.shape(expected) else {
+            return Ok(false);
+        };
+        if from != to {
+            return Ok(false);
+        }
+        let Some((subject, target)) = self.deferred_object_pair(left, right) else {
+            return Ok(false);
+        };
+        self.infer_object_results(diagnostic, subject, target)?;
+        self.scratch
+            .terms
+            .finish_known(&mut self.checker.typed.types, target)
+            .map_err(|failure| self.checker.error(diagnostic, failure.message()))?;
+        if !self.scratch.terms.is_deferred_object(target) {
+            return Ok(false);
+        }
+        // Keep the unsizing value open until later statements determine the
+        // target object's generic arguments (for example `Box<RefCell<dyn T<?X>>>`).
+        self.result_can_widen(diagnostic, from)
     }
 
     fn open_numeric_unsizing(&mut self, actual: Term, expected: Term) -> bool {
@@ -321,12 +657,29 @@ impl Body<'_, '_> {
             expected,
         } in values.drain(..)
         {
-            let actual = self
+            if let Some((subject, target)) = self.deferred_object_pair(actual, expected) {
+                self.infer_object_results(diagnostic, subject, target)?;
+                self.scratch
+                    .terms
+                    .finish_known(&mut self.checker.typed.types, target)
+                    .map_err(|failure| self.checker.error(diagnostic, failure.message()))?;
+            }
+            let expected: Term = self
                 .scratch
                 .terms
-                .finish(&mut self.checker.typed.types, actual)
-                .map_err(|failure| self.checker.error(diagnostic, failure.message()))?;
-            self.coerce(actual.into(), expected, source, diagnostic)?;
+                .finish(&mut self.checker.typed.types, expected)
+                .map_err(|failure| self.checker.error(diagnostic, failure.message()))?
+                .into();
+            let actual = if self.open_numeric_unsizing(actual, expected) {
+                self.scratch
+                    .terms
+                    .finish(&mut self.checker.typed.types, actual)
+                    .map_err(|failure| self.checker.error(diagnostic, failure.message()))?
+                    .into()
+            } else {
+                actual
+            };
+            self.coerce(actual, expected, source, diagnostic)?;
         }
         if values.capacity() <= 256 {
             self.scratch.unsizing_values.restore(values);
@@ -340,32 +693,14 @@ impl Body<'_, '_> {
         actual: Term,
         expected: Term,
     ) -> Result<bool> {
-        if self.scratch.terms.has_deferred_objects()
-            && let (left, Some(Shape::Aggregate(from, _, _, a))) = self.shape(actual)
-            && let (right, Some(Shape::Aggregate(to, _, _, b))) = self.shape(expected)
-            && from == to
-        {
-            // Before proving CoerceUnsized, infer pending associated
-            // results on the destination from the corresponding pointee.
-            let terms = &self.scratch.terms;
-            let types = &self.checker.typed.types;
-            let mut candidates = terms
-                .item_arguments(types, left, a)
-                .iter()
-                .zip(terms.item_arguments(types, right, b))
-                .filter_map(|(&from, &to)| match (from, to) {
-                    (Argument::Type(subject), Argument::Type(target))
-                        if terms.is_deferred_object(target) =>
-                    {
-                        Some((subject, target))
-                    }
-                    _ => None,
-                });
-            if let Some((subject, target)) = candidates.next()
-                && candidates.next().is_none()
-            {
-                self.infer_object_results(diagnostic, subject, target)?;
-            }
+        if let Some((subject, target)) = self.deferred_object_pair(actual, expected) {
+            // Before proving CoerceUnsized, infer pending principal and
+            // associated results on the destination from the pointee.
+            self.infer_object_results(diagnostic, subject, target)?;
+            self.scratch
+                .terms
+                .finish_known(&mut self.checker.typed.types, target)
+                .map_err(|failure| self.checker.error(diagnostic, failure.message()))?;
         }
         if !self.prove_unsize_relation(source, Role::CoerceUnsized, actual, expected)? {
             return Ok(false);
@@ -453,7 +788,9 @@ impl Body<'_, '_> {
             {
                 continue;
             }
-            if !self.coercion_shapes_conflict(left, right, site)? {
+            if !self.coercion_shapes_conflict(left, right, site)?
+                && !self.same_shape_object_lifetime_widening(left, right)
+            {
                 self.unify(left, right, site)?;
                 continue;
             }
@@ -497,7 +834,19 @@ impl Body<'_, '_> {
                 Some(Shape::Pointer(a, left) | Shape::Reference(a, _, left)),
                 Some(Shape::Pointer(b, right)),
             ) if !b || a => {
-                self.relate_raw_pointees((from, left), (to, right), source, diagnostic)?;
+                let (left, left_shape) = self.shape(left);
+                let (right, right_shape) = self.shape(right);
+                if left != right
+                    && let Some(target) = right.concrete()
+                    && matches!(
+                        (left_shape, right_shape),
+                        (Some(Shape::Object(..)), Some(Shape::Object(..)))
+                    )
+                {
+                    self.relate_object_storage(diagnostic, left, target, !b)?;
+                } else {
+                    self.relate_raw_pointees((from, left), (to, right), source, diagnostic)?;
+                }
             }
             _ => {
                 return Err(self

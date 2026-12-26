@@ -131,7 +131,7 @@ impl Evaluation<'_, '_> {
             && !backing
                 .is_some_and(|root| root.is_static() || matches!(root, LocationRoot::Local(_)))
             && let Some(ty) = place.ty
-            && self.has_interior_mutability(ty)
+            && self.value_has_interior_mutability(ty, place.value)
         {
             return Err(self.checker.error(
                 root,
@@ -178,7 +178,7 @@ impl Evaluation<'_, '_> {
                     if let Some(ty) = referent.ty {
                         pending.push((ty, referent.value, capture));
                     }
-                    referent.writable && pointer
+                    (referent.writable || place.writable) && pointer
                 }
             }
         } else {

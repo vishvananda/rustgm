@@ -25,6 +25,10 @@ impl Attributes {
         self.pending.insert(site, (offset, handler)).is_none()
     }
 
+    pub(super) fn remove(&mut self, site: Site) {
+        self.pending.remove(&site);
+    }
+
     pub(super) fn item(&mut self, site: Site, module: ModuleId, lexical: Snapshot) {
         let Some((offset, handler)) = self.pending.remove(&site) else {
             return;

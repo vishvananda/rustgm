@@ -61,10 +61,11 @@ pub enum LintKind {
     NonCamelCaseTypes,
     LongRunningConstEval,
     PrivateBounds,
+    SemicolonInExpressionsFromMacros,
 }
 
 impl LintKind {
-    const ALL: [Self; 35] = [
+    const ALL: [Self; 36] = [
         Self::UnusedAttributes,
         Self::UnusedMustUse,
         Self::MisplacedDiagnostic,
@@ -100,6 +101,7 @@ impl LintKind {
         Self::NonCamelCaseTypes,
         Self::LongRunningConstEval,
         Self::PrivateBounds,
+        Self::SemicolonInExpressionsFromMacros,
     ];
 
     /// Name used by the lint attributes and the diagnostic stream.
@@ -141,6 +143,7 @@ impl LintKind {
             Self::LongRunningConstEval => "long_running_const_eval",
             Self::DangerousImplicitAutorefs => "dangerous_implicit_autorefs",
             Self::PrivateBounds => "private_bounds",
+            Self::SemicolonInExpressionsFromMacros => "semicolon_in_expressions_from_macros",
         }
     }
 
@@ -171,8 +174,10 @@ impl LintKind {
                                 | Self::NonCamelCaseTypes
                                 | Self::LongRunningConstEval
                                 | Self::PrivateBounds
+                                | Self::SemicolonInExpressionsFromMacros
                         )
                 }
+                "future_incompatible" => self == Self::SemicolonInExpressionsFromMacros,
                 "nonstandard_style" | "bad_style" => self == Self::NonCamelCaseTypes,
                 "unused" => matches!(
                     self,
@@ -472,6 +477,22 @@ impl Attributes {
                 LintKind::DuplicateMacroAttributes,
                 levels,
                 "duplicated test attribute",
+            )?;
+        }
+        for &(file, at) in &graph
+            .expansion
+            .as_ref()
+            .ok_or(Missing("macro expansion state"))?
+            .expression_macro_semicolons
+        {
+            let levels = result.levels_at(graph, file, at);
+            result.lint(
+                graph,
+                file,
+                at,
+                LintKind::SemicolonInExpressionsFromMacros,
+                levels,
+                "trailing semicolon in macro used in expression position",
             )?;
         }
         result.check_deprecation(graph)?;

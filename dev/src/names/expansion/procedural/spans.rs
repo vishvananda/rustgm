@@ -1,6 +1,6 @@
 use super::{
-    Bridge, Context, Expanded, FileId, HashMap, LineIndex, Location, NameId, Span, builtins, io,
-    wire,
+    Bridge, Context, Expanded, FileId, Graph, HashMap, LineIndex, Location, NameId, Span, builtins,
+    io, wire,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -17,14 +17,16 @@ pub(super) struct Place {
     pub(super) span: Span,
     pub(super) hygiene: Hygiene,
     pub(super) ancestor: Context,
+    pub(super) edition: crate::edition::Edition,
 }
 
 impl Place {
-    pub(super) fn in_source(expansion: &Expanded, file: FileId, span: Span) -> Self {
+    pub(super) fn in_source(graph: &Graph, expansion: &Expanded, file: FileId, span: Span) -> Self {
         let location = Location {
             file,
             offset: span.start,
         };
+        let edition = expansion.origin_edition(graph, location);
         let (start, ancestor) = expansion.physical(location);
         let end = if span.start < span.end {
             // The end of a synthesized token can cover more source than
@@ -62,6 +64,7 @@ impl Place {
             },
             hygiene: Hygiene::Inherited(expansion.context_at(location)),
             ancestor,
+            edition,
         }
     }
 
@@ -77,12 +80,14 @@ pub(super) struct SpanTable {
 
 impl SpanTable {
     pub(super) fn new(
+        graph: &Graph,
         expansion: &Expanded,
         file: FileId,
         invocation: Span,
         definition: Span,
+        macro_edition: crate::edition::Edition,
     ) -> Self {
-        let call = Place::in_source(expansion, file, invocation);
+        let call = Place::in_source(graph, expansion, file, invocation);
         let call_hygiene = match call.hygiene {
             Hygiene::Inherited(context) | Hygiene::CallSite(context) => Hygiene::CallSite(context),
             other => other,
@@ -93,13 +98,16 @@ impl SpanTable {
                 span: definition,
                 hygiene: Hygiene::Definition,
                 ancestor: 0,
+                edition: macro_edition,
             },
             Place {
                 hygiene: call_hygiene,
+                edition: macro_edition,
                 ..call
             },
             Place {
                 hygiene: Hygiene::Mixed,
+                edition: macro_edition,
                 ..call
             },
         ];
@@ -151,6 +159,9 @@ impl Bridge<'_> {
             SOURCE => {
                 place.hygiene = Hygiene::Inherited(0);
                 place.ancestor = 0;
+                if let Some(file) = place.file {
+                    place.edition = self.graph.modules.file(file).source.edition();
+                }
                 reply.word(self.spans.push(place));
             }
             BYTE_RANGE => {
@@ -187,8 +198,10 @@ impl Bridge<'_> {
             SOURCE_TEXT => reply.optional_text(self.source_text(place)),
             JOIN => {
                 let other = self.spans.get(frame.word()?)?;
-                let joined =
-                    (place.file == other.file && place.hygiene == other.hygiene).then(|| {
+                let joined = (place.file == other.file
+                    && place.hygiene == other.hygiene
+                    && place.edition == other.edition)
+                    .then(|| {
                         place.span.start = place.span.start.min(other.span.start);
                         place.span.end = place.span.end.max(other.span.end);
                         self.spans.push(place)
@@ -215,7 +228,9 @@ impl Bridge<'_> {
                 reply.optional_span(subspan);
             }
             RESOLVED_AT => {
-                place.hygiene = self.spans.get(frame.word()?)?.hygiene;
+                let other = self.spans.get(frame.word()?)?;
+                place.hygiene = other.hygiene;
+                place.edition = other.edition;
                 reply.word(self.spans.push(place));
             }
             _ => return Err(wire::invalid("unknown procedural macro callback")),

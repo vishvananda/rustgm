@@ -588,6 +588,11 @@ impl Assumptions {
             && !inherited.is_some_and(|caller| caller.contains(goal))
             && !checker.is_discriminant_application(goal)
             && !checker.is_pointee_application(goal)
+            && !self.proves_quantified_parent(checker, source, goal, None)?
+            && !match inherited {
+                Some(caller) => caller.proves_quantified_parent(checker, source, goal, None)?,
+                None => false,
+            }
         {
             return Ok(false);
         }
@@ -785,6 +790,7 @@ impl Assumptions {
         if !self.contains(goal)
             && !checker.is_discriminant_application(goal)
             && !checker.is_pointee_application(goal)
+            && !self.proves_quantified_parent(checker, source, goal, None)?
         {
             if !matches!(checker.typed.types.get(goal.subject), Shape::Opaque(..)) {
                 return Ok(None);

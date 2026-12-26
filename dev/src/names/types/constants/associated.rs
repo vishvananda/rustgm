@@ -193,6 +193,21 @@ impl Values {
         ))
     }
 
+    pub(super) fn retained_values(&self) -> impl Iterator<Item = TypedValue> + '_ {
+        self.expressions
+            .values()
+            .filter_map(|&(id, ty)| {
+                let value = self.instances[id as usize].value?;
+                Some(TypedValue { ty, value })
+            })
+            .chain(self.instances.iter().filter_map(|entry| {
+                Some(TypedValue {
+                    ty: entry.inspection_type?,
+                    value: entry.value?,
+                })
+            }))
+    }
+
     fn release_queries(&mut self) {
         self.by_selection = HashMap::default();
         self.active = Vec::new();
@@ -224,6 +239,7 @@ impl Checker<'_> {
                 })
                 .collect()
         });
+        let mut added = Vec::new();
         for demand in &instances.constant_demands[first..] {
             let scope = evaluation.replay_scope(demand.source);
             let id = evaluation.associated_id(demand.dispatch, scope);
@@ -237,6 +253,10 @@ impl Checker<'_> {
                 .tasks
                 .push(Task::Associated(id, Some(body), scope));
             let value = evaluation.evaluate_tasks(demand.source, false)?;
+            added.push(TypedValue {
+                ty: demand.ty,
+                value,
+            });
             if matches!(
                 value,
                 Value::Function(_)
@@ -264,6 +284,7 @@ impl Checker<'_> {
         data.associated = evaluation.associated_values.take();
         drop(evaluation);
         self.typed.data = Some(data);
+        self.prepare_constant_values(&added)?;
         Ok(())
     }
 

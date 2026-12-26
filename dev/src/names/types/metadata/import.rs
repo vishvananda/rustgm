@@ -15,6 +15,8 @@ pub(in crate::names::types) struct ImportWork<'a> {
     inputs: &'a MetadataInputs,
     proof_regions: bool,
     types: Vec<cache::TypeCache>,
+    linked: Vec<bool>,
+    dependencies: Vec<Box<[usize]>>,
     nominal_indices: HashMap<DefId, u32>,
     pending: Vec<DefId>,
     pub(super) demanded: cache::Demanded,
@@ -39,6 +41,7 @@ pub(in crate::names::types) struct ImportWork<'a> {
 
 impl<'a> ImportWork<'a> {
     pub(super) fn register_builtin_nominals(&mut self, graph: &Graph, typed: &TypedCrate) {
+        self.init_linked_crates(graph);
         let ordering = graph
             .atomic_ordering
             .as_ref()
@@ -67,14 +70,13 @@ impl<'a> ImportWork<'a> {
     }
 
     pub(super) fn new(inputs: &'a MetadataInputs, proof_regions: bool) -> Self {
+        let count = inputs.artifacts().len();
         Self {
             inputs,
             proof_regions,
-            types: inputs
-                .artifacts()
-                .iter()
-                .map(|_| cache::TypeCache::default())
-                .collect(),
+            types: (0..count).map(|_| cache::TypeCache::default()).collect(),
+            linked: vec![false; count],
+            dependencies: Vec::new(),
             nominal_indices: HashMap::default(),
             pending: Vec::new(),
             demanded: cache::Demanded::default(),
@@ -98,9 +100,98 @@ impl<'a> ImportWork<'a> {
         }
     }
 
+    fn init_linked_crates(&mut self, graph: &Graph) {
+        use crate::names::Origin;
+
+        let artifacts = self.inputs.artifacts();
+        self.dependencies = artifacts
+            .iter()
+            .map(|artifact| {
+                let mut deps = Vec::new();
+                for dep in 1u32.. {
+                    let Ok(root) = self.inputs.reference(
+                        graph,
+                        artifact,
+                        ItemRef {
+                            krate: dep,
+                            ordinal: 0,
+                        },
+                    ) else {
+                        break;
+                    };
+                    if let Some((index, _)) = self.inputs.locate(root) {
+                        deps.push(index);
+                    }
+                }
+                deps.into_boxed_slice()
+            })
+            .collect();
+        for (index, artifact) in artifacts.iter().enumerate() {
+            if artifact.is_source_provider() {
+                self.mark_linked(index);
+            }
+        }
+        if !graph.modules.no_std
+            && let Some(name) = graph.names.find("std")
+            && let Some(&root) = graph.extern_aliases.get(&name)
+            && let Some((index, _)) = self.inputs.locate(root)
+        {
+            self.mark_linked(index);
+        }
+        for &target in graph.extern_targets.values() {
+            if let Some((index, _)) = self.inputs.locate(target) {
+                self.mark_linked(index);
+            }
+        }
+        for (_, def) in graph
+            .imports
+            .iter()
+            .flat_map(crate::names::imports::Import::resolved_targets)
+        {
+            if let Some((index, _)) = self.inputs.locate(def) {
+                self.mark_linked(index);
+            }
+        }
+        for slot in &graph.slots {
+            if let Some(binding) = slot.binding
+                && !matches!(binding.origin, Origin::Direct)
+                && let Some((index, _)) = self.inputs.locate(binding.def)
+            {
+                self.mark_linked(index);
+            }
+        }
+    }
+
+    fn mark_linked(&mut self, start: usize) {
+        if self.linked.get(start).copied().unwrap_or(true) {
+            return;
+        }
+        let mut stack = vec![start];
+        while let Some(krate) = stack.pop() {
+            if self.linked[krate] {
+                continue;
+            }
+            self.linked[krate] = true;
+            if let Some(deps) = self.dependencies.get(krate) {
+                for &dep in deps {
+                    if !self.linked[dep] {
+                        stack.push(dep);
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn is_linked(&self, krate: usize) -> bool {
+        self.linked.get(krate).copied().unwrap_or(false)
+    }
+
     pub(super) fn demand(&mut self, def: DefId) {
-        if self.inputs.locate(def).is_some() && self.demanded.insert(def) {
-            self.pending.push(def);
+        if let Some((krate, _)) = self.inputs.locate(def) {
+            self.mark_linked(krate);
+            if self.demanded.insert(def) {
+                self.pending.push(def);
+            }
         }
     }
 

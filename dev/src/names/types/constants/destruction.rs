@@ -287,7 +287,12 @@ impl Evaluation<'_, '_> {
                 let variant = if declaration.is_enum {
                     match self.pattern_place_value(place, source)? {
                         Value::Variant(variant) => variant,
-                        value => self.products.variant(value),
+                        value => self.products.variant(value).ok_or_else(|| {
+                            self.checker.error(
+                                source,
+                                "constant destruction requires concrete owned storage",
+                            )
+                        })?,
                     }
                 } else {
                     declaration.variants.start

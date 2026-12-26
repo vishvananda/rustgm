@@ -1,6 +1,6 @@
 use super::{
     AggregateOp, Evaluation, IntType, LocationRoot, Operation, Place, PointerAddress, Primitive,
-    RawPlace, Result, Shape, Site, Syntax, Task, TypeId, UnaryOp, Value,
+    RawPlace, Result, Shape, Site, Syntax, Task, TypeId, TypedCrate, UnaryOp, Value, query,
 };
 
 impl Evaluation<'_, '_> {
@@ -238,7 +238,10 @@ impl Evaluation<'_, '_> {
         }
     }
 
-    pub(super) fn project_raw_alignment(&mut self, place: &mut Place) -> Result<()> {
+    pub(in crate::names::types::constants) fn project_raw_alignment(
+        &mut self,
+        place: &mut Place,
+    ) -> Result<()> {
         if place.raw == RawPlace::Direct {
             place.raw = if self.raw_place_is_aligned(*place)? {
                 RawPlace::Derived
@@ -261,33 +264,58 @@ impl Evaluation<'_, '_> {
         let AggregateOp::Field(field) = selection else {
             return Ok(false);
         };
-        let typed = &self.checker.typed;
-        let viewed = match place.ty.map(|ty| typed.types.get(ty)) {
-            Some(Shape::Aggregate(_, nominal, ..)) => !typed
-                .aggregates
-                .variants(nominal)
-                .iter()
-                .any(|variant| variant.fields.contains(&field)),
-            Some(_) => true,
-            None => !matches!(place.value, Value::Product(_)),
-        };
-        if !viewed {
+        if !is_viewed_field(&self.checker.typed, *place, field) {
             return Ok(false);
         }
         let Syntax::Field(base, _) = self.checker.syntax(site) else {
             return Ok(false);
         };
-        let mut owner = self.specialized_constant_type(site.child(base))?;
-        let typed = &self.checker.typed;
-        while let Shape::Reference(_, _, target) = typed.types.get(owner) {
+        let owner = self.specialized_constant_type(site.child(base))?;
+        self.project_viewed_field_owner(site, place, owner, selection)
+    }
+
+    pub(in crate::names::types::constants) fn project_viewed_field_owner(
+        &mut self,
+        site: Site,
+        place: &mut Place,
+        mut owner: TypeId,
+        selection: AggregateOp,
+    ) -> Result<bool> {
+        let AggregateOp::Field(field) = selection else {
+            return Ok(false);
+        };
+        if !is_viewed_field(&self.checker.typed, *place, field) {
+            return Ok(false);
+        }
+        while let Shape::Reference(_, _, target) = self.checker.typed.types.get(owner) {
             owner = target;
         }
+        if !self.checker.typed.types.has_parameters(owner) {
+            match &mut self.checker {
+                query::Access::Query(checker) => {
+                    checker.require_const_type_properties(owner)?;
+                    checker.prepare_storage_use(owner)?;
+                }
+                query::Access::Complete(checker) => {
+                    checker.prepare_storage_use(owner)?;
+                    if !checker.storage_use_prepared(owner)
+                        && let Shape::Aggregate(_, id, ..) = checker.typed.types.get(owner)
+                        && checker.typed.aggregates.nominals[id as usize].projected_fields
+                    {
+                        checker.prepare_storage_fields(owner)?;
+                    }
+                }
+                query::Access::Read(_) => {}
+            }
+        }
+        let typed = &self.checker.typed;
         if typed.types.sized(owner) {
             return Ok(false);
         }
         if typed
             .transparent_field(owner)
             .is_some_and(|(selected, _)| selected == field)
+            || is_transparent_unsized_tail(typed, owner, field)
         {
             return Ok(true);
         }
@@ -354,4 +382,38 @@ impl Evaluation<'_, '_> {
         }
         self.check_raw_access_alignment(place, site, "constant raw pointer write is unaligned")
     }
+}
+
+fn is_viewed_field(typed: &TypedCrate, place: Place, field: u32) -> bool {
+    match place.ty.map(|ty| typed.types.get(ty)) {
+        Some(Shape::Aggregate(_, nominal, ..)) => !typed
+            .aggregates
+            .variants(nominal)
+            .iter()
+            .any(|variant| variant.fields.contains(&field)),
+        Some(_) => true,
+        None => !matches!(place.value, Value::Product(_)),
+    }
+}
+
+pub(super) fn is_transparent_unsized_tail(typed: &TypedCrate, owner: TypeId, field: u32) -> bool {
+    if typed.types.sized(owner) {
+        return false;
+    }
+    let Shape::Aggregate(_, nominal, ..) = typed.types.get(owner) else {
+        return false;
+    };
+    let record = &typed.aggregates.nominals[nominal as usize];
+    if !record.repr.transparent
+        || record.repr.align != 0
+        || record.repr.packed != 0
+        || record.is_enum
+        || record.is_union
+    {
+        return false;
+    }
+    let [variant] = typed.aggregates.variants(nominal) else {
+        return false;
+    };
+    !variant.fields.is_empty() && variant.fields.end - 1 == field
 }

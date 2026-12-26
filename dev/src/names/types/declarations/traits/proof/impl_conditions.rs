@@ -1,8 +1,10 @@
 use super::{
     Application, Argument, Assumptions, CLONE, COPY, Checker, ConditionSite, Conditions,
-    ConstArgument, DefId, Goal, GoalOrigin, Head, Predicate, Region, Result, Shape, Site, Terms,
-    TraitProof, TypeId, Types, cap_holds, complete_projection_arguments, parameter_capabilities,
-    regions, replace_region, resolve_condition_type, retain_condition_shape, retain_outlives_shape,
+    ConstArgument, DefId, DeferredProjection, Failure, Goal, GoalOrigin, HashSet, Head, NonZeroU32,
+    Outcome, Predicate, Region, Relation, Result, Shape, Site, Term, Terms, TraitProof, TypeId,
+    TypedCrate, Types, cap_holds, complete_projection_arguments, instantiate_with_projections,
+    parameter_capabilities, regions, replace_region, resolve_condition_type,
+    retain_condition_shape, retain_outlives_shape,
 };
 
 use crate::names::types::declarations::traits::ProofContext;
@@ -78,6 +80,7 @@ impl TraitProof {
         )? {
             return Ok(Conditions::Rejected(None));
         }
+        let open_before = Self::open_argument_count(terms, arguments);
         proved.sort_unstable();
         for index in premise_order(checker, owner, &condition_site) {
             let (_, predicate) = checker.owner_predicates(owner)[index];
@@ -161,11 +164,11 @@ impl TraitProof {
         // Report completed sibling proofs in stack order. Their witness
         // slots and each child's own equation order remain unchanged.
         self.equalities[sibling_equalities..].reverse();
-        match self.settle_condition_arguments(
+        match self.settle_and_infer_condition_arguments(
             (checker, source, terms),
             assumptions,
-            owner,
-            arguments,
+            (owner, lifetimes, arguments),
+            open_before,
             inspect_conditions.then_some(&mut condition_types),
         )? {
             Conditions::Complete => {}
@@ -180,22 +183,13 @@ impl TraitProof {
                 Predicate::Trait(_) => {}
                 Predicate::ForAll(id) => {
                     if !complete {
-                        if let ConditionSite::Implementation { goal, probing, .. } = condition_site
-                            && self.impossible_pending_premise(
-                                (checker, source, terms),
-                                assumptions,
-                                (
-                                    id,
-                                    matches!(goal.origin, Some(GoalOrigin::MethodProbe)),
-                                    probing,
-                                ),
-                                environment,
-                                &mut condition_types,
-                            )?
-                        {
-                            return Ok(Conditions::Rejected(None));
-                        }
-                        return Ok(Conditions::Pending);
+                        return self.check_pending_quantified_premises(
+                            (checker, source, terms),
+                            assumptions,
+                            (&condition_site, index),
+                            environment,
+                            &mut condition_types,
+                        );
                     }
                     let result = self.check_condition_clause(
                         (checker, source, terms),
@@ -279,6 +273,502 @@ impl TraitProof {
         } else {
             Conditions::Pending
         })
+    }
+
+    fn check_pending_quantified_premises(
+        &mut self,
+        (checker, source, terms): ProofContext<'_, '_>,
+        assumptions: &Assumptions,
+        (condition_site, start): (&ConditionSite<'_>, usize),
+        environment: (DefId, &[Region], &[Argument]),
+        substitute: &mut regions::substitute::Substituter,
+    ) -> Result<Conditions> {
+        let (owner, _, _) = environment;
+        let len = checker.owner_predicates(owner).len();
+        let (lookup, probing, allow_inference) = match *condition_site {
+            ConditionSite::Implementation { goal, probing, .. } => {
+                let lookup = matches!(goal.origin, Some(GoalOrigin::MethodProbe));
+                (lookup, probing, !probing && !lookup && checker.for_lowir)
+            }
+            ConditionSite::ProjectionPremises => (false, false, checker.for_lowir),
+            _ => return Ok(Conditions::Pending),
+        };
+        for index in start..len {
+            let Predicate::ForAll(id) = checker.owner_predicates(owner)[index].1 else {
+                continue;
+            };
+            if matches!(condition_site, ConditionSite::Implementation { .. })
+                && self.impossible_pending_premise(
+                    (checker, source, terms),
+                    assumptions,
+                    (id, lookup, probing),
+                    environment,
+                    substitute,
+                )?
+            {
+                return Ok(Conditions::Rejected(None));
+            }
+            if allow_inference {
+                self.infer_pending_quantified_premise(
+                    (checker, source, terms),
+                    assumptions,
+                    id,
+                    environment,
+                    substitute,
+                )?;
+            }
+        }
+        Ok(Conditions::Pending)
+    }
+
+    // A higher-ranked premise such as `for<'a> &'a T: Trait<'a, U>` may be the
+    // only constraint determining an open impl parameter `U` (for example in
+    // `IntoDynElement`). Open its bound lifetimes with fresh sentinels to infer
+    // non-escaping type or const bindings while keeping the full higher-ranked
+    // proof pending until all impl arguments settle.
+    fn infer_pending_quantified_premise(
+        &self,
+        (checker, source, terms): ProofContext<'_, '_>,
+        assumptions: &Assumptions,
+        id: regions::quantified::Id,
+        (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),
+        substitute: &mut regions::substitute::Substituter,
+    ) -> Result<()> {
+        let mut clause = checker.typed.quantified(id);
+        if clause.regions == 0 || !matches!(clause.predicate, Predicate::Trait(_)) {
+            return Ok(());
+        }
+        let mut walk = regions::types::Walk::default();
+        let Some(sentinel) = Self::quantified_inference_sentinel(
+            &checker.typed,
+            terms,
+            &mut walk,
+            (self.next_witness, lifetimes, arguments),
+            clause.regions,
+        ) else {
+            return Ok(());
+        };
+        let mut inline = [Region::Erased; 4];
+        let mut wide = Vec::new();
+        let opened_regions = if (clause.regions as usize) <= inline.len() {
+            &mut inline[..clause.regions as usize]
+        } else {
+            wide.resize(clause.regions as usize, Region::Erased);
+            wide.as_mut_slice()
+        };
+        for (slot, offset) in opened_regions.iter_mut().zip(0..clause.regions) {
+            let Some(slot_id) = sentinel.checked_add(offset).and_then(NonZeroU32::new) else {
+                return Ok(());
+            };
+            *slot = Region::Pending(slot_id);
+        }
+        let mark = terms.checkpoint();
+        let types_mark = checker.typed.types.checkpoint();
+        let revision = checker.type_publication_revision();
+        let result = (|| -> Result<bool> {
+            clause.substitute_outer(&mut checker.typed.types, substitute, lifetimes);
+            let Predicate::Trait(opened) =
+                clause.open(&mut checker.typed.types, substitute, opened_regions)
+            else {
+                return Ok(false);
+            };
+            let mut solver = Self {
+                depth: self.depth.saturating_add(1),
+                ..Self::default()
+            };
+            let has_projection = opened.contains_projection(&checker.typed.types);
+            let mut projections = Vec::new();
+            let mut goal = instantiate_with_projections(
+                checker,
+                source,
+                terms,
+                opened,
+                Some(owner),
+                (&[], arguments),
+                (None, has_projection.then_some(&mut projections)),
+            )?;
+            let collected = !projections.is_empty();
+            if collected
+                && !solver.normalize_quantified_inference_projections(
+                    (checker, source, terms),
+                    assumptions,
+                    projections,
+                    (sentinel, None, &mut walk),
+                )?
+            {
+                return Ok(false);
+            }
+            if has_projection
+                && !Self::normalize_quantified_inference_goal(
+                    (checker, source, terms),
+                    assumptions,
+                    (opened, &mut goal),
+                    (sentinel, collected, &mut solver, &mut walk),
+                )?
+            {
+                return Ok(false);
+            }
+            if goal
+                .resolve(&mut checker.typed.types, terms)
+                .map_err(|failure| checker.error(source, failure.message()))?
+                .is_some()
+            {
+                return Ok(false);
+            }
+            let outcome = solver.prove(checker, source, terms, assumptions, &goal, None)?;
+            Ok(matches!(outcome, Outcome::Proven(_) | Outcome::Partial)
+                && !terms.preserves_bindings(&mark)
+                && !Self::arguments_contain_sentinel(
+                    &checker.typed,
+                    terms,
+                    &mut walk,
+                    arguments,
+                    sentinel,
+                ))
+        })();
+        let keep = matches!(result, Ok(true));
+        terms.resolve_checkpoint(mark, keep);
+        if !keep && revision == checker.type_publication_revision() {
+            checker.typed.types.rewind(types_mark);
+        }
+        result?;
+        Ok(())
+    }
+
+    pub(in crate::names::types) fn normalize_quantified_inference_projections(
+        &mut self,
+        (checker, source, terms): ProofContext<'_, '_>,
+        assumptions: &Assumptions,
+        projections: Vec<DeferredProjection>,
+        (sentinel, end_witness, walk): (u32, Option<NonZeroU32>, &mut regions::types::Walk),
+    ) -> Result<bool> {
+        for request in projections {
+            if request.depth != 0 {
+                return Ok(false);
+            }
+            let goal = Goal {
+                definition: checker.typed.types.declaring_trait(request.member),
+                subject: request.subject,
+                lifetimes: request.regions,
+                arguments: request.arguments,
+                assumption_only: false,
+                origin: None,
+            };
+            let Some(application) = goal
+                .resolve(&mut checker.typed.types, terms)
+                .map_err(|failure| checker.error(source, failure.message()))?
+            else {
+                return Ok(false);
+            };
+            let projection = if let Some(family) = request.family.as_deref() {
+                let Some(family) = family
+                    .resolve(&mut checker.typed.types, terms)
+                    .map_err(|failure| checker.error(source, failure.message()))?
+                else {
+                    return Ok(false);
+                };
+                checker.family_projection(request.member, application, family)
+            } else {
+                checker
+                    .typed
+                    .types
+                    .intern(application.projection(request.member))
+            };
+            if checker.typed.types.has_regions(projection)
+                && (walk.any_free_region(
+                    &checker.typed,
+                    projection,
+                    |region| matches!(region, Region::Pending(id) if id.get() >= sentinel),
+                ) || walk.exhausted)
+            {
+                return Ok(false);
+            }
+            let normalized = if let Some(end_witness) = end_witness {
+                self.start_body();
+                self.normalize_required_type(
+                    checker,
+                    source,
+                    assumptions,
+                    projection,
+                    (end_witness, None, 0),
+                )?
+            } else {
+                self.normalize_constraint_type(checker, source, assumptions, projection)?
+            };
+            match terms.relate(
+                &checker.typed.types,
+                request.result,
+                normalized.into(),
+                Relation::TraitEqual,
+                true,
+            ) {
+                Ok(()) => {}
+                Err(Failure::Budget) => {
+                    return Err(checker.error(source, Failure::Budget.message()));
+                }
+                Err(_) => return Ok(false),
+            }
+        }
+        Ok(true)
+    }
+
+    fn normalize_quantified_inference_goal(
+        (checker, source, terms): ProofContext<'_, '_>,
+        assumptions: &Assumptions,
+        (opened, goal): (Application, &mut Goal),
+        (sentinel, collected, solver, walk): (u32, bool, &mut Self, &mut regions::types::Walk),
+    ) -> Result<bool> {
+        let mut normalize = |checker: &mut Checker<'_>,
+                             terms: &mut Terms,
+                             solver: &mut Self,
+                             template: TypeId,
+                             term: &mut Term|
+         -> Result<bool> {
+            let template_projected = checker.typed.types.contains_projection(template);
+            if collected && (!template_projected || checker.typed.types.has_parameters(template)) {
+                return Ok(true);
+            }
+            let Some(ty) = terms
+                .finish_known(&mut checker.typed.types, *term)
+                .map_err(|failure| checker.error(source, failure.message()))?
+            else {
+                return Ok(!template_projected);
+            };
+            if !checker.typed.types.contains_projection(ty) {
+                *term = ty.into();
+                return Ok(true);
+            }
+            if checker.typed.types.has_regions(ty)
+                && (walk.any_free_region(
+                    &checker.typed,
+                    ty,
+                    |region| matches!(region, Region::Pending(id) if id.get() >= sentinel),
+                ) || walk.exhausted)
+            {
+                return Ok(false);
+            }
+            let normalized = solver.normalize_constraint_type(checker, source, assumptions, ty)?;
+            *term = normalized.into();
+            Ok(true)
+        };
+        if !normalize(checker, terms, solver, opened.subject, &mut goal.subject)? {
+            return Ok(false);
+        }
+        let templates = checker.typed.types.arguments.get(opened.arguments).to_vec();
+        for (template, argument) in templates.into_iter().zip(&mut goal.arguments) {
+            if let (Argument::Type(template), Argument::Type(ty)) = (template, argument)
+                && !normalize(checker, terms, solver, template.resolved_type()?, ty)?
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn quantified_inference_sentinel(
+        typed: &TypedCrate,
+        terms: &Terms,
+        walk: &mut regions::types::Walk,
+        (witness, lifetimes, arguments): (Option<NonZeroU32>, &[Region], &[Argument]),
+        count: u32,
+    ) -> Option<u32> {
+        const SENTINEL_BASE: u32 = 0x4000_0000;
+        let mut max_pending = witness.map_or(0, NonZeroU32::get);
+        for &region in lifetimes {
+            if let Region::Pending(id) = region {
+                max_pending = max_pending.max(id.get());
+            }
+        }
+        let exhausted =
+            Self::visit_argument_regions(typed, terms, walk, arguments, &mut |region| {
+                if let Region::Pending(id) = region {
+                    max_pending = max_pending.max(id.get());
+                }
+                false
+            });
+        if exhausted {
+            return None;
+        }
+        let sentinel = max_pending.checked_add(1)?.max(SENTINEL_BASE);
+        sentinel.checked_add(count)?;
+        Some(sentinel)
+    }
+
+    pub(in crate::names::types) fn arguments_contain_sentinel(
+        typed: &TypedCrate,
+        terms: &Terms,
+        walk: &mut regions::types::Walk,
+        actuals: &[Argument],
+        sentinel: u32,
+    ) -> bool {
+        // Speculative quantified inference runs without body witnesses, so a
+        // higher-ranked callable opens its late-bound lifetimes to
+        // `Region::Erased`. Never commit erased or sentinel regions into the
+        // caller's open inference variables.
+        Self::visit_argument_regions(typed, terms, walk, actuals, &mut |region| {
+            region == Region::Erased
+                || matches!(region, Region::Pending(id) if id.get() >= sentinel)
+        })
+    }
+
+    fn visit_argument_regions(
+        typed: &TypedCrate,
+        terms: &Terms,
+        walk: &mut regions::types::Walk,
+        actuals: &[Argument],
+        visit: &mut impl FnMut(Region) -> bool,
+    ) -> bool {
+        let mut work: Vec<Term> = actuals
+            .iter()
+            .filter_map(|argument| match *argument {
+                Argument::Type(ty) => Some(ty),
+                Argument::Const(_) => None,
+            })
+            .collect();
+        let mut seen = HashSet::default();
+        let push_type_args = |work: &mut Vec<Term>, arguments: &[Argument]| {
+            for argument in arguments {
+                if let Argument::Type(ty) = *argument {
+                    work.push(ty);
+                }
+            }
+        };
+        let store = &typed.types;
+        while let Some(term) = work.pop() {
+            let term = terms.find_root(term);
+            if !seen.insert(term) {
+                continue;
+            }
+            if let Some(ty) = term.concrete() {
+                if store.has_regions(ty)
+                    && (walk.any_free_region(typed, ty, &mut *visit) || walk.exhausted)
+                {
+                    return true;
+                }
+                continue;
+            }
+            if let Some(bounds) = terms.object_bound_terms(store, term) {
+                for (bound, arguments) in bounds {
+                    if let Some(inputs) = bound.inputs()
+                        && store
+                            .region_lists
+                            .get(inputs.lifetimes)
+                            .iter()
+                            .copied()
+                            .any(&mut *visit)
+                    {
+                        return true;
+                    }
+                    if let crate::names::types::store::ObjectBound::SelfOutlives(region) = bound
+                        && visit(region)
+                    {
+                        return true;
+                    }
+                    if let Some(result) = bound.result() {
+                        work.push(result);
+                    }
+                    push_type_args(&mut work, arguments);
+                }
+                continue;
+            }
+            let Some(shape) = terms.shape(store, term) else {
+                continue;
+            };
+            match shape {
+                Shape::Reference(_, region, referent) => {
+                    if visit(region) {
+                        return true;
+                    }
+                    work.push(referent);
+                }
+                Shape::Aggregate(_, _, regions, args)
+                | Shape::Opaque(_, _, regions, args)
+                | Shape::Future(_, regions, args) => {
+                    if store
+                        .region_lists
+                        .get(regions)
+                        .iter()
+                        .copied()
+                        .any(&mut *visit)
+                    {
+                        return true;
+                    }
+                    push_type_args(&mut work, terms.item_arguments(store, term, args));
+                }
+                Shape::Item(_, signature, args, regions) => {
+                    if store
+                        .region_lists
+                        .get(regions)
+                        .iter()
+                        .copied()
+                        .any(&mut *visit)
+                    {
+                        return true;
+                    }
+                    work.push(signature);
+                    push_type_args(&mut work, terms.item_arguments(store, term, args));
+                }
+                Shape::Closure(_, signature, args, environment) => {
+                    work.push(signature);
+                    work.push(environment);
+                    push_type_args(&mut work, terms.item_arguments(store, term, args));
+                }
+                Shape::Generator(_, signature, args) => {
+                    work.push(signature);
+                    push_type_args(&mut work, terms.item_arguments(store, term, args));
+                }
+                Shape::Coroutine(_, args) => {
+                    push_type_args(&mut work, terms.item_arguments(store, term, args));
+                }
+                Shape::Projection(_, subject, regions, args) => {
+                    let (family_regions, family_args) = store.arguments.family_arguments(args);
+                    if store
+                        .region_lists
+                        .get(regions)
+                        .iter()
+                        .copied()
+                        .any(&mut *visit)
+                        || store
+                            .region_lists
+                            .get(family_regions)
+                            .iter()
+                            .copied()
+                            .any(&mut *visit)
+                    {
+                        return true;
+                    }
+                    work.push(subject);
+                    push_type_args(&mut work, terms.item_arguments(store, term, args));
+                    push_type_args(&mut work, store.arguments.get(family_args));
+                }
+                Shape::Tuple(list) => {
+                    for index in 0..terms.list_len(store, term, list) {
+                        work.push(terms.list_child(store, term, list, index));
+                    }
+                }
+                Shape::Function {
+                    parameters, result, ..
+                } => {
+                    work.push(result);
+                    for index in 0..terms.list_len(store, term, parameters) {
+                        work.push(terms.list_child(store, term, parameters, index));
+                    }
+                }
+                Shape::Array(child, _)
+                | Shape::DependentArray(child, _)
+                | Shape::Pattern(child, _)
+                | Shape::Slice(child)
+                | Shape::Pointer(_, child) => {
+                    work.push(child);
+                }
+                Shape::Never
+                | Shape::Foreign(_)
+                | Shape::Primitive(_)
+                | Shape::Parameter(..)
+                | Shape::Object(..) => {}
+            }
+        }
+        false
     }
 
     // A missing trait on a fixed receiver can rule out an impl even
@@ -732,6 +1222,68 @@ impl TraitProof {
         }
         self.requirements.push(Predicate::Type(ty, region));
         Ok(true)
+    }
+
+    fn open_argument_count(terms: &mut Terms, arguments: &[Argument]) -> usize {
+        let mut open = 0;
+        for &argument in arguments {
+            let unresolved = match argument {
+                Argument::Type(ty) => terms.find_root(ty).concrete().is_none(),
+                Argument::Const(value) => {
+                    matches!(terms.const_root(value), ConstArgument::Infer(_))
+                }
+            };
+            open += usize::from(unresolved);
+        }
+        open
+    }
+
+    fn settle_and_infer_condition_arguments(
+        &mut self,
+        (checker, source, terms): ProofContext<'_, '_>,
+        assumptions: &Assumptions,
+        (owner, lifetimes, arguments): (DefId, &[Region], &mut [Argument]),
+        open_before: usize,
+        mut condition_types: Option<&mut regions::substitute::Substituter>,
+    ) -> Result<Conditions> {
+        let first = self.settle_condition_arguments(
+            (checker, source, terms),
+            assumptions,
+            owner,
+            arguments,
+            condition_types.as_deref_mut(),
+        )?;
+        if !matches!(first, Conditions::Pending)
+            || Self::open_argument_count(terms, arguments) >= open_before
+        {
+            return Ok(first);
+        }
+        // A trait premise (such as `F: FnMut<(I,)>`) may have just fixed an
+        // input parameter needed by a sibling projection equality (such as
+        // `<F as FnOnce<(I,)>>::Output == Wrap<O>`). Re-run input inference
+        // once before checking remaining conditions.
+        let mark = terms.checkpoint();
+        let compatible = Self::infer_condition_inputs(
+            (checker, source, terms),
+            assumptions,
+            (owner, lifetimes, arguments),
+        );
+        let keep = matches!(compatible, Ok(true));
+        let unchanged = keep && terms.preserves_bindings(&mark);
+        terms.resolve_checkpoint(mark, keep);
+        if !compatible? {
+            return Ok(Conditions::Rejected(None));
+        }
+        if unchanged {
+            return Ok(first);
+        }
+        self.settle_condition_arguments(
+            (checker, source, terms),
+            assumptions,
+            owner,
+            arguments,
+            condition_types,
+        )
     }
 
     fn settle_condition_arguments(

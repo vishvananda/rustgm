@@ -506,12 +506,14 @@ fn referent(outer: u8, mutable: bool) -> u8 {
 }
 
 pub(super) fn compose(outer: u8, inner: u8) -> u8 {
-    let mut result = 0;
-    if outer & COVARIANT != 0 {
-        result |= inner;
+    // Match rustc's variance transformation (RFC 738): an invariant outer
+    // context forces invariance even when the inner parameter starts
+    // bivariant (e.g. recursive Self inside a projection or *mut Self),
+    // while a bivariant outer context stays bivariant.
+    match outer {
+        0 => 0,
+        COVARIANT => inner,
+        CONTRAVARIANT => ((inner & COVARIANT) << 1) | ((inner & CONTRAVARIANT) >> 1),
+        _ => INVARIANT,
     }
-    if outer & CONTRAVARIANT != 0 {
-        result |= ((inner & COVARIANT) << 1) | ((inner & CONTRAVARIANT) >> 1);
-    }
-    result
 }

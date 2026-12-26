@@ -56,7 +56,7 @@ pub(crate) trait Hosts {
     /// An entry of any loaded host, including one loaded only because a
     /// dependency re-exports its macros.
     fn identity_entry(&self, identity: &str, name: &str, kind: Kind) -> Option<EntryKey>;
-    fn definition(&self, key: EntryKey) -> (&Path, Span);
+    fn definition(&self, key: EntryKey) -> (&Path, Span, crate::edition::Edition);
     fn helpers(&self, key: EntryKey) -> &[Box<str>];
     fn expand(
         &mut self,
