@@ -29,7 +29,7 @@
     {
       "id": "hosted-deferred-closure-captures",
       "files": {
-        "tests/spec/hosted-deferred-closure-captures/main.rs": "7d22718cd8da65458bb336d1b827cdabf0ae36a2f02b21f271aa4751bd147292"
+        "tests/spec/hosted-deferred-closure-captures/main.rs": "72e2d236701c46e0a9916ef4dd96330e10b175bc909f61397d3732ab47fa40e2"
       }
     }
   ]

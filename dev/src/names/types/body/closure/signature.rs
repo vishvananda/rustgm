@@ -2277,10 +2277,13 @@ impl Body<'_, '_> {
         } else {
             result
         };
+        let (expected_root, expected_shape) = self.shape(expected);
         if binders == 0
             && self.checker.for_lowir
             && self.checker.flow.regions
-            && self.shape(expected).1.is_none()
+            && expected_shape.is_none()
+            && !self.scratch.terms.is_captured_input(expected_root)
+            && !self.scratch.terms.is_enclosing_frame_term(expected_root)
             && match self.shape(result).1 {
                 Some(Shape::Reference(false, region, _)) if region != Region::Erased => true,
                 Some(shape @ Shape::Aggregate(..)) => {

@@ -36,6 +36,19 @@ impl Terms {
         )
     }
 
+    pub(in crate::names::types) fn is_enclosing_frame_term(&self, term: Term) -> bool {
+        let root = self.find_root(term);
+        if root.concrete().is_some() || self.frame.first_local == 0 {
+            return false;
+        }
+        root.0 < self.frame.first_local
+            || self
+                .frame
+                .previous
+                .get()
+                .is_some_and(|changes| changes.keys().any(|&outer| self.find_root(outer) == root))
+    }
+
     /// Include the bindings the body made outside its contextual signature.
     /// A speculative binding that was rolled back has no link to export.
     pub(in crate::names::types) fn include_creator_bindings(&self, holes: &mut Vec<Term>) {

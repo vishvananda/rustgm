@@ -193,6 +193,24 @@ fn flat_map_nested<'i>(input: &mut &'i str) -> Result<usize, InputError<&'i str>
     make(3).parse_next(input)
 }
 
+// 6. Inner closure filling an enclosing closure's captured Option<Result<_, &'static str>>
+// must not freshen 'static into a child-closure-local region variable.
+fn run_lazy_capture(mut f: impl FnMut(u32) -> Result<u32, &'static str>) -> Result<u32, &'static str> {
+    f(7)
+}
+fn lazy_capture_lookup(seed: u32) -> Result<u32, &'static str> {
+    let mut cache = None;
+    run_lazy_capture(|k| {
+        let map = cache
+            .get_or_insert_with(|| Ok::<_, &'static str>(vec![(7u32, seed + 1)]))
+            .as_ref()
+            .map_err(|&msg| msg)?;
+        map.iter()
+            .find_map(|&(id, val)| (id == k).then_some(val))
+            .ok_or("missing")
+    })
+}
+
 #[cfg(escape_local)]
 fn escape_local_borrow() -> &'static str {
     let local = String::from("temp");
@@ -215,6 +233,10 @@ fn main() {
     let nested = nested_supertrait_copy(4);
     let mut s2 = "abc";
     let fm = flat_map_nested(&mut s2).ok().unwrap();
+    let lazy = lazy_capture_lookup(8).unwrap();
 
-    println!("{} {} {} {} {} {}", seq_is_err, r_v1, r_v4, zipped, nested, fm);
+    println!(
+        "{} {} {} {} {} {} {}",
+        seq_is_err, r_v1, r_v4, zipped, nested, fm, lazy
+    );
 }

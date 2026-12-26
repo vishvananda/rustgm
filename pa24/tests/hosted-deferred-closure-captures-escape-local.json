@@ -4,7 +4,7 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-deferred-closure-captures/main.rs",
-  "source_sha256": "7d22718cd8da65458bb336d1b827cdabf0ae36a2f02b21f271aa4751bd147292",
+  "source_sha256": "72e2d236701c46e0a9916ef4dd96330e10b175bc909f61397d3732ab47fa40e2",
   "cfg": [
     "escape_local"
   ],
