@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-quantified-assoc-lifetimes/main.rs",
+  "source_sha256": "1d5b687c3539da498742cb6e24671fd378fb8f9ba3af34bd1b778799bab978c3",
+  "stdout": "11 22\n"
+}

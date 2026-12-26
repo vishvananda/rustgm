@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-closure-raw-reborrows/main.rs",
+  "source_sha256": "0c77857aafccd8d0fd3a17dd715ebdac1ab1f330f6ee4310bb9e19f41b3bc609",
+  "stdout": "23 13 16 7 41\n"
+}

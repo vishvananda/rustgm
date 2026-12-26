@@ -37,6 +37,18 @@
       "files": {
         "tests/spec/hosted-drop-and-derive-lints/main.rs": "50c334391df8dfa78be1819554121f79c28e9d87fa3eaa47bb030cf2f5f22a7c"
       }
+    },
+    {
+      "id": "hosted-private-bounds-and-doc-hidden",
+      "files": {
+        "tests/spec/hosted-private-bounds-and-doc-hidden/main.rs": "ebced21fb2b04773aa08e4cfd54a49645376b5e0a44577151de89fb42eb5e357"
+      }
+    },
+    {
+      "id": "hosted-macro-semicolon-and-path-forwarding",
+      "files": {
+        "tests/spec/hosted-macro-semicolon-and-path-forwarding/main.rs": "2f135b64a1c0196b00e74958084fb0e6fdb2aeea96cee6ff909219b9534ca1a0"
+      }
     }
   ]
 }

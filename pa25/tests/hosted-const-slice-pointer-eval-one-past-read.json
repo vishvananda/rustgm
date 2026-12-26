@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-const-slice-pointer-eval/main.rs",
+  "source_sha256": "0c0fa9152afc0265529012b44bbcbc3c3027652c3330687cb9a24e416410160b",
+  "cfg": [
+    "one_past_read"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0080",
+    "rustgm": "constant counted transfer exceeds allocation bounds"
+  }
+}

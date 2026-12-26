@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-downstream-index-impl/main.rs",
+  "source_sha256": "73f63a2da2c8a58f12f12242d0b2a3e6ffea88c3c1484bd46baf65cb79ebfbe9",
+  "cfg": [
+    "wrong_index"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0277",
+    "rustgm": "associated type requires an unambiguous implementation"
+  }
+}

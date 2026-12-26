@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-transparent-dst-and-transmute/main.rs",
+  "source_sha256": "8eefa83ed9dea147e41ce47577f5c85ea87d472026058ddf994f69df0c768ec9",
+  "cfg": [
+    "bad_transmute"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0512",
+    "rustgm": "constant storage layout requires a closed normalized type"
+  }
+}

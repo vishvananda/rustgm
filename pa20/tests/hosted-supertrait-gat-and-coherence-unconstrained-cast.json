@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-supertrait-gat-and-coherence/main.rs",
+  "source_sha256": "6e9ddb82efbb0658969f5645e7ac9f04d3218f6cefb95240c1f473813cbe5afe",
+  "cfg": [
+    "unconstrained_cast"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0283",
+    "rustgm": "associated projection inputs remain unresolved"
+  }
+}

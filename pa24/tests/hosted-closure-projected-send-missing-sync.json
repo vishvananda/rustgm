@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-closure-projected-send/main.rs",
+  "source_sha256": "824f712d13b8231d9ba23250f8b0fcd103580ad634ebb381d00d55c91f34b3b3",
+  "cfg": [
+    "missing_sync"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0277",
+    "rustgm": "`closure` cannot be sent between threads safely"
+  }
+}

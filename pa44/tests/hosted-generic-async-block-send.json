@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-generic-async-block-send/main.rs",
+  "source_sha256": "3d5cd2b6d4db912882407e15c65c7fd297cfce8fff4bd6d7e96adb5fba96f4f9",
+  "stdout": "12\n"
+}

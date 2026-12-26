@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-const-slice-pointer-eval/main.rs",
+  "source_sha256": "0c0fa9152afc0265529012b44bbcbc3c3027652c3330687cb9a24e416410160b",
+  "stdout": "7 4 30 0 7 4 97 122 90 90 4 3 115\n"
+}

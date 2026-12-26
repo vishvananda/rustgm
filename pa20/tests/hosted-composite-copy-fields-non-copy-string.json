@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-composite-copy-fields/main.rs",
+  "source_sha256": "9574c92f7d10d14fcec02116fcfbdd269588b3e43da63379dffd3fb8516324e1",
+  "cfg": [
+    "non_copy_string"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0204",
+    "rustgm": "Copy requires every field to implement Copy"
+  }
+}

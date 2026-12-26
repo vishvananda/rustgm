@@ -7,6 +7,7 @@
   "panic": "abort",
   "overflow_checks": true,
   "debug_assertions": false,
+  "companion_inventory": "tests/companion-inventory.json",
   "cases": [
     {
       "path": "tests/spec/object-pointer-inputs/elided.rs",

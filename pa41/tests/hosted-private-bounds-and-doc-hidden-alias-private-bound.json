@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-private-bounds-and-doc-hidden/main.rs",
+  "source_sha256": "ebced21fb2b04773aa08e4cfd54a49645376b5e0a44577151de89fb42eb5e357",
+  "cfg": [
+    "alias_private_bound"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "trait `Hidden` is more private than the item `BadAlias`",
+    "rustgm": "trait `Hidden` is more private than `BadAlias`"
+  }
+}

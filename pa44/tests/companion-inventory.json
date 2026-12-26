@@ -229,6 +229,12 @@
         "tests/spec/source-borrowed-transport/client.rs": "e0344ed9d61eac2b3169d48ea2b44fa5d5651879103fc4ab1dddaaa5b2ccf626",
         "tests/spec/source-borrowed-transport/provider.rs": "8349e19bc65ebbb6703b85d2b32d445ac5fdffd30932059a7c239de7bbcd7248"
       }
+    },
+    {
+      "id": "hosted-generic-async-block-send",
+      "files": {
+        "tests/spec/hosted-generic-async-block-send/main.rs": "3d5cd2b6d4db912882407e15c65c7fd297cfce8fff4bd6d7e96adb5fba96f4f9"
+      }
     }
   ]
 }

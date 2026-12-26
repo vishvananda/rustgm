@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-const-projected-alignment/main.rs",
+  "source_sha256": "c00c930a97ef61f68c6cb4374234edd43c88a868a12dff75b0d8f95d84dca931",
+  "stdout": "0 0 128 [4, 7, 10] 42 7\n"
+}

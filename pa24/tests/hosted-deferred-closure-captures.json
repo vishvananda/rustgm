@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-deferred-closure-captures/main.rs",
+  "source_sha256": "7d22718cd8da65458bb336d1b827cdabf0ae36a2f02b21f271aa4751bd147292",
+  "stdout": "true 5 5 42 10 3\n"
+}

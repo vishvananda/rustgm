@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-dyn-callable-coercion/main.rs",
+  "source_sha256": "03aa58fea484b410d6c114cd340ff90e8c0264b38f59a61ad08836e1f60efe9b",
+  "stdout": "7 9\n"
+}

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-dyn-alias-and-unsized-coercion/main.rs",
+  "source_sha256": "7e142b02bb38605ef5f09b971b8a68cdf73de0380058788db849ff12a3095e6b",
+  "stdout": "8 11 23 19 11 12 2 10 4\n"
+}

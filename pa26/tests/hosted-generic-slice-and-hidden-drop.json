@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-generic-slice-and-hidden-drop/main.rs",
+  "source_sha256": "c450ce8369ad9eeb816b4009d8e3753bffba972b904eb5eeb4449c21af122328",
+  "stdout": "true false true 2 2\n"
+}

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "stage": "pa18",
+  "suites": [
+    {
+      "id": "hosted-variance-and-lifetime-freshening",
+      "files": {
+        "tests/spec/hosted-variance-and-lifetime-freshening/main.rs": "3bd7e06cad3f019e288fd065911cf4f1aebe4f6e0297b1c9e114cb48346f1f8a"
+      }
+    }
+  ]
+}

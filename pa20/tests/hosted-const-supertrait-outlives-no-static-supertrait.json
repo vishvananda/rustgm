@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-const-supertrait-outlives/main.rs",
+  "source_sha256": "5afc15b3ac80eb782b982c4131d4e1fb10396490a764209c946620050f951788",
+  "cfg": [
+    "no_static_supertrait"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0310",
+    "rustgm": "associated constant type has an unsatisfied lifetime requirement: required lifetime does not outlive its target"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-dyn-alias-and-unsized-coercion/main.rs",
+  "source_sha256": "7e142b02bb38605ef5f09b971b8a68cdf73de0380058788db849ff12a3095e6b",
+  "cfg": [
+    "non_dyn_alias"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0038",
+    "rustgm": "trait is not dyn compatible"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-macro-semicolon-and-path-forwarding/main.rs",
+  "source_sha256": "2f135b64a1c0196b00e74958084fb0e6fdb2aeea96cee6ff909219b9534ca1a0",
+  "cfg": [
+    "deny_semi"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "trailing semicolon in macro used in expression position",
+    "rustgm": "trailing semicolon in macro used in expression position"
+  }
+}

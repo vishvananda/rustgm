@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-variance-and-lifetime-freshening/main.rs",
+  "source_sha256": "3bd7e06cad3f019e288fd065911cf4f1aebe4f6e0297b1c9e114cb48346f1f8a",
+  "stdout": "ok 21 true b 6 7\n"
+}

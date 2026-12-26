@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-const-supertrait-outlives/main.rs",
+  "source_sha256": "5afc15b3ac80eb782b982c4131d4e1fb10396490a764209c946620050f951788",
+  "stdout": "77\n"
+}

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-private-bounds-and-doc-hidden/main.rs",
+  "source_sha256": "ebced21fb2b04773aa08e4cfd54a49645376b5e0a44577151de89fb42eb5e357",
+  "stdout": "43\n"
+}

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "stage": "pa20",
+  "suites": [
+    {
+      "id": "hosted-quantified-assoc-lifetimes",
+      "files": {
+        "tests/spec/hosted-quantified-assoc-lifetimes/main.rs": "1d5b687c3539da498742cb6e24671fd378fb8f9ba3af34bd1b778799bab978c3"
+      }
+    },
+    {
+      "id": "hosted-composite-copy-fields",
+      "files": {
+        "tests/spec/hosted-composite-copy-fields/main.rs": "9574c92f7d10d14fcec02116fcfbdd269588b3e43da63379dffd3fb8516324e1"
+      }
+    },
+    {
+      "id": "hosted-const-supertrait-outlives",
+      "files": {
+        "tests/spec/hosted-const-supertrait-outlives/main.rs": "5afc15b3ac80eb782b982c4131d4e1fb10396490a764209c946620050f951788"
+      }
+    },
+    {
+      "id": "hosted-supertrait-gat-and-coherence",
+      "files": {
+        "tests/spec/hosted-supertrait-gat-and-coherence/main.rs": "6e9ddb82efbb0658969f5645e7ac9f04d3218f6cefb95240c1f473813cbe5afe"
+      }
+    },
+    {
+      "id": "hosted-hrtb-and-projection-inference",
+      "files": {
+        "tests/spec/hosted-hrtb-and-projection-inference/main.rs": "aa8d2261525b1add81da988b7f64d2b46a5132221c03837377f19e9c5383a49b"
+      }
+    }
+  ]
+}

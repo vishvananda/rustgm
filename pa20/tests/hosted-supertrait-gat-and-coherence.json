@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-supertrait-gat-and-coherence/main.rs",
+  "source_sha256": "6e9ddb82efbb0658969f5645e7ac9f04d3218f6cefb95240c1f473813cbe5afe",
+  "stdout": "3 0 30\n"
+}
