@@ -828,6 +828,7 @@ impl Body<'_, '_> {
                         slot,
                     ));
                     exported.param_replacements.insert(input_region, slot);
+                    exported.replacements.entry(input_region).or_insert(slot);
                     slot
                 });
             captures.storage_write(bound, target, source);

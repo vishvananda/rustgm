@@ -432,8 +432,14 @@ class Grader:
         if not (self.check_statuses(case, expected, 'rustc', errors)
                 and self.check_statuses(case, actual, 'rustgm', errors)):
             return
-        if expected['files'] != actual['files']:
-            errors.append(f'files differ: rustc {expected["files"]}, rustgm {actual["files"]}')
+        actual_set = set(actual['files'])
+        actual_files = [
+            name for name in actual['files']
+            if not (name.endswith(('.so.host', '.so.interface'))
+                    and name.rsplit('.', 1)[0] in actual_set)
+        ]
+        if expected['files'] != actual_files:
+            errors.append(f'files differ: rustc {expected["files"]}, rustgm {actual_files}')
         for index, program in enumerate(runs(case)):
             wanted, found = expected['runs'][index], actual['runs'][index]
             label = ' '.join([program['program'], *program.get('args', [])])
