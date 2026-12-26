@@ -1594,27 +1594,17 @@ impl Body<'_, '_> {
         context: &mut ArgumentContext,
     ) -> Result<Value> {
         let trait_call = context.trait_inputs != TraitCallInputs::None;
-        let dispatch_target = if self.is_open_call_type_argument(parameter) {
-            Some(parameter)
-        } else if self.checker.for_lowir
-            && let Some(Shape::Reference(_, _, referent)) = self.shape(parameter).1
-            && self.is_open_call_type_argument(referent)
-        {
-            Some(referent)
-        } else {
-            None
-        };
         if trait_call
             && (context.receiver_dispatch
                 || matches!(context.dispatch, TraitDispatch::ExplicitSelf)
                 || index != 0 && self.checker.for_lowir)
-            && let Some(target) = dispatch_target
+            && self.is_open_call_type_argument(parameter)
         {
             // The receiver has fixed Self. A unique implementation can fix
             // a trait input before the argument is checked and coerced to it.
-            self.advance_dispatch_input(target)?;
-            if self.checker.for_lowir && self.is_open_call_type_argument(target) {
-                self.advance_borrowed_dispatch(source, target, true, None)?;
+            self.advance_dispatch_input(parameter)?;
+            if self.checker.for_lowir && self.is_open_call_type_argument(parameter) {
+                self.advance_borrowed_dispatch(source, parameter, true, None)?;
             }
         }
         let trait_input = (trait_call || context.origin.constructor_operand)

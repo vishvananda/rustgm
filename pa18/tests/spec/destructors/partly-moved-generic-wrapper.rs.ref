@@ -36,7 +36,7 @@ function @rg.22() -> void {
     call void @rg.21.i6(%t13)
     %t14 = addr $s2
     %t15 = index u8 %t14, 16
-    call void @rg.drop.0(%t15)
+    call void @rg.drop.1(%t15)
     %t16 = load u8 $s0
     %t17 = cmp eq u8 %t16, 1
     %t18 = convert trunc i1 i64 %t17
@@ -123,10 +123,10 @@ function @rg.21.i6(%p0 : ptr) -> void {
     %t0 = addr $s0
     copyobj 16x8 %p0, %t0
     %t1 = addr $s0
-    call void @rg.drop.4(%t1)
+    call void @rg.drop.5(%t1)
     return void
 }
-function @rg.drop.0(%p0 : ptr) -> void {
+function @rg.drop.1(%p0 : ptr) -> void {
   block ^b0:
     call void @rg.18.i8(%p0)
     return void
@@ -146,7 +146,7 @@ function @rg.13(%p0 : i1) -> void {
   block ^b3:
     return void
 }
-function @rg.drop.4(%p0 : ptr) -> void {
+function @rg.drop.5(%p0 : ptr) -> void {
   block ^b0:
     call void @rg.18.i7(%p0)
     return void

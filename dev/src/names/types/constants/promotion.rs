@@ -1051,7 +1051,7 @@ impl InlineBorrowWork {
                 if site != inline_site && self.inline_set.contains(&site) {
                     continue;
                 }
-                if self.source_set.contains(&site) {
+                if site != inline_site && self.source_set.contains(&site) {
                     self.membership
                         .insert(site, (inline_site, self.extending.contains(&site)));
                 }

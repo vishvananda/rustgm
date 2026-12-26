@@ -228,9 +228,9 @@ function @rg.20.i5(%p0 : ptr, %p1 : ptr, %p2 : i1) -> void {
     return void
   block ^b1:
     %t9 = addr $s1
-    call void @rg.drop.14(%t9)
+    call void @rg.drop.20(%t9)
     %t10 = addr $s0
-    call void @rg.drop.13(%t10)
+    call void @rg.drop.19(%t10)
     return void
 }
 function @rg.14.i10(%p0 : ptr, %p1 : ptr) -> void {
@@ -324,9 +324,9 @@ function @rg.20.i14(%p0 : ptr, %p1 : ptr, %p2 : i1) -> void {
     return void
   block ^b1:
     %t9 = addr $s1
-    call void @rg.drop.14(%t9)
+    call void @rg.drop.20(%t9)
     %t10 = addr $s0
-    call void @rg.drop.13(%t10)
+    call void @rg.drop.19(%t10)
     return void
 }
 function @rg.14.i15(%p0 : ptr, %p1 : ptr) -> void {
@@ -420,9 +420,9 @@ function @rg.20.i19(%p0 : ptr, %p1 : ptr, %p2 : i1) -> void {
     return void
   block ^b1:
     %t9 = addr $s1
-    call void @rg.drop.12(%t9)
+    call void @rg.drop.18(%t9)
     %t10 = addr $s0
-    call void @rg.drop.15(%t10)
+    call void @rg.drop.21(%t10)
     return void
 }
 declare function @abort() -> void [return=noreturn]
@@ -432,7 +432,7 @@ function @rg.19.i6(%p0 : ptr) -> void {
     %t0 = addr $s0
     copyobj 16x8 %p0, %t0
     %t1 = addr $s0
-    call void @rg.drop.13(%t1)
+    call void @rg.drop.19(%t1)
     return void
 }
 function @rg.19.i8(%p0 : ptr) -> void {
@@ -441,19 +441,19 @@ function @rg.19.i8(%p0 : ptr) -> void {
     %t0 = addr $s0
     copyobj 8x8 %p0, %t0
     %t1 = addr $s0
-    call void @rg.drop.14(%t1)
+    call void @rg.drop.20(%t1)
     return void
 }
-function @rg.drop.14(%p0 : ptr) -> void {
+function @rg.drop.20(%p0 : ptr) -> void {
   block ^b0:
     call void @rg.16.i9(%p0)
     return void
 }
-function @rg.drop.13(%p0 : ptr) -> void {
+function @rg.drop.19(%p0 : ptr) -> void {
   block ^b0:
-    call void @rg.drop.12(%p0)
+    call void @rg.drop.18(%p0)
     %t0 = index u8 %p0, 8
-    call void @rg.drop.12(%t0)
+    call void @rg.drop.18(%t0)
     return void
 }
 function @rg.19.i20(%p0 : ptr) -> void {
@@ -462,7 +462,7 @@ function @rg.19.i20(%p0 : ptr) -> void {
     %t0 = addr $s0
     copyobj 16x8 %p0, %t0
     %t1 = addr $s0
-    call void @rg.drop.15(%t1)
+    call void @rg.drop.21(%t1)
     return void
 }
 function @rg.19.i21(%p0 : ptr) -> void {
@@ -471,19 +471,19 @@ function @rg.19.i21(%p0 : ptr) -> void {
     %t0 = addr $s0
     copyobj 8x8 %p0, %t0
     %t1 = addr $s0
-    call void @rg.drop.12(%t1)
+    call void @rg.drop.18(%t1)
     return void
 }
-function @rg.drop.12(%p0 : ptr) -> void {
+function @rg.drop.18(%p0 : ptr) -> void {
   block ^b0:
     call void @rg.16.i7(%p0)
     return void
 }
-function @rg.drop.15(%p0 : ptr) -> void {
+function @rg.drop.21(%p0 : ptr) -> void {
   block ^b0:
-    call void @rg.drop.14(%p0)
+    call void @rg.drop.20(%p0)
     %t0 = index u8 %p0, 8
-    call void @rg.drop.14(%t0)
+    call void @rg.drop.20(%t0)
     return void
 }
 function @rg.16.i9(%p0 : ptr) -> void {

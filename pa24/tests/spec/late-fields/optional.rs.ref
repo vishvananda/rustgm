@@ -122,7 +122,7 @@ function @rg.closure.0(%p0 : ptr, %p1 : ptr) -> void {
     %t3 = load ptr $s2
     %t4 = addr $s3
     %t5 = load ptr $s0
-    %t6 = call ptr @rg.17.i7(%t4, %t5)
+    %t6 = call ptr @rg.17.i8(%t4, %t5)
     store ptr %t6, $s4
     %t7 = load ptr $s4
     store ptr %t3, $s5
@@ -131,7 +131,7 @@ function @rg.closure.0(%p0 : ptr, %p1 : ptr) -> void {
     store ptr %t7, %t9
     %t10 = addr $s6
     %t11 = addr $s5
-    call void @rg.83.i8(%t10, %t11)
+    call void @rg.83.i9(%t10, %t11)
     %t12 = addr $s6
     copyobj 24x8 %t12, %p0
     return void
@@ -147,7 +147,18 @@ function @rg.17.i7(%p0 : ptr, %p1 : ptr) -> ptr {
     %t2 = call ptr @rg.20(%t1)
     return ptr %t2
 }
-function @rg.83.i8(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.17.i8(%p0 : ptr, %p1 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = load ptr $s0
+    %t1 = load ptr $s1
+    %t2 = call ptr @rg.20(%t1)
+    return ptr %t2
+}
+function @rg.83.i9(%p0 : ptr, %p1 : ptr) -> void {
   slot $s0 : obj<16x8>
   slot $s1 : obj<16x8>
   slot $s2 : obj<24x8>
